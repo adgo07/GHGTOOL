@@ -80,7 +80,8 @@ class G08Acceptance(unittest.TestCase):
                     self.assertGreater(len(render_report_docx(model)),30000)
             self.assertEqual(len(records.list_all()),3)
 
-            print('G08 partial evidence: GUI/Excel ten source exact totals, states, project reopen, preview no Record, 3 distinct Records, frozen snapshots and Word replay PASS; source semantic parity remains FAIL', flush=True)
+            parity_status = 'FAIL' if differences else 'PASS'
+            print('G08 evidence: GUI/Excel ten source exact totals, states, project reopen, preview no Record, 3 distinct Records, frozen snapshots and Word replay PASS; source semantic parity ' + parity_status, flush=True)
             self.assertFalse(differences,repr(differences))
 
 

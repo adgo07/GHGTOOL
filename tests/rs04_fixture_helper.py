@@ -217,7 +217,9 @@ def workbook(path):
     for row,(direction,amount,factor) in enumerate(G01['power'],3):
         for col,value in {'A':'输出' if direction=='exported' else '购入','B':'非化石电力' if direction=='nonfossil' else '电网电力','C':D(amount),'D':None if direction=='nonfossil' else D(factor)}.items():w['B.8'][f'{col}{row}']=value
     extend(w['B.9'],1)
+    # Explicitly match GUI's OUTSIDE_ENTERPRISE/False declarations for both directions;
+    # blank workbook fields remain unknown and are not equivalent declarations.
     for row,(direction,mass,h,factor) in enumerate(G01['heat'],3):
-        for col,value in {'A':'输出' if direction=='exported' else '购入','B':'饱和蒸汽','C':D(mass)/1000,'F':D(h),'G':D(factor),'H':'已知焓','I':'实测值','J':'边界外' if direction=='purchased' else None}.items():w['B.9'][f'{col}{row}']=value
+        for col,value in {'A':'输出' if direction=='exported' else '购入','B':'饱和蒸汽','C':D(mass)/1000,'F':D(h),'G':D(factor),'H':'已知焓','I':'实测值','J':'边界外','K':'未计入'}.items():w['B.9'][f'{col}{row}']=value
     w.save(path);w.close()
     return path
