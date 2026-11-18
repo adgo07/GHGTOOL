@@ -1,7 +1,7 @@
 # GHGTOOL 参考标准与产品成熟路线
 
 状态：**CURRENT ROADMAP — 本仓唯一当前产品级后续路线**
-最后更新：2026-10-21（PR55源验收合并；首开最小优化与交付清单完成本地验证，待新PR验收）
+最后更新：2026-11-18（PR63/PR64已合并；状态同步完成；原生未执行/G08来源差异使RS04 Gate BLOCKED）
 Module ID：`qz.carbon_accounting`
 当前 Reference Standard：`GB/T 32151.34—2024`（本仓当前称“炭素材料生产企业核算模块”，准确标准元数据以正式标准目录为准）
 通用规则层：`GB/T 32150—2025`
@@ -332,7 +332,7 @@ RS05 PASS 后才允许把 `GB/T 32151.34—2024` 标记为当前软件的正式�
 | 标准库 | `PARTIAL` | 标准目录/详情已具备；本地calculation_status=IMPLEMENTED只表示当前Catalog可用Calculator，不是中央标准支持状态，也不表示标准完整支持；GAP-007已关闭；PF01注册库（PR #30）已合并进入main；其余catalog-only |
 | 企业信息 | `PARTIAL` | 核算所需基础字段可用；企业主数据/企业层级未实施，不阻断单次正式核算 |
 | 核算周期 | `DONE` | 年度/月度/自定义周期语义已进入正式记录快照 |
-| 核算边界 | `DONE` | 既有生产按本行业边界运行；R8/016批准其他活动外部CO₂独立补充，不进ES/EI/ET、无新行业算法，接入待PR46 |
+| 核算边界 | `DONE` | 既有生产按本行业边界运行；Issue016/PR53已合并其他活动外部CO₂独立补充，不进ES/EI/ET、无新行业算法 |
 | 排放源 | `DONE` | 同一核算单元内多煅烧/焙烧/石墨化/烟气治理实例及输出电力来源可逐项录入和计算；GAP-004/011已关闭；不等于正式标准SUPPORTED |
 | 活动数据 | `PARTIAL` | 多过程、多物料和购入/输出热力及电力来源逐行输入已实现；UAT02仅修录入交互与长表单可用性，完整标准支持仍待后续门禁 |
 | 参数和因子 | `DONE` | C.1/C.2/K1-K3/脱硫缺省值已进入Canonical；购入/输出热力支持逐来源实测因子并保留适用默认及来源 |
@@ -345,21 +345,19 @@ RS05 PASS 后才允许把 `GB/T 32151.34—2024` 标记为当前软件的正式�
 | 正式记录 | `DONE` | 新核算继续新增不可编辑Record；新增Record含Trace/Provenance/报告与资格快照，致命失败不生成Record；本地扩展不代表中央DRAFT Contract |
 | 历史记录 | `DONE` | 只读展示Record自身输入、参数、结果、报告和Trace快照；旧记录缺失、空值及损坏状态有明确提示，不查询当前Catalog补历史值 |
 | Windows | `DONE` | G08 已建立 Windows 离线交付基线；RS05 仍需按正式版 Gate 复核 |
-| | Excel | `PARTIAL` | EXB01 PR #40已合并：附录B九表、Decimal/OOXML、Canonical项目与正式Record闭环、历史R2兼容；原生Excel/WPS保存回导仍OPEN，中央Excel Numeric交换仍OPEN/PARTIAL |
+| Excel | `PARTIAL` | EXB01 PR #40已合并：附录B九表、Decimal/OOXML、Canonical项目与正式Record闭环、历史R2兼容；原生Excel/WPS保存回导仍OPEN，中央Excel Numeric交换仍OPEN/PARTIAL |
 | Conformance | `DONE` | N01-C 最终 Independent Re-Acceptance PASS；R1 PROFILE propagation / ambient independence / Unit-Quantity-coefficient 向量与 Numeric v1 adoption 均有执行证据 |
 | 下一标准准备状态 | `NOT STARTED` | 其他计划标准保持 catalog-only；须在 RS01～RS05 之后进入 RS06+ |
 
-参考标准总体状态：**`PARTIAL / NOT SUPPORTED`**。分段实现与PR53已合并，不等于整标准正式支持；原B2十项Gap关闭与GAP-009非阻塞provenance debt保留。当前基线348077c的B渠道对账见现有 `CONSUMER_INVENTORY.md`；旧表的“待PR46/B-HEAT”是历史执行时点。原生Office、鼠标/IME/人工DPI、企业样例和Release等缺项未被离屏测试或历史CI替代。
+参考标准总体状态：**`PARTIAL / NOT SUPPORTED`**。分段实现与PR53已合并，不等于整标准正式支持；原B2十项Gap关闭与GAP-009非阻塞provenance debt保留。B渠道历史对账见现有 `CONSUMER_INVENTORY.md`；旧表的“待PR46/B-HEAT”是历史执行时点。原生Office、鼠标/IME/人工DPI、企业样例和Release等缺项未被离屏测试或历史CI替代。
 
 ## 8. 当前阶段与下一步
 
-- 当前授权为**最后一轮有限性能收口＋可追溯工程候选交付**，仍属既有RS01/RS02/RS03。PR56已源独立PASS/CI294成功并按用户授权合并，基线59cab091aab0df44b147f2bba3b960085dbae168；不重做PR56、旧N测量或旧包专项。
-- root唯一生产作者/测量者；并行sol/medium静态代理仅写现有docs/DELIVERY.md，准备合成验证样例/独立预期/步骤/证据索引及保全说明，不测试/build/采样，不新增路线或框架。
-- 仅保留四处最终容器parent参数；实际生产30像素/两完整状态相等。独立20对ABBA正式序列首开median3139.477→2946.261ms，配对中位降幅14.7399%、16/20更快；4对变慢、候选最大6836.219ms及环境波动完整保留，不宣称SLA。不缓存/lazy、不减内容/草稿/刷新/资格/验证，性能工作到此结束。
-- 采样后本地114不同相关回归通过，命令/数量/耗时见当前报告与n-final-closeout证据；稳定一个PR和正常CI送源独立验收，不自动合并，不重复旧CI。最终head的实际ZIP/manifest/provenance/逐文件hash需核验并保存至新建获准交付目录，短期Actions链接不作永久交付。
-- 本轮只交工程候选及简明已验证/未验证/限制/后续步骤。原生Office、鼠标/IME/人工DPI、企业真实样例、干净机与全产品许可履约继续OPEN，不称商业Release，不修改Frozen/标准范围/SUPPORTED，不进入RS04/RS05/第二标准。
-
-CI296原工程候选完整性通过后发现构建约束未消费导致Qt6.12漂移及未用qpdf依赖，交付HOLD。用户已授权同一PR57内最小构建修复：消费现有固定依赖、排除未消费PDF图像组件、资源审计/PNG-SVG与启动验证、新精确head CI及新目录保全。该修复不重启性能优化、不新增产品功能、标准或阶段；原包/证据保留，完整许可与原生门禁不因移除组件而关闭。
+- 2026-11-18用户已授权前三步：同步治理状态、补做实际使用验收、RS04 Golden / Formal Support Candidate Gate。本轮状态同步完成；原生未执行且G08来源语义失败，RS04 Gate BLOCKED，先闭RS01～RS03剩余出口；不进入RS05，不宣布正式Release或SUPPORTED。
+- PR53外部补充、后续性能/交付及新建核算UI已分段合并；PR63、PR64已合并，当前没有待合并PR。旧“待PR63 CI/合并”不再是下一步，历史实施报告保存在docs/rs04/pr63-implementation-history.md。
+- PR63既有同head GitHub Actions全量1156/1156、Standalone22/22成功；准确head/run见当前TASK_STATE/IMPLEMENTATION_REPORT。这是既有GitHub证据，不是本轮本地全量。
+- 本轮隔离合成QA与6项独立Golden已执行；G08保存恢复/追加Record/冻结Word链完成后，FCh来源exact断言失败。原生桌面/当前v11保存回导仍NOT_RUN。独立预期来自批准Mapping和人工计算，不能由Calculator反造真值。
+- 中央Excel Numeric交换规则继续OPEN / PARTIAL；真实企业样例、人工DPI/多屏、干净目标机、全产品许可与正式Release按实际证据保留缺项。原生/离屏、本地/CI证据分列，不以合成或开发机验证替代企业与干净机验收。
 
 ## 9. 相关治理登记项的归属
 
@@ -375,7 +373,7 @@ CI296原工程候选完整性通过后发现构建约束未消费导致Qt6.12漂
 
 ## 10. 路线与实施授权边界
 
-- 本路线不自行授权新的产品阶段；PR46原六包成果作为既有依赖保留，当前有限授权见第8节；RS04～RS06+仍需按各自Gate授权。
+- 本路线不自行授权新的产品阶段；PR46原六包成果作为既有依赖保留，当前前三步授权见第8节；RS04按既定Gate验收，RS05～RS06+仍需相应授权。
 - EXB01附录B九表正式输入与RPT02 Word报告已合并；继续共享正式Application/Calculator及冻结Record，预览不能隐式写Record，报告不可重算历史。
 - 不修改中央Frozen Contract、platform-lock、Numeric或Schema，不宣布GB/T 32151.34—2024已SUPPORTED。
 - PR #27继续CLOSED/UNMERGED，不恢复旧V1和旧R2新下载路径。
@@ -384,7 +382,7 @@ CI296原工程候选完整性通过后发现构建约束未消费导致Qt6.12漂
 
 - 附录B正式输入模板和整工作簿导入已通过PR #40合并，RPT02 Word附录B报告已通过PR #39合并；不恢复核算结果Excel导出。
 - PR46已有模板、报告与Presentation同步成果保留，本轮不重做原六包；不恢复核算结果Excel导出。
-- 真实Windows人工DPI仍保留OPEN；原生Office按模板/版本区分证据：PR46模板v4有旧head回导记录，本轮未重跑，规则审阅表NOT_RUN/DEFERRED另行保留。Golden与正式Windows发布验收仍按RS04/RS05另行完成。
+- 真实Windows人工DPI仍保留OPEN；原生Office按模板/版本区分证据：PR46模板v4有旧head回导记录，本轮未重跑，规则审阅表NOT_RUN/DEFERRED另行保留。Golden与正式Windows发布验收仍按RS04（当前BLOCKED）/RS05另行完成。
 - PR #27保持CLOSED/UNMERGED，历史R2仅保留既有项目与Record兼容。
 
 ### GHG-UAT03 V2 已合并基线（非当前包）
@@ -393,9 +391,11 @@ GHG-UAT03 V2已作为PR37合并基线 `708f78a455790946b4a728029bba768d8fb295fc`
 
 既有软件决定继续有效：省级电力选择及取消非化石自动证明前置，按标准问题台账、规则版本和来源快照追踪；不改冻结Mapping，也不声称佐证已验证。其余计算与历史兼容保持。上述决定不属于当前EXB01重新解释或验收范围。
 
-### 当前授权内部工作包：标准业务规则统一
+### 历史已合并内部工作包：标准业务规则统一
 
-Owner批准V1.2及后续V2作为既有RS01/RS02/RS03路线内实施输入。A/燃料/电力及材料、脱硫、烟气、热力、外部CO₂均已分段合并；已收口B盘点与当前N导航优化范围见第8节和TASK_STATE。一个业务包送验后停止，不新增产品阶段、不启动第二真实行业、不升级SUPPORTED。
+Owner批准V1.2及后续V2作为既有RS01/RS02/RS03路线内实施输入。A/燃料/电力及材料、脱硫、烟气、热力、外部CO₂均已分段合并；B盘点和N导航优化为已合并历史工作，当前验收范围见第8节和TASK_STATE。一个业务包送验后停止，不新增产品阶段、不启动第二真实行业、不升级SUPPORTED。
 
 
 2026-10-25新建核算UI内部工作包：在PR60依赖基线上独立实施，现随PR63整合已合并PR62/PR64，不新增产品阶段。Owner产品意图为今后各标准提供独立外部CO₂软件补充入口；当前只调整既有炭素模块第九入口，不能据此实现其他七项标准规则、自动纳入ES/EI/ET或宣布SUPPORTED。后续标准仍受RS06+及逐标准整理/设计/实现/验收门禁约束。
+
+当前后续优先级：先按既有来源策略修GUI/Excel FCh来源元数据并重跑G08；用户明确恢复CU后补原生验收；随后RS04独立验收。标准状态及RS05出口不变。

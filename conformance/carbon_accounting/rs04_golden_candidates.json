@@ -1,0 +1,47 @@
+{
+  "asset_id": "GHGTOOL_RS04_BUSINESS_GOLDEN_CANDIDATES_V1",
+  "status": "PARTIAL_CANDIDATE_GATE_BLOCKED",
+  "scope": "项目专属业务验收资产；不是公共Conformance schema或新标准解释",
+  "standard_id": "gbt_32151_34_2024",
+  "numeric_profile": "GHGTOOL_CARBON_DECIMAL40_CURRENT",
+  "numeric_contract_version": "v1",
+  "working_precision": 40,
+  "rounding_mode": "ROUND_HALF_UP",
+  "comparison_policy": "full_value_exact",
+  "calculator_version": "CAR-SM01-2026-10-20-EXTERNAL.1",
+  "mapping_identity": {"version":"SM01-2026-10-17-R11-CANDIDATE","status":"CANDIDATE；Owner批准软件决定及已接管子集不改称整Mapping FROZEN","path":"specs/carbon_accounting/GB_T_32151_34_2024_MAPPING.md","sha256_normalized_lf":"020f0c53e5981abcd60e1b9dba9b374a106fde3836f4011d7d041f31ce958fa6","hash_scope":"UTF-8原字节仅将CRLF替换为LF，无其他文字或空白归一"},
+  "cases": {
+    "G01": {
+      "basis": "Mapping §7式1—16及§16.1；Issue004/016/018/020既有软件决定",
+      "expected_status": "COMPLETED_WITH_WARNINGS",
+      "year": 2025,
+      "fuels": [
+        {"path":"VOLUME","amount":"2","carbon":"0.015","oxidation":"0.98","expected":"0.1078"},
+        {"path":"MASS","amount":"3","carbon":"0.3","oxidation":"1","expected":"3.3"},
+        {"path":"MASS","amount":"3","lhv":"1","carbon":"0.03","oxidation":"1","expected":"0.33"}
+      ],
+      "materials": {
+        "calcination": [["calcination_feed","10","90","10"],["calcined_product","5","60","10"],["underburn_recovered","0",null,null],["carbon_dust","0",null,null]],
+        "baking": [["baking_filler","10","30","10"],["green_baking_product","10","60","20"],["baking_byproduct","0",null,null],["baked_product","10","60",null]],
+        "graphitization": [["graphitization_packing","10","30","10"],["green_graphitization_product","10","60",null],["graphitization_byproduct","0",null,null],["graphitized_product","10","60",null]]
+      },
+      "k": "0.35",
+      "fume": {"q":"1000","qvar":"10","hm":"30","fch":"0.02","fox":"0.98","days":"365","start":"2025-01-01 00:00:00","end":"2026-01-01 00:00:00"},
+      "fgd_batches": [
+        {"amount":"100","components":[["CaCO3","0.8","0.440","1"],["MgCO3","0.1","0.522","1"]],"expected":"40.42"},
+        {"amount":"10","components":[["CaCO3","0.5","0.440","1"]],"expected":"2.2"}
+      ],
+      "power": [["purchased","100","0.5"],["purchased","20","0.25"],["nonfossil","10","0"],["exported","10","0.5"],["exported","2","0.25"]],
+      "heat": [["purchased","1000","2800","0.11"],["purchased","500","2000","0.08"],["exported","200","2800","0.11"]],
+      "expected": {"fuel":"3.7378","calcination":"22.48125","baking":"13.8875","graphitization":"11.9625","fume":"0.1888656","fgd":"42.62","purchased_power":"55","exported_power":"5.5","purchased_heat":"0.388","exported_heat":"0.0616","direct":"94.8779156","indirect":"49.8264","total":"144.7043156"},
+      "independent_fractions": {"fuel":"18689/5000","calcination":"3597/160","baking":"1111/80","graphitization":"957/80","fume":"118041/625000","fgd":"2131/50","direct":"237194789/2500000","indirect":"62283/1250","total":"361760789/2500000"}
+    },
+    "G02": {"basis":"Mapping POL014/016及Issue018；显式干转收到基方法为Owner软件决定","expected_distinct_roles":"226.8291666666666666666666666666666666667","expected_equal_roles":"162.6625","expected_zero_cc":"18.33333333333333333333333333333333333333","existing_tests":["tests.test_b_material_chain.MaterialChainTests.test_formal_distinct_roles_and_zero_cc","tests.test_b_material_chain.MaterialChainTests.test_illegal_definition_no_record_and_valid_dry_freezes_both_values"]},
+    "G03": {"basis":"Mapping POL002/010","expected_batches":"42.62","existing_tests":["tests.test_b_fgd_chain.FGDChainTests.test_excel_measured_blank_zero_and_multi_default_are_distinct","tests.test_b_fgd_chain.FGDChainTests.test_gui_two_batches_same_facility_and_blank_source_never_falls_back"]},
+    "G04": {"basis":"Mapping POL017/018及Issue020；式9、locked Numeric §8/11.1、版本化helper既有操作序","full":"25.696","gap":"25.344","concurrent":"38.544","one_day":"0.07040000000000000000000000000000000000001","one_day_rational_reference":"44/625 = 0.0704","one_day_declared_profile_expected":"0.07040000000000000000000000000000000000001","one_day_operation_order":"p40/HALF_UP预先计算44/12；从1按Q,QVar,HM,FCh,FOx,T,24,该系数,1e-9逐乘；该值是工作修约结果，不是标准打印真值；root独立Decimal复算未导入生产","existing_tests":["tests.test_b_fume_chain.FumeFormalTests.test_full_annual_and_gap_freeze_separate_coverage_qualification","tests.test_b_fume_chain.FumeFormalTests.test_overlap_bad_values_duplicate_duration_mismatch_no_record"]},
+    "G05": {"basis":"Mapping POL003/006/012；IF97官方Table15/Table36；Issue017","known_heat":"0.308","measured_heat":"0.224","existing_tests":["tests.test_b_heat_chain.HeatQtTests.test_internal_no_unrelated_values_and_boundary_conflict","tests.test_b_heat_if97.IF97OfficialReferenceTests.test_table15_all_three_official_points_verify_actual_backend","tests.test_b_heat_if97.IF97OfficialReferenceTests.test_table36_official_saturation_temperature_points","tests.test_b_heat_if97.IF97OfficialReferenceTests.test_supercritical_reference_point_does_not_extend_product_scope"]},
+    "G06": {"basis":"Issue005/006/007/010/014及当前Mapping","existing_tests":["tests.test_g06_carbon_material.G06CalculatorTests.test_c3_heat_default_resolves_for_standard_effective_dates_and_custom_periods","tests.test_g06_carbon_material.G06CalculatorTests.test_proof_is_not_automatically_verified_but_zero_factor_is_snapshotted","tests.test_g06_carbon_material.G06CalculatorTests.test_missing_canonical_zero_blocks_without_average_fallback","tests.test_b_electricity_table5_policy.ElectricityTable5PolicyTests.test_explicit_table5_is_ready_and_100_mwh_is_82_73_without_relabeling_ordinary"]},
+    "G07": {"basis":"Mapping VAL001/002/013、POL004/005；Issue016","existing_tests":["tests.test_g06_carbon_material.G06CalculatorTests.test_domain_parameter_gate_blocks_invalid_values_from_every_source_without_records","tests.test_g06_carbon_material.G06CalculatorTests.test_missing_and_not_involved_paths_are_explicit_for_each_source","tests.test_b_external_excel.ExternalExcelTests.test_state_matrix_preview_zero_records_and_project_reopen"]},
+    "G08": {"basis":"复用G01显式输入与固定expected；实际Qt控件组装+v11工作簿+Application+SQLite+冻结报告","input_case":"G01","status":"FAIL_SOURCE_SEMANTICS_OPEN","acceptance_runner":"docs/rs04/acceptance_g08.py","record_lifecycle":"preview=0; save_project=0; GUI_success=1; Excel_success_twice=3; historical_replay=3","native_office_status":"OPEN","source_defect":{"field":"fume.fch","value":"0.02","unit":"tC/GJ","gui_source_kind":"STANDARD_DEFAULT","excel_source_kind":"USER_DEFINED","factor_id_both":null,"classification":"IMPLEMENTATION_DEFECT_CANDIDATE；不是标准解释疑义","status":"OPEN"},"other_raw_metadata_differences":{"purchased_heat_fuel_emissions_accounted":"GUI=false; Excel=null；两渠道边界均OUTSIDE_ENTERPRISE，该声明未进入购入边界外的重复核算资格","exported_heat_boundary":"GUI=OUTSIDE_ENTERPRISE/false; Excel=UNCONFIRMED/null；输出不要求购入热源边界资格，原始差异仍保留，不强制改写相同"}}
+  }
+}

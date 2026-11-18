@@ -1,41 +1,13 @@
-# PR63：CI 失败已修复，待新 head 必需检查
+# 当前工作包结论：RS04 Gate BLOCKED
 
-2026-11-11。本轮GitHub Actions [42851736412](https://github.com/adgo07/GHGTOOL/actions/runs/42851736412/job/129953959407) 实际运行 head `5d1953f64fc988656ce71cb1ba9337d861be91d1` 的1156项：1153通过、3失败，2126.493s。全量已在原时限内完成；Standalone因依赖失败跳过，不能称此轮CI通过。
+2026-11-18。步骤1治理状态同步完成；步骤2原生实际使用验收BLOCKED；步骤3Golden候选验证已执行，6项算术测试通过，G08来源语义对账失败，完整RS04 Gate BLOCKED。本轮停在验收发现与待修复，不进入RS05、不宣布正式Release或SUPPORTED。
 
-两项失败为FGD/燃料旧值测试仍断言旧“历史来源”文字，现只同步为“当前来源”，保留原始值、旧来源不冒充实测、显式确认等全部行为断言。第三项为960×600窄窗错误定位：数量输入框(38,445,528,40)超出内视口604×480，底部裁5像素；Qt ensureWidgetVisible只保证光标区域，现将原有整框校正同时应用于内外滚动区，不改输入/焦点取消规则或校验。
+工作基线main `1b37e391ec41720e743510e68347fa2d21d160f1`，分支`codex/rs04-acceptance-closeout`；origin已核为adgo07/GHGTOOL并fetch。PR63/PR64已合并。PR63 head `eb20e81d254d01e774bc4248459ba343a320b841`的[既有Actions42859240059](https://github.com/adgo07/GHGTOOL/actions/runs/42859240059)全量1156/1156、Standalone22/22成功，是既有GitHub回执，本轮没有新跑CI或本地全量。
 
-本地实际验证：
+本轮本地证据分列，不累计重叠用例：六个既有核心模块101/101、17.163s、exit0；六个新增Golden6/6、5.294s、exit0；独立G08专项1项0通过/1失败、37.235s、exit1。G08先完成同值结果/项目保存重开/预览零Record/三条不同正式Record/冻结Word回放，最终exact来源断言失败：烟气FCh=.02tC/GJ，GUI为STANDARD_DEFAULT、Excel为USER_DEFINED，双方factor_id均None。数值及总量一致不代表来源一致；未改生产或删减断言。详见[Golden及缺陷](docs/rs04/GOLDEN_CASES.md)、[实施报告](IMPLEMENTATION_REPORT.md)。
 
-- `python -m unittest tests.test_family_ui tests.test_pr46_fuel_confirmation tests.test_g06_fgd_ui -v`：32/32，131.791s（ci-fixes.log）。原失败几何断言保留，并增加失败矩形信息。
-- `python -m unittest tests.test_pr59_compatibility_navigation tests.test_accounting_source_directory.SourceDirectoryTests.test_validation_opens_conversion_and_external_disclosures_without_input_changes -v`：10/10，103.667s（navigation-final.log）。覆盖连续定位、切换源取消、目标删除/销毁、旧项目恢复、内外折叠展开。
-- 复用原FamilyUi真实Qt测试场景另存离屏图：修后内框(38,424,528,40)完整位于604×480视口；外框(85,536,528,40)完整位于708×600视口，焦点仍是目标。见[定位修复图](docs/ui/new-accounting-v2/integration-review/21-ci-navigation-offscreen.png)。不是原生点击证据。
+原生NOT_RUN：用户未看到顶级CU授权提示，不等于拒绝权限；随后工具报告physical Escape停止，已停止全部CU。源码pythonw owner mismatch、console绑定授权300s超时，未向GHG窗口输入，无截图。Excel/Word16.0.20326.20318仅确认安装/启动返回0，未核界面；WPS未发现。06工作簿是预操作副本，非原生回导。[逐项原因与恢复动作](docs/rs04/native-acceptance.md)。不据工具问题判产品UI失败。
 
-原生限定复验OPEN：两次明确选择GHG窗口，工具返回正确窗口元数据但截图为另一应用；Astra未发送任何输入并只关闭自有隔离实例。此前原生PASS不覆盖最后滚动定位修复；本次以实际Qt视口/焦点回归验证，未冒称原生复验通过。该工具限制不代表已知未修复产品失败。其他EXE/Office/系统多屏DPI等既有OPEN不变。
+平台 / Contract：locked `ee5feb0cc34dbd99790500fadd0c4c932e202a20`不变；Architecture V2.1、Numeric v1/Profiles/Conformance已采用Frozen。保持分层、声明Profile一致、ambient independence、项目p40/HALF_UP、全值exact、显示不回流、GUI/Excel同核、Project与不可变Record分离；不改Frozen或标准解释。中央Excel Numeric交换仍OPEN/PARTIAL，GAP-009仍非阻塞provenance debt；真实企业/人工DPI/干净机/完整许可及Release缺项保留。
 
-中央四份UI适用文件在本轮修复后再次在线核对，blob均与下方预检查一致；精简要求未回退。平台/Contract与Standard Issue预检查继续适用：仅Presentation滚动与测试断言，本任务不涉及中央公共Contract或标准解释变化。新head仍须全量及Standalone required checks通过后，按Owner授权合并；最终head/CI/合并状态以PR63回执为准。
-
----
-
-# PR63 整合完成，待当前 head CI
-
-2026-11-11。在 main/已合并 PR64 `d7a053b8354b98ab5ea3ad53618cf7de657a8809` 上整合 PR63，冲突已解决，PR64 精简文案、标准库窄窗与空态行为保留。用户授权回归和 CI 全通过后合并。当前正式 head、CI与合并状态以 [PR63](https://github.com/adgo07/GHGTOOL/pull/63) 最终回执为准。
-
-已完成本地回归及范围内原生验收；初轮61项59通过/2失败（依赖/超时）均有后续修复复验。最终7/7条目布局、1/1三档缩放（每档原60s内）、10/10记录/输入/定位、补充25/25热力与旧值规则通过，重叠不累计。完整命令、失败与关闭证据见 IMPLEMENTATION_REPORT.md；本轮不把历史CI当作新head结果，1156项全量待required CI。没有扩大产品/标准范围或修改Frozen lock；旧项目、成功追加Record、模板/Word/业务规则保留。
-
-中央2026-11-10精简规则已核对：重复说明缩短、辅助说明ⓘ默认收起且可键盘访问；关键限制、错误、停用/生成记录影响仍直接可见。性能修复只减少布局与样式重复工作，原三档缩放/CI时限未放宽。
-
-下一步由父代理统一推送、核对同head全量及独立打包审计，全部通过后按用户授权合并；正式发布/Office/系统多屏DPI/真实企业样例等既有门禁仍OPEN，不启动下一产品阶段。原生原图见 docs/ui/new-accounting-v2/integration-review/。
-
----
-
-## PR63 原实施记录（历史证据）
-
-# 新建核算第二批当前状态（2026-10-29）
-
-已整合PR60/PR62合并main2244425，产品源a0dabc8，Frozen锁ee5feb0不变。本任务不涉及中央公共Contract，17正式方法及show/hide配对AST与main相同；家族统一/40DIP/窗口品牌DPI/小屏/wheel、非UI层、原五页/模板/Word/依赖/workflow保护。
-
-R8 astra视觉门禁通过：本轮18张代表图，承接R5全92张及R6燃料复核；92图片/171全页源/148旧项目源/两脚本hash核对。当前25张原样图，源a0dabc8。全页Record0，legacy结果图1条合成Record，其余0。
-
-本地R24几何2/2 37.773s；R26原三档/原60秒保护1/1 171.652s，实际55.946/56.274/56.461；R27受影响40/40 478.760s；R28标签/几何2/2 34.274s。Canonical/compileall/pip check exit0。所有失败/剖析/中断保留，各组重叠不累计为全量。
-
-2026-11-04 本地完整清单复验通过。冻结提交 6036f11 的 unittest discover 清单分五段执行，1150 项全部通过，五段退出码均为 0，测试累计 3238.659 秒，375 项源码哈希前后一致。前序中断和失败日志已保留。交付断点为稳定推送并创建独立 PR，随后取得同一 PR head 的 required CI 和精确包交源验收。详见 IMPLEMENTATION_REPORT。
+后续优先级：①读取既有来源策略，另开最小工作包修GUI/Excel来源元数据一致性并重跑G08，不为凑parity改断言；②用户明确恢复CU后补原生操作，WPS另需可用环境；③前置闭合后执行RS04独立验收。RS05未启动。本轮无生产代码修改、无新增Standard Issue解释；完整命令/失败与未执行项见实施报告。
