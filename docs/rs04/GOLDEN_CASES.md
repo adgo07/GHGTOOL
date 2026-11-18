@@ -1,10 +1,10 @@
 # RS04 独立业务 Golden 候选
 
-状态：**PARTIAL CANDIDATE / G08 来源语义 FAIL / Gate BLOCKED**。不构成 RS04 Gate PASS、SUPPORTED 或 Release。本资产不关闭原生Office、中文IME、鼠标、人工DPI及RS01—RS03出口缺项，不引入第二条路线。
+状态：**PARTIAL CANDIDATE / G08自动化复验PASS / 原生缺项使Gate BLOCKED**。不构成 RS04 Gate PASS、SUPPORTED 或 Release。本资产不关闭原生Office、中文IME、鼠标、人工DPI及RS01—RS03出口缺项，不引入第二条路线。
 
 ## 平台 / Contract 预检查
 
-业务基线为已合并PR63/64的main `1b37e391ec41720e743510e68347fa2d21d160f1`。Frozen锁保持 `Qingzhou-contracts@ee5feb0cc34dbd99790500fadd0c4c932e202a20`；Numeric v1已采用。适用MUST：声明Profile一致、ambient独立、全值精确比较、显示修约不得回流；MUST NOT：不得设置业务epsilon、不得将44/12或44/16归为普通单位换算、不得用生产Calculator输出反造预期。项目Profile为Decimal40 / ROUND_HALF_UP，不是平台统一默认。本包只新增本模块业务资产和测试，没有公共schema、Calculator、Mapping、Frozen或中央Contract改动；未识别需修改中央Contract的冲突。
+业务基线为已合并PR63/64的main `1b37e391ec41720e743510e68347fa2d21d160f1`。Frozen锁保持 `Qingzhou-contracts@ee5feb0cc34dbd99790500fadd0c4c932e202a20`；Numeric v1已采用。适用MUST：声明Profile一致、ambient独立、全值精确比较、显示修约不得回流；MUST NOT：不得设置业务epsilon、不得将44/12或44/16归为普通单位换算、不得用生产Calculator输出反造预期。项目Profile为Decimal40 / ROUND_HALF_UP，不是平台统一默认。本包在e0582da候选验收后最小修复GUI/Excel的P04A填写值来源，新增业务资产和测试；没有公共schema、Calculator、Mapping、Frozen或中央Contract改动；未识别需修改中央Contract的冲突。
 
 相关Standard Issue：004/005/006/007/010/014/016/017/018/020。沿用其已批准的软件决定；不改变既有解释。整份当前Mapping仍为 `SM01-2026-10-17-R11-CANDIDATE`；局部软件决定的采用不把整份映射重新标为FROZEN。JSON记当前Mapping文件SHA256及Calculator版本，测试使用固定预期，预期不从运行结果生成。
 
@@ -47,17 +47,17 @@ G01.H另以3GJ×.03tC/GJ×44/12=.33验证Calculator独立热量路径。当前v1
 | G05 | 独立已知焓、实测/缺省因子、内部已计燃料不重复、官方物性点及产品域 | .308/.224；官方物性容差只核参考有效位，不用于业务判定 |
 | G06 | 因子自身期间、实施日提醒、非化石证明边界、表5明确身份 | 精选既有来源/期间/冻结身份回归，方法名列JSON |
 | G07 | 非法参数零新增、缺失与不涉及、外部补充空/零/正值 | Mapping VAL/POL及既有正式入口回归，方法名列JSON |
-| G08 | G01实际Qt控件输入、v11工作簿、输入语义/来源/方法对账、项目保存重开、预览零Record、重复成功追加、冻结Record/Word | 独立专项runner，保留来源语义exact断言；FCh元数据差异使本组FAIL，不以数值相同替代完整parity |
+| G08 | G01实际Qt控件输入、v11工作簿、输入语义/来源/方法对账、项目保存重开、预览零Record、重复成功追加、冻结Record/Word | 独立专项runner，保留来源语义exact断言；e0582da时FCh来源FAIL保留；修复后完整exact语义复验PASS，非原生Office证据 |
 
 JSON的 `existing_tests` 明确列出复用方法，专项验收按这些完整方法名单独执行；导入失败或方法不存在必须失败，不跳过。新模块只含6项新Golden方法，不向全量discover重复添加既有用例。G08位于 `docs/rs04/acceptance_g08.py`，不会将已知Gate失败带入普通全量回归。业务语义比较保留数值、单位、来源类型、方向、方法及监测覆盖，真实Catalog factor_id不忽略；仅生成ID及GUI控件/Excel单元格定位分别保留为渠道provenance。材料对照的是标准化业务语义，不能声称原始Canonical字节一致。Qt离屏不替代原生Office或鼠标/IME/DPI验收。
 
-### G08 已发现的来源差异（未修生产）
+### G08历史来源失败与修复复验
 
-同一烟气FCh=.02tC/GJ，GUI生成 `STANDARD_DEFAULT`，Excel生成 `USER_DEFINED`，两者都没有绑定factor_id。这是实质来源元数据差异，不能按渠道生成ID忽略，也不能据数值相同判来源parity通过。GUI从 `_fume_segment_inputs` 调 `_process(..., FumeIncinerationInput, row)`，标量FCh经 `FumeIncinerationInput.__post_init__` 的 `_coerce_parameter` 默认来源；Excel `_parse_fumes` 经 `_factor_cell` 采用用户值。定位：`packages/ui/carbon_material_page.py`、`packages/standards/carbon_material.py`、`packages/excel/appendix_b.py`。该项是实现缺陷候选，不是新标准疑义，不新增Standard Issue或改标准解释。
+同一烟气FCh=.02tC/GJ，GUI生成 `STANDARD_DEFAULT`，Excel生成 `USER_DEFINED`，两者都没有绑定factor_id。这是e0582da时点的实质来源元数据差异，不能按渠道生成ID忽略，也不能据数值相同判来源parity通过。GUI从 `_fume_segment_inputs` 调 `_process(..., FumeIncinerationInput, row)`，标量FCh经 `FumeIncinerationInput.__post_init__` 的 `_coerce_parameter` 默认来源；Excel `_parse_fumes` 经 `_factor_cell` 采用用户值。定位：`packages/ui/carbon_material_page.py`、`packages/standards/carbon_material.py`、`packages/excel/appendix_b.py`。该项是实现缺陷候选，不是新标准疑义，不新增Standard Issue或改标准解释。
 
-最小复现是本G01全源样例中的单烟气段（1000/10/30/.02/98%、2025完整年）：GUI实际控件组装 `_input` 与v11 B.6回导，分别检查 `fume_segments[0].measurements.fch.source_kind`。专项runner完成项目、记录和冻结报告测试后，仍以原始exact语义差异断言正式FAIL。禁止以负向差异断言将该组改报PASS。
+最小复现是本G01全源样例中的单烟气段（1000/10/30/.02/98%、2025完整年）：GUI实际控件组装 `_input` 与v11 B.6回导，分别检查 `fume_segments[0].measurements.fch.source_kind`。e0582da时专项runner完成项目、记录和冻结报告测试后，以原始exact语义差异断言正式FAIL。禁止以负向差异断言将该组改报PASS。
 
-另保留热力原始差异：边界外购热两渠道同为OUTSIDE，但供热燃料声明GUI=False、Excel=None；输出热力GUI为OUTSIDE/False，Excel为UNCONFIRMED/None。外购已明确边界外，输出不要求购入热源资格，这些字段在相应路径不承担同一资格门槛；本轮只列适用性说明，不静默归一或改写原始值，完整差异仍随来源断言报告。
+e0582da样例另保留热力原始差异：边界外购热两渠道同为OUTSIDE，但供热燃料声明GUI=False、Excel=None；输出热力GUI为OUTSIDE/False，Excel为UNCONFIRMED/None。外购已明确边界外，输出不要求购入热源资格，这些字段在相应路径不承担同一资格门槛；后续核对确认两渠道样例没有录入相同J/K声明，故只把工作簿购入/输出均明确填边界外/未计入以匹配GUI；没有改生产或exact断言。原空白解析仍保持None、输出空边界仍UNCONFIRMED，4/4 importer核验见[热力声明证据](heat-declarations-verification.json)。
 
 ### G04 单日的精确参考与声明Profile结果
 
@@ -77,4 +77,16 @@ JSON的 `existing_tests` 明确列出复用方法，专项验收按这些完整�
 
 最终G08专项命令：`python docs/rs04/acceptance_g08.py -v`，`g08-source-fail-final.log`，**1项、0通过/1失败、37.235s、exit1**。该次已实际完成GUI/Excel十源与三总量exact、三条Record状态、项目保存重开、预览不新增、两次Excel成功追加、全部历史快照/资格与ReportModel相等、禁止当前Calculator/Resolver/整个Catalog连接情况下Word渲染；随后最后的来源语义断言正式失败。普通六项成功不能覆盖本失败。
 
-中间的 `g08-acceptance-final.log` 保留验收脚本拦截不存在的Catalog方法导致ERROR；已修成实际 `_connection` 防线。`golden-final-attempt.log`、`parity-quantity-retry.log`及`parity-semantic-diff.log`分别保留字段/测试单位投影退修与真实来源差异首次完整诊断；没有覆盖旧失败。未执行全量回归、GitHub Actions、原生Office及Release门禁；本轮没有生产修复，G08与Gate继续失败/阻塞。
+中间的 `g08-acceptance-final.log` 保留验收脚本拦截不存在的Catalog方法导致ERROR；已修成实际 `_connection` 防线。`golden-final-attempt.log`、`parity-quantity-retry.log`及`parity-semantic-diff.log`分别保留字段/测试单位投影退修与真实来源差异首次完整诊断；没有覆盖旧失败。上述为e0582da候选验收时点：当时未执行全量回归、GitHub Actions、原生Office及Release门禁，未修生产，G08失败。后续最小来源修复与当前自动化结果见下节，不反写历史。
+
+## 来源修复后的最终自动化复验
+
+沿用既有来源策略：P04A-FCH没有已采用的目录缺省绑定或来源选择器；新GUI输入显式USER_DEFINED，Excel保留用户输入来源和原提醒，不因与C.1焦油值同值取得官方身份。新回归验证`.02`和恰等C.1焦油`.022`都无factor/source/version身份；缺失仍缺失、错误零Record。未改Domain默认、公式、Calculator/算法版本、正式数值、热力生产或历史Record/Word。
+
+根既有Python3.12.14、隔离worktree、进程TMP/TEMP=tmp/rs04-fume-fix/temp、QT offscreen，沙箱外本地执行：`python -m unittest tests.test_rs04_fume_sources tests.test_b_fume_chain tests.test_rs04_golden -v`，27/27（来源2、既有烟气链19、Golden6），202.596s、exit0，原日志tmp/rs04-fume-fix/targeted-final.log。`python docs/rs04/acceptance_g08.py -v`，1/1、52.757s、exit0，原日志tmp/rs04-fume-fix/g08-final.log。原`assertFalse(differences,repr(differences))`保留；仅结果打印按真实差异动态表述，不改exact要求。
+
+两组与此前101及六项Golden有覆盖重叠，不累计全量。e0582da的1失败/37.235s及原日志不抹去，修复后结果不能反写历史。用户恢复后的[原生最终回执](native/2026-11-18-native.md)仅两项限定PASS（源码导航、Excel读取），其余NOT_RUN；0Record、无原生保存副本，WPS缺失；完整Gate BLOCKED，自动化PASS不代替它，完整RS04不据本组自动宣布PASS或SUPPORTED。
+
+当前来源修复代码及测试本地提交`92aa10b7ba5da899390f8eac4564ab600856bf32`；定向测试在随后提交相同内容的工作树执行，不称新GitHub CI。
+
+原生剩余项需要可获取图像/可靠焦点的Windows会话或人工操作回执，以及WPS环境；无需再次CU授权。独立复核未发现其他明确RS04硬前置；真实企业/许可/干净机/正式发布与全量Release归RS05，中央Excel Numeric OPEN/PARTIAL与GAP009不另作为新阻塞。RS05未启动。

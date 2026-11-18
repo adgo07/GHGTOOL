@@ -1,6 +1,6 @@
 # GB/T 32151.34—2024 Core Function Check
 
-更新：2026-11-18，当前验收盘点进行中。当前矩阵同步已合并实施事实，测试列为可执行证据入口，不代表本轮已执行或阶段PASS。RS01～RS03剩余出口先验，再判RS04；不进入RS05，不宣布SUPPORTED。历史2026-10-04 B1/B2/RS02原字节报告保存在[历史原件](../../docs/rs04/history/GB_T_32151_34_2024_CORE_CHECK.md)，旧关闭结论与provenance debt保留。
+更新：2026-11-18，当前验收盘点已有结论：自动化通过、原生缺项。当前矩阵同步已合并实施事实，测试列为可执行证据入口，不代表本轮已执行或阶段PASS。RS01～RS03剩余出口先验，再判RS04；不进入RS05，不宣布SUPPORTED。历史2026-10-04 B1/B2/RS02原字节报告保存在[历史原件](../../docs/rs04/history/GB_T_32151_34_2024_CORE_CHECK.md)，旧关闭结论与provenance debt保留。
 
 当前口径以[当前Mapping](GB_T_32151_34_2024_MAPPING.md)中已批准并已接管的子集、[标准问题台账](../../STANDARD_ISSUES_REGISTER.md)及[渠道盘点](../../docs/architecture/business-rules/CONSUMER_INVENTORY.md)对账；完整R11仍为CANDIDATE，不冒称新冻结。下文第1/2节与RS02历史说明记录当时落地，涉及旧R6查表/证明硬门槛之处只作历史；当前实施以下方矩阵及本段为准。自动热焓现用PR52固定CoolProp/IF97（Issue017/019），旧C.4/C.5只作历史、不回退；材料逐角色018、烟气监测段020、脱硫批次009、非化石证据014非阻断、外部CO₂补充016/PR53独立于ES/EI/ET。
 
@@ -111,4 +111,4 @@ Matrix保留原26条款覆盖行；其中Excel行已同步当前实现及未闭�
 
 本轮本地样例与原生操作、Golden覆盖及未执行门禁由docs/rs04和当前IMPLEMENTATION_REPORT登记；测试入口存在、历史CI通过和分段已合并均不自动构成完整标准正式支持。当前标准仍PARTIAL / NOT SUPPORTED。
 
-本轮最终验收：新增Golden6/6；独立G08来源语义1失败且原生NOT_RUN，RS04 Gate BLOCKED。详见[本轮实施报告](../../IMPLEMENTATION_REPORT.md)；测试入口存在及旧关闭结论不替代当前Gate。
+e0582da历史验收：Golden6/6，G08来源1失败及原生NOT_RUN已保留。本次GUI/Excel填写FCh来源修复后最终27/27、G08原exact断言1/1通过；热力只修同声明夹具，原空白语义不变。恢复后原生仅源码导航/Excel读取两项限定通过，其余NOT_RUN（0Record/无另存/WPS未发现），完整RS04 Gate BLOCKED；RS05未启动。详见[本轮实施报告](../../IMPLEMENTATION_REPORT.md)；测试入口存在及旧关闭结论不替代当前Gate。

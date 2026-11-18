@@ -1,7 +1,7 @@
 # GHGTOOL 参考标准与产品成熟路线
 
 状态：**CURRENT ROADMAP — 本仓唯一当前产品级后续路线**
-最后更新：2026-11-18（PR63/PR64已合并；状态同步完成；原生未执行/G08来源差异使RS04 Gate BLOCKED）
+最后更新：2026-11-18（PR63/PR64已合并；状态同步完成；G08来源修复自动化通过；原生缺项使RS04 BLOCKED）
 Module ID：`qz.carbon_accounting`
 当前 Reference Standard：`GB/T 32151.34—2024`（本仓当前称“炭素材料生产企业核算模块”，准确标准元数据以正式标准目录为准）
 通用规则层：`GB/T 32150—2025`
@@ -353,10 +353,10 @@ RS05 PASS 后才允许把 `GB/T 32151.34—2024` 标记为当前软件的正式�
 
 ## 8. 当前阶段与下一步
 
-- 2026-11-18用户已授权前三步：同步治理状态、补做实际使用验收、RS04 Golden / Formal Support Candidate Gate。本轮状态同步完成；原生未执行且G08来源语义失败，RS04 Gate BLOCKED，先闭RS01～RS03剩余出口；不进入RS05，不宣布正式Release或SUPPORTED。
+- 2026-11-18用户已授权前三步：同步治理状态、补做实际使用验收、RS04 Golden / Formal Support Candidate Gate。状态同步完成；G08来源修复后自动化通过，恢复后原生仅导航/Excel读取限定通过，其余NOT_RUN，先闭RS01～RS03原生出口再独立验收；不进入RS05，不宣布正式Release或SUPPORTED。
 - PR53外部补充、后续性能/交付及新建核算UI已分段合并；PR63、PR64已合并，当前没有待合并PR。旧“待PR63 CI/合并”不再是下一步，历史实施报告保存在docs/rs04/pr63-implementation-history.md。
 - PR63既有同head GitHub Actions全量1156/1156、Standalone22/22成功；准确head/run见当前TASK_STATE/IMPLEMENTATION_REPORT。这是既有GitHub证据，不是本轮本地全量。
-- 本轮隔离合成QA与6项独立Golden已执行；G08保存恢复/追加Record/冻结Word链完成后，FCh来源exact断言失败。原生桌面/当前v11保存回导仍NOT_RUN。独立预期来自批准Mapping和人工计算，不能由Calculator反造真值。
+- 本轮隔离合成QA与6项独立Golden已执行；e0582da时G08来源exact失败保留，最小来源修复及同声明夹具后27/27与G08 1/1通过；原生导航及v11部分读取通过，0Record/无原生另存副本，保存回导等仍NOT_RUN。独立预期来自批准Mapping和人工计算，不能由Calculator反造真值。
 - 中央Excel Numeric交换规则继续OPEN / PARTIAL；真实企业样例、人工DPI/多屏、干净目标机、全产品许可与正式Release按实际证据保留缺项。原生/离屏、本地/CI证据分列，不以合成或开发机验证替代企业与干净机验收。
 
 ## 9. 相关治理登记项的归属
@@ -398,4 +398,4 @@ Owner批准V1.2及后续V2作为既有RS01/RS02/RS03路线内实施输入。A/�
 
 2026-10-25新建核算UI内部工作包：在PR60依赖基线上独立实施，现随PR63整合已合并PR62/PR64，不新增产品阶段。Owner产品意图为今后各标准提供独立外部CO₂软件补充入口；当前只调整既有炭素模块第九入口，不能据此实现其他七项标准规则、自动纳入ES/EI/ET或宣布SUPPORTED。后续标准仍受RS06+及逐标准整理/设计/实现/验收门禁约束。
 
-当前后续优先级：先按既有来源策略修GUI/Excel FCh来源元数据并重跑G08；用户明确恢复CU后补原生验收；随后RS04独立验收。标准状态及RS05出口不变。
+当前后续优先级：来源元数据修复及G08复验已通过；提供可靠图像/焦点的Windows会话或人工回执及WPS环境补原生缺项，再RS04独立验收；无需再次CU授权。标准状态及RS05出口不变。

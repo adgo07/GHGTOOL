@@ -1,12 +1,32 @@
-# 状态同步、实际使用验收及RS04 Golden执行报告
+# RS04来源缺陷修复与同输入自动化复验报告
 
-2026-11-18，结论：**RS04 Gate BLOCKED**。步骤1状态同步完成；步骤2原生验收未执行；步骤3候选验证已执行，新增Golden6/6通过，G08来源exact对账1失败。RS05未启动。本轮未改生产代码、算法、来源策略或标准解释，停止等待独立验收与后续修复工作包。
+2026-11-18。e0582da验收发现的P04A FCh来源缺陷已最小修复，同输入G08完整exact自动化复验通过。用户恢复后的原生补验已有回执，两项限定通过，其余NOT_RUN；完整RS04 Gate BLOCKED，RS05未启动，不宣布SUPPORTED或Release。
 
 ## 平台 / Contract预检查
 
-业务仓基线`1b37e391ec41720e743510e68347fa2d21d160f1`，origin已核adgo07/GHGTOOL并fetch，隔离分支codex/rs04-acceptance-closeout。locked central `ee5feb0cc34dbd99790500fadd0c4c932e202a20`保持；Architecture V2.1、Numeric v1/Profiles/Conformance为已采用Frozen。MUST保持分层、declared-profile consistency、ambient independence、项目p40/ROUND_HALF_UP、full-value exact、GUI/Excel同核、可变Project与不可变Record分离。MUST NOT自动升级Frozen、用显示修约或epsilon判业务、报告重算历史或本地冻结公共Excel交换规则。项目Numeric差异为ALLOWED PROJECT DIFFERENCE；无需改中央Contract，中央Excel Numeric仍OPEN/PARTIAL。
+修复从e0582da19f50e20629586dc70bf58b2caffd115f开始；代码与测试已本地提交`92aa10b7ba5da899390f8eac4564ab600856bf32`，测试先在随后同内容提交的工作树执行；origin已核adgo07/GHGTOOL，沿用隔离分支codex/rs04-acceptance-closeout。locked central ee5feb0cc34dbd99790500fadd0c4c932e202a20、Architecture V2.1、Numeric v1/Profiles/Conformance不变。保持分层、declared-profile consistency、ambient independence、项目Decimal40/HALF_UP、full-value exact、GUI/Excel同核、可变Project与不可变Record分离；不以epsilon或显示修约判业务、不自动升级Frozen、不私自冻结Excel交换规则。中央Excel Numeric仍OPEN/PARTIAL；无需改中央Contract。相关015/016/017/018/020既有解释不变，来源缺陷为LOCAL DEFECT，无新增标准解释。
 
-相关Standard Issue015/016/017/018/020及既有批准解释沿用，本轮无新解释。FCh来源差异是本轮验收发现的实现缺陷候选，修复前须核既有来源策略，不把两入口任选一方当标准事实。
+## 修复与保护范围
+
+GUI `_process`为烟气填写FCh显式创建USER_DEFINED参数，无factor/source/version目录身份；Excel `_parse_fumes`明确相同语义并删除孤立_factor_cell，保留原警告代码、原文、位置和label。P04A无已采用默认绑定，输入恰与C.1焦油`.022`相同也不授予官方身份。Domain默认、公式、Calculator/算法版本、数值求值顺序、热力生产与历史Record/Word均未改；新记录来源将如实冻结用户填写值及提醒。
+
+G08热力差异经核实为样例未作同一声明：GUI默认OUTSIDE/False，原Excel购入K空、输出J/K空。只修合成工作簿为购入/输出均明确J边界外/K未计入，原exact断言完整保留。真实importer四例确认原空K仍None、输出空J仍UNCONFIRMED，不统一生产默认或改写草稿；见[热力证据](docs/rs04/heat-declarations-verification.json)。
+
+## 本地测试及失败历史
+
+所有命令使用根既有.venv Python3.12.14、cwd隔离worktree，进程TMP/TEMP隔离。Qt组沙箱内DLL初始化受限，最终同解释器沙箱外offscreen执行，未改依赖。
+
+| 命令/范围 | 真实结果 | 原始日志 |
+|---|---|---|
+| `python -m unittest tests.test_rs04_fume_sources -v` 初始定向 | 2/2，30.644s、exit0 | tmp/rs04-fume-fix/sources-initial.log |
+| `python -m unittest tests.test_rs04_fume_sources tests.test_b_fume_chain tests.test_rs04_golden -v` 最终 | 27/27（来源2+烟气链19+Golden6），202.596s、exit0 | tmp/rs04-fume-fix/targeted-final.log |
+| `python docs/rs04/acceptance_g08.py -v` 最终 | 1/1，52.757s、exit0 | tmp/rs04-fume-fix/g08-final.log |
+| v11热力显式/空白四例importer检查 | 4/4、exit0；空白仍None | tmp/rs04-heat-declarations/verify.log |
+| 前轮6核心模块回归 | 101/101，17.163s、exit0 | tmp/rs04-regression/core-regression.log |
+| e0582da新增Golden最终 | 6/6，5.294s、exit0 | tmp/rs04-golden/golden-six-final.log |
+| e0582da G08来源失败 | 1项0通过/1失败，37.235s、exit1 | tmp/rs04-golden/g08-source-fail-final.log |
+
+以上重叠不累计为唯一用例数或全量。原G08 exact语义断言未删改；最终十源分项/总量、状态、来源/方向/方法/覆盖、项目恢复、预览零Record、三条不同追加Record、冻结快照/资格及禁止Calculator/Resolver/Catalog后的Word回放均通过。旧失败、环境/夹具失败和临时17项等见[Golden记录](docs/rs04/GOLDEN_CASES.md)，不重标历史。前轮环境18固定distribution一致，但pip check因无pip失败的事实保留。未运行新CI、本地全量、build或RS05。
 
 ## 状态同步与历史证据
 
@@ -14,57 +34,34 @@
 
 PR63报告原17500字节存档：[历史报告](docs/rs04/pr63-implementation-history.md)，SHA256 `3774dca84e7b3f496225c87128427fcc71d458e754178e7733a5d248fd90ac3e`。CORE_CHECK原17070字节SHA256 `1d821bfcf5740ac7d32dd8dbcafd3f8fb6f8b6006a057720e16dd44b1cb60ad1`；GAPS原7573字节SHA256 `3112fb5af0be1a95bbb095290bd8e94dcfe69c83401020d3a081effbd96cab9a`，见[历史目录](docs/rs04/history/)。root使用git rev-parse HEAD:原路径与git hash-object --path=原路径 历史副本核三组Git规范内容一致、全exit0；对象分别c21ed92cbc5584ba375129d7d9ae0e86ccb677b5 / f3036d8415f0954e828ed83b8c938619a4c41952 / 6077c59a23dd9014f0a6d7961f108d5e8caef9da。Git规范内容与原磁盘byte SHA分列；此前Python subprocess独立核验挂起后中断exit1，未当作通过。
 
-## 本轮本地验证
+## 先前验收报告与样例
 
-根既有忽略环境Python3.12.14 x64；requirements-build的18个固定distribution版本18/18一致。`python -B -m pip check`1次失败：环境无pip模块，未安装/改依赖。以下python均明确使用该已核解释器、cwd隔离worktree；不把组间重叠累计成全量。
+[e0582da完整验收报告](docs/rs04/history/e0582da-acceptance-report.md)保留来源失败、原生停止、样例/安全拒绝及前轮命令，不以本次修复回写它。合成QA母版、样例摘要和可复现生成器见docs/rs04；样例不是企业材料，未触碰用户数据库或参考文件。当前修改无需破坏性迁移，不改Frozen lock。
 
-| 命令/范围 | 实际结果 | 原始日志 |
-|---|---|---|
-| `python -B -m unittest tests.test_numeric_contract_v1_adoption tests.test_qzc_n01_c_numeric_unit_pilot tests.test_pr48_mapping_arithmetic tests.test_b_heat_if97 tests.test_b_heat_runtime tests.test_b_fume_segments -v` | 首次101/101，17.163s、wall21.156s、exit0 | tmp/rs04-regression/core-regression.log；[摘要](docs/rs04/core-regression-summary.json) |
-| `python -m unittest tests.test_rs04_golden -v` | 最终新增6/6，5.294s、exit0 | tmp/rs04-golden/golden-six-final.log |
-| `python docs/rs04/acceptance_g08.py -v` | 独立1项0通过/1失败，37.235s、exit1 | tmp/rs04-golden/g08-source-fail-final.log |
-| `git diff --check` | exit0；仅换行提示，无空白错误 | 本轮工具回执 |
+## 原生最终回执及阶段边界
 
-101模块回归对子进程设置已存在tmp/rs04-regression为TMP/TEMP。Golden/G08对子进程设置tmp/rs04-golden/temp和Qt offscreen，沙箱内Qt DLL初始化失败，最终用同解释器沙箱外执行；不改依赖。离屏不替代原生验收。
+用户恢复后的[原生最终回执](docs/rs04/native/2026-11-18-native.md)已取得。两项限定通过：①源码首页经Tab/Space进入新建核算，树出现保存项目/计算并生成记录/燃料开关，焦点企业名称；②Excel16.0.20326.20318实际打开当前v11合成副本受保护视图，AX读到B.5及B.6～B.9/软件补充。只证明导航和读取抽查，不扩大到表单操作或保存回导。
 
-新Golden覆盖完整多源、独立热量路径、材料角色、脱硫批次、监测覆盖及已知焓，固定预期见[Golden证据](docs/rs04/GOLDEN_CASES.md)和conformance JSON。早期夹具/环境失败及临时24项23通过/1错误、17项既有方法运行保留历史，不累计为本轮最终6项结果；失败及修正细节见Golden证据。历史g08-acceptance-final.log的7项/1 mock属性错误不是最终G08来源失败回执，不改报通过。
+其余NOT_RUN：PR63窄窗错误定位/字段整框、鼠标、来源切换、折叠/多条目、中文IME/实际字段输入、原生项目/Record链、Excel保存回导、WPS、Word分页、人工DPI/多屏。具体工具限制为coordinate input geometry unavailable、窗口截图/FrameArrived超时、焦点未可靠转移、Word节点continuation过期。合成输入未获字段值回执；隔离accounting_records只读查询0。960×600仅启动请求，无实测像素/DPI。Word只枚举到受保护视图，未获正文/页数，不计第三项PASS。
 
-## G08验收发现
+Excel已取AX片段未见启用编辑/另存为，无法确认可用保存入口，不等于用户拒绝或全局禁止保存。三个应用均无新保存副本，CU会话已正常总结停止。06仍预操作副本，未重导或冒充回导；WPS在应用/路径/卸载登记未发现。[逐项汇总](docs/rs04/native-acceptance.md)。首次未见顶级提示及physical Escape停止是历史，用户已明确恢复，不再要求再次授权CU。
 
-实际Qt控件与v11整本工作簿均达到固定分项/总量、状态一致；项目保存重开、预览零Record、三条不同成功Record、冻结快照及Word回放先完成。随后原始来源exact断言正式FAIL：同一烟气FCh=.02tC/GJ，GUI来源STANDARD_DEFAULT、Excel来源USER_DEFINED，双方factor_id为None。不能据数值/总量相同隐去来源断言或将整组改PASS。
-
-热力原始False/None及输出边界OUTSIDE_ENTERPRISE/UNCONFIRMED差异也保留，路径适用性说明见Golden证据，不静默归一。后续需按既有来源策略定位GUI `_fume_segment_inputs`/`_process`、Domain `_coerce_parameter`与Excel `_factor_cell`，另开最小实现修复包；本轮不先选择来源真值、不新增标准解释。
-
-## 合成样例与无写保护
-
-[原执行样例摘要](docs/rs04/sample-manifest.json)与[可复现脚本](docs/rs04/prepare_samples.py)。首次通过解释器`-B -c`编译执行tmp/rs04-native/prepare_samples.py；v11空母版原字节SHA256 b1e843a1eb8980c5a9bf4ee11d5b2369abcb89ebf4ca5b8659d8cccaefd166c4。有效预览1/1、负数/公式/文本数字拒绝3/3；四次预览均0Record。明确保存Canonical项目重开相等后，正式Application新增1Record，ET=.308、独立补充20.308断言通过，再从冻结Record渲染合成QA Word；不冒充企业验收。
-
-原运行脚本SHA256 c1ab7b90e69306790fd699f062cd9b8317b4907f19a6a00f03c5eb22aab53577。可复现版随后增加--output-dir、由__file__定位仓根及docs/rs04位置校验、项目导入前非空拒绝；未重新生成样例。首次直接保护检查因sys.path缺根ModuleNotFoundError退出1，仅证明无写；日志sample-guard.log保留。修正后同一命令`python -B docs/rs04/prepare_samples.py --output-dir tmp/rs04-native`明确拒绝exit1，前后全部文件hash相同（初次11个、原生新增副本后12个），原始回执tmp/rs04-regression/sample-guard-rev2.log/json；没有覆写用户或样例数据库。
-
-## 原生NOT_RUN与未闭门禁
-
-详见[原生逐项报告](docs/rs04/native-acceptance.md)。用户没有看到顶级CU授权提示，不等于拒绝权限；随后工具报告physical Escape停止，已停止全部CU。源码pythonw owner mismatch、console绑定授权300s超时；未向GHG窗口输入，无截图。Excel/Word16.0.20326.20318确认安装，启动命令返回0但未核界面；WPS未发现。06工作簿只预操作副本，非原生保存回导。不将工具失败写成产品UI失败。
-
-原生鼠标/IME/当前v11 Excel回导/Word分页/人工DPI等NOT_RUN；真实企业、干净目标机、全产品许可与Release保持OPEN。中央Excel Numeric OPEN/PARTIAL、G08来源语义FAIL和原生未执行共同阻止完整Gate PASS；不宣布SUPPORTED。
-
-## 后续顺序
-
-1. 先核既有来源策略，另开小工作包修GUI/Excel来源元数据一致性并重跑G08；不为凑parity改断言。
-2. 用户明确恢复CU后补原生实际使用，WPS需另具备相应环境；原生停止不等同拒绝授权。
-3. 前置出口闭合后执行RS04独立验收。RS05未启动。本轮验收包供独立复核，未推送或新建PR。
+独立复核对照路线、矩阵及已执行证据，未发现除原生使用/WPS/人工DPI外的其他明确RS04硬前置。中央Excel Numeric仍OPEN/PARTIAL、GAP009仍非阻塞债；真实企业材料、干净Win10/11、完整许可、正式构建发布及全量Release门禁归RS05，不新增为当前RS04阻塞。RS04整体仍BLOCKED，RS05未启动，标准未SUPPORTED。
 
 ## BLOCKED
 
-问题：当前无法满足RS01～RS03剩余实际使用出口及完整RS04验收条件；G08来源元数据exact不一致，原生实际使用未执行。
+问题：自动化来源修复和G08已通过，仍缺可靠原生实际使用、Excel保存回导/WPS、Word分页及人工DPI等出口证据。
 
-证据：独立G08最终1项0通过/1失败、37.235s、exit1，最后来源断言失败；FCh=.02tC/GJ的GUI STANDARD_DEFAULT与Excel USER_DEFINED均无factor_id。原生日志回执为绑定未完成、physical Escape停止；WPS环境未发现。具体见Golden及native-acceptance报告。
+证据：源码导航与Excel读取两项限定PASS，其余NOT_RUN，原生0 Record、无另存副本；最终回执列明图像/几何/焦点及节点读取限制，WPS环境缺失。完整exact G08通过不能替代这些原生操作。
 
-为什么不能按原方案继续：数值/总量通过不能替代来源语义一致，自动化不能替代原生实际使用；不得以删断言、旧CI或未核界面把Gate改判PASS。本轮验收包停止等待独立验收，RS05未启动。
+为什么不能按原方案继续：现有Windows会话无法提供可复核窗口图像及可靠输入焦点，不能将启动/AX读取、预备副本或offscreen替代完整原生验收；不得据此将RS04判PASS或进入RS05。
 
-可选方案A：先按现有来源策略小包修元数据并重跑G08，用户明确恢复CU且具备相应环境后补原生，再独立验收RS04。
+可选方案A：换用能获取窗口图像且焦点可靠的Windows会话，或由人工按场景提供操作/截图/文件回执；具备WPS环境后补齐，再独立验收RS04。
 
-可选方案B：保留当前候选和完整失败/NOT_RUN证据，不推进Gate，不宣称正式支持。
+可选方案B：保留当前自动化已通过和原生有限通过的候选包，缺项继续NOT_RUN，不推进Gate或宣称正式支持。
 
-建议：A。普通Bug修复已有AGENTS §11.1授权，不需重复请求批准；修复须核既有来源策略并保留exact验收断言。
+建议：A。现有验收授权有效，无需再次请求CU授权；若产品出现普通Bug，按已有授权小包修复并复验，不为凑验收改断言。
 
-需要决策的具体问题：用户何时明确恢复CU原生操作；WPS可用验收环境如何提供或安排。用户未见顶级授权提示不等同拒绝授权。
+需要决策的具体问题：可提供的可靠Windows/人工验收会话及WPS环境安排。不是再次请求原生操作授权。
+
+本验收包供独立复核，未推送或新建PR；本轮停止等待独立验收。RS05未启动。
