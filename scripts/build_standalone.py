@@ -18,6 +18,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from packages.application.enterprise_accounting import INDUSTRIES
 from packages.persistence import build_catalog_database
 from packages.reference_data import DEFAULT_SOURCE_PATH
 from scripts.inspect_release import (
@@ -329,11 +330,20 @@ def build_standalone(output_root: str | Path = "dist", *, clean: bool = False) -
             "--collect-data",
             "packages.application.reporting",
             "--add-data",
+            f"{PROJECT_ROOT / 'packages/standards/grid_2015_parameters.json'}{os.pathsep}packages/standards",
+            "--add-data",
+            f"{PROJECT_ROOT / 'packages/standards/energy_gwp_parameters.json'}{os.pathsep}packages/standards",
+            "--add-data",
+            f"{PROJECT_ROOT / 'packages/standards/regional_gwp_parameters.json'}{os.pathsep}packages/standards",
+            "--add-data",
             f"{PROJECT_ROOT / 'migrations'}{os.pathsep}migrations",
             "--add-data",
             f"{catalog_path}{os.pathsep}databases",
             "--add-data",
             f"{translation_path()}{os.pathsep}PySide6/translations",
+            # The enterprise registry resolves these modules through import_module.
+            *(argument for module in sorted({item[1] for item in INDUSTRIES.values()})
+              for argument in ("--hidden-import", "packages.standards." + module)),
             "--hidden-import",
             "CoolProp.CoolProp",
             "--hidden-import",

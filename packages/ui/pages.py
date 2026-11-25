@@ -2117,15 +2117,15 @@ class RecordLibraryPage(BasePage):
         else:
             summary_sections = tuple(
                 section for section in model.sections
-                if section.section_id in {"basic", "b1"}
+                if section.section_id in {"basic", "b1", "enterprise"}
             )
             detail_sections = tuple(
                 section for section in model.sections
-                if section.section_id not in {"basic", "b1"}
+                if section.section_id not in {"basic", "b1", "enterprise"}
             )
             all_tables = tuple(table for section in model.sections for table in section.tables)
             detail_notices = [report_notice] if report_notice else []
-            if not any(section.section_id == "evidence" for section in detail_sections):
+            if model.layout_id != "industry-annual-v1" and not any(section.section_id == "evidence" for section in detail_sections):
                 if states["reporting"] is SnapshotState.LEGACY:
                     detail_notices.append("该历史记录生成时未保存报告信息快照，独立来源证据不可用。")
                 elif states["reporting"] is SnapshotState.CORRUPT:
@@ -3392,6 +3392,9 @@ def create_page(
             icon_directory=icon_directory,
         )
     if route is AppRoute.EXCEL_IMPORT:
+        if standard_id and standard_runtime and standard_runtime.registry.require(standard_id).editor_key=="industry_enterprise":
+            from .enterprise_page import EnterpriseAccountingPage
+            return EnterpriseAccountingPage(standard_runtime,standard_id,route=route,parent=parent,project_service=project_service)
         return ExcelImportPage(
             parent,
             catalog_service=catalog_service,

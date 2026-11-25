@@ -1,0 +1,252 @@
+{
+  "gbt_32151_2_2015": {
+    "header": {
+      "year": "2025",
+      "scope_confirmed": true,
+      "enterprise_name": "合成验收电网",
+      "province": "宁夏",
+      "on_grid_mwh": "1000",
+      "imports_mwh": "120",
+      "exports_mwh": "70",
+      "sales_mwh": "1010",
+      "electricity_factor": "0.25",
+      "factor_source": "合成测试值"
+    },
+    "tables": {
+      "repairs": [
+        {
+          "equipment": "测试检修设备",
+          "capacity_kg": "50",
+          "recovered_kg": "49"
+        }
+      ],
+      "retirements": [
+        {
+          "equipment": "测试退役设备",
+          "capacity_kg": "100",
+          "recovered_kg": "97"
+        }
+      ]
+    },
+    "expected": "105.6"
+  },
+  "gbt_32151_15_2023": {
+    "header": {
+      "year": "2026",
+      "scope_confirmed": true,
+      "enterprise_name": "合成验收企业"
+    },
+    "tables": {
+      "fuel_gas": [
+        {
+          "flow_id": "燃料一",
+          "volume": "4",
+          "carbon": "3",
+          "oxidation_pct": "75"
+        }
+      ],
+      "normal_flare": [
+        {
+          "flow_id": "火炬一",
+          "volume": "2",
+          "carbon": "3",
+          "oxidation_pct": "80",
+          "co2_pct": "10"
+        }
+      ],
+      "batch_catalyst": [
+        {
+          "flow_id": "再生一",
+          "mass": "120",
+          "before_pct": "30",
+          "after_pct": "20",
+          "oxidation_pct": "100"
+        }
+      ],
+      "feed_solid": [
+        {
+          "flow_id": "投入",
+          "direction": "投入",
+          "amount": "20",
+          "carbon": ".6"
+        },
+        {
+          "flow_id": "产品",
+          "direction": "产品",
+          "amount": "15",
+          "carbon": ".5"
+        },
+        {
+          "flow_id": "渣",
+          "direction": "其他输出",
+          "amount": "3",
+          "carbon": ".5"
+        }
+      ],
+      "recovered_co2_liquid": [
+        {
+          "flow_id": "回收一",
+          "mass": "2",
+          "purity_pct": "75"
+        }
+      ],
+      "power_in": [
+        {
+          "amount": "12",
+          "factor": ".25",
+          "source_note": "合成"
+        }
+      ],
+      "heat_out": [
+        {
+          "amount": "10",
+          "factor": ".15"
+        }
+      ]
+    },
+    "expected": "120.554"
+  },
+  "gbt_32151_10_2023": {
+    "header": {
+      "year": "2026",
+      "scope_confirmed": true,
+      "enterprise_name": "合成验收企业",
+      "nitric_activity": "否"
+    },
+    "tables": {
+      "feed_solid": [
+        {
+          "flow_id": "投入",
+          "direction": "投入",
+          "amount": "20",
+          "carbon": ".6"
+        },
+        {
+          "flow_id": "产品",
+          "direction": "产品",
+          "amount": "15",
+          "carbon": ".5"
+        },
+        {
+          "flow_id": "渣",
+          "direction": "其他输出",
+          "amount": "3",
+          "carbon": ".5"
+        }
+      ],
+      "adipic_n2o": [
+        {
+          "flow_id": "己二酸",
+          "production": "2000",
+          "formation": "4",
+          "removal_pct": "75",
+          "use_pct": "80"
+        }
+      ],
+      "recovered_co2_liquid": [
+        {
+          "flow_id": "外供",
+          "use": "外供",
+          "mass": "2",
+          "purity_pct": "75"
+        }
+      ],
+      "power_in": [
+        {
+          "amount": "12",
+          "factor": ".25"
+        }
+      ]
+    },
+    "expected": "1004.5"
+  },
+  "gbt_32151_16_2023": {
+    "header": {
+      "year": "2026",
+      "scope_confirmed": true,
+      "enterprise_name": "合成验收企业"
+    },
+    "tables": {
+      "normal_flare": [
+        {
+          "flow_id": "火炬",
+          "volume": "2",
+          "carbon": "3",
+          "oxidation_pct": "80",
+          "co2_pct": "10",
+          "methane_pct": "50"
+        }
+      ],
+      "well_test_ch4": [
+        {
+          "flow_id": "井放空",
+          "flow": "5000",
+          "hours": "4",
+          "methane_pct": "50"
+        }
+      ],
+      "recovered_ch4": [
+        {
+          "flow_id": "收集",
+          "source_flow": "井放空",
+          "volume": "1",
+          "purity_pct": "50",
+          "already_net": "否"
+        }
+      ],
+      "geologic_co2": [
+        {
+          "flow_id": "注入",
+          "injected": "2",
+          "injected_pct": "90",
+          "purchased": ".5",
+          "purchased_pct": "80"
+        }
+      ]
+    },
+    "expected": "134.408"
+  },
+  "gbt_32151_11_2026": {
+    "header": {
+      "year": "2026",
+      "scope_confirmed": true,
+      "enterprise_name": "合成验收企业",
+      "noncontinuous_annual": "否"
+    },
+    "tables": {
+      "mines": [
+        {
+          "mine_id": "甲",
+          "kind": "井工",
+          "method": "产量因子",
+          "coal": "10000",
+          "ch4_factor": "2",
+          "co2_outburst": "是",
+          "co2_factor": ".05",
+          "post_activity": "有",
+          "post_factor": ".2"
+        },
+        {
+          "mine_id": "乙",
+          "kind": "露天",
+          "method": "产量因子",
+          "coal": "1000",
+          "ch4_factor": "1",
+          "post_activity": "无"
+        }
+      ],
+      "treatment": [
+        {
+          "mine_id": "甲",
+          "flow_id": "供热",
+          "route": "供热",
+          "volume": "1",
+          "methane_pct": "50",
+          "oxidation_pct": "80",
+          "carbon": "3"
+        }
+      ]
+    },
+    "expected": "391.234"
+  }
+}

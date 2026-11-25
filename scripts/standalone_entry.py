@@ -4,7 +4,10 @@ import json
 import argparse
 import sys
 from pathlib import Path
-from apps.carbon_accounting_desktop.app import main
+
+def main():
+    from apps.carbon_accounting_desktop.app import main as desktop_main
+    return desktop_main()
 
 
 def verify_image_resources() -> dict[str, list[int]]:
@@ -44,21 +47,29 @@ def verify_chinese_resources() -> dict:
 
 
 def entry() -> int:
-    if any(flag in sys.argv[1:] for flag in ("--probe-images", "--probe-chinese", "--probe-accounting")):
+    if any(flag in sys.argv[1:] for flag in ("--probe-images", "--probe-chinese", "--probe-accounting", "--probe-industries")):
         parser = argparse.ArgumentParser(description="Isolated standalone diagnostics")
         group = parser.add_mutually_exclusive_group(required=True)
         group.add_argument("--probe-images", type=Path)
         group.add_argument("--probe-chinese", type=Path)
         group.add_argument("--probe-accounting", type=Path)
+        group.add_argument("--probe-industries", type=Path)
+        parser.add_argument("--industry-cases", type=Path)
         args = parser.parse_args()
-        output = args.probe_images or args.probe_chinese or args.probe_accounting
-        from PySide6.QtWidgets import QApplication
-        application = QApplication.instance() or QApplication([])
-        if args.probe_accounting:
-            from scripts.standalone_accounting_probe import verify_accounting
-            result = verify_accounting()
+        if bool(args.probe_industries) != bool(args.industry_cases):
+            parser.error("--probe-industries requires --industry-cases")
+        output = args.probe_images or args.probe_chinese or args.probe_accounting or args.probe_industries
+        if args.probe_industries:
+            from scripts.standalone_industry_probe import verify_industries
+            result = verify_industries(args.industry_cases)
         else:
-            result = verify_image_resources() if args.probe_images else verify_chinese_resources()
+            from PySide6.QtWidgets import QApplication
+            application = QApplication.instance() or QApplication([])
+            if args.probe_accounting:
+                from scripts.standalone_accounting_probe import verify_accounting
+                result = verify_accounting()
+            else:
+                result = verify_image_resources() if args.probe_images else verify_chinese_resources()
         with Path(output).open("x", encoding="utf-8") as stream:
             json.dump(result, stream)
         return 0

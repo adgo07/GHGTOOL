@@ -101,6 +101,10 @@ SNAPSHOT_STATE_LABELS = {
 
 
 def standard_label(standard_id: str) -> str:
+    from packages.application.enterprise_accounting import INDUSTRIES
+    if standard_id in INDUSTRIES:
+        part,version=standard_id.split("_")[-2:]
+        return f"GB/T 32151.{part}—{version} {INDUSTRIES[standard_id][0]}"
     return STANDARD_LABELS.get(standard_id, "标准名称未记录")
 
 

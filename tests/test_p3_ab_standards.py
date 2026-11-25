@@ -142,7 +142,7 @@ class P3ABStandardsTests(unittest.TestCase):
         self.assertIsNone(page.findChild(type(page.status_filter), "standardIndustryFilter"))
         self.assertIsNone(page.findChild(type(page.status_filter), "standardYearFilter"))
         self.assertEqual(page.status_filter.count(), 5)
-        self.assertEqual(table.rowCount(), 9)
+        self.assertEqual(table.rowCount(), 19)
         # Compact views keep a readable name and scroll locally; the separate
         # narrow/wide regression verifies Stretch returns when space permits.
         self.assertGreaterEqual(table.columnWidth(1), 240)

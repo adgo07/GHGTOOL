@@ -1,0 +1,91 @@
+{
+  "asset_version": "GBT32151-2024-REGIONAL-GWP.1",
+  "standards": {
+    "gbt_32151_22_2024": {
+      "source_id": "SRC-32151-22-2024",
+      "standard_number": "GB/T 32151.22—2024",
+      "version": "2024",
+      "official_url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=83C511C0269E2F0077C67247AE6524D6",
+      "parameters": [
+        {
+          "gas_id": "CH4",
+          "value": "27.9",
+          "unit": "tCO₂e/tCH₄",
+          "status": "DEFAULT",
+          "sources": [
+            "enteric",
+            "manure_ch4"
+          ],
+          "location": "5.2.3.1 式（5）及5.2.4.1 式（9）；PDF第14～15页，印刷第6～7页"
+        },
+        {
+          "gas_id": "N2O",
+          "value": "273",
+          "unit": "tCO₂e/tN₂O",
+          "status": "DEFAULT",
+          "sources": [
+            "manure_n2o"
+          ],
+          "location": "5.2.5.1 式（11）；PDF第16页，印刷第8页"
+        },
+        {
+          "gas_id": "CH4",
+          "value": "27.9",
+          "unit": "tCO₂e/tCH₄",
+          "status": "REQUIRED",
+          "sources": [
+            "biogas_self",
+            "biogas_supplied"
+          ],
+          "location": "5.2.6.1 式（15）（16）变量定义；PDF第17页，印刷第9页"
+        }
+      ]
+    },
+    "gbt_32151_23_2024": {
+      "source_id": "SRC-32151-23-2024",
+      "standard_number": "GB/T 32151.23—2024",
+      "version": "2024",
+      "official_url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=D12A8B8B3B67663527FD54DE6B2CCD12",
+      "parameters": [
+        {
+          "gas_id": "CH4",
+          "value": "25",
+          "unit": "tCO₂e/tCH₄",
+          "status": "DEFAULT",
+          "sources": [
+            "rice"
+          ],
+          "location": "5.2.3.1 式（5）；PDF第14页，印刷第6页"
+        },
+        {
+          "gas_id": "N2O",
+          "value": "298",
+          "unit": "tCO₂e/tN₂O",
+          "status": "DEFAULT",
+          "sources": [
+            "fertilizer"
+          ],
+          "location": "5.2.4.1 式（6）；PDF第14页，印刷第6页"
+        }
+      ]
+    },
+    "gbt_32151_25_2024": {
+      "source_id": "SRC-32151-25-2024",
+      "standard_number": "GB/T 32151.25—2024",
+      "version": "2024",
+      "official_url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=4987B0E1F153813A2FDB99DC993F91DE",
+      "parameters": [
+        {
+          "gas_id": "CH4",
+          "value": "27.9",
+          "unit": "tCO₂e/tCH₄",
+          "status": "REQUIRED",
+          "sources": [
+            "wastewater"
+          ],
+          "location": "5.2.4.1 式（6）变量定义；PDF第15页，印刷第7页"
+        }
+      ]
+    }
+  }
+}

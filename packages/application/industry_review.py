@@ -1,0 +1,26 @@
+"""Look up verified subcalculations by the edition selected in the catalog."""
+from functools import lru_cache
+
+from packages.standards.industry_formula import Formula
+
+
+@lru_cache(maxsize=1)
+def _index() -> dict[str, tuple[Formula, ...]]:
+    from packages.standards.industry_energy import FORMULAS as energy
+    from packages.standards.industry_existing import FORMULAS as existing
+    from packages.standards.industry_regional import FORMULAS as regional
+
+    result = {}
+    for collection in (existing, energy, regional):
+        for standard, formulas in collection.items():
+            if standard in result or len({item.key for item in formulas}) != len(formulas):
+                raise ValueError("行业分项或标准重复登记。")
+            for item in formulas:
+                if len({field.key for field in item.fields}) != len(item.fields):
+                    raise ValueError("分项输入字段重复登记。")
+            result[standard] = tuple(formulas)
+    return result
+
+
+def formulas_for(standard_id: str) -> tuple[Formula, ...]:
+    return _index().get(standard_id, ())

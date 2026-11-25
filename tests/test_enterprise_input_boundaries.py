@@ -1,0 +1,51 @@
+"""Annual industry templates preserve raw precision, edition and declared fields."""
+import io
+from pathlib import Path
+import tempfile
+import unittest
+from zipfile import ZipFile
+
+from openpyxl import load_workbook
+
+from packages.application.enterprise_accounting import EnterpriseCalculator, EnterpriseInput, industry_module
+from packages.application.enterprise_workbook import read_enterprise_template, write_enterprise_template
+
+GRID = "gbt_32151_2_2015"
+
+
+class EnterpriseInputBoundaries(unittest.TestCase):
+    def test_native_excel_numeric_lexeme_survives_form_input(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "模板.xlsx"
+            spec = industry_module(GRID).FORM_SPEC
+            write_enterprise_template(path, GRID, spec)
+            book = load_workbook(path)
+            sheet = book["企业信息"]
+            for row in sheet.iter_rows():
+                if "年平均供电排放因子" in str(row[0].value):
+                    sheet.cell(row[0].row, 2, 123456789)
+                    break
+            book.save(path)
+            book.close()
+            precision_example = b"0.12345678901234567890123456789"
+            raw = io.BytesIO(path.read_bytes())
+            with ZipFile(raw) as original, ZipFile(path, "w") as updated:
+                for member in original.infolist():
+                    data = original.read(member)
+                    if member.filename == "xl/worksheets/sheet1.xml":
+                        self.assertIn(b"<v>123456789</v>", data)
+                        data = data.replace(b"<v>123456789</v>", b"<v>" + precision_example + b"</v>")
+                    updated.writestr(member, data)
+            header, _ = read_enterprise_template(path, GRID, spec)
+            self.assertEqual(header["electricity_factor"], precision_example.decode("ascii"))
+            with self.assertRaisesRegex(ValueError, "版本"):
+                read_enterprise_template(path, "gbt_32151_1_2015", spec)
+
+    def test_undeclared_input_cannot_silently_disappear(self):
+        for header, tables in (({"other_activity": 10}, {}), ({}, {"unknown": []}),
+                               ({}, {"repairs": "10"}), ({}, {"repairs": [{"unknown": 1}]})):
+            with self.subTest(header=header, tables=tables):
+                value = EnterpriseInput.make(GRID, "annual", header, tables)
+                outcome = EnterpriseCalculator(GRID).calculate(value)
+                self.assertTrue(outcome.blocked)
+                self.assertIsNone(outcome.record)

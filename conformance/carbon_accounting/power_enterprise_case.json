@@ -1,0 +1,40 @@
+{
+  "case_id": "power-monthly-ash-mixed-purchases",
+  "standard": "GB/T 32151.1—2015",
+  "description": "合成企业两个用煤月份，另有辅助燃油、化石气、两批脱硫和两个购电点。同期外售电量和非发电活动不抵减发电标准内结果。测试因子均为合成值。",
+  "payload": {
+    "year": 2025,
+    "enterprise_name": "合成发电企业",
+    "scope_confirmed": true,
+    "fuel": [
+      {"id": "coal-a", "label": "一号锅炉", "method": "measured_coal",
+       "months": [{"month": 1, "quantity": "20", "ncv": "20", "element_pct": "60"},
+                  {"month": 2, "quantity": "20", "ncv": "30", "element_pct": "60"}],
+       "slag_t": "2", "slag_pct": "15", "fly_ash_t": "3", "fly_ash_pct": "9", "collection_pct": "90"},
+      {"id": "oil-b", "label": "辅助燃油及厂内车用油", "method": "annual_solid", "quantity": "10", "ncv": "12",
+       "carbon_per_gj": "0.025", "oxidation_pct": "100"},
+      {"id": "gas-c", "label": "混烧单元的化石气组分", "method": "annual_gas", "quantity": "2", "ncv": "360",
+       "carbon_per_gj": "0.0125", "oxidation_pct": "100", "source_note": "仅化石部分"}
+    ],
+    "desulfurization": [
+      {"id": "ca", "label": "一月钙质脱硫剂", "quantity": "12", "purity_pct": "80", "factor": "0.45", "conversion_pct": "95"},
+      {"id": "mg", "label": "二月镁质脱硫剂", "quantity": "3", "purity_pct": "90", "factor": "0.55", "conversion_pct": "80"}
+    ],
+    "purchased_power": [
+      {"id": "grid-a", "label": "购电点甲", "quantity": "30", "factor": "0.4", "region": "西北"},
+      {"id": "grid-b", "label": "购电点乙", "quantity": "20", "factor": "0.4", "region": "西北"}
+    ],
+    "sold_power_mwh": "300",
+    "other_activity_note": "另有边界外兼营产品"
+  },
+  "expected": {
+    "coal_month_energy_gj": ["400", "600"],
+    "annual_coal_energy_gj": "1000",
+    "annual_ncv_gj_per_t": "25",
+    "annual_cc_tc_per_gj": "0.024",
+    "annual_oxidation_pct": "97.5",
+    "line_amounts_tco2": {"coal-a":"85.8","oil-b":"11","gas-c":"33","ca":"4.104","mg":"1.188","grid-a":"12","grid-b":"8"},
+    "subtotal_tco2": {"fuel":"129.8","desulfurization":"5.292","purchased_power":"20"},
+    "total_tco2e": "155.092"
+  }
+}
