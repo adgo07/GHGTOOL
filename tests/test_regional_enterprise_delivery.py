@@ -12,7 +12,7 @@ os.environ.setdefault("QT_QPA_PLATFORM","offscreen")
 
 from docx import Document
 from openpyxl import load_workbook
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QTableWidgetItem
 from packages.application.catalog_queries import CatalogQueryService
 from packages.application.enterprise_accounting import COMMON_FIELDS, INDUSTRIES, EnterpriseInput, industry_module
 from packages.application.enterprise_workbook import read_enterprise_template, write_enterprise_template, template_tables
@@ -45,12 +45,6 @@ class RegionalDeliveryTests(unittest.TestCase):
     def test_all_enabled_enterprises_have_an_independent_whole_year_example(self):
         self.assertEqual(set(INDUSTRIES),set(fixtures()))
 
-    def test_each_example_from_excel_and_desktop_through_saved_project_record_and_word(self):
-        cases=fixtures()
-        for sid in INDUSTRIES:
-            with self.subTest(standard=sid), tempfile.TemporaryDirectory() as tmp:
-                self.check_enterprise(sid,cases[sid],Path(tmp))
-
     def check_enterprise(self,sid,case,root):
         spec=industry_module(sid).FORM_SPEC
         expected=Decimal(case["expected"])
@@ -74,8 +68,29 @@ class RegionalDeliveryTests(unittest.TestCase):
         runtime=StandardRuntime(CatalogQueryService.empty(),record_repository=repo)
         page=EnterpriseAccountingPage(runtime,sid,project_service=projects)
         try:
-            page._load(EnterpriseInput.make(sid,page.unit_id,header,tables))
+            for key, edit in page.fields.items():
+                raw = case["header"].get(key, "")
+                edit.setText(("是" if raw else "否") if isinstance(raw, bool) else str(raw))
+            page.confirm.setChecked(case["header"]["scope_confirmed"])
+            for key, rows in case["tables"].items():
+                page.selector.setCurrentIndex(page.selector.findData(key))
+                fields = spec["tables"][key][1]
+                for entry in rows:
+                    target = page.table.rowCount()
+                    page.table.insertRow(target)
+                    for column, (field, _, _) in enumerate(fields):
+                        raw = entry.get(field, "")
+                        text = ("是" if raw else "否") if isinstance(raw, bool) else str(raw)
+                        page.table.setItem(target, column, QTableWidgetItem(text))
             page.preview()
+            manually_entered = page.calculator.calculate(page.canonical())
+            self.assertTrue(manually_entered.successful, manually_entered.problems)
+            self.assertEqual(manually_entered.result.total_amount, expected)
+            page.deleteLater()
+            page = EnterpriseAccountingPage(runtime, sid, project_service=projects)
+            with patch("packages.ui.enterprise_page.QFileDialog.getOpenFileName", return_value=(str(path), "")):
+                page._import()
+            self.assertEqual(page.calculator.calculate(page.canonical()).result.total_amount, expected)
             self.assertEqual(len(repo.list_all()),0)
             self.assertTrue(page.save_project())
             project_id=page.project_id
@@ -106,3 +121,14 @@ class RegionalDeliveryTests(unittest.TestCase):
             page.deleteLater()
             self.app.processEvents()
 
+
+
+def _annual_case(sid):
+    def verify(self):
+        with tempfile.TemporaryDirectory() as directory:
+            self.check_enterprise(sid, fixtures()[sid], Path(directory))
+    return verify
+
+
+for _standard in INDUSTRIES:
+    setattr(RegionalDeliveryTests, "test_annual_" + _standard, _annual_case(_standard))

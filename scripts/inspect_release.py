@@ -26,6 +26,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from scripts.build_environment import validate_build_environment
+from packages.reference_data import DEFAULT_SOURCE_PATH
 from packages.qt_chinese_resource import TRANSLATION_RELATIVE, TRANSLATION_SHA256
 
 APP_EXECUTABLE = "QingzhouCarbonAccounting.exe"
@@ -181,9 +182,9 @@ def _check_catalog(path: Path, issues: list[str]) -> str | None:
                 if catalog_row
                 else {}
             )
-            standard_count = int(
-                connection.execute("SELECT COUNT(*) FROM standard_catalog").fetchone()[0]
-            )
+            packaged_standards = {
+                row[0] for row in connection.execute("SELECT standard_id FROM standard_catalog")
+            }
             table_names = {
                 str(row[0])
                 for row in connection.execute(
@@ -206,8 +207,12 @@ def _check_catalog(path: Path, issues: list[str]) -> str | None:
         )
     if not catalog_metadata.get("data_version"):
         issues.append("catalog data version is empty")
-    if standard_count != 53:
-        issues.append(f"expected 53 catalog standards, found {standard_count}")
+    source = json.loads(DEFAULT_SOURCE_PATH.read_text(encoding="utf-8"))
+    expected_standards = {row["standard_id"] for row in source["standards"]}
+    if packaged_standards != expected_standards:
+        missing = sorted(expected_standards - packaged_standards)
+        unexpected = sorted(packaged_standards - expected_standards)
+        issues.append(f"catalog standard identities differ from canonical source: missing={missing}, unexpected={unexpected}")
     if {"accounting_records", "audit_log"} & table_names:
         issues.append("release catalog contains records tables")
     return metadata.get("schema_version")

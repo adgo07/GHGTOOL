@@ -4,7 +4,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QHBoxLayout,
-    QLabel, QLineEdit, QPushButton, QTableWidget, QTableWidgetItem, QWidget)
+    QLabel, QLineEdit, QMenu, QPushButton, QSizePolicy, QTableWidget, QTableWidgetItem, QToolButton, QWidget)
 
 from packages.application.enterprise_accounting import COMMON_FIELDS, EnterpriseInput, industry_module
 from packages.application.enterprise_workbook import read_enterprise_template, write_enterprise_template
@@ -13,6 +13,24 @@ from .dialogs import InputDialog, MessageBox
 from .pages import BasePage
 from .view_models import AppRoute
 from .industry_review import display_amount
+
+
+class _MultiChoiceMenu(QMenu):
+    """Keep a checkable menu open while the user chooses several sources."""
+
+    def mouseReleaseEvent(self,event):
+        action=self.actionAt(event.position().toPoint())
+        if event.button()==Qt.MouseButton.LeftButton and action and action.isCheckable():
+            action.trigger()
+            return
+        super().mouseReleaseEvent(event)
+
+    def keyPressEvent(self,event):
+        action=self.activeAction()
+        if event.key()==Qt.Key.Key_Space and action and action.isCheckable():
+            action.trigger()
+            return
+        super().keyPressEvent(event)
 
 
 class EnterpriseAccountingPage(BasePage):
@@ -24,7 +42,8 @@ class EnterpriseAccountingPage(BasePage):
         self.standard_id=standard_id
         self.projects=project_service
         self.calculator,self.formal,_=runtime.services(standard_id)
-        self.spec=industry_module(standard_id).FORM_SPEC
+        module=industry_module(standard_id)
+        self.spec=module.FORM_SPEC
         self.project_id=f"project.{uuid4().hex}"
         self.unit_id=f"unit.{uuid4().hex}"
         self.links=()
@@ -33,23 +52,38 @@ class EnterpriseAccountingPage(BasePage):
         self.rows={}
         self.fields={}
         self.add_header(self.spec["title"])
+        self.body_layout.setSpacing(12)
+        self._attach_subcalculations(runtime)
         form=QFormLayout()
+        form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         self.body_layout.addLayout(form)
         for key,label,unit in (*COMMON_FIELDS,*self.spec["headers"]):
             if key=="scope_confirmed":
-                self.confirm=QCheckBox(label,self)
+                self.confirm=QCheckBox("已核对年度边界和全部活动",self)
+                self.confirm.setToolTip(label)
+                self.confirm.setAccessibleDescription(label)
                 self.confirm.toggled.connect(self._clear_result)
                 continue
-            edit=QLineEdit(self)
-            edit.setAccessibleName(label)
+            edit,control,caption=self._header_input(key,label,unit,module)
+            edit.setAccessibleName(caption)
             edit.textChanged.connect(self._clear_result)
             self.fields[key]=edit
-            form.addRow(label+(f"（{unit}）" if unit else ""),edit)
+            field_label=QLabel(caption,self)
+            field_label.setWordWrap(True)
+            field_label.setMaximumWidth(225)
+            field_label.setBuddy(edit)
+            form.addRow(field_label,control)
         tools=QHBoxLayout()
         self.selector=QComboBox(self)
         self.selector.setAccessibleName("活动明细类型")
+        self.selector.setMinimumContentsLength(8)
+        self.selector.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.selector.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Fixed)
         for key,(name,_) in self.spec["tables"].items():
             self.selector.addItem(name,key)
+            self.selector.setItemData(self.selector.count()-1,name,Qt.ItemDataRole.ToolTipRole)
+        tools.addWidget(QLabel("活动明细",self))
         tools.addWidget(self.selector,1)
         self._button(tools,"增加一行",self._add)
         self._button(tools,"删除选中行",self._remove)
@@ -64,10 +98,12 @@ class EnterpriseAccountingPage(BasePage):
         files=QHBoxLayout()
         self._button(files,"新建项目",self.new_project)
         self._button(files,"打开项目",self.show_project_manager)
-        self._button(files,"下载企业模板",self._template)
-        self._button(files,"导入企业模板",self._import)
         self._button(files,"保存项目",self.save_project)
         self.body_layout.addLayout(files)
+        imports=QHBoxLayout()
+        self._button(imports,"下载企业模板",self._template)
+        self._button(imports,"导入企业模板",self._import)
+        self.body_layout.addLayout(imports)
         actions=QHBoxLayout()
         self._button(actions,"预览结果",self.preview)
         self._button(actions,"计算排放量并保存记录",self.calculate)
@@ -80,6 +116,80 @@ class EnterpriseAccountingPage(BasePage):
         self.body_layout.addWidget(self.feedback)
         self._switch()
         self.initial=self.canonical()
+
+    def _attach_subcalculations(self,runtime):
+        from packages.application.industry_review import formulas_for
+        standard=next((row[0] for row in runtime.catalog.search_standards() if row[0].standard_id==self.standard_id),None)
+        if standard is None:
+            return
+        formulas=formulas_for(self.standard_id)
+        if formulas:
+            from .industry_review import IndustryReviewDialog
+            def review():
+                dialog=IndustryReviewDialog(standard,formulas,self)
+                dialog.exec()
+                dialog.deleteLater()
+            self._button(self.header_actions,"分项试算",review)
+
+    def _header_input(self,key,label,unit,module):
+        choices=()
+        if unit=="是/否" or "是或否" in label or "是、否" in label:
+            choices=("是","否")
+        elif "有或无" in label or key=="other_sector_sources":
+            choices=("有","无")
+        if choices:
+            combo=QComboBox(self)
+            combo.setEditable(True)
+            combo.addItems(("",*choices))
+            combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+            caption=label.split("（")[0] if "（" in label else label
+            if "选填" in label:
+                caption+="（选填）"
+            combo.setAccessibleName(caption)
+            return combo.lineEdit(),combo,caption
+        edit=QLineEdit(self)
+        if key not in ("absent_sources","transport_modes"):
+            return edit,edit,label+(f"（{unit}）" if unit else "")
+        if key=="transport_modes":
+            labels=tuple(module.MODE_LABELS.values())
+            caption="运输业务"
+        else:
+            sources=module.sources if hasattr(module,"sources") else module.SOURCE_LABELS
+            labels=("无",*sources.values())
+            caption="已确认不涉及的排放源"
+        control=QWidget(self)
+        layout=QHBoxLayout(control)
+        layout.setContentsMargins(0,0,0,0)
+        layout.addWidget(edit,1)
+        button=QToolButton(control)
+        button.setText("选择")
+        button.setAccessibleName("选择"+caption)
+        button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        menu=_MultiChoiceMenu(button)
+        actions={}
+        def synchronize():
+            selected=set(edit.text().replace("，","、").replace(",","、").split("、"))
+            for name,action in actions.items():
+                action.setChecked(name in selected)
+        def apply(name):
+            if name=="无" and actions[name].isChecked():
+                edit.setText("无")
+                return
+            if name!="无" and actions[name].isChecked() and "无" in actions:
+                actions["无"].setChecked(False)
+            edit.setText("、".join(k for k,a in actions.items() if a.isChecked()))
+        for name in labels:
+            action=menu.addAction(name)
+            action.setCheckable(True)
+            action.triggered.connect(lambda checked=False,name=name:apply(name))
+            actions[name]=action
+        menu.aboutToShow.connect(synchronize)
+        edit.textChanged.connect(synchronize)
+        button.setMenu(menu)
+        layout.addWidget(button)
+        edit.setPlaceholderText("可多选，也可用顿号分隔填写")
+        edit.setToolTip(label)
+        return edit,control,caption
 
     def _button(self,layout,title,callback):
         button=QPushButton(title,self)
@@ -106,6 +216,7 @@ class EnterpriseAccountingPage(BasePage):
         self._capture()
         self.current_table=self.selector.currentData()
         fields=self.spec["tables"][self.current_table][1]
+        self.selector.setToolTip(self.selector.currentText())
         self.table.blockSignals(True)
         try:
             self.table.clearContents()
@@ -117,6 +228,10 @@ class EnterpriseAccountingPage(BasePage):
                 for c,(key,_,_) in enumerate(fields):
                     self.table.setItem(r,c,QTableWidgetItem(str(row.get(key,""))))
             self.table.resizeColumnsToContents()
+            for c in range(len(fields)):
+                item=self.table.horizontalHeaderItem(c)
+                item.setToolTip(item.text())
+                self.table.setColumnWidth(c,min(340,max(100,self.table.columnWidth(c))))
         finally:
             self.table.blockSignals(False)
 
@@ -144,6 +259,8 @@ class EnterpriseAccountingPage(BasePage):
         data=value.unpack()
         for key,e in self.fields.items():
             value_text = data["header"].get(key)
+            if isinstance(value_text,bool):
+                value_text="是" if value_text else "否"
             e.setText("" if value_text is None else str(value_text))
         self.confirm.setChecked(data["header"].get("scope_confirmed") is True)
         self.current_table=None

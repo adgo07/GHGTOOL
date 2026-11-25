@@ -1,4 +1,4 @@
-"""Annual source and unit evidence for all 17 standards from the current domain examples."""
+"""Annual source and unit evidence for all 51 annual industry workflows from the current domain examples."""
 from copy import deepcopy
 from decimal import Decimal
 import json
@@ -8,7 +8,7 @@ import unittest
 from packages.application.enterprise_accounting import INDUSTRIES, industry_module
 
 CASES = Path(__file__).resolve().parents[1] / "conformance" / "regional"
-CO2_TOTALS = {1, 7, 8, 13, 15, 21, 41}
+CO2_TOTALS = {1, 3, 6, 7, 8, 9, 13, 14, 15, 18, 19, 21, 28, 30, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 51, 52, 54}
 
 
 def fixtures():
@@ -25,7 +25,7 @@ def calculate(sid, example):
 
 
 class AnnualOutputIdentityTests(unittest.TestCase):
-    def test_source_unit_and_unique_keys_for_seventeen_independent_examples(self):
+    def test_source_unit_and_unique_keys_for_all_independent_examples(self):
         cases = fixtures()
         self.assertEqual(set(cases), set(INDUSTRIES))
         for sid, example in cases.items():
@@ -55,4 +55,26 @@ class AnnualOutputIdentityTests(unittest.TestCase):
         table = next(k for k in ("fuel_mass", "fuel_gas", "fuel_energy") if form["tables"].get(k))
         rows = form["tables"][table]
         rows.append(dict(rows[0], flow_id="另一个相同用量批次"))
-       
+        def identified():
+            return {r["activity_id"]: (r["line_key"], r["source_key"]) for r in calculate(sid, form)["lines"] if r["source_key"] == table}
+        first = identified()
+        rows.reverse()
+        self.assertEqual(first, identified())
+        self.assertEqual(len(set(first.values())), len(rows))
+
+
+    def test_zero_measurement_missing_factor_and_no_source_remain_distinct(self):
+        sid = "gbt_32151_15_2023"
+        form = {"header": {"year": "2026", "scope_confirmed": True}, "tables": {}}
+        empty = calculate(sid, form)
+        self.assertEqual(empty["lines"], [])
+        self.assertEqual(Decimal(empty["total_tco2e"]), Decimal(0))
+        meter = {"flow_id": "电表", "amount": "0", "factor": "0.5"}
+        form["tables"]["power_in"] = [meter]
+        zero = calculate(sid, form)["lines"]
+        self.assertEqual(len(zero), 1)
+        self.assertEqual(Decimal(zero[0]["amount"]), Decimal(0))
+        del meter["factor"]
+        with self.assertRaises(ValueError):
+            calculate(sid, form)
+
