@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import json
-import hashlib
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from decimal import DecimalException
@@ -15,6 +14,7 @@ from packages.core.errors import IssueLevel, ValidationProblem
 from packages.core.models import (AccountingInput, AccountingPeriod, AccountingRecord, CalculationLine,
     CalculationResult, ParameterSelectionMethod, ParameterSnapshot, PeriodType)
 from .canonical_input_errors import CanonicalInputCodecError
+from .reporting.industry_display import display_amount
 from .reporting.types import ReportCell, ReportModel, ReportRow, ReportSection, ReportTable
 from .standard_registry import StandardImplementation
 
@@ -71,13 +71,21 @@ class EnterpriseCodec:
 
     @staticmethod
     def decode_canonical_input(text):
-        doc=json.loads(text)
-        if (not isinstance(doc,dict) or set(doc)!={"standard","id","data"} or doc["standard"] not in INDUSTRIES
-                or not isinstance(doc["id"],str) or not doc["id"].strip() or not isinstance(doc["data"],dict)
-                or set(doc["data"])!={"header","tables"} or not isinstance(doc["data"]["header"],dict)
-                or not isinstance(doc["data"]["tables"],dict)):
+        doc = json.loads(text)
+        if not isinstance(doc, dict) or set(doc) != {"standard", "id", "data"}:
             raise CanonicalInputCodecError("行业项目数据格式错误。")
-        return EnterpriseInput.make(doc["standard"],doc["id"],doc["data"]["header"],doc["data"]["tables"])
+        standard = doc["standard"]
+        identifier = doc["id"]
+        data = doc["data"]
+        if (not isinstance(standard, str) or standard not in INDUSTRIES
+                or not isinstance(identifier, str) or not identifier.strip()
+                or not isinstance(data, dict) or set(data) != {"header", "tables"}):
+            raise CanonicalInputCodecError("行业项目身份或数据格式错误。")
+        try:
+            validate_form(industry_module(standard).FORM_SPEC, data["header"], data["tables"])
+        except ValueError as exc:
+            raise CanonicalInputCodecError(str(exc)) from exc
+        return EnterpriseInput.make(standard, identifier, data["header"], data["tables"])
 
 
 @dataclass(frozen=True)
@@ -132,15 +140,6 @@ class EnterpriseCalculator:
         self.standard_id = standard_id
         self.implementation_date = implementation_date
 
-    @staticmethod
-    def _identifier(prefix, key, position):
-        if key is None or key == "":
-            return f"{prefix}.{position}"
-        text = str(key)
-        if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,110}", text):
-            return f"{prefix}.{text}"
-        return f"{prefix}.{hashlib.sha256(text.encode('utf-8')).hexdigest()}"
-
     def calculate(self,value,*,calculated_at=None):
         if not isinstance(value,EnterpriseInput) or value.standard_id != self.standard_id:
             raise ValueError("输入与当前行业不匹配。")
@@ -168,10 +167,10 @@ class EnterpriseCalculator:
                 "IND-STANDARD-PERIOD", IssueLevel.WARNING,
                 f"核算年度包含早于本版标准实施日 {self.implementation_date.isoformat()} 的日期，请核对所选版本。",
             ),)
-        lines=tuple(CalculationLine(
-            self._identifier("line", line.get("line_key"), i),
-            self._identifier("source", line.get("source_key") or line.get("key") or line.get("category"), i),
-            line.get("gas_id") or "CO2e",line["amount"],line["unit"]) for i,line in enumerate(result["lines"],1))
+        lines = tuple(
+            CalculationLine(line["line_key"], line["source_key"], line["gas_id"], line["amount"], line["unit"])
+            for line in result["lines"]
+        )
         formal=CalculationResult(f"result.{uuid4().hex}",self.standard_id,version,lines,result["total_tco2e"],result.get("total_unit","tCO₂e"),now,warnings)
         snapshots=[]
         for i,item in enumerate(result["parameter_snapshots"],1):
@@ -204,11 +203,11 @@ def enterprise_report(record,raw,trace,provenance,reporting,qualification,**kwar
     def table(key,title,columns,entries):
         return ReportTable(key,title,columns,tuple(ReportRow(tuple(ReportCell(str(v)) for v in row)) for row in entries))
 
-    balance=[(line["label"],line["amount"],line["unit"]) for line in trace["lines"]]
-    balance.append(("企业合计",record.calculation_result.total_amount,record.calculation_result.total_unit))
+    balance=[(line["label"],display_amount(line["amount"]),line["unit"]) for line in trace["lines"]]
+    balance.append(("企业合计",display_amount(record.calculation_result.total_amount),record.calculation_result.total_unit))
     totals=table("results","年度排放量",("项目","数值","单位"),balance)
     summary=[totals]
-    secondary=[(row["label"],row["amount"],row["unit"]) for row in trace.get("secondary_results",())]
+    secondary=[(row["label"],display_amount(row["amount"]),row["unit"]) for row in trace.get("secondary_results",())]
     if secondary:
         summary.append(table("production","生产或工序口径（单列）",("对象","数值","单位"),secondary))
     separate=[(row.get("label",""),row.get("value",""),row.get("unit","")) for row in trace.get("separate_information",())]
@@ -221,7 +220,7 @@ def enterprise_report(record,raw,trace,provenance,reporting,qualification,**kwar
     unit_totals = trace.get("unit_totals", {})
     if unit_totals and (len(unit_totals) > 1 or "企业" not in unit_totals):
         summary.append(table("units","核算单元排放量",("核算单元","数值","单位"),
-                             ((label,value,"tCO₂e") for label,value in unit_totals.items())))
+                             ((label,display_amount(value),"tCO₂e") for label,value in unit_totals.items())))
 
     # Keep non-additive amounts separate. The trace already carries the adopted
     # physical quantities, including datasets frozen before these report rows existed.
@@ -268,7 +267,21 @@ def enterprise_report(record,raw,trace,provenance,reporting,qualification,**kwar
 
 
 def enterprise_implementations():
-    return tuple(StandardImplementation(sid,sid.split("_")[-1],title,"industry_enterprise",
-        lambda catalog, s=sid: EnterpriseCalculator(s, catalog.standard_implementation_date(s) if catalog else None),lambda catalog,preview: preview,
-        report_factory=enterprise_report,accepts_input=lambda v,s=sid:isinstance(v,EnterpriseInput) and v.standard_id==s,
-        input_codec_factory=EnterpriseCodec) for sid,(title,_,_) in INDUSTRIES.items())
+    implementations = []
+    for standard_id, (title, _, _) in INDUSTRIES.items():
+        def calculator(catalog, sid=standard_id):
+            lookup = getattr(catalog, "standard_implementation_date", None)
+            return EnterpriseCalculator(sid, lookup(sid) if lookup else None)
+
+        implementations.append(StandardImplementation(
+            standard_id=standard_id,
+            version=standard_id.split("_")[-1],
+            title=title,
+            editor_key="industry_enterprise",
+            calculator_factory=calculator,
+            excel_factory=lambda catalog, preview: preview,
+            report_factory=enterprise_report,
+            accepts_input=lambda value, sid=standard_id: isinstance(value, EnterpriseInput) and value.standard_id == sid,
+            input_codec_factory=EnterpriseCodec,
+        ))
+    return tuple(implementations)

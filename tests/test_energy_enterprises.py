@@ -244,3 +244,23 @@ class EnergyEnterpriseTests(unittest.TestCase):
         r=run("coal",{"nonfossil_power":[dict(flow_id="交易",route="市场交易单列",amount=100,factor=".3",inclusion="仅单列")]},noncontinuous_annual="否")
         self.assertEqual(total(r),0)
         self.assertTrue(any(q.get("included") is False and Decimal(q["physical_amount"])==30 for q in r["trace"]))
+
+    def test_if97_semantics_frozen_in_annual_parameter_snapshots(self):
+        import re
+        row=dict(flow_id="蒸汽甲",direction="购入",state="干饱和蒸汽",quantity=1,pressure=1,factor=".2")
+        result=run("refinery",{"water_steam":[row]})
+        snap=next(p for p in result["parameter_snapshots"] if p["key"].endswith(".enthalpy"))
+        self.assertEqual(snap["selection_method"],"DERIVED")
+        self.assertEqual(snap["unit"],"kJ/kg")
+        self.assertEqual(snap["pressure_mpa"],"1")
+        self.assertTrue(re.search(r"[a-f0-9]{20}",snap["revision"]))
+        self.assertAlmostEqual(Decimal(snap["value"]),Decimal("2777.12"),delta=Decimal(".1"))
+        self.assertEqual(total(result),(Decimal(snap["value"])-Decimal("83.74"))/1000*Decimal(".2"))
+
+    def test_grid_unknown_fields_do_not_hide_a_selected_alternative(self):
+        from packages.standards import grid_enterprise as grid
+        raw=grid.example_payload()
+        with self.assertRaises(ValueError):
+            grid.calculate_grid_enterprise(dict(raw,sf6_gwp="1000"))
+        with self.assertRaises(ValueError):
+            grid.calculate_grid_enterprise(dict(raw,electricity_factor=dict(raw["electricity_factor"],factor=".1")))

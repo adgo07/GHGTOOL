@@ -10,9 +10,11 @@ from importlib.resources import files
 import json
 import re
 
-from .industry_energy import CO2E, FORMULAS, MOLAR_VOLUME
+from .industry_output_identity import line_key
+from .industry_energy import CO2, CO2E, FORMULAS, MOLAR_VOLUME
 from .industry_formula import Field, POLICY
-from .industry_thermal import thermal_quantities
+from .carbon_material import SteamKind
+from .industry_thermal import steam_heat_with_state, thermal_quantities
 
 COMMON_HEADERS = {"year", "enterprise_name", "scope_confirmed"}
 FLOW = ("flow_id", "本笔物流或活动标识", "")
@@ -160,6 +162,7 @@ class AnnualLedger:
         self.payload=payload
         self.rules=methods(self.standard)
         self.amounts={}
+        self.lines=[]
         self.traces=[]
         self.parameters=[]
         self.warnings=[]
@@ -219,7 +222,17 @@ class AnnualLedger:
         self.traces.append(dict(activity=activity,method=key,clause=rule.clause,physical_amount=number_text(result),unit=rule.unit))
         return result
 
-    def contribute(self,category,value, *, unit=None):
+    def contribute(self,category,value, *, unit=None, gas="CO2", trace=None, source=None):
+        # Each signed term retains the row and formula that produced the amount.
+        trace = self.traces[-1] if trace is None else trace
+        source = source or trace['method']
+        # Parts 10 and 16 express the individual terms of equation (1) as equivalents,
+        # including terms whose underlying physical gas is solely CO₂.
+        equivalent = gas != 'CO2' or self.standard in ('gbt_32151_10_2023', 'gbt_32151_16_2023')
+        self.lines.append(dict(source_key=source, line_key=line_key(source, trace['activity']),
+                               gas_id=gas, label=f"{category} · {trace['activity']}", method=trace['method'],
+                               activity_id=trace['activity'], clause=trace['clause'], amount=number_text(value),
+                               unit=CO2E if equivalent else CO2))
         if self.standard == "gbt_32151_10_2023":
             self.unit_amounts[unit or self.active_unit or "企业"] += value
         self.amounts[category]=self.amounts.get(category,Decimal(0))+value
@@ -245,7 +258,22 @@ class AnnualLedger:
             fields={f.key for f in method.fields}
             if ({"quantity","temperature","pressure","enthalpy"} & row.keys())-fields:
                 raise ValueError("同一热力记录只能填写一种换算方法用到的状态数据。")
-            amount=method.calculate({f.key:row.get(f.key) for f in method.fields})
+            parsed = {f.key:f.parse(row.get(f.key)) for f in method.fields}
+            if method.key in ("steam_saturated","steam_superheated"):
+                kind = SteamKind.SATURATED if method.key == "steam_saturated" else SteamKind.SUPERHEATED
+                amount, steam = steam_heat_with_state(parsed,kind)
+                self.parameter(aid,"enthalpy","IF97 蒸汽比焓",steam.enthalpy_kj_per_kg,"kJ/kg",
+                               steam.implementation,method.clause)
+                self.parameters[-1].update(selection_method="DERIVED",version=steam.implementation_version,
+                                           location=steam.method_version,revision=steam.implementation_revision,
+                                           property_profile=steam.numeric_profile_id,phase=steam.actual_phase,
+                                           pressure_mpa=number_text(steam.pressure_mpa),
+                                           temperature_c=None if steam.temperature_c is None else number_text(steam.temperature_c))
+            else:
+                amount = method.calculate(parsed)
+                for f in method.fields:
+                    if f.key in ("enthalpy","temperature"):
+                        self.parameter(aid,f.key,f.label,parsed[f.key],f.unit,row.get("source_note",""),method.clause)
             self.traces.append(dict(activity=aid,method=method.key,clause=method.clause,physical_amount=number_text(amount),unit="GJ"))
             key="heat_in" if direction=="购入" else "heat_out"
             result=self.evaluate(key,{"amount":amount,"factor":row.get("factor")},aid,row.get("source_note",""))
@@ -282,7 +310,7 @@ class AnnualLedger:
                 self.parameters[-1].update(selection_method="STANDARD_REQUIRED",source_id=self.standard,
                                            location="规范性附录D.1",version="2026")
             if included:
-                self.contribute("外购非化石电力",value)
+                self.contribute("外购非化石电力",value,source="nonfossil_power")
 
     def measured_fuels(self):
         clause = "6.2.2 式（4）"
@@ -358,14 +386,11 @@ class AnnualLedger:
             self.warnings.append(f"该版本自 {effective} 实施，请核对所选年度的适用依据。")
         if self._source_note_missing:
             self.warnings.append("部分企业录入的参数未附来源说明，已按录入值计算。")
-        items=self.amounts.items()
-        lines=[dict(label=k,amount=number_text(v),unit=CO2E) for k,v in items]
-        if not lines:
-            lines=[dict(label="已确认本年度各类活动均未发生",amount="0",unit=CO2E)]
+        total_unit = CO2 if self.standard == 'gbt_32151_15_2023' else CO2E
         return dict(standard_id=self.standard,standard_version=self.standard.rsplit("_",1)[-1],
                     algorithm_version=self.version,numeric_profile="GHGTOOL_CARBON_DECIMAL40_CURRENT",
                     year=h["year"],enterprise_name=h["enterprise_name"],input_snapshot=self.payload,
-                    parameter_snapshots=self.parameters,lines=lines,trace=self.traces,
+                    parameter_snapshots=self.parameters,lines=self.lines,trace=self.traces, total_unit=total_unit,
                     unit_totals={k:number_text(v) for k,v in self.unit_amounts.items()},
                     rule_ids=list(dict.fromkeys(row["clause"] for row in self.traces)),
                     total_tco2e=number_text(sum(self.amounts.values(),Decimal(0))),warnings=self.warnings)

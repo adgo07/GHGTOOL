@@ -279,7 +279,7 @@ def _aluminium_activities(ctx):
             pfc = ctx.run(row, rules[pfc_key])
             label = ctx.row_labels[row["id"]]
             ctx.emit(row, "过程排放", anode, rules["anode_consumption"].clause, suffix="-anode", label=label + " 阳极净耗")
-            ctx.emit(row, "过程排放", pfc, rules[pfc_key].clause, suffix="-pfc", label=label + " 阳极效应")
+            ctx.emit(row, "过程排放", pfc, rules[pfc_key].clause, suffix="-pfc", label=label + " 阳极效应", gas_id="CO2e", unit="tCO₂e")
     batches = set()
     for key in ("baking_balance", "baking_components"):
         for row in ctx.tables[key]:

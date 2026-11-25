@@ -1,6 +1,7 @@
 """企业边界的重复活动、采用参数、扣减方向和分项结果。行业决定各自的公式与适用条件。"""
 from collections.abc import Mapping
 from dataclasses import dataclass
+from .industry_output_identity import line_key
 from decimal import Context, Decimal, DecimalException, localcontext
 
 from .industry_formula import Formula, POLICY
@@ -68,6 +69,7 @@ class AnnualRows:
         self.line_allocations = {}
         self.row_labels = {}
         self.row_locations = {}
+        self.row_tables = {}
         self.emitted_ids = set()
 
     def validate_rows(self):
@@ -80,6 +82,7 @@ class AnnualRows:
                 if identifier in self.row_locations or identifier != row["id"]:
                     raise ValueError(f"{location}的明细编号重复或含首尾空格。")
                 self.row_locations[identifier] = location
+                self.row_tables[identifier] = key
                 self.row_labels[identifier] = _text(row.get("label"), "明细名称") or location
                 _text(row.get("source_note"), "来源说明")
                 if "production_line" in row:
@@ -101,16 +104,20 @@ class AnnualRows:
                 self.parameter(row, f.key, f.label, POLICY.parse(supplied[f.key]), f.unit)
         return result
 
-    def emit(self, row, group, amount, clause, *, deduct=False, suffix="", label=None):
+    def emit(self, row, group, amount, clause, *, deduct=False, suffix="", label=None, gas_id="CO2", unit=None):
         signed = -amount if deduct else amount
         identifier = row["id"] + suffix
         if identifier in self.emitted_ids or (suffix and identifier in self.row_locations):
             raise ValueError("明细编号与自动展开的分项重复，请更换其中一个明细编号。")
         self.emitted_ids.add(identifier)
+        source = self.row_tables[row['id']] + suffix
+        if unit is None:
+            unit = 'tCO₂' if self.definition.standard_id == 'gbt_32151_4_2026' else self.definition.unit
         self.lines.append({
             "id": identifier, "source_id": row["id"], "group": group,
+            "source_key": source, "line_key": line_key(source, row['id']), "gas_id": gas_id,
             "label": label or self.row_labels[row["id"]], "amount": str(signed),
-            "unit": self.definition.unit, "clause": clause, "direction": "扣减" if deduct else "计入",
+            "unit": unit, "clause": clause, "direction": "扣减" if deduct else "计入",
         })
         if row.get("production_line") and group in ("燃料燃烧", "过程排放"):
             line = row["production_line"].strip()
@@ -139,7 +146,8 @@ class AnnualRows:
                     self.parameter(row, "heat_gj", "采用热量", value, "GJ", "计算")
                     factor = self.definition.rules["sold_heat" if table.deduct else "bought_heat"]
                     value = self.run(row, factor, {"quantity": value, **({"factor": row["factor"]} if "factor" in row else {})})
-                self.emit(row, table.group, value, table.rule.clause, deduct=table.deduct)
+                clause = f'{table.rule.clause}；{factor.clause}' if table.heat else table.rule.clause
+                self.emit(row, table.group, value, clause, deduct=table.deduct)
 
     def result(self):
         groups = {}

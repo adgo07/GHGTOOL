@@ -39,7 +39,7 @@ def _sources(book):
         book.use_standard_gwp()
     for activity,row in book.entries("adipic_n2o",named=True):
         n2o = book.evaluate("adipic_n2o", row, activity, row.get("source_note", ""))
-        book.contribute("己二酸氧化亚氮当量", book.evaluate("n2o_equivalent", {"mass":n2o,"gwp":book.gwp}, activity))
+        book.contribute("己二酸氧化亚氮当量", book.evaluate("n2o_equivalent", {"mass":n2o,"gwp":book.gwp}, activity),gas="N2O")
     for key in _RECOVERY:
         for activity,row in book.entries(key,named=True):
             use = choice(row,"use","回收用途",("外供","现场自用"))
