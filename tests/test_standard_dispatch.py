@@ -174,6 +174,33 @@ class StandardDispatchTest(unittest.TestCase):
             shell.deleteLater()
             self.app.processEvents()
 
+    def test_saved_canonical_projects_open_in_their_own_standard(self):
+        from dataclasses import replace
+        first = replace(self.fake("first"), accepts_input=lambda value: type(value) is int, input_codec_factory=Mock())
+        second = replace(self.fake("second"), accepts_input=lambda value: type(value) is str, input_codec_factory=Mock())
+        runtime = StandardRuntime(CatalogQueryService.empty(), registry=StandardRegistry((first, second)))
+        projects = Mock()
+        projects.list_all.return_value = ()
+        shell = AppShell(carbon_accounting_view_model(), Path("absent-logo"), Path("absent-icons"),
+                         standard_runtime=runtime, project_service=projects)
+        try:
+            shell.selected_standard_id = first.standard_id
+            workspace = SimpleNamespace(units=[SimpleNamespace(canonical_input="已保存的乙行业输入")])
+            projects.get.return_value = workspace
+            with patch.object(shell, "_open_saved_excel_project") as open_project:
+                shell._request_home_project("existing")
+                open_project.assert_called_once_with("existing", second.standard_id)
+                open_project.reset_mock()
+                workspace.units.append(SimpleNamespace(canonical_input=1))
+                with patch("packages.ui.shell.MessageBox.warning") as warning:
+                    shell._request_canonical_project("mixed")
+                warning.assert_called_once()
+                open_project.assert_not_called()
+            self.assertEqual(shell.selected_standard_id, first.standard_id)
+        finally:
+            shell.deleteLater()
+            self.app.processEvents()
+
     def test_fake_excel_page_uses_registered_adapter(self):
         from packages.ui.pages import ExcelImportPage
         fake = self.fake()

@@ -9,6 +9,7 @@ from decimal import Decimal
 from enum import Enum
 import hashlib
 import json
+import re
 import unicodedata
 
 from packages.core.models import OfficialStatus, ParameterType, ReviewStatus, SourceType, ValueType
@@ -92,9 +93,14 @@ def _normalized_text(value: object) -> str:
 
 def _standard_number_key(text: str) -> str:
     text = _normalized_text(unicodedata.normalize("NFKC", text))
-    return text.replace("gb/t", "gbt").replace("gb_t", "gbt").replace("gbt+", "gbt").translate(
+    text = text.replace("gb/t", "gbt").replace("gb_t", "gbt").replace("gbt+", "gbt").translate(
         str.maketrans("—–‐‑−", "-----")
     )
+    if text.endswith(".pdf"):
+        number = re.search(r"gbt[0-9]+(?:\.[0-9]+)?-[0-9]{4}(?![0-9])", text)
+        if number:
+            return number.group()
+    return text
 
 
 def _matches(query: str, values: Iterable[object]) -> bool:
@@ -306,7 +312,9 @@ class CatalogQueryService:
                 standard.standard_name,
                 standard.notes,
             )
-            if not _matches(query, source_text) and number_query not in _standard_number_key(standard.standard_number):
+            if (not _matches(query, source_text)
+                    and not _matches(query.replace("碳素", "炭素"), (standard.standard_name,))
+                    and number_query not in _standard_number_key(standard.standard_number)):
                 continue
             if status is not CatalogStatus.ALL and current_status is not status:
                 continue

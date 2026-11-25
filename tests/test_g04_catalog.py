@@ -181,10 +181,14 @@ class G04CatalogTests(unittest.TestCase):
                 standard.standard_number.replace("GB/T", "GB_T").replace("—", "-"),
                 standard.standard_number.replace("GB/T ", "GBT+").replace("—", "-"),
                 standard.standard_number.replace("GB/T", "ＧＢ／Ｔ").replace("—", "－"),
+                "02." + standard.standard_number.replace("GB/T", "GB_T") + " " + standard.standard_name + ".pdf",
             ):
                 with self.subTest(query=query):
                     self.assertEqual([s.standard_id for s, _, _ in self.service.search_standards(query)],
                                      [standard.standard_id])
+
+        self.assertEqual([item[0].standard_id for item in self.service.search_standards("碳素")],
+                         ["gbt_32151_34_2024"])
 
         upcoming = self.service.search_standards(status=CatalogStatus.UPCOMING)
         self.assertEqual(

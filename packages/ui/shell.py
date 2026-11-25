@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 
 from packages.application import CarbonAccountingUseCase, resolve_formal_record_repository
 from packages.application.catalog_queries import CatalogQueryService
+from packages.application.canonical_input_codec import registered_input_implementation
 from packages.core.repositories import RecordRepository
 from packages.application.project_workspaces import ProjectWorkspaceService
 from packages.application.standard_registry import StandardRuntime
@@ -41,7 +42,7 @@ from .design_tokens import (
 from .icons import load_tinted_icon
 from .branding import BrandLogo
 from .wheel_guard import protect_wheel_inputs
-from .dialogs import InputDialog
+from .dialogs import InputDialog, MessageBox
 from .pages import create_page
 from .export_location import ExportLocationService
 from .routing import PageRouter
@@ -331,7 +332,28 @@ class AppShell(QWidget):
         self.navigate(AppRoute.RECORDS)
 
     def _request_canonical_project(self, project_id: str) -> None:
-        self.navigate(AppRoute.EXCEL_IMPORT)
+        self._request_home_project(project_id, canonical=True)
+
+    def _saved_standard(self, project_id: str) -> str | None:
+        """Resolve persisted inputs before choosing among installed editors."""
+        if self.project_service is None or len(self.standard_runtime.registry.implementations) <= 1:
+            return None
+        workspace = self.project_service.get(project_id)
+        if workspace is None:
+            raise ValueError("未找到该项目，请刷新列表后重试。")
+        standards = {
+            registered_input_implementation(unit.canonical_input, self.standard_runtime.registry).standard_id
+            for unit in workspace.units if unit.canonical_input is not None
+        }
+        if len(standards) > 1:
+            raise ValueError("此项目包含多个标准的输入，无法在同一个标准页面打开。")
+        return next(iter(standards), None)
+
+    def _open_saved_excel_project(self, project_id: str, standard_id: str | None) -> None:
+        if standard_id:
+            self._navigate_to_standard(AppRoute.EXCEL_IMPORT, standard_id)
+        else:
+            self.navigate(AppRoute.EXCEL_IMPORT)
         if self.current_route is not AppRoute.EXCEL_IMPORT:
             return
         page = self._pages.get(AppRoute.EXCEL_IMPORT)
@@ -339,8 +361,16 @@ class AppShell(QWidget):
         if callable(open_project):
             open_project(project_id)
 
-    def _request_home_project(self, project_id: str) -> None:
+    def _request_home_project(self, project_id: str, *, canonical: bool = False) -> None:
         if not project_id:
+            return
+        try:
+            standard_id = self._saved_standard(project_id)
+        except Exception as exc:
+            MessageBox.warning(self, "无法打开项目", str(exc))
+            return
+        if canonical or standard_id:
+            self._open_saved_excel_project(project_id, standard_id)
             return
         self.navigate(AppRoute.NEW_ACCOUNTING)
         if self.current_route is not AppRoute.NEW_ACCOUNTING:
@@ -374,12 +404,15 @@ class AppShell(QWidget):
 
         if not self.standard_runtime.registry.supports(standard_id):
             return
+        self._navigate_to_standard(AppRoute.NEW_ACCOUNTING, standard_id)
+
+    def _navigate_to_standard(self, route: AppRoute, standard_id: str) -> None:
         previous = self.selected_standard_id
         self.selected_standard_id = standard_id
-        if self.current_route is AppRoute.NEW_ACCOUNTING and previous != standard_id:
-            self._show_route(AppRoute.NEW_ACCOUNTING)
+        if self.current_route is route and previous != standard_id:
+            self._show_route(route)
         else:
-            self.navigate(AppRoute.NEW_ACCOUNTING)
+            self.navigate(route)
 
     def _build_sidebar(self) -> QFrame:
         sidebar = QFrame(self)
