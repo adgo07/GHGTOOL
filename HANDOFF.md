@@ -1,9 +1,7 @@
-# 当前交接：来源修复及同输入自动化复验
+# 九项目录与炭素核算复核交接
 
-2026-11-18。P04A FCh输入来源修复、G08同声明样例复验完成；最终27/27与G08 1/1通过。完整exact断言保留，e0582da来源失败另存历史，无公式/Calculator/版本/历史Record变化。实现与命令见[实施报告](IMPLEMENTATION_REPORT.md)，历史不反写。
+2026-11-25。复核包源码为 5a8658b18a803930c4976ac0d0f8d6865ef66bf5，分支 codex/nine-standards。九项的标准编号、实施日、功能及官方链接在 [实施报告](IMPLEMENTATION_REPORT.md) 的标准表。软件已保存本次确认的通用开发规则，炭素仍为 IMPLEMENTED。
 
-用户恢复后的原生补验已完成回执：[原生最终记录](docs/rs04/native/2026-11-18-native.md)。限定PASS仅源码首页进入新建核算及Excel v11部分读取；其余NOT_RUN，0 Record，无原生另存副本或回导，WPS未发现。RS04整体BLOCKED，RS05未启动，不宣布SUPPORTED。
+可先试用标准库的 PDF 文件名检索，再打开炭素核算或 Excel 输入。此次核验包括 GUI/Excel 十源对账、跨启动项目、三条独立正式记录、历史 Word 重放及两套办公软件回导。实际分页、窄窗和中文输入的证据见 [原生验收](docs/rs04/native-acceptance.md)。待决定事项集中在 [实施报告](IMPLEMENTATION_REPORT.md) 末尾。
 
-后续需要图像可获取/焦点可靠的Windows会话或人工场景回执，WPS可用环境；不再要求用户恢复CU授权。补齐原生证据后再RS04独立验收。独立复核未发现其他明确RS04硬前置；真实企业/干净机/完整许可/发布与全量Release归RS05，中央Excel Numeric OPEN/PARTIAL、GAP009债继续如实保留。
-
-本验收包供独立复核，未推送或新建PR。合成QA与用户数据隔离，母版原字节与空白语义保持，06不冒充原生回导。
+复核包及样例存放于任务工作树的 dist/acceptance、build/office-delivery、build/microsoft-delivery；均为本次合成数据。正式验收仍需人工 IME/物理多屏等剩余证据；企业样例、无开发环境目标机和发布审查按 RS05 安排。七项行业已有 Stage A 原文映射和手算例，软件中维持目录及适用范围查询。通则与炭素映射和七项工作稿均由实施报告链接。
