@@ -21,9 +21,11 @@
 | PR 53、59：空值、零值、历史关联不能互换 | 单列项目不回加企业总量。未确认活动边界或缺必要数据时不生成记录。原项目恢复、旧 Excel 和炭素历史 Word 保留原回归。 |
 | PR 63、64：界面状态应对应用户实际任务 | 标准目录区分通则、可核算、独立分项和验收状态；企业项目只显示所选活动明细，示例使用完整中文表名和单位。 |
 
+可直接打开历史更改核对：[燃料电力来源 PR 46](https://github.com/adgo07/GHGTOOL/pull/46)、[材料基准 PR 49](https://github.com/adgo07/GHGTOOL/pull/49)、[脱硫批次 PR 50](https://github.com/adgo07/GHGTOOL/pull/50)、[烟气时段 PR 51](https://github.com/adgo07/GHGTOOL/pull/51)、[热源与物性 PR 52](https://github.com/adgo07/GHGTOOL/pull/52)、[外部 CO₂ PR 53](https://github.com/adgo07/GHGTOOL/pull/53)、[旧项目兼容 PR 59](https://github.com/adgo07/GHGTOOL/pull/59)。
+
 ## 逐标准年度用例
 
-[通则 GB/T 32150—2025](specs/common/GB_T_32150_2025_ACCOUNTING_MAPPING.md)通过行业的边界、气体表征及信息披露落实，无独立企业总量。[炭素 GB/T 32151.34—2024](specs/carbon_accounting/GB_T_32151_34_2024_MAPPING.md)保留十源核算和附录 B；旧混合样例预期 83.1401601125 tCO₂，其中直接量 30.9873601125、间接量 52.1528。见 tests/test_rs04_golden.py 及 docs/rs04。其余十七项共登记 270 个可独立试算的分项；每项行业都有原始输入和预先给定的全年预期，各分项的条款、输入单位和适用限制见相应原文映射。以下数字为合成数据。
+[工业企业通则 GB/T 32150—2025](specs/common/GB_T_32150_2025_ACCOUNTING_MAPPING.md)在适用的工业企业核算中配套使用，无独立企业总量。种植、养殖、运输等行业按各自的标准及适用引用确定边界、气体和披露内容。[炭素 GB/T 32151.34—2024](specs/carbon_accounting/GB_T_32151_34_2024_MAPPING.md)保留十源核算和附录 B；旧混合样例预期 83.1401601125 tCO₂，其中直接量 30.9873601125、间接量 52.1528。见 tests/test_rs04_golden.py 及 docs/rs04。其余十七项共登记 270 个可独立试算的分项；每项行业都有原始输入和预先给定的全年预期，各分项的条款、输入单位和适用限制见相应原文映射。以下数字为合成数据。
 
 | 行业 | 标准及原文映射 | 分项入口数 | 年度预期 |
 |---|---|---:|---:|
@@ -85,4 +87,28 @@
 
 Windows 成品功能源为 bb7b57e4e443fc2a12c1af36b9c06ba5c1531f0e。成品自身已验证 PNG/SVG、中文按钮、炭素 Excel→项目→IF97→Record→Word 以及十七行业的未修约独立预期和三份参数资产。发布 ZIP 内 249 个文件已与清单逐个复核，SHA-256 为 4fa7dada5364b41f0c01a039721d0b1b13f48ce8947f1bb85a5f7cbed32b7f05。合成样例 ZIP 共 25 个条目，含十七份行业模板和四份经当前版本回放的炭素有效及无效用例。首次并行压缩遇到临时 SQLite 日志，已将半成品移出交付目录，仅按成品清单生成最终文件。
 
-全仓回归与首次窗口就绪时间正在单独核验；初次并发测试中的 8 秒数据库检查未通过。静态文件核验和计算探针已通过，其结果不能替代正常启动及全仓回归。
+两次原生 Windows 启动均从全新、可写的用户目录开始，检查本进程真实主窗口标题、WM_NULL 响应、三库、application_started 事件、WM_CLOSE 与正常退出。C 盘 NVMe 解压交付 ZIP 后为 20.038 秒、25.640 秒；G 盘解压副本为 39.099 秒、34.186 秒，四次均通过。固定 8 秒的旧检查提前失败，已改为在两个空用户目录分别等待数据库和本次窗口就绪事件。不可写的测试目录另复现“应用日志无法打开”，关闭提示后正常告知失败，未触碰实际用户数据。证据见 build/regional-final/ssd-launch-1dd4498d.json、ssd-launch-209f2470.json 和 ssd-launch-9ca6142e.json。首次启动较慢，目标机仍需独立验收。
+
+在 C 盘解压的同一成品、可写用户目录和 Windows 私有桌面上，以原时限依次重跑四个探针，PNG/SVG 1.018 秒、中文 0.799 秒、炭素全链 17.505 秒、行业核算 0.658 秒，均以退出码 0 完成。炭素 IF97 成品预期 0.2804902595924022000 tCO₂；17 项行业成品结果与独立预期全部相符。详见 build/regional-final/four-native-probes-bc39ccd7/summary.json。另在并发构建时观察过图片探针超过 30 秒。
+
+数值扫描原来把构建 wheel 遗留在 build/lib 的源码副本误报为新业务调用。现扫描仓库全部实际源码目录，保留对正式业务误用容差的原断言；专项 20/20 复验通过。
+
+## 最终回归结果
+
+Windows 本地按文件独立运行 `python -m unittest -v tests.<模块>`，共 152 个模块、1,308 项测试，耗时 4,084.9 秒。首次完整运行通过 1,306 项，两项炭素界面用例在高并发下超过计时门槛：三档缩放各 60 秒，动态行滚动区域在 100 毫秒内须采样至少 8 次。调度从 e2b1db9 开始；运行期间行业工作簿适配器和冻结单位检验更新至 bb7b57e，并对受影响入口分别复验。完整调度日志为 build/regional-final.log。
+
+- 缩放用例改为复用父测试已生成的只读 Canonical 目录，单独运行仍可建库。保留原三个 DPR、1366×768 客户端、60 秒时限和全部业务及几何断言。完整回归结束后重新运行 `python -m unittest -v tests.test_uir04_finalization.UIR04FinalizationTests.test_common_windows_scale_factors_keep_controls_visible`，1/1 通过。100%、125%、150% 分别耗时 35.012、34.059、36.564 秒。输出见 build/last-three-scales.log。
+- `python -m unittest -v tests.test_uat02_geometry` 在 Windows 原生及 offscreen 后端分别 1/1 通过，原 100 毫秒稳定采样门槛未改动。单测总耗时分别 164.744 秒、25.125 秒，包含建窗、20 行燃料增删、动作、断言及关闭。计数诊断中燃料增至 5 行与 20 行均未触发行业切换。
+
+截至交付，1,308 项均已取得通过结果，首次完整运行和两项独立复跑的证据分开记录。企业真实数据、用户签认与无开发环境目标机验收仍待后续实施。
+
+全仓与三档缩放复验结束后，对同一 bb7b57e 成品顺序执行 `python -m scripts.smoke_standalone dist/regional-bb7b57e/QingzhouCarbonAccounting --starts 2`，一次完整通过图片、中文、炭素、十七行业和两个独立空目录启动检查，两次窗口与数据库就绪分别为 4.0 秒、3.5 秒。此次离屏就绪日志与前面的真实原生窗口计时分别保留，详见 build/final-post-regression-smoke.log。
+
+## 本地交付文件
+
+解压 Windows 软件包后运行 QingzhouCarbonAccounting.exe。示例包解压后，按示例清单选择相同的标准及版次，导入相应工作簿。程序包不含企业样例或标准全文。
+
+| 文件 | 内容 | SHA-256 |
+|---|---|---|
+| dist/十九项复核/青舟温室气体核算-Windows-x64-bb7b57e.zip | Windows x64 复核包，66,873,508 字节 | 4fa7dada5364b41f0c01a039721d0b1b13f48ce8947f1bb85a5f7cbed32b7f05 |
+| dist/十九项复核/十九项核算样例.zip | 独立行业年度样例、炭素有效/无效工作簿、化工冻结 Word 与分页 PDF | efded2019c15e6d74fe94e23b28ee23a4149deec81fe236fe45afbc5da1d4fc5 |

@@ -16,7 +16,7 @@ from pathlib import Path
 APP_NAME = "QingzhouCarbonAccounting.exe"
 
 
-def smoke(artifact: str | Path, *, starts: int = 2, wait_seconds: float = 8.0) -> None:
+def smoke(artifact: str | Path, *, starts: int = 2, wait_seconds: float = 90.0) -> None:
     if os.name != "nt":
         raise RuntimeError("standalone smoke test must run on Windows")
     root = Path(artifact).resolve()
@@ -79,46 +79,31 @@ def smoke(artifact: str | Path, *, starts: int = 2, wait_seconds: float = 8.0) -
                 raise RuntimeError(f"standalone parameter resource differs from the source release: {name}")
         print("standalone-industries: PASS (17 exact annual totals; 3 byte-verified parameter assets)")
         for attempt in range(1, starts + 1):
+            user_root = Path(data_root) / f"startup-{attempt}"
+            user_root.mkdir()
+            app_data = user_root / "QingzhouEnergySuite" / "carbon_accounting"
+            records = app_data / "data" / "records.sqlite"
+            projects = app_data / "data" / "projects.sqlite"
+            logs = app_data / "logs" / "application.jsonl"
+            start = time.monotonic()
             process = subprocess.Popen(
                 [str(executable)],
                 cwd=root,
-                env=environment,
+                env=dict(environment, LOCALAPPDATA=str(user_root)),
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
             )
             try:
-                time.sleep(wait_seconds)
-                if process.poll() is not None:
-                    raise RuntimeError(
-                        f"standalone startup {attempt} exited with code {process.returncode}"
-                    )
-                records = (
-                    Path(data_root)
-                    / "QingzhouEnergySuite"
-                    / "carbon_accounting"
-                    / "data"
-                    / "records.sqlite"
-                )
-                projects = (
-                    Path(data_root)
-                    / "QingzhouEnergySuite"
-                    / "carbon_accounting"
-                    / "data"
-                    / "projects.sqlite"
-                )
-                logs = (
-                    Path(data_root)
-                    / "QingzhouEnergySuite"
-                    / "carbon_accounting"
-                    / "logs"
-                    / "application.jsonl"
-                )
-                if not records.is_file():
-                    raise RuntimeError(f"records database missing after startup {attempt}")
-                if not projects.is_file():
-                    raise RuntimeError(f"projects database missing after startup {attempt}")
-                if not logs.is_file():
-                    raise RuntimeError(f"structured log missing after startup {attempt}")
+                while True:
+                    if process.poll() is not None:
+                        raise RuntimeError(f"standalone startup {attempt} exited with code {process.returncode}")
+                    if (records.is_file() and projects.is_file() and logs.is_file()
+                            and "application_started" in logs.read_text(encoding="utf-8")):
+                        print(f"standalone startup {attempt}: {time.monotonic() - start:.1f}s to window and databases")
+                        break
+                    if time.monotonic() - start >= wait_seconds:
+                        raise RuntimeError(f"standalone startup {attempt}: window and databases not ready in {wait_seconds}s")
+                    time.sleep(0.2)
             finally:
                 if process.poll() is None:
                     process.terminate()

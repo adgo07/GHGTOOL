@@ -211,4 +211,3 @@ class ExistingEnterpriseTests(unittest.TestCase):
         for origin in ("外购","不详",""):
             with self.subTest(origin=origin), self.assertRaises(ValueError):
                 calculate(5,{"electrode_stock":[row|{"origin":origin}]},electrode_overlap="无")
-
