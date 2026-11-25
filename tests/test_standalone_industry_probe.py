@@ -16,7 +16,7 @@ class StandaloneIndustryProbeTests(unittest.TestCase):
     def test_each_dynamic_implementation_and_packaged_parameter_is_exercised(self):
         report = verify_industries(CASES)
         self.assertEqual(set(report["results"]), set(INDUSTRIES))
-        self.assertEqual(len(report["results"]), 17)
+        self.assertEqual(len(report["results"]), 51)
         self.assertEqual(set(report["assets"]), set(ASSETS))
         for proof in report["assets"].values():
             self.assertEqual(len(proof["sha256"]), 64)

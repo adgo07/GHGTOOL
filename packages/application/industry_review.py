@@ -10,8 +10,12 @@ def _index() -> dict[str, tuple[Formula, ...]]:
     from packages.standards.industry_existing import FORMULAS as existing
     from packages.standards.industry_regional import FORMULAS as regional
 
+    from packages.standards.industry_remaining_a import FORMULAS as remaining_a
+    from packages.standards.industry_remaining_b import FORMULAS as remaining_b
+    from packages.standards.industry_remaining_c import FORMULAS as remaining_c
+
     result = {}
-    for collection in (existing, energy, regional):
+    for collection in (existing, energy, regional, remaining_a, remaining_b, remaining_c):
         for standard, formulas in collection.items():
             if standard in result or len({item.key for item in formulas}) != len(formulas):
                 raise ValueError("行业分项或标准重复登记。")

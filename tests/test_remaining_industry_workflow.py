@@ -7,7 +7,6 @@ from zipfile import ZipFile
 
 from openpyxl import load_workbook
 
-from packages.application.canonical_input_codec import decode_canonical_input, encode_canonical_input
 from packages.application.catalog_queries import CatalogQueryService
 from packages.application.enterprise_accounting import COMMON_FIELDS, EnterpriseInput, industry_module
 from packages.application.enterprise_workbook import read_enterprise_template, template_tables, write_enterprise_template
@@ -32,6 +31,7 @@ class RemainingIndustryWorkflowTests(unittest.TestCase):
             runtime = StandardRuntime(CatalogQueryService.empty(), record_repository=records)
             for index, (standard, name) in enumerate(REMAINING_TITLES.items()):
                 with self.subTest(edition=standard):
+                    existing_record_count = len(records.list_all())
                     _, formal, preview = runtime.services(standard)
                     self.assertTrue(formulas_for(standard))
                     definition = industry_module(standard)
@@ -54,15 +54,15 @@ class RemainingIndustryWorkflowTests(unittest.TestCase):
                     input_id = f"unit.{index}"
                     original = EnterpriseInput.make(standard, input_id, header, tables)
                     self.assertEqual(preview.calculate(original).result.total_amount, expected)
-                    self.assertEqual(len(records.list_all()), index)
+                    self.assertEqual(len(records.list_all()), existing_record_count)
 
                     unit = AccountingUnitWorkspace(input_id, name, AccountingUnitType.WHOLE_SITE, 0, {},
-                                                  canonical_input=encode_canonical_input(original))
+                                                  canonical_input=original)
                     project = ProjectWorkspace(f"project.{index}", name, input_id, (unit,))
                     projects.save(project)
                     path.unlink()
                     saved = SQLiteProjectWorkspaceRepository(root / "projects.sqlite").get(project.project_id)
-                    restored = decode_canonical_input(saved.units[0].canonical_input)
+                    restored = saved.units[0].canonical_input
                     self.assertEqual(restored, original)
                     outcome = formal.calculate(restored)
                     self.assertTrue(outcome.successful, outcome.problems)

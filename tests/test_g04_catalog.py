@@ -170,7 +170,7 @@ class G04CatalogTests(unittest.TestCase):
         self.application.processEvents()
 
     def test_standard_search_status_year_and_date_derived_status(self) -> None:
-        self.assertEqual(len(self.service.search_standards()), 19)
+        self.assertEqual(len(self.service.search_standards()), 53)
         result = self.service.search_standards("32151.34")
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0][0].standard_id, "gbt_32151_34_2024")
@@ -323,7 +323,7 @@ class G04CatalogTests(unittest.TestCase):
         self.assertIsNotNone(search)
         assert table is not None
         assert search is not None
-        self.assertEqual(table.rowCount(), 19)
+        self.assertEqual(table.rowCount(), 53)
         self.assertEqual(
             [table.horizontalHeaderItem(column).text() for column in range(table.columnCount())],
             ["标准编号", "标准名称", "标准状态", "实施日期", "软件支持"],

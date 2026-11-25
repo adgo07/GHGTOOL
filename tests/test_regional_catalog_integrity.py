@@ -9,7 +9,7 @@ class RegionalEditionTests(unittest.TestCase):
         data=load_validated_catalog()
         sources={s["source_id"]:s for s in data["sources"]}
         self.assertEqual({s["standard_number"].split("—")[0] for s in data["standards"]},
-                         {"GB/T 32150", *(f"GB/T 32151.{p}" for p in (1,2,4,5,7,8,10,11,13,15,16,21,22,23,25,27,34,41))})
+                         {"GB/T 32150", *(f"GB/T 32151.{p}" for p in range(1,55) if p not in (26,53))})
         for std in data["standards"]:
             with self.subTest(standard=std["standard_number"]):
                 source=sources[std["official_source_id"]]

@@ -10,6 +10,7 @@ from importlib import import_module
 from uuid import uuid4
 import re
 
+from packages.standards.remaining_industries import REMAINING_TITLES
 from packages.core.errors import IssueLevel, ValidationProblem
 from packages.core.models import (AccountingInput, AccountingPeriod, AccountingRecord, CalculationLine,
     CalculationResult, ParameterSelectionMethod, ParameterSnapshot, PeriodType)
@@ -30,6 +31,9 @@ for part, title in ((21,"铸造企业"),(22,"畜禽养殖企业"),(23,"种植业
     INDUSTRIES[f"gbt_32151_{part}_2024"]=(title,"industry_primary_enterprises","calculate_enterprise")
 for part, year, title in ((4,2026,"铝冶炼企业"),(5,2026,"钢铁生产企业"),(13,2023,"独立焦化企业"),(41,2024,"工业硅生产企业"),(7,2023,"平板玻璃生产企业"),(8,2023,"水泥生产企业")):
     INDUSTRIES[f"gbt_32151_{part}_{year}"]=(title,"industry_existing_enterprises","calculate_enterprise")
+
+INDUSTRIES.update({sid: (title, "remaining_enterprise", "calculate_enterprise")
+                   for sid, title in REMAINING_TITLES.items()})
 
 COMMON_FIELDS = (("year","核算年度","年"),("enterprise_name","企业名称（选填）",""),
                  ("scope_confirmed","本年度边界及活动已核对，空表表示无该项活动","是/否"))
@@ -266,4 +270,5 @@ def enterprise_report(record,raw,trace,provenance,reporting,qualification,**kwar
 def enterprise_implementations():
     return tuple(StandardImplementation(sid,sid.split("_")[-1],title,"industry_enterprise",
         lambda catalog, s=sid: EnterpriseCalculator(s, catalog.standard_implementation_date(s) if catalog else None),lambda catalog,preview: preview,
- 
+        report_factory=enterprise_report,accepts_input=lambda v,s=sid:isinstance(v,EnterpriseInput) and v.standard_id==s,
+        input_codec_factory=EnterpriseCodec) for sid,(title,_,_) in INDUSTRIES.items())
