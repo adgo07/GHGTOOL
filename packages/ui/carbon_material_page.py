@@ -841,7 +841,8 @@ class CarbonMaterialAccountingPage(BasePage):
         if layout is not None:
             layout.invalidate()
             layout.activate()
-        self.adjustSize()
+        # The page stack owns our size. Resizing the page independently
+        # briefly reflows the editor at an intermediate width.
         self.updateGeometry()
         central = getattr(self.window(), "centralWidget", None)
         shell = central() if callable(central) else None
