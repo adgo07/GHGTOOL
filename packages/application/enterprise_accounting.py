@@ -220,7 +220,7 @@ def enterprise_report(record,raw,trace,provenance,reporting,qualification,**kwar
     unit_totals = trace.get("unit_totals", {})
     if unit_totals and (len(unit_totals) > 1 or "企业" not in unit_totals):
         summary.append(table("units","核算单元排放量",("核算单元","数值","单位"),
-                             ((label,display_amount(value),"tCO₂e") for label,value in unit_totals.items())))
+                             ((label, display_amount(value), record.calculation_result.total_unit) for label, value in unit_totals.items())))
 
     # Keep non-additive amounts separate. The trace already carries the adopted
     # physical quantities, including datasets frozen before these report rows existed.
@@ -267,6 +267,8 @@ def enterprise_report(record,raw,trace,provenance,reporting,qualification,**kwar
 
 
 def enterprise_implementations():
+    from .enterprise_workbook import EnterpriseWorkbookAdapter
+
     implementations = []
     for standard_id, (title, _, _) in INDUSTRIES.items():
         def calculator(catalog, sid=standard_id):
@@ -279,7 +281,7 @@ def enterprise_implementations():
             title=title,
             editor_key="industry_enterprise",
             calculator_factory=calculator,
-            excel_factory=lambda catalog, preview: preview,
+            excel_factory=lambda catalog, preview, sid=standard_id: EnterpriseWorkbookAdapter(sid, preview),
             report_factory=enterprise_report,
             accepts_input=lambda value, sid=standard_id: isinstance(value, EnterpriseInput) and value.standard_id == sid,
             input_codec_factory=EnterpriseCodec,

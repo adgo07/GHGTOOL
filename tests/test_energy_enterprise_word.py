@@ -39,6 +39,19 @@ class FrozenIndustryBriefTests(unittest.TestCase):
             self.assertTrue(any(row[0]==label and Decimal(row[1])==value for row in rows),rows)
         self.assertTrue(any("laboratory" in cell for row in rows for cell in row))
 
+    def test_unit_summary_uses_unit_frozen_with_the_record(self):
+        standard = "gbt_32151_15_2023"
+        now = datetime(2026, 11, 25, tzinfo=timezone.utc)
+        record = SimpleNamespace(
+            standard_id=standard, standard_version="2023", created_at=now, record_id="refinery.sample", problems=(),
+            input_snapshot=SimpleNamespace(enterprise_name="化工厂区", period=SimpleNamespace(start=now)),
+            calculation_result=SimpleNamespace(total_amount=Decimal("3"), total_unit="tCO₂"),
+        )
+        trace = {"lines": [], "unit_totals": {"厂区甲": "1", "厂区乙": "2"}}
+        report = enterprise_report(record, {}, trace, {"parameters": []}, {}, {})
+        table = next(table for section in report.sections for table in section.tables if table.table_id == "units")
+        self.assertEqual([row.cells[-1].value for row in table.rows], ["tCO₂", "tCO₂"])
+
     def test_coal_appendix_d_market_only_is_visible_alongside_mine_post_activity(self):
         result,rows=frozen_report("gbt_32151_11_2026",{"noncontinuous_annual":"否"},{
             "nonfossil_power":[dict(flow_id="交易甲",route="市场交易单列",amount=5,factor=".2",inclusion="仅单列")],

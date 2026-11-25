@@ -10,7 +10,7 @@ from openpyxl.styles import Font
 from openpyxl.utils import get_column_letter
 from openpyxl.utils.exceptions import InvalidFileException
 
-from .enterprise_accounting import COMMON_FIELDS
+from .enterprise_accounting import COMMON_FIELDS, EnterpriseInput, industry_module
 from .industry_workbook import save_workbook
 
 
@@ -113,3 +113,21 @@ def read_enterprise_template(path,standard_id,spec):
         return header,tables
     finally:
         book.close()
+
+class EnterpriseWorkbookAdapter:
+    """Registered workbook entry point for one exact industry edition."""
+
+    def __init__(self, standard_id, preview):
+        self.standard_id = standard_id
+        self.spec = industry_module(standard_id).FORM_SPEC
+        self.preview = preview
+
+    def write_template(self, path):
+        write_enterprise_template(path, self.standard_id, self.spec)
+
+    def read_input(self, path, input_id):
+        header, tables = read_enterprise_template(path, self.standard_id, self.spec)
+        return EnterpriseInput.make(self.standard_id, input_id, header, tables)
+
+    def import_preview(self, path, input_id):
+        return self.preview.calculate(self.read_input(path, input_id))
