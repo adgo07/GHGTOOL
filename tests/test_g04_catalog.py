@@ -194,17 +194,20 @@ class G04CatalogTests(unittest.TestCase):
         upcoming = self.service.search_standards(status=CatalogStatus.UPCOMING)
         self.assertEqual(
             [item[0].standard_id for item in upcoming],
-            ["gbt_32151_11_2026", "gbt_32151_5_2026"],
+            ["gbt_32151_11_2026", "gbt_32151_49_2026", "gbt_32151_5_2026"],
         )
         self.assertEqual(
             [item[0].standard_id for item in self.service.search_standards(publication_year=2023)],
             [
                 "gbt_32151_10_2023",
                 "gbt_32151_13_2023",
+                "gbt_32151_14_2023",
                 "gbt_32151_15_2023",
                 "gbt_32151_16_2023",
+                "gbt_32151_17_2023",
                 "gbt_32151_7_2023",
                 "gbt_32151_8_2023",
+                "gbt_32151_9_2023",
             ],
         )
 
@@ -218,7 +221,7 @@ class G04CatalogTests(unittest.TestCase):
     def test_industry_filter_does_not_infer_from_standard_titles(self) -> None:
         self.assertEqual(self.service.industry_options(), ("全部",))
         self.assertEqual(self.service.search_standards(industry="钢铁"), ())
-        self.assertEqual(self.service.search_standards("有色"), ())
+        self.assertEqual([row[0].standard_id for row in self.service.search_standards("有色")], ["gbt_32151_14_2023"])
         self.assertTrue(
             all(industry == "—" for _, _, industry in self.service.search_standards())
         )
@@ -366,9 +369,9 @@ class G04CatalogTests(unittest.TestCase):
         page.search_input.clear()
         page.status_filter.setCurrentIndex(page.status_filter.findData(CatalogStatus.UPCOMING))
         self.application.processEvents()
-        self.assertEqual(table.rowCount(), 2)
-        self.assertEqual(table.item(1, 4).text(), "已实现，待验收")
-        table.setCurrentCell(1, 1)
+        self.assertEqual(table.rowCount(), 3)
+        self.assertEqual(table.item(2, 4).text(), "已实现，待验收")
+        table.setCurrentCell(2, 1)
         table.setFocus()
         QTest.keyClick(table, Qt.Key.Key_Return)
         for _ in range(4):
