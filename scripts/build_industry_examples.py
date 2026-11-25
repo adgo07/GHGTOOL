@@ -15,7 +15,7 @@ from packages.application.enterprise_workbook import read_enterprise_template, t
 
 ROOT = Path(__file__).resolve().parents[1]
 CASES = ROOT / "conformance" / "regional"
-DEFAULT_DESTINATION = ROOT / "dist" / "regional-review" / "示例工作簿"
+DEFAULT_DESTINATION = ROOT / "dist" / "all-standards-examples"
 
 
 def fill_and_verify(path, sid, case):
@@ -66,7 +66,7 @@ def build_examples(destination: Path) -> Path:
         staging = Path(temporary) / "workbooks"
         staging.mkdir()
         summary = ["# 行业年度核算示例工作簿", "",
-                   "17 份工作簿均使用软件的行业输入模板。活动量和项目采用的排放因子为合成数据，仅供核对软件。标准指定或缺省的 GWP 按相应行业的表征规则处理。",
+                   f"{len(cases)} 份工作簿均使用软件的行业输入模板。活动量和项目采用的排放因子为合成数据，仅供核对软件。标准指定或缺省的 GWP 按相应行业的表征规则处理。",
                    "", "在对应行业选择导入 Excel 后预览，可将未修约结果与下表的独立预期逐项对照。表中年度是各测试场景设定的输入年份。",
                    "", "| 标准 | 示例工作簿 | 年度 | 独立预期排放量 |", "|---|---|---:|---:|"]
         for sid in sorted(cases, key=lambda name: int(name.split("_")[2])):
@@ -82,6 +82,6 @@ def build_examples(destination: Path) -> Path:
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="生成并回读核对 17 个行业年度示例工作簿")
+    parser = argparse.ArgumentParser(description="生成并回读核对各行业年度示例工作簿")
     parser.add_argument("--output", type=Path, default=DEFAULT_DESTINATION)
     print(build_examples(parser.parse_args().output))
