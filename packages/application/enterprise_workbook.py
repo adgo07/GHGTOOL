@@ -6,6 +6,7 @@ from packages.excel.ingress import read_worksheet_numeric_lexemes
 from zipfile import BadZipFile
 
 from openpyxl import Workbook, load_workbook
+from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.styles import Font
 from openpyxl.utils import get_column_letter
 from openpyxl.utils.exceptions import InvalidFileException
@@ -41,6 +42,14 @@ def write_enterprise_template(path, standard_id, spec):
             sheet.append([_label(field) for field in fields])
             sheet.freeze_panes="A3"
             for i,field in enumerate(fields,1):
+                choices = spec.get("field_choices", {}).get(field[0])
+                if choices:
+                    column = get_column_letter(i)
+                    validation = DataValidation(type="list", formula1='"' + ",".join(choices) + '"',
+                                                allow_blank=True, showErrorMessage=True)
+                    validation.error = f"请从列表中选择{field[1]}。"
+                    sheet.add_data_validation(validation)
+                    validation.add(f"{column}3:{column}1048576")
                 sheet.cell(2,i).font=Font(bold=True,color="295E76")
                 sheet.column_dimensions[get_column_letter(i)].width=min(62,max(20,len(_label(field))*2))
         meta=book.create_sheet("_template")
@@ -66,6 +75,16 @@ def _value(cell,title,lexemes):
         except KeyError as exc:
             raise ValueError(f"{title}!{cell.coordinate} 无法读取原始十进制数值。") from exc
     return cell.value.strip()
+
+
+def _matching_fields(headings, current, legacy):
+    labels = [cell.value for cell in headings]
+    while labels and labels[-1] is None:
+        labels.pop()
+    for fields in (current, legacy):
+        if fields and labels == [_label(field) for field in fields]:
+            return fields
+    return None
 
 
 def read_enterprise_template(path,standard_id,spec):
@@ -99,8 +118,9 @@ def read_enterprise_template(path,standard_id,spec):
             sheet=iter(book[title].iter_rows())
             first=next(sheet,())
             headings=next(sheet,())
-            if (not first or first[0].value !=label or any(cell.value is not None for cell in first[1:]) or tuple(c.value for c in headings[:len(fields)])!=tuple(_label(f) for f in fields)
-                    or any(c.value is not None for c in headings[len(fields):])):
+            fields = _matching_fields(headings, fields, spec.get("legacy_table_fields", {}).get(key))
+            if (not first or first[0].value != label or any(cell.value is not None for cell in first[1:])
+                    or fields is None):
                 raise ValueError(f"{title} 的表头或单位不匹配。")
             items=[]
             for number,row in enumerate(sheet,3):

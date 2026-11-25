@@ -4,7 +4,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QHBoxLayout,
-    QLabel, QLineEdit, QMenu, QPushButton, QSizePolicy, QTableWidget, QTableWidgetItem, QToolButton, QWidget)
+    QLabel, QLineEdit, QMenu, QPushButton, QSizePolicy, QStyledItemDelegate, QTableWidget, QTableWidgetItem, QToolButton, QWidget)
 
 from packages.application.enterprise_accounting import COMMON_FIELDS, EnterpriseInput, industry_module
 from packages.application.project_workspaces import AccountingUnitType, AccountingUnitWorkspace, ProjectWorkspace
@@ -12,6 +12,31 @@ from .dialogs import InputDialog, MessageBox
 from .pages import BasePage
 from .view_models import AppRoute
 from .industry_review import display_amount
+
+
+class _ActivityChoiceDelegate(QStyledItemDelegate):
+    """Use the form's choices when editing a categorical activity column."""
+
+    def createEditor(self, parent, option, index):
+        choices = index.model().headerData(index.column(), Qt.Orientation.Horizontal, Qt.ItemDataRole.UserRole)
+        if not choices:
+            return super().createEditor(parent, option, index)
+        editor = QComboBox(parent)
+        editor.setAccessibleName(index.model().headerData(index.column(), Qt.Orientation.Horizontal))
+        editor.addItems(["", *choices])
+        return editor
+
+    def setEditorData(self, editor, index):
+        if isinstance(editor, QComboBox):
+            editor.setCurrentText(index.data(Qt.ItemDataRole.EditRole) or "")
+        else:
+            super().setEditorData(editor, index)
+
+    def setModelData(self, editor, model, index):
+        if isinstance(editor, QComboBox):
+            model.setData(index, editor.currentText(), Qt.ItemDataRole.EditRole)
+        else:
+            super().setModelData(editor, model, index)
 
 
 class _MultiChoiceMenu(QMenu):
@@ -90,6 +115,8 @@ class EnterpriseAccountingPage(BasePage):
         self.body_layout.addLayout(tools)
         self.table=QTableWidget(self)
         self.table.setAccessibleName("活动明细")
+        if self.spec.get("field_choices"):
+            self.table.setItemDelegate(_ActivityChoiceDelegate(self.table))
         self.table.itemChanged.connect(self._clear_result)
         self.table.setMinimumHeight(165)
         self.body_layout.addWidget(self.table)
@@ -230,6 +257,8 @@ class EnterpriseAccountingPage(BasePage):
             self.table.resizeColumnsToContents()
             for c in range(len(fields)):
                 item=self.table.horizontalHeaderItem(c)
+                choices = self.spec.get("field_choices", {}).get(fields[c][0])
+                item.setData(Qt.ItemDataRole.UserRole, choices)
                 item.setToolTip(item.text())
                 self.table.setColumnWidth(c,min(340,max(100,self.table.columnWidth(c))))
         finally:

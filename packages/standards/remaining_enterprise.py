@@ -7,7 +7,9 @@ be combined across components, never for the same component in the same unit.
 from collections import defaultdict
 from decimal import Context, Decimal, localcontext
 
+from .carbon_material import SteamKind
 from .industry_enterprise_rows import IndustryEnterprise, Table, columns
+from .industry_thermal import steam_heat_with_state
 from .industry_formula import Field, POLICY
 from .industry_remaining_a import FORMULAS as A
 from .industry_remaining_b import FORMULAS as B
@@ -25,6 +27,19 @@ RULES = {**A, **B, **C}
 POSTINGS = {**A_POSTINGS, **B_POSTINGS, **C_POSTINGS}
 FIXED_PARAMETERS = {**A_PARAMETERS, **B_PARAMETERS}
 TOTAL_METHODS = {"enterprise_total", "subtotal", "boundary_total"}
+
+HEAT_METHODS = {
+    "热水": "hot_water", "已知蒸汽焓": "steam_known",
+    "干饱和蒸汽": "steam_saturated", "过热蒸汽": "steam_superheated",
+}
+HEAT_COLUMNS = (
+    ("heat_method", "热量取得方式（折热时选）", ""),
+    ("thermal_mass", "水或蒸汽质量", "t"),
+    ("temperature", "热水或过热蒸汽温度", "℃"),
+    ("pressure", "蒸汽绝对压力", "MPa"),
+    ("enthalpy", "已知蒸汽比焓", "kJ/kg"),
+)
+HEAT_KEYS = frozenset(key for key, _, _ in HEAT_COLUMNS)
 
 
 def unit_of(row):
@@ -44,6 +59,7 @@ class RemainingEnterprise(IndustryEnterprise):
         self.components = {f.key: f for f in total.fields}
         self.postings = POSTINGS[standard_id]
         tables = {}
+        self.heat_terminals = set()
         for key, component in self.postings.items():
             rule = rules[key]
             field = self.components[component]
@@ -51,7 +67,11 @@ class RemainingEnterprise(IndustryEnterprise):
                                and rule.unit == "tCO₂" and field.unit == "tCO₂e")
             if rule.unit != field.unit and not co2_equivalence:
                 raise ValueError(f"{standard_id}/{key} 的排放单位与所归分项不符。")
-            tables[key] = Table(rule.title, columns(rule) + (UNIT_COLUMN,))
+            fields = columns(rule) + (UNIT_COLUMN,)
+            if "hot_water" in rules and (key.endswith("bought_heat") or key in ("heat_in", "heat_out", "sold_heat")):
+                self.heat_terminals.add(key)
+                fields += HEAT_COLUMNS
+            tables[key] = Table(rule.title, fields)
         tables[VERIFIED] = Table("已核算的分项量（按需填写）", (UNIT_COLUMN,) + columns(total))
         self.separate_rules = {}
         if standard_id in {"gbt_32151_42_2024", "gbt_32151_43_2024", "gbt_32151_44_2024"}:
@@ -63,6 +83,59 @@ class RemainingEnterprise(IndustryEnterprise):
                 ("electricity", "输出电量", "MWh"), ("heat", "输出热量", "GJ"), UNIT_COLUMN))
         headers = (("output_value", "本年度产值（计算强度时填）", "万元"),) if "production_value_intensity" in rules else ()
         super().__init__(standard_id, title, total.unit, rules, tables, headers=headers, special=self._account)
+        if self.heat_terminals:
+            self.algorithm_version = standard_id.upper().replace("_", "-") + "-ENTERPRISE-2"
+            self.FORM_SPEC["field_choices"] = {"heat_method": tuple(HEAT_METHODS)}
+            self.FORM_SPEC["legacy_table_fields"] = {
+                key: tuple(col for col in self.FORM_SPEC["tables"][key][1] if col[0] not in HEAT_KEYS)
+                for key in self.heat_terminals
+            }
+
+    def _activity_emissions(self, ctx, row, terminal):
+        if terminal.key not in self.heat_terminals or not HEAT_KEYS.intersection(row):
+            return ctx.run(row, terminal), terminal.clause
+        location = ctx.row_locations[row["id"]]
+        gj_field = terminal.fields[0].key
+        if gj_field in row:
+            raise ValueError(f"{location}：同一明细只能填计量热量或按质量折热。")
+        choice = row.get("heat_method")
+        method_key = HEAT_METHODS.get(choice) if isinstance(choice, str) else None
+        if method_key not in self.rules:
+            raise ValueError(f"{location}：请选择热水、已知蒸汽焓、干饱和蒸汽或过热蒸汽。")
+        method = self.rules[method_key]
+        fields = {f.key: f for f in method.fields}
+        supplied = {key: row[key] for key in ("pressure", "temperature", "enthalpy") if key in row}
+        if "thermal_mass" in row:
+            supplied["quantity"] = row["thermal_mass"]
+        if supplied.keys() - fields.keys():
+            raise ValueError(f"{location}：该折热方式含其他工况的字段。")
+        if method_key in ("steam_saturated", "steam_superheated"):
+            try:
+                values = {key: f.parse(supplied.get(key)) for key, f in fields.items()}
+                kind = SteamKind.SATURATED if method_key == "steam_saturated" else SteamKind.SUPERHEATED
+                heat, state = steam_heat_with_state(values, kind)
+            except ValueError as exc:
+                raise ValueError(f"{location}：{exc}") from exc
+            for key in ("pressure", "temperature"):
+                if key in fields:
+                    ctx.parameter(row, key, fields[key].label, values[key], fields[key].unit)
+            ctx.parameter(row, "enthalpy", "IF97 蒸汽比焓", state.enthalpy_kj_per_kg, "kJ/kg",
+                          method="计算", selection_method="DERIVED", source=state.implementation,
+                          source_id="COOLPROP-IF97",
+                          version=state.implementation_version, location=state.method_version,
+                          property_profile=state.numeric_profile_id, revision=state.implementation_revision,
+                          pressure_mpa=str(state.pressure_mpa), phase=state.actual_phase,
+                          temperature_c=None if state.temperature_c is None else str(state.temperature_c))
+        else:
+            heat = ctx.run(row, method, supplied)
+        ctx.parameter(row, "heat_gj", "采用热量", heat, "GJ", method="计算",
+                      selection_method="DERIVED", source=method.title, source_id=self.source_id,
+                      version=self.version, location=method.clause)
+        amounts = {gj_field: heat}
+        if "factor" in row:
+            amounts["factor"] = row["factor"]
+        return ctx.run(row, terminal, amounts), f"{method.clause}；{terminal.clause}"
+
 
     def _emit_component(self, ctx, row, field, value, clause, unit, label, suffix=""):
         ctx.emit(row, field.label, value, clause, deduct=field.key in SUBTRACTED,
@@ -111,7 +184,8 @@ class RemainingEnterprise(IndustryEnterprise):
                 unit = unit_of(row)
                 if (unit, component) in manual:
                     raise ValueError(f"{ctx.row_locations[row['id']]}：本单元已填{field.label}的分项量，请保留一种录入方式。")
-                amount = self._characterize_co2(ctx, row, rule.unit, ctx.run(row, rule), co2_parameters)
+                emissions, clause = self._activity_emissions(ctx, row, rule)
+                amount = self._characterize_co2(ctx, row, rule.unit, emissions, co2_parameters)
                 for pid, title, used, measure, location in FIXED_PARAMETERS.get((self.standard_id, key), ()):
                     ctx.parameter(row, pid, title, used, measure, method="标准指定",
                                   selection_method="STANDARD_REQUIRED", source_id=self.source_id,
@@ -121,7 +195,7 @@ class RemainingEnterprise(IndustryEnterprise):
                 label = row.get("label") or rule.title
                 if unit:
                     label = f"{unit} · {label}"
-                self._emit_component(ctx, row, field, amount, rule.clause, unit, label)
+                self._emit_component(ctx, row, field, amount, clause, unit, label)
 
         if len(quantities) > 1 and "" in quantities:
             raise ValueError("分单元核算时，请为各行填写所属核算单元，以免和企业合计重复。")
@@ -172,6 +246,9 @@ class RemainingEnterprise(IndustryEnterprise):
         result["rule_ids"] = [self.algorithm_version, self.total_rule.key, *(
             key for key in self.postings if payload["tables"][key]
         )]
+        used_heat_methods = {HEAT_METHODS[row["heat_method"]] for key in self.heat_terminals
+                             for row in payload["tables"][key] if "heat_method" in row}
+        result["rule_ids"].extend(sorted(used_heat_methods))
         return result
 
 

@@ -11,7 +11,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from docx import Document
 from PySide6.QtCore import QCoreApplication, QEvent
-from PySide6.QtWidgets import QApplication, QMainWindow, QPushButton, QTableWidgetItem
+from PySide6.QtWidgets import QApplication, QComboBox, QStyleOptionViewItem, QMainWindow, QPushButton, QTableWidgetItem
 
 from apps.carbon_accounting_desktop.product import carbon_accounting_view_model
 from packages.application.catalog_queries import CatalogQueryService
@@ -161,6 +161,26 @@ class RemainingEnterpriseDesktopTests(unittest.TestCase):
                 self.assertEqual(records.get_raw_input_snapshot(first), old_raw)
                 self.assertEqual(records.get_trace_snapshot(first), old_trace)
                 self.assertEqual(records.get(first).parameter_snapshots, old_params)
+
+    def test_heat_choice_editor_commits_to_formal_record(self):
+        with tempfile.TemporaryDirectory() as tmp, self.desktop(Path(tmp)) as (shell, records, _):
+            page = self.open_editor(shell, GYPSUM)
+            page.fields["year"].setText("2026")
+            page.confirm.setChecked(True)
+            self.enter(page, "heat_in", {"thermal_mass": 100, "temperature": 80, "factor": "0.05"})
+            keys = [k for k, _, _ in page.spec["tables"]["heat_in"][1]]
+            model = page.table.model()
+            cell = model.index(0, keys.index("heat_method"))
+            delegate = page.table.itemDelegate()
+            editor = delegate.createEditor(page.table.viewport(), QStyleOptionViewItem(), cell)
+            self.assertIsInstance(editor, QComboBox)
+            self.assertEqual([editor.itemText(i) for i in range(editor.count())],
+                             ["", "热水", "已知蒸汽焓", "干饱和蒸汽", "过热蒸汽"])
+            editor.setCurrentText("热水")
+            delegate.setModelData(editor, model, cell)
+            self.click(page, "保存项目")
+            self.click(page, "计算排放量并保存记录")
+            self.assertEqual(records.get(page.links[-1]).calculation_result.total_amount, Decimal("1.25604"))
 
     def test_positive_sales_deduct_once_and_manual_overlap_blocks_record(self):
         with tempfile.TemporaryDirectory() as tmp, self.desktop(Path(tmp)) as (shell, records, _):
