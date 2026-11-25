@@ -150,7 +150,7 @@ class RemainingIndustryExamples(unittest.TestCase):
                 for key, target in routing.items():
                     self.assertNotIn(key, {"enterprise_total", "process_total", "system_total"})
                     self.assertEqual(by_key[key].unit, targets[target])
-        self.assertFalse(POSTINGS["gbt_32151_19_2024"])
+        self.assertEqual(len(POSTINGS["gbt_32151_19_2024"]), 18)
         self.assertNotIn("hfc23_destroyed_mass", POSTINGS["gbt_32151_17_2023"])
         self.assertNotIn("hfc23_destroyed_co2", POSTINGS["gbt_32151_17_2023"])
         self.assertNotIn("carbonate_decomposition", POSTINGS["gbt_32151_17_2023"])
@@ -170,3 +170,55 @@ class RemainingIndustryExamples(unittest.TestCase):
         self.assertEqual(subtotal["absorbed"], Decimal("17.6"))
         self.assertEqual(subtotal["sold_power"], 2)
         self.assertEqual(formulas["enterprise_total"].calculate(subtotal), Decimal("18.08"))
+
+    def test_adopted_values_keep_enterprise_and_raw_input_paths_equivalent(self):
+        self.assertEqual(calculate(3, "dolomite_adopted", quantity=10, factor="0.4"),
+                         calculate(3, "dolomite", quantity=10, fraction=80, factor="0.5"))
+        self.assertEqual(calculate(12, "carbonate_adopted", quantity=50, fraction=80, factor="0.44"),
+                         calculate(12, "carbonate", quantity=50, purity=80, molar_mass=100))
+        self.assertEqual(calculate(12, "wastewater_removed_cod", cod=1, factor="0.2", recovered="0.05"),
+                         Decimal("3.15"))
+        self.assertEqual(calculate(20, "wastewater_removed_cod", cod=1, factor="0.2"), Decimal("4.2"))
+        for part in (3, 6, 9, 12, 14, 18, 19, 20, 24):
+            with self.subTest(part=part):
+                self.assertEqual(calculate(part, "fuel_from_energy", quantity=100, factor="0.055"),
+                                 Decimal("5.5"))
+        for part in (17, 28):
+            self.assertNotIn("fuel_from_energy", methods(part))
+
+    def test_fluorochemical_composite_terminal_items_post_co2_as_specified_in_equation_five(self):
+        routing = POSTINGS["gbt_32151_17_2023"]
+        co2_carbonate = dict(quantity=10, purity=50, co2_fraction="0.44", decomposition=80)
+        raw = calculate(17, "carbonate_decomposition", **co2_carbonate)
+        posted = calculate(17, "carbonate_process_co2e", **co2_carbonate)
+        self.assertEqual((raw, posted), (Decimal("1.76"), Decimal("1.76")))
+        self.assertEqual(routing["carbonate_process_co2e"], "process")
+        self.assertEqual(routing["destroyed_process_co2e"], "process")
+        entries = [
+            ("carbonate_process_co2e", co2_carbonate),
+            ("hfc23_remaining", dict(generated=10, recovered=2, destroyed=7, gwp=100)),
+            ("destroyed_process_co2e", dict(destroyed=7)),
+            ("f_product", dict(production=50, emission_pct=2, gwp=20)),
+        ]
+        fields = {f.key: Decimal(0) for f in methods(17)["enterprise_total"].fields}
+        for key, inputs in entries:
+            fields[routing[key]] += calculate(17, key, **inputs)
+        self.assertEqual(calculate(17, "enterprise_total", **fields), Decimal("126.16"))
+        self.assertNotIn("process_total", routing)
+
+    def test_heat_treatment_routes_activity_to_only_one_system(self):
+        routing = POSTINGS["gbt_32151_19_2024"]
+        self.assertEqual(set(routing.values()), {"main", "auxiliary", "ancillary"})
+        fields = {f.key: Decimal(0) for f in methods(19)["enterprise_total"].fields}
+        activities = [
+            ("main_fuel_from_energy", dict(quantity=10, factor=3)),
+            ("main_process_material", dict(quantity=5, fraction=60, factor=2)),
+            ("auxiliary_bought_power", dict(quantity=10, factor="0.5")),
+            ("ancillary_bought_heat", dict(quantity=20, factor="0.1")),
+        ]
+        for key, inputs in activities:
+            fields[routing[key]] += calculate(19, key, **inputs)
+        self.assertEqual(fields, dict(main=36, auxiliary=5, ancillary=2))
+        self.assertEqual(calculate(19, "enterprise_total", **fields), 43)
+        for key in ("system_total", "enterprise_total", "fuel_mass", "bought_power", "steam_known"):
+            self.assertNotIn(key, routing)

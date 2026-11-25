@@ -45,6 +45,8 @@ def _combustion(clause, *, gas=GAS, liquid_only=False, measured=False):
             methods.append(Formula(key + "_carbon", f"{title}燃料燃烧（按燃料含碳量）", clause, (
                 quantity, Field("carbon", "单位燃料含碳量", f"tC/{unit}"), oxidation,
             ), CO2, lambda v: v["quantity"] * v["carbon"] * v["oxidation"] * 44 / 1200))
+    if not measured:
+        methods.append(_product("fuel_from_energy", "已知燃料热量与排放因子", clause, "该种燃料活动数据", "GJ"))
     if measured:
         methods.append(Formula("gas_component_carbon", "单个气体组分对燃料含碳量的贡献", clause, (
             Field("atoms", "该组分每分子碳原子数", "个"), _pct("fraction", "该组分的摩尔分数"),
@@ -80,7 +82,15 @@ def _carbonate(clause):
         Field("quantity", "本批碳酸盐原料用量", "t"), _pct("purity", "该组分质量分数"),
         Field("co2_fraction", "该组分的 CO₂ 质量分数", "tCO₂/t", maximum="1"),
         _pct("decomposition", "该组分分解率"),
-    ), CO2, lambda v: v["quantity"] * v["purity"] * v["co2_fraction"] * v["decomposition"] / 10000)
+    ), CO2, _carbonate_amount)
+
+
+def _carbonate_amount(v):
+    return v["quantity"] * v["purity"] * v["co2_fraction"] * v["decomposition"] / 10000
+
+
+def _hfc23_destruction_co2(v):
+    return v["destroyed"] * 44 / 70
 
 
 def _aggregate(key, title, clause, additions, deductions=(), *, unit=CO2):
@@ -108,6 +118,8 @@ def _total(clause, direct, *, export=True, other_deductions=(), unit=CO2):
 MAGNESIUM = (_combustion("5.2.2 式（2）～（4）") + (
     _product("own_ferrosilicon", "自产硅铁工序兰炭还原", "5.2.3 式（5）",
              "自产硅铁产量", "tFeSi"),
+    _product("dolomite_adopted", "白云石煅烧（已按纯度取得因子）", "5.2.4 式（6）", "白云石消耗量", "t",
+             "该批白云石已按平均纯度取得的因子"),
     _weighted("dolomite", "白云石煅烧", "5.2.4 式（6）（7）",
               "白云石消耗量", "白云石平均纯度", "每吨纯白云石分解参数"),
 ) + _energy("5.2.5", 8) + (_total("5.2.1 式（1）", (FUEL, FEED, PROCESS)),))
@@ -152,16 +164,32 @@ def _wastewater(clause, *, recovery):
         if recovery:
             methane = _nonnegative(methane - v["recovered"], "甲烷回收量超过本期产生量，请核对期间和单位。")
         return methane * 21
-    return Formula("wastewater", "厌氧废水处理排放（甲烷 GWP 为 21）", clause, fields, CO2E, evaluate)
+    measured_fields = (
+        Field("cod", "厌氧处理去除的有机物总量", "tCOD"),
+        Field("factor", "已取得的该处理系统甲烷排放因子", "tCH₄/tCOD"),
+    )
+    if recovery:
+        measured_fields += (Field("recovered", "已回收甲烷量", "tCH₄"),)
+
+    def from_removed_cod(v):
+        methane = v["cod"] * v["factor"] - v.get("recovered", Decimal(0))
+        return _nonnegative(methane, "甲烷回收量超过本期产生量，请核对期间和单位。") * 21
+
+    return (
+        Formula("wastewater", "厌氧废水处理排放（从水量及浓度计算）", clause, fields, CO2E, evaluate),
+        Formula("wastewater_removed_cod", "厌氧废水处理排放（已知去除有机物总量）", clause,
+                measured_fields, CO2E, from_removed_cod),
+    )
 
 
 TEXTILES = (_combustion("5.2.2 式（2）～（4）") + (
+    _weighted("carbonate_adopted", "实际释放 CO₂ 的碳酸盐（已知因子）", "5.2.3 式（5）",
+              "剔除不释放 CO₂ 部分后的用量", "该碳酸盐纯度", "每吨纯碳酸盐的采用因子"),
     Formula("carbonate", "实际分解的一种碳酸盐", "5.2.3 式（5）（6）", (
         Field("quantity", "剔除不释放 CO₂ 部分后的用量", "t"), _pct("purity", "该碳酸盐纯度"),
         _positive("molar_mass", "该碳酸盐相对分子质量", "无量纲"),
     ), CO2, lambda v: v["quantity"] * v["purity"] * 44 / (100 * v["molar_mass"])),
-    _wastewater("5.2.4 式（7）～（10）", recovery=True),
-) + _energy("5.2.5", 11) + thermal_quantities("5.2.5 式（15）（16）")
+) + _wastewater("5.2.4 式（7）～（10）", recovery=True) + _energy("5.2.5", 11) + thermal_quantities("5.2.5 式（15）（16）")
     + (_total("5.2.1 式（1）", (FUEL, PROCESS, WASTE), unit=CO2E),))
 
 NONFERROUS = (_combustion("6.2.2 式（2）～（4）") + (
@@ -181,8 +209,16 @@ def _hfc_remainder(v):
     return remaining * v["gwp"]
 
 
+_FLUORO_CARBONATE = _carbonate("6.2.3.2 式（6）")
+_HFC23_DESTROYED = (Field("destroyed", "实际销毁的 HFC-23", "tHFC-23"),)
+
 FLUOROCHEMICAL = (_combustion("6.2.2 式（2）～（4）", measured=True) + (
-    _carbonate("6.2.3.2 式（6）"),
+    _FLUORO_CARBONATE,
+    # 式（5）直接将下列两项 CO₂ 的质量数值计入过程当量。不能再乘 HFC-23 的 GWP。
+    Formula("carbonate_process_co2e", "碳酸盐分解计入过程当量", "6.2.3.1～6.2.3.2 式（5）（6）",
+            _FLUORO_CARBONATE.fields, CO2E, _carbonate_amount),
+    Formula("destroyed_process_co2e", "HFC-23 销毁形成的 CO₂ 计入过程当量",
+            "6.2.3.1、6.2.3.4 式（5）（9）", _HFC23_DESTROYED, CO2E, _hfc23_destruction_co2),
     Formula("hfc23_remaining", "HCFC-22 生产的 HFC-23 排放", "6.2.3.3 式（7）", (
         Field("generated", "各生产线副产 HFC-23 合计", "tHFC-23"), Field("recovered", "回收量", "tHFC-23"),
         Field("destroyed", "实际销毁量", "tHFC-23"), _positive("gwp", "HFC-23 全球变暖潜势", "tCO₂e/tHFC-23"),
@@ -190,9 +226,8 @@ FLUOROCHEMICAL = (_combustion("6.2.2 式（2）～（4）", measured=True) + (
     Formula("hfc23_destroyed_mass", "销毁装置实际销毁量", "6.2.3.3 式（8）", (
         Field("inlet", "进入装置的 HFC-23", "tHFC-23"), Field("outlet", "出口含旁路排出的 HFC-23", "tHFC-23"),
     ), "tHFC-23", lambda v: _nonnegative(v["inlet"] - v["outlet"], "装置出口量超过进口量。")),
-    Formula("hfc23_destroyed_co2", "HFC-23 销毁形成的 CO₂", "6.2.3.4 式（9）", (
-        Field("destroyed", "实际销毁的 HFC-23", "tHFC-23"),
-    ), CO2, lambda v: v["destroyed"] * 44 / 70),
+    Formula("hfc23_destroyed_co2", "HFC-23 销毁形成的 CO₂", "6.2.3.4 式（9）",
+            _HFC23_DESTROYED, CO2, _hfc23_destruction_co2),
     Formula("f_product", "单种含氟产品的副产物及逃逸排放", "6.2.3.5 式（10）", (
         Field("production", "具体产品产量", "t"), _pct("emission_pct", "综合排放因子"),
         _positive("gwp", "该具体品种全球变暖潜势", "tCO₂e/t"),
@@ -236,8 +271,29 @@ HEAT_TREATMENT = (_combustion("5.2.2 式（3）～（5）", liquid_only=True) + 
     ), "tCO₂/万元", lambda v: v["emissions"] / v["output"]),
 ))
 
+
+# 式（2）的活动有系统归属才可计入式（1）。通用试算及系统小计仅供复核，
+# 正式逐条归集使用下列带系统身份的末级活动，公式和输入校验沿用同一对象。
+def _heat_system_methods(base):
+    systems = (("main", "主要生产系统"), ("auxiliary", "辅助生产系统"), ("ancillary", "附属生产系统"))
+    terminal = {"fuel_mass", "fuel_gas", "fuel_from_energy", "process_material", "bought_power", "bought_heat"}
+    selected = [activity for activity in base if activity.key in terminal]
+    methods, postings = [], {}
+    for system_key, system_label in systems:
+        for activity in selected:
+            key = f"{system_key}_{activity.key}"
+            methods.append(Formula(key, f"{system_label}：{activity.title}",
+                                   f"5.2.1 式（1）（2）；{activity.clause}",
+                                   activity.fields, activity.unit, activity.evaluate))
+            postings[key] = system_key
+    return tuple(methods), postings
+
+
+_HEAT_SYSTEM_METHODS, HEAT_TREATMENT_POSTINGS = _heat_system_methods(HEAT_TREATMENT)
+HEAT_TREATMENT += _HEAT_SYSTEM_METHODS
+
 FURNITURE = (_combustion("6.2.2 式（2）～（4）")
-             + (_wastewater("6.2.3 式（5）～（8）", recovery=False),)
+             + _wastewater("6.2.3 式（5）～（8）", recovery=False)
              + _energy("6.2.4、6.2.5", 9, export=False) + thermal_quantities("6.2.5 式（11）（12）")
              + (_total("6.2.1 式（1）", (FUEL, WASTE), export=False, unit=CO2E),))
 
