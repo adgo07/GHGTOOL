@@ -128,12 +128,17 @@ class MaterialChainTests(unittest.TestCase):
             service=ProjectWorkspaceService(SQLiteProjectWorkspaceRepository(Path(directory)/'projects.sqlite'))
             workspace=service.new_workspace('原项目')
             old=replace(self.payload(),material_execution_version='MATERIAL_V1')
-            workspace=replace(workspace,units=(replace(workspace.units[0],canonical_input=old),))
+            workspace=replace(workspace,units=(replace(workspace.units[0],canonical_input=old,
+                record_ids=("record.original",), result_snapshot={"record_id": "record.original"}),))
             service.save(workspace)
             upgraded=CarbonMaterialExcel.upgrade_workspace(workspace)
             self.assertNotEqual(upgraded.project_id,workspace.project_id)
             service.save(upgraded)
             self.assertEqual(service.get(workspace.project_id).units[0].canonical_input,old)
+            self.assertEqual(service.get(workspace.project_id).units[0].record_ids, ("record.original",))
+            copied_unit = service.get(upgraded.project_id).units[0]
+            self.assertEqual(copied_unit.record_ids, ())
+            self.assertIsNone(copied_unit.result_snapshot)
             self.assertEqual(service.get(upgraded.project_id).units[0].canonical_input.material_execution_version,'MATERIAL_V2')
 
 if __name__=='__main__':unittest.main()

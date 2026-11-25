@@ -41,6 +41,7 @@ from .design_tokens import (
 from .icons import load_tinted_icon
 from .branding import BrandLogo
 from .wheel_guard import protect_wheel_inputs
+from .dialogs import InputDialog
 from .pages import create_page
 from .export_location import ExportLocationService
 from .routing import PageRouter
@@ -289,6 +290,18 @@ class AppShell(QWidget):
     def navigate(self, route: AppRoute) -> None:
         """Switch pages without discarding the active new-accounting input."""
 
+        if (self._custom_page_factory is None and self.selected_standard_id is None
+                and route in (AppRoute.NEW_ACCOUNTING, AppRoute.EXCEL_IMPORT)):
+            choices = self.standard_runtime.registry.implementations
+            if not choices:
+                self.router.navigate(AppRoute.STANDARDS)
+                return
+            if len(choices) > 1:
+                titles = [item.title for item in choices]
+                title, accepted = InputDialog.getItem(self, "选择核算标准", "适用标准", titles, editable=False)
+                if not accepted:
+                    return
+                self.selected_standard_id = choices[titles.index(title)].standard_id
         self.router.navigate(route)
 
     def _refresh_record_views(self, _record_id: str | None = None) -> None:
@@ -319,25 +332,33 @@ class AppShell(QWidget):
 
     def _request_canonical_project(self, project_id: str) -> None:
         self.navigate(AppRoute.EXCEL_IMPORT)
+        if self.current_route is not AppRoute.EXCEL_IMPORT:
+            return
         page = self._pages.get(AppRoute.EXCEL_IMPORT)
         open_project = getattr(page, "open_project", None)
         if callable(open_project):
             open_project(project_id)
 
     def _request_home_project(self, project_id: str) -> None:
-        page = self._ensure_page(AppRoute.NEW_ACCOUNTING)
-        open_project = getattr(page, "open_project_from_home", None)
-        if not project_id or not callable(open_project):
+        if not project_id:
             return
         self.navigate(AppRoute.NEW_ACCOUNTING)
+        if self.current_route is not AppRoute.NEW_ACCOUNTING:
+            return
+        page = self._pages[AppRoute.NEW_ACCOUNTING]
+        open_project = getattr(page, "open_project_from_home", None)
+        if not callable(open_project):
+            return
         open_project(project_id)
 
     def _request_home_project_manager(self) -> None:
-        page = self._ensure_page(AppRoute.NEW_ACCOUNTING)
+        self.navigate(AppRoute.NEW_ACCOUNTING)
+        if self.current_route is not AppRoute.NEW_ACCOUNTING:
+            return
+        page = self._pages[AppRoute.NEW_ACCOUNTING]
         show_manager = getattr(page, "show_project_manager", None)
         if not callable(show_manager):
             return
-        self.navigate(AppRoute.NEW_ACCOUNTING)
         show_manager()
 
         card = getattr(page, "project_unit_card", None)
@@ -353,8 +374,12 @@ class AppShell(QWidget):
 
         if not self.standard_runtime.registry.supports(standard_id):
             return
+        previous = self.selected_standard_id
         self.selected_standard_id = standard_id
-        self.navigate(AppRoute.NEW_ACCOUNTING)
+        if self.current_route is AppRoute.NEW_ACCOUNTING and previous != standard_id:
+            self._show_route(AppRoute.NEW_ACCOUNTING)
+        else:
+            self.navigate(AppRoute.NEW_ACCOUNTING)
 
     def _build_sidebar(self) -> QFrame:
         sidebar = QFrame(self)
@@ -490,8 +515,8 @@ class AppShell(QWidget):
     def _navigation_clicked(self, route: AppRoute) -> None:
         self.navigate(route)
         button = self._navigation_buttons.get(route)
-        if button is not None and self.router.current_route is route:
-            button.setChecked(True)
+        if button is not None:
+            button.setChecked(self.router.current_route is route)
 
     def _navigation_icon(self, route: AppRoute, active: bool) -> QIcon:
         key = (route, active)

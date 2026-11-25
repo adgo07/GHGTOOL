@@ -67,7 +67,8 @@ class CarbonMaterialExcel:
                             components=tuple(replace(component, component_id=uuid4().hex) for component in batch.components), execution_version="FGD_V2")
                     upgraded_batches.append(batch)
                 value = replace(value, material_execution_version="MATERIAL_V2", fume_execution_version="FUME_V2", fgd_units=tuple(upgraded_batches), fgd=upgraded_batches[0] if len(upgraded_batches)==1 else None)
-            units.append(replace(unit, unit_id=unit_ids[unit.unit_id], canonical_input=value, result_snapshot=None, input_fingerprint=None))
+            units.append(replace(unit, unit_id=unit_ids[unit.unit_id], canonical_input=value,
+                                 record_ids=(), result_snapshot=None, input_fingerprint=None))
         return replace(workspace, project_id=f"project.{uuid4().hex}", name=workspace.name + "（输入规则升级副本）", active_unit_id=unit_ids[workspace.active_unit_id], units=tuple(units))
 
     def regions(self, period):

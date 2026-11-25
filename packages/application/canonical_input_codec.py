@@ -62,6 +62,9 @@ def decode_canonical_input(payload, *, standard_registry=None):
     expected={"codec","version","standard_id","standard_version","input_version","payload"}
     if set(document)!=expected or document["codec"]!=_CODEC_ID or type(document["version"]) is not int or document["version"]!=2:
         raise CanonicalInputCodecError("invalid or unsupported canonical input envelope")
+    if not all(isinstance(document[key], str) and document[key].strip()
+               for key in ("standard_id", "standard_version")):
+        raise CanonicalInputCodecError("保存项目缺少有效的标准身份或版本。")
     try:
         implementation=registry.require(document["standard_id"],document["standard_version"])
         codec=implementation.input_codec_factory()

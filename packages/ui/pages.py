@@ -2812,6 +2812,12 @@ class ExcelImportPage(BasePage):
             f"{invalid_count} 个无效单元未保存。尚未生成正式核算记录。"
         )
 
+    def _supports_project_units(self, canonical_units) -> bool:
+        accepts_input = self.implementation.accepts_input
+        return bool(canonical_units) and accepts_input is not None and all(
+            accepts_input(unit.canonical_input) for unit in canonical_units
+        )
+
     def _refresh_saved_projects(self, selected_project_id: str | None = None) -> None:
         blocker = QSignalBlocker(self.saved_projects)
         previous = selected_project_id or self.saved_projects.currentData()
@@ -2823,7 +2829,7 @@ class ExcelImportPage(BasePage):
             except Exception as exc:
                 self.status_label.setText(f"无法读取已保存项目：{exc}")
         for workspace in workspaces:
-            if any(unit.canonical_input is not None for unit in workspace.units):
+            if self._supports_project_units([unit for unit in workspace.units if unit.canonical_input is not None]):
                 self.saved_projects.addItem(workspace.name, workspace.project_id)
         index = self.saved_projects.findData(previous)
         if index >= 0:
@@ -2852,6 +2858,9 @@ class ExcelImportPage(BasePage):
         canonical_units = [unit for unit in workspace.units if unit.canonical_input is not None]
         if not canonical_units:
             self.status_label.setText("所选项目没有可打开的 Excel 核算单元。")
+            return False
+        if not self._supports_project_units(canonical_units):
+            self.status_label.setText("项目中的核算单元与当前标准不一致，请核对所选标准。")
             return False
 
         self._workspace = workspace

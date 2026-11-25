@@ -135,6 +135,11 @@ class StandardDispatchTest(unittest.TestCase):
                 shell._request_standard_accounting(first.standard_id)
                 first_page = shell.pages[AppRoute.NEW_ACCOUNTING]
                 first_page.draft = "半填输入"
+                # An explicit change while already on the editor must also swap pages.
+                shell._request_standard_accounting(second.standard_id)
+                self.assertIsNot(shell.page_stack.currentWidget(), first_page)
+                shell._request_standard_accounting(first.standard_id)
+                self.assertIs(shell.page_stack.currentWidget(), first_page)
                 shell._request_standard_accounting(second.standard_id)
                 self.assertIsNot(shell.pages[AppRoute.NEW_ACCOUNTING], first_page)
                 shell._request_standard_accounting(first.standard_id)
@@ -143,6 +148,31 @@ class StandardDispatchTest(unittest.TestCase):
             finally:
                 shell.deleteLater()
                 self.app.processEvents()
+
+    def test_direct_navigation_with_multiple_standards_honours_choice_and_cancel(self):
+        from dataclasses import replace
+        first = replace(self.fake("first"), title="甲行业")
+        second = replace(self.fake("second"), title="乙行业")
+        runtime = StandardRuntime(CatalogQueryService.empty(), registry=StandardRegistry((first, second)))
+        shell = AppShell(carbon_accounting_view_model(), Path("absent-logo"), Path("absent-icons"),
+                         standard_runtime=runtime)
+        try:
+            for route in (AppRoute.NEW_ACCOUNTING, AppRoute.EXCEL_IMPORT):
+                with patch("packages.ui.shell.InputDialog.getItem", return_value=("", False)):
+                    shell.navigation_buttons[route].click()
+                self.assertIs(shell.current_route, AppRoute.HOME)
+                self.assertFalse(shell.navigation_buttons[route].isChecked())
+                self.assertIsNone(shell.selected_standard_id)
+            with patch("packages.ui.shell.InputDialog.getItem", return_value=("乙行业", True)), patch.dict(
+                STANDARD_EDITORS, {second.editor_key: lambda *args, **kwargs: QWidget(kwargs["parent"])}
+            ):
+                shell.navigate(AppRoute.NEW_ACCOUNTING)
+            self.assertEqual(shell.selected_standard_id, second.standard_id)
+            self.assertIs(shell.page_stack.currentWidget(), shell.pages[AppRoute.NEW_ACCOUNTING])
+            first.calculator_factory.assert_not_called()
+        finally:
+            shell.deleteLater()
+            self.app.processEvents()
 
     def test_fake_excel_page_uses_registered_adapter(self):
         from packages.ui.pages import ExcelImportPage
@@ -188,6 +218,10 @@ class StandardDispatchTest(unittest.TestCase):
         self.assertEqual(document["standard_id"],fake.standard_id)
         self.assertEqual(document["version"],2)
         self.assertEqual(decode_canonical_input(payload,standard_registry=registry).amount,value.amount)
+        for field in ("standard_id", "standard_version"):
+            for invalid in (None, "", [], 1):
+                with self.subTest(field=field, invalid=invalid), self.assertRaises(CanonicalInputCodecError):
+                    decode_canonical_input(json.dumps({**document, field: invalid}), standard_registry=registry)
         document["standard_id"]="unknown"
         with self.assertRaises(CanonicalInputCodecError):decode_canonical_input(json.dumps(document),standard_registry=registry)
         document["standard_id"]=fake.standard_id;document["input_version"]=99
