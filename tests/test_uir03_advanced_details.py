@@ -226,6 +226,23 @@ class UIR03AdvancedDetailsTests(unittest.TestCase):
         outcome = self.page.calculator.calculate(current_input)
         self.assertTrue(outcome.successful, outcome.problems)
         self.assertFalse(any(problem.code == "CAR-VAL-MATERIAL-BASIS-CONVERSION" for problem in outcome.problems))
+
+    def test_normalized_legacy_values_do_not_require_source_paperwork(self) -> None:
+        self._fill_calcination()
+        self._set_basis("DRY", "DRY")
+        controls = self.page._material_controls["calcination"]
+        controls["conversion_evidence"].setChecked(True)
+        undocumented = self.page._input()
+        self.assertFalse(undocumented.calcinations[0].moisture_evidence)
+        self.assertEqual(controls["evidence_reference"].text(), "")
+        first = self.page.calculator.calculate(undocumented)
+        self.assertTrue(first.successful, first.problems)
+        controls["moisture_evidence"].setChecked(True)
+        controls["evidence_reference"].setText("企业台账")
+        second = self.page.calculator.calculate(self.page._input())
+        self.assertTrue(second.successful, second.problems)
+        self.assertEqual(first.result.total_amount, second.result.total_amount)
+
     def test_component_kinds_are_automatic_and_domain_values_remain_explicit(self) -> None:
         self._fill_calcination()
         controls = self.page._material_controls["calcination"]

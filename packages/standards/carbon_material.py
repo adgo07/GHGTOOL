@@ -1775,8 +1775,8 @@ class CarbonMaterialCalculator:
         if mass_basis is MaterialBasis.UNKNOWN or composition_basis is MaterialBasis.UNKNOWN or mass_basis is not composition_basis:
             problems.append(_problem("CAR-VAL-MATERIAL-BASIS-CONSISTENCY", IssueLevel.ERROR, f"{field_id} 的物料和成分基准未知或不一致。", field_id))
         elif mass_basis is not MaterialBasis.RECEIVED:
-            if not getattr(item, "moisture_evidence") or not getattr(item, "conversion_evidence") or normalized is not MaterialBasis.RECEIVED:
-                problems.append(_problem("CAR-VAL-MATERIAL-BASIS-CONVERSION", IssueLevel.ERROR, f"{field_id} 非收到基数据缺少水分/换算证据或未归一为收到基。", field_id))
+            if not getattr(item, "conversion_evidence") or normalized is not MaterialBasis.RECEIVED:
+                problems.append(_problem("CAR-VAL-MATERIAL-BASIS-CONVERSION", IssueLevel.ERROR, f"{field_id} 非收到基数据尚未确认已换算为收到基。", field_id))
 
     def _required_parameter(self, item: object, attr: str, parameter_id: str, field_id: str, snapshots: list[ParameterSnapshot], problems: list[ValidationProblem], snapshot_at: datetime) -> Decimal | None:
         value = getattr(item, attr)

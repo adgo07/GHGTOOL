@@ -93,7 +93,7 @@
 | 标准原文事实 | 原文写碳含量/挥发分含量，未将软件执行所需收到基、固定碳及挥发分基准全部明确到可直接执行程度 |
 | 类型/问题 | AMBIGUITY；物料质量与成分性质/基准需明确一致口径 |
 | 当前技术判断 | 必须统一物料质量及成分基准，避免不同检测基准直接相乘 |
-| 软件当前决定 | 收到基物料质量+收到基固定碳+收到基挥发分；其他基准先换算并留证；Mapping SM01-DECISION-006 |
+| 软件当前决定 | 收到基物料质量+收到基固定碳+收到基挥发分；其他基准先换算并留证；Mapping SM01-DECISION-006。按已批准的填报规则，原始干基数据仍需水分和换算方法，旧项目录入已经换算的数值须确认收到基状态。数据来源勾选和报告编号选填，缺少它们不改变已换算的数值。见 tests/test_uir03_advanced_details.py |
 | 确认程度 | 项目所有者批准的软件执行口径，不宣称国家标准官方解释 |
 | 业务影响 | 煅烧/焙烧/石墨化输入门禁和结果；R1不改变既有口径 |
 | 关联Rule/Calculator/测试 | CAR-RULE-MATERIAL-BASIS-001；carbon_material.py物料基准校验及三个过程helper；test_g06_carbon_material.test_material_basis_and_duplicate_output_validation；Mapping TV-CAR-BASE-001～005；Golden N/A — RS04未冻结 |
