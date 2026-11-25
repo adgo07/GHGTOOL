@@ -55,4 +55,26 @@ class AnnualOutputIdentityTests(unittest.TestCase):
         table = next(k for k in ("fuel_mass", "fuel_gas", "fuel_energy") if form["tables"].get(k))
         rows = form["tables"][table]
         rows.append(dict(rows[0], flow_id="另一个相同用量批次"))
-       
+        def identified():
+            return {r["activity_id"]: (r["line_key"], r["source_key"]) for r in calculate(sid, form)["lines"] if r["source_key"] == table}
+        first = identified()
+        rows.reverse()
+        self.assertEqual(first, identified())
+        self.assertEqual(len(set(first.values())), len(rows))
+
+
+    def test_zero_measurement_missing_factor_and_no_source_remain_distinct(self):
+        sid = "gbt_32151_15_2023"
+        form = {"header": {"year": "2026", "scope_confirmed": True}, "tables": {}}
+        empty = calculate(sid, form)
+        self.assertEqual(empty["lines"], [])
+        self.assertEqual(Decimal(empty["total_tco2e"]), Decimal(0))
+        meter = {"flow_id": "电表", "amount": "0", "factor": "0.5"}
+        form["tables"]["power_in"] = [meter]
+        zero = calculate(sid, form)["lines"]
+        self.assertEqual(len(zero), 1)
+        self.assertEqual(Decimal(zero[0]["amount"]), Decimal(0))
+        del meter["factor"]
+        with self.assertRaises(ValueError):
+            calculate(sid, form)
+

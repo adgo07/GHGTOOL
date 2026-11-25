@@ -174,6 +174,21 @@ class StandardDispatchTest(unittest.TestCase):
             shell.deleteLater()
             self.app.processEvents()
 
+    def test_legacy_form_project_opens_reference_editor_after_industry_switch(self):
+        editor = Mock()
+        registry = default_standard_registry()
+        shell = SimpleNamespace(
+            _saved_standard=lambda _: None,
+            selected_standard_id="gbt_32151_2_2015",
+            standard_runtime=SimpleNamespace(registry=registry),
+            current_route=AppRoute.NEW_ACCOUNTING,
+            _navigate_to_standard=Mock(),
+            _pages={AppRoute.NEW_ACCOUNTING: editor},
+        )
+        AppShell._request_home_project(shell, "old-carbon")
+        shell._navigate_to_standard.assert_called_once_with(AppRoute.NEW_ACCOUNTING, registry.preferred_standard_id)
+        editor.open_project_from_home.assert_called_once_with("old-carbon")
+
     def test_saved_canonical_projects_open_in_their_own_standard(self):
         from dataclasses import replace
         first = replace(self.fake("first"), accepts_input=lambda value: type(value) is int, input_codec_factory=Mock())

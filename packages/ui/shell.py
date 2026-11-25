@@ -380,7 +380,13 @@ class AppShell(QWidget):
         if canonical or standard_id:
             self._open_saved_excel_project(project_id, standard_id)
             return
-        self.navigate(AppRoute.NEW_ACCOUNTING)
+        # Projects saved before industry inputs existed contain the reference
+        # editor's form state, even if the last active editor was another industry.
+        reference = self.standard_runtime.registry.preferred_standard_id
+        if reference and self.selected_standard_id != reference:
+            self._navigate_to_standard(AppRoute.NEW_ACCOUNTING, reference)
+        else:
+            self.navigate(AppRoute.NEW_ACCOUNTING)
         if self.current_route is not AppRoute.NEW_ACCOUNTING:
             return
         page = self._pages[AppRoute.NEW_ACCOUNTING]
