@@ -231,4 +231,3 @@ class ExistingIndustryFormulaTests(unittest.TestCase):
             ambient.prec = 3
             self.assertEqual(result(4, "pfc_slope", **VECTORS[4]["pfc_slope"][0]), Decimal("169.338"))
             self.assertEqual(result(13, "recovered_gas", quantity=1, purity_pct=80), Decimal("15.816"))
-

@@ -161,4 +161,3 @@ class PowerEnterpriseTests(unittest.TestCase):
                       {"coal_months":[{"month":6,"quantity":10,"ncv":24,"element_pct":60}]}):
             with self.subTest(patch=patch), self.assertRaises(ValueError):
                 calculate_power_enterprise(prepare_enterprise(header,tables|patch))
-

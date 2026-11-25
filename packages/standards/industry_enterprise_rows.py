@@ -240,4 +240,3 @@ def common_tables(rules, *, fuels=True, heat_by_mass=False, extra_fuel=()):
                 tables[f"{direction}_{key}"] = activity(rule, f"{verb}电热", heat=True, deduct=direction == "sold",
                                                        title=f"{verb}{rule.title}")
     return tables
-

@@ -352,4 +352,3 @@ def prepare_enterprise(header, tables):
             raise ValueError("日计量应关联同一入炉煤明细中唯一的月份。")
         match[0].setdefault("days", []).append(day)
     return payload
-

@@ -368,4 +368,3 @@ FORMULAS = {
     "gbt_32151_13_2023": COKE,
     "gbt_32151_41_2024": SILICON,
 }
-

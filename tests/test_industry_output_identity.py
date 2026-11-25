@@ -77,4 +77,3 @@ class AnnualOutputIdentityTests(unittest.TestCase):
         del meter["factor"]
         with self.assertRaises(ValueError):
             calculate(sid, form)
-

@@ -22,6 +22,7 @@ def main() -> int:
     parser.add_argument("--scale", choices=("1.0", "1.25", "1.5"), required=True)
     parser.add_argument("--work-area", choices=("desktop", "small"), default="desktop")
     parser.add_argument("--screenshot", type=Path)
+    parser.add_argument("--catalog", type=Path, help="已构建的只读标准目录；独立运行时可省略")
     args = parser.parse_args()
     started = time.perf_counter()
     stages = {}
@@ -88,11 +89,11 @@ def main() -> int:
             for name in ("msyh.ttc", "msyhbd.ttc", "seguisym.ttf"):
                 assert QFontDatabase.addApplicationFont(str(Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts" / name)) >= 0
 
-        catalog_path = build_catalog_database(
-            DEFAULT_SOURCE_PATH,
-            Path(directory) / "catalog.sqlite",
-            app_version="1.1.0",
-        )
+        catalog_path = args.catalog
+        if catalog_path is None:
+            catalog_path = build_catalog_database(
+                DEFAULT_SOURCE_PATH, Path(directory) / "catalog.sqlite", app_version="1.1.0",
+            )
         service = CatalogQueryService(
             SQLiteCatalogRepository(catalog_path),
             as_of=date(2026, 9, 12),

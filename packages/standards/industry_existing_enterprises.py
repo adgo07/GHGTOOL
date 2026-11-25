@@ -415,4 +415,3 @@ def _steel():
 
 
 ENTERPRISES = {d.standard_id: d for d in (_silicon(), _glass(), _cement(), _coke(), _aluminium(), _steel())}
-
