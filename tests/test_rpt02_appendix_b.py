@@ -211,7 +211,9 @@ class RPT02AppendixBTests(unittest.TestCase):
         self.assertEqual(model.layout_id, "gbt-32151-34-2024-appendix-b")
 
     def test_native_word_tables_are_editable_merged_and_repeat_headers(self):
-        document = Document(BytesIO(render_report_docx(build_acceptance_model("GUI"))))
+        from dataclasses import replace
+        model = replace(build_acceptance_model("GUI"), compact_pagination=True)
+        document = Document(BytesIO(render_report_docx(model)))
         self.assertEqual(len(document.tables), 11)
         b1, b2 = document.tables[1], document.tables[2]
         self.assertEqual(len(b1.rows), 14)

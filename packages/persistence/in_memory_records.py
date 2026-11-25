@@ -49,7 +49,8 @@ class InMemoryRecordRepository(DetailedRecordRepository):
         if record.record_id in self._records:
             raise DomainValidationError(f"record already exists: {record.record_id}")
         self._records[record.record_id] = record
-        self._audit.append({"record_id": record.record_id, "action": "CREATE", "actor": "system"})
+        self._audit.append({"record_id": record.record_id, "action": "CREATE", "actor": "system",
+                            "details": {"word_pagination": "compact-v1"}})
         self._revision += 1
 
     def create_with_details(
@@ -100,6 +101,12 @@ class InMemoryRecordRepository(DetailedRecordRepository):
     def get_report_qualification(self, record_id: str) -> dict[str, object] | None:
         return self._detail(record_id, "report_qualification")
 
+    def get_creation_details(self, record_id: str) -> dict[str, object]:
+        for entry in self._audit:
+            if entry["record_id"] == record_id and entry["action"] == "CREATE":
+                return dict(entry["details"])
+        return {}
+
     def get_snapshot_schema_version(self, record_id: str) -> int:
         return int(record_id in self._detail_schema_records)
 
@@ -122,9 +129,10 @@ class InMemoryRecordRepository(DetailedRecordRepository):
         return True
 
     def list_audit(self, record_id: str | None = None) -> tuple[dict[str, object], ...]:
-        if record_id is None:
-            return tuple(self._audit)
-        return tuple(item for item in self._audit if item.get("record_id") == record_id)
+        return tuple(
+            _snapshot_value(item) for item in self._audit
+            if record_id is None or item.get("record_id") == record_id
+        )
 
 
 __all__ = ["InMemoryRecordRepository"]

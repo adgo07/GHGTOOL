@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import replace
 
 from packages.core.models import AccountingRecord
 
@@ -26,7 +27,7 @@ def build_saved_record_report(
 
     schema = getattr(repository, "get_snapshot_schema_version", None)
     schema_version = int(schema(record.record_id)) if callable(schema) else 0
-    return build_report_model(
+    model = build_report_model(
         record,
         read("get_raw_input_snapshot", {}),
         read("get_trace_snapshot", {}),
@@ -36,6 +37,10 @@ def build_saved_record_report(
         supplementary_info=supplementary_info,
         snapshot_schema_version=schema_version,
     )
+    creation = read("get_creation_details", {})
+    if isinstance(creation, Mapping) and creation.get("word_pagination") == "compact-v1":
+        return replace(model, compact_pagination=True)
+    return model
 
 
 __all__ = ["build_saved_record_report"]

@@ -226,6 +226,7 @@ class Rs03ExcelProjectWorkflowTests(unittest.TestCase):
         self.assertEqual(self.projects.get(project_id).units[0].record_ids, (record.record_id,))
 
         model = build_saved_record_report(self.records, record)
+        self.assertTrue(model.compact_pagination)
         document = Document(BytesIO(render_report_docx(model)))
         cells = {cell.text for table in document.tables for row in table.rows for cell in row.cells}
         self.assertIn("30.99", cells)

@@ -25,7 +25,7 @@ from packages.persistence import SQLiteCatalogRepository,SQLiteRecordRepository,
 from packages.application.project_workspaces import ProjectWorkspaceService
 from packages.reference_data import DEFAULT_SOURCE_PATH
 from packages.standards.carbon_material import CarbonMaterialCalculator
-from packages.application.reporting.model import build_report_model
+from packages.application.reporting import build_saved_record_report
 from packages.infrastructure.reporting import render_report_docx
 from tests.exb01_fixture_helper import appendix_b_context
 
@@ -58,7 +58,7 @@ assert result.successful,result.problems
 assert result.result.total_amount==Decimal('.308')
 rid=result.record.record_id
 assert Decimal(records.get_trace_snapshot(rid)['software_supplement']['supplementary_total_tco2'])==Decimal('20.308')
-model=build_report_model(records.get(rid),raw_input_snapshot=records.get_raw_input_snapshot(rid),trace_snapshot=records.get_trace_snapshot(rid),provenance_snapshot=records.get_provenance_snapshot(rid),reporting_snapshot=records.get_reporting_snapshot(rid),report_qualification=records.get_report_qualification(rid))
+model=build_saved_record_report(records,records.get(rid))
 (out/'05-synthetic-QA-frozen-record.docx').write_bytes(render_report_docx(model))
 summary['record_id']=rid;summary['project_id']=workspace.project_id;summary['record_count']=len(records.list_all())
 summary['fixed_dependency_versions']={}; mismatches=[]
