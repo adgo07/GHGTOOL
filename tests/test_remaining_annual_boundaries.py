@@ -102,3 +102,31 @@ class RemainingEnterpriseBoundaryTests(unittest.TestCase):
         self.assertEqual(Decimal(result["total_tco2e"]), Decimal("4.2"))
         fixed = [p for p in result["parameter_snapshots"] if p.get("selection_method") == "STANDARD_REQUIRED"]
         self.assertTrue(any(p["value"] == "21" and p["source_id"] == "SRC-32151-20-2024" for p in fixed))
+
+    def test_frozen_line_direction_matches_each_field_in_its_original_total(self):
+        for sid, definition in ENTERPRISES.items():
+            for field in definition.total_rule.fields:
+                with self.subTest(edition=sid, component=field.key):
+                    source = {f.key: "1" if f.key == field.key else "0" for f in definition.total_rule.fields}
+                    expected = definition.total_rule.calculate(source)
+                    result = definition.calculate_enterprise(definition.prepare_enterprise(
+                        HEADER, {VERIFIED: [{field.key: "1"}]}))
+                    self.assertEqual(Decimal(result["total_tco2e"]), expected)
+                    self.assertEqual(Decimal(result["lines"][0]["amount"]), expected)
+
+    def test_same_activity_identifier_cannot_be_posted_twice(self):
+        definition = ENTERPRISES["gbt_32151_3_2015"]
+        rules = dict(definition.rules)
+        tables = {}
+        for component in ("bought_power", "bought_heat"):
+            method = next(k for k, group in definition.postings.items() if group == component)
+            tables[method] = [{"id": "设备甲", **{f.key: "2" for f in rules[method].fields}}]
+        with self.assertRaisesRegex(ValueError, "重复"):
+            definition.calculate_enterprise(definition.prepare_enterprise(HEADER, tables))
+
+    def test_hfc23_destruction_and_residual_gas_are_frozen_together(self):
+        definition = ENTERPRISES["gbt_32151_17_2023"]
+        inputs = {"generated": "10", "recovered": "2", "destroyed": "7", "gwp": "100"}
+        result = definition.calculate_enterprise(definition.prepare_enterprise(HEADER, {"hfc23_process": [inputs]}))
+        self.assertEqual(Decimal(result["total_tco2e"]), Decimal("104.4"))
+        self.assertTrue(any(row.get("selection_method") == "STANDARD_REQUIRED" for row in result["parameter_snapshots"]))

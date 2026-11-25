@@ -1,0 +1,191 @@
+"""Desktop entry, reopen and immutable Word export for the expanded industry catalogue."""
+import os
+import tempfile
+import unittest
+from contextlib import contextmanager
+from decimal import Decimal
+from pathlib import Path
+from unittest.mock import patch
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from docx import Document
+from PySide6.QtCore import QCoreApplication, QEvent
+from PySide6.QtWidgets import QApplication, QMainWindow, QPushButton, QTableWidgetItem
+
+from apps.carbon_accounting_desktop.product import carbon_accounting_view_model
+from packages.application.catalog_queries import CatalogQueryService
+from packages.application.project_workspaces import ProjectWorkspaceService
+from packages.application.standard_registry import StandardRuntime
+from packages.persistence import SQLiteRecordRepository
+from packages.persistence.projects_repository import SQLiteProjectWorkspaceRepository
+from packages.ui.enterprise_page import EnterpriseAccountingPage
+from packages.ui.shell import AppShell
+from packages.ui.view_models import AppRoute
+
+
+GYPSUM = "gbt_32151_39_2025"
+MECHANICAL = "gbt_32151_29_2024"
+
+
+class RemainingEnterpriseDesktopTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    @contextmanager
+    def desktop(self, directory):
+        records = SQLiteRecordRepository(directory / "records.sqlite")
+        projects = ProjectWorkspaceService(SQLiteProjectWorkspaceRepository(directory / "projects.sqlite"))
+        catalogue = CatalogQueryService.empty()
+        runtime = StandardRuntime(catalogue, record_repository=records)
+        shell = AppShell(carbon_accounting_view_model(), directory / "logo", directory / "icons",
+                         catalog_service=catalogue, project_service=projects, record_repository=records,
+                         standard_runtime=runtime)
+        window = QMainWindow()
+        window.setCentralWidget(shell)
+        try:
+            window.show()
+            self.app.processEvents()
+            yield shell, records, projects
+        finally:
+            window.close()
+            window.deleteLater()
+            QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+            self.app.processEvents()
+
+    def open_editor(self, shell, standard):
+        shell._request_standard_accounting(standard)
+        self.assertIs(shell.current_route, AppRoute.NEW_ACCOUNTING)
+        page = shell.pages[AppRoute.NEW_ACCOUNTING]
+        self.assertIsInstance(page, EnterpriseAccountingPage)
+        self.assertEqual(page.standard_id, standard)
+        return page
+
+    def click(self, page, text):
+        matches = [button for button in page.findChildren(QPushButton) if button.text() == text]
+        self.assertEqual(len(matches), 1, text)
+        self.assertTrue(matches[0].isEnabled(), text)
+        matches[0].click()
+        self.app.processEvents()
+
+    def enter(self, page, table, values, *, row=None):
+        index = page.selector.findData(table)
+        self.assertGreaterEqual(index, 0, table)
+        page.selector.setCurrentIndex(index)
+        if row is None:
+            self.click(page, "增加一行")
+            row = page.table.rowCount() - 1
+        # Set the values on the actual editing widget, not on canonical data.
+        keys = [key for key, _, _ in page.spec["tables"][table][1]]
+        for field, value in values.items():
+            page.table.setItem(row, keys.index(field), QTableWidgetItem(str(value)))
+        self.app.processEvents()
+
+    def word_from_history(self, shell, records, record_id, destination):
+        shell._request_record_view(record_id)
+        self.assertIs(shell.current_route, AppRoute.RECORDS)
+        detail = shell.pages[AppRoute.RECORDS]
+        # Only file selection and modal dialogues are replaced. The export
+        # command uses the normal renderer, atomic writer and SQLite audit.
+        with (
+            patch.object(detail, "_report_supplementary_dialog", return_value={}),
+            patch("packages.ui.report_export.choose_export_path", return_value=(str(destination), "")),
+            patch("packages.ui.report_export.show_export_success"),
+            patch("packages.ui.report_export.QMessageBox.critical") as critical,
+            patch("packages.ui.report_export.QMessageBox.warning") as warning,
+            patch("packages.application.enterprise_accounting.EnterpriseCalculator.calculate",
+                  side_effect=AssertionError("历史记录导出不得重算")),
+        ):
+            self.click(detail, "导出报告（Word）")
+            critical.assert_not_called()
+            warning.assert_not_called()
+        self.assertTrue(destination.is_file())
+        self.assertIsNotNone(records.get(record_id))
+        doc = Document(destination)
+        return [[cell.text for cell in row.cells] for table in doc.tables for row in table.rows]
+
+    def test_saved_gypsum_draft_reopens_and_old_record_replays_after_edit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            with self.desktop(folder) as (shell, records, projects):
+                page = self.open_editor(shell, GYPSUM)
+                page.fields["year"].setText("2026")
+                page.fields["enterprise_name"].setText("示例建筑石膏厂")
+                page.confirm.setChecked(True)
+                self.assertEqual(page.selector.findData("power_out"), -1)
+                self.enter(page, "verified_components", {"fuel": 5})
+                self.enter(page, "power_in", {"amount": 12, "factor": "0.4", "label": "购入电力A"})
+                self.enter(page, "heat_in", {"amount": 3, "factor": "0.1"})
+                self.click(page, "预览结果")
+                self.assertIn("10.1", page.feedback.text())
+                self.assertEqual(len(records.list_all()), 0)
+                self.click(page, "保存项目")
+                self.assertEqual(len(records.list_all()), 0)
+                project_id = page.project_id
+                saved_input = projects.get(project_id).units[0].canonical_input
+
+            # A fresh shell, runtime, SQLite project store and record store
+            # consume only the project saved by the preceding desktop session.
+            with self.desktop(folder) as (shell, records, projects):
+                shell._request_home_project(project_id)
+                page = shell.pages[shell.current_route]
+                self.assertIsInstance(page, EnterpriseAccountingPage)
+                self.assertEqual(page.standard_id, GYPSUM)
+                self.assertEqual(page.canonical(), saved_input)
+                self.click(page, "计算排放量并保存记录")
+                self.assertEqual(len(records.list_all()), 1, page.feedback.text())
+                first = page.links[-1]
+                self.assertEqual(records.get(first).calculation_result.total_amount, Decimal("10.1"))
+                old_raw = records.get_raw_input_snapshot(first)
+                old_trace = records.get_trace_snapshot(first)
+                old_params = records.get(first).parameter_snapshots
+
+                self.enter(page, "power_in", {"amount": 20}, row=0)
+                self.click(page, "计算排放量并保存记录")
+                self.assertEqual(len(records.list_all()), 1)
+                self.click(page, "保存项目")
+                self.click(page, "计算排放量并保存记录")
+                self.assertEqual(len(records.list_all()), 2, page.feedback.text())
+                second = page.links[-1]
+                self.assertNotEqual(first, second)
+                self.assertEqual(records.get(second).calculation_result.total_amount, Decimal("13.3"))
+                self.assertEqual(tuple(projects.get(project_id).units[0].record_ids), (first, second))
+
+                rows = self.word_from_history(shell, records, first, folder / "原建筑石膏核算.docx")
+                totals = [r for r in rows if r[0] == "企业合计"]
+                self.assertEqual(len(totals), 1)
+                self.assertEqual(Decimal(totals[0][1]), Decimal("10.1"))
+                self.assertEqual(totals[0][2], "tCO₂")
+                self.assertTrue(any("购入电力A" in r for r in rows))
+                self.assertEqual(records.get_raw_input_snapshot(first), old_raw)
+                self.assertEqual(records.get_trace_snapshot(first), old_trace)
+                self.assertEqual(records.get(first).parameter_snapshots, old_params)
+
+    def test_positive_sales_deduct_once_and_manual_overlap_blocks_record(self):
+        with tempfile.TemporaryDirectory() as tmp, self.desktop(Path(tmp)) as (shell, records, _):
+            page = self.open_editor(shell, MECHANICAL)
+            page.fields["year"].setText("2026")
+            page.confirm.setChecked(True)
+            self.enter(page, "verified_components", {"fuel": 3})
+            self.enter(page, "power_in", {"amount": 20, "factor": "0.4"})
+            self.enter(page, "power_out", {"amount": 5, "factor": "0.4", "label": "外送电力"})
+            self.enter(page, "welding_co2", {"mass": "2.04", "volume_pct": 20, "molar_mass": "40.8"})
+            self.click(page, "保存项目")
+            self.click(page, "计算排放量并保存记录")
+            self.assertEqual(len(records.list_all()), 1, page.feedback.text())
+            record = records.get(page.links[-1])
+            # 3 + 20*0.4 - 5*0.4 + 0.44 = 9.44 tCO2e.
+            self.assertEqual(record.calculation_result.total_amount, Decimal("9.44"))
+            self.assertEqual(record.calculation_result.total_unit, "tCO₂e")
+            self.assertTrue(any(item.unit_used == "tCO₂e/tCO₂" and item.value_used == 1
+                                for item in record.parameter_snapshots))
+            self.enter(page, "verified_components", {"power_out": 2}, row=0)
+            self.click(page, "保存项目")
+            self.click(page, "计算排放量并保存记录")
+            self.assertEqual(len(records.list_all()), 1, page.feedback.text())
+            self.assertIn("保留一种", page.feedback.text())
+
+
+if __name__ == "__main__":
+    unittest.main()
