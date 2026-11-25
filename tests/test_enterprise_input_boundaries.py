@@ -1,5 +1,8 @@
 """Annual industry templates preserve raw precision, edition and declared fields."""
 import io
+import json
+from datetime import date
+from decimal import Decimal
 from pathlib import Path
 import tempfile
 import unittest
@@ -49,3 +52,20 @@ class EnterpriseInputBoundaries(unittest.TestCase):
                 outcome = EnterpriseCalculator(GRID).calculate(value)
                 self.assertTrue(outcome.blocked)
                 self.assertIsNone(outcome.record)
+                from packages.application.canonical_input_codec import encode_canonical_input, decode_canonical_input
+                with self.assertRaises(ValueError):
+                    decode_canonical_input(encode_canonical_input(value))
+
+    def test_period_warning_preserves_exact_total_and_common_standard_is_companion(self):
+        from packages.application.standard_registry import default_standard_registry
+        path = Path(__file__).resolve().parents[1] / "conformance/regional/energy_enterprise_forms.json"
+        case = json.loads(path.read_text(encoding="utf-8"))[GRID]
+        header = {**case["header"], "year": "2025"}
+        value = EnterpriseInput.make(GRID, "annual", header, case["tables"])
+        current = EnterpriseCalculator(GRID, date(2025, 1, 1)).calculate(value)
+        transition = EnterpriseCalculator(GRID, date(2025, 7, 1)).calculate(value)
+        self.assertEqual(current.result.total_amount, Decimal("105.6"))
+        self.assertEqual(current.result.total_amount, transition.result.total_amount)
+        self.assertNotIn("IND-STANDARD-PERIOD", {p.code for p in current.problems})
+        self.assertIn("IND-STANDARD-PERIOD", {p.code for p in transition.problems})
+        self.assertFalse(default_standard_registry().supports("gbt_32150_2025", "2025"))

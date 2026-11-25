@@ -3,6 +3,7 @@ from collections.abc import Mapping
 from functools import lru_cache
 from importlib.resources import files
 import json
+from .industry_output_identity import line_key
 from decimal import Context, Decimal, localcontext
 import unicodedata
 
@@ -287,8 +288,8 @@ class AnnualEnterprise:
             amount = -amount
         gas = "CH₄" if source in CH4_SOURCES else "N₂O" if source in N2O_SOURCES else "CO₂"
         line = dict(label=self.sources[source] + " · " + activity.strip(), activity_id=activity.strip(), source=source,
-                    method=key, clause=op.clause, gas=gas, gas_id={"CH₄":"CH4","N₂O":"N2O","CO₂":"CO2"}[gas],
-                    amount=str(amount), unit="tCO₂e")
+                    source_key=source, line_key=line_key(source, activity.strip()), method=key, clause=op.clause, gas=gas, gas_id={"CH₄":"CH4","N₂O":"N2O","CO₂":"CO2"}[gas],
+                    amount=str(amount), unit="tCO₂" if gas == "CO₂" else "tCO₂e")
         if gas != "CO₂":
             current = POLICY.parse(values["gwp"])
             basis = gas, chosen_gwp["selection_method"] == "STANDARD_REQUIRED"
@@ -336,7 +337,7 @@ class AnnualEnterprise:
         return dict(standard_id=self.standard_id, standard_version="2024", algorithm_version=f"enterprise-{self.part}-1.0",
                     year=year, input_snapshot=_freeze(payload), parameter_snapshots=parameters, warnings=warnings,
                     lines=lines, source_totals={s: str(v) for s, v in subtotals.items()}, separate_information=separate,
-                    total_tco2e=str(total), deduction_tco2e=str(deducted))
+                    total_unit="tCO₂" if self.part == 21 else "tCO₂e", total_tco2e=str(total), deduction_tco2e=str(deducted))
 
 
 ENTERPRISES = {e.standard_id: e for e in (AnnualEnterprise(p) for p in (21, 22, 23, 25))}

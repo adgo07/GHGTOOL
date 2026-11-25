@@ -56,8 +56,8 @@ def _sources(book):
             ch4=book.evaluate(key+"_ch4",row,activity,note)
             if Decimal(row["co2_pct"])+Decimal(row["methane_pct"])>100:
                 raise ValueError("同一股火炬气中二氧化碳和甲烷摩尔分数之和不能超过 100%。")
-            book.contribute("火炬二氧化碳",co2)
-            book.contribute("火炬未燃甲烷当量",ch4*book.gwp)
+            book.contribute("火炬二氧化碳",co2,trace=book.traces[-2])
+            book.contribute("火炬未燃甲烷当量",ch4*book.gwp,gas="CH4")
             gross_equivalent[activity]=ch4*book.gwp
     for key,category in _METHANE_SOURCES.items():
         for activity,row in book.entries(key,named=True):
@@ -66,7 +66,7 @@ def _sources(book):
                 amount=quantity*book.gwp
             else:
                 amount=quantity
-            book.contribute(category,amount)
+            book.contribute(category,amount,gas="CH4")
             gross_equivalent[activity]=amount
     for key,category in _CO2_SOURCES.items():
         book.simple(key,category,named=True)
@@ -81,7 +81,7 @@ def _sources(book):
         recovered[origin]+=amount
         if recovered[origin]>gross_equivalent[origin]:
             raise ValueError(f"归属“{origin}”的回收甲烷超过该源已计入的甲烷量。")
-        book.contribute("甲烷回收利用扣减",-amount)
+        book.contribute("甲烷回收利用扣减",-amount,gas="CH4")
     for key in _RECOVERY:
         book.simple(key,"二氧化碳回收利用扣减",sign=-1,named=True)
     book.simple("geologic_co2","本企业二氧化碳地质封存扣减",sign=-1,named=True)

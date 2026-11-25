@@ -6,6 +6,7 @@ only JSON-compatible values, suitable for freezing in an application record.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from .industry_output_identity import line_key
 from decimal import Context, Decimal, DecimalException, localcontext
 from importlib.resources import files
 import json
@@ -191,9 +192,9 @@ def calculate_grid_enterprise(payload: Mapping) -> dict:
     if not factor_snapshot["source"]:
         warnings.append("区域年平均供电因子的来源可补充，已按录入值计算。")
     lines = [
-        {"key": "sf6", "label": "六氟化硫设备检修与退役", "amount": _decimal_text(sf6_amount), "unit": "tCO₂e",
+        {"key": "sf6", "source_key": "sf6", "line_key": line_key("sf6", "annual"), "gas_id": "SF6", "label": "六氟化硫设备检修与退役", "amount": _decimal_text(sf6_amount), "unit": "tCO₂e",
          "clause": "5.2.2 式（2）"},
-        {"key": "grid_loss", "label": "输配电损失", "amount": _decimal_text(network_amount), "unit": "tCO₂e",
+        {"key": "grid_loss", "source_key": "grid_loss", "line_key": line_key("grid_loss", "annual"), "gas_id": "CO2", "label": "输配电损失", "amount": _decimal_text(network_amount), "unit": "tCO₂e",
          "clause": "5.2.3 式（3）～（5）"},
     ]
     return {
@@ -211,7 +212,7 @@ def calculate_grid_enterprise(payload: Mapping) -> dict:
             "retired_sf6_kg": _decimal_text(released["RETIREMENT"]), "released_sf6_kg": _decimal_text(sf6),
             "supply_mwh": _decimal_text(supply), "loss_mwh": _decimal_text(losses),
         },
-        "total_tco2e": _decimal_text(total), "warnings": warnings,
+        "total_unit": "tCO₂e", "total_tco2e": _decimal_text(total), "warnings": warnings,
     }
 
 

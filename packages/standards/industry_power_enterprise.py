@@ -5,6 +5,7 @@
 """
 from collections.abc import Mapping
 from datetime import date
+from .industry_output_identity import line_key
 from decimal import Context, Decimal, DecimalException, localcontext
 
 from packages.standards.industry_existing import POWER
@@ -267,7 +268,8 @@ def _calculate(payload):
             except ValueError as exc:
                 raise ValueError(f"{location}：{exc}") from exc
             lines.append({"id": identifier, "group": group, "label": title, "amount": str(amount),
-                          "unit": "tCO₂", "clause": clause})
+                          "unit": "tCO₂", "clause": clause, "gas_id": "CO2", "source_key": group,
+                          "line_key": line_key(group, identifier)})
             totals[group] += amount
             parameters.extend(adopted)
     if not lines:

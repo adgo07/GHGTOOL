@@ -1,6 +1,5 @@
 """Standard-specific subcalculation and input-workbook preview."""
-from decimal import Context, Decimal, localcontext
-from packages.standards.industry_formula import POLICY
+from packages.application.reporting.industry_display import display_amount
 from pathlib import Path
 
 from PySide6.QtCore import Qt
@@ -9,15 +8,6 @@ from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFileDialog
     QVBoxLayout, QWidget)
 
 from packages.application.industry_workbook import read_industry_workbook, write_industry_template
-
-
-def display_amount(value: Decimal) -> str:
-    with localcontext(Context(prec=POLICY.precision, rounding=POLICY.rounding)):
-        if value and (value.adjusted() > 12 or value.adjusted() < -2):
-            return format(value, ".6E")
-        return POLICY.format_for_display(value)
-
-
 
 
 class IndustryReviewDialog(QDialog):

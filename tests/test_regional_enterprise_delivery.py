@@ -4,7 +4,7 @@ import json
 import os
 import tempfile
 import unittest
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from unittest.mock import patch
 
@@ -100,7 +100,7 @@ class RegionalDeliveryTests(unittest.TestCase):
                 doc=Document(io.BytesIO(render_report_docx(model)))
             cells=[c.text for t in doc.tables for row in t.rows for c in row.cells]
             self.assertIn("企业合计",cells)
-            self.assertIn(str(rec.calculation_result.total_amount),cells)
+            self.assertIn(str(expected.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),cells)
             self.assertTrue(model.standard_name.startswith(INDUSTRIES[sid][0]))
         finally:
             page.deleteLater()

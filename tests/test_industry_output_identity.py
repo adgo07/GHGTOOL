@@ -1,0 +1,58 @@
+"""Annual source and unit evidence for all 17 standards from the current domain examples."""
+from copy import deepcopy
+from decimal import Decimal
+import json
+from pathlib import Path
+import unittest
+
+from packages.application.enterprise_accounting import INDUSTRIES, industry_module
+
+CASES = Path(__file__).resolve().parents[1] / "conformance" / "regional"
+CO2_TOTALS = {1, 7, 8, 13, 15, 21, 41}
+
+
+def fixtures():
+    result = {}
+    for path in CASES.glob("*_enterprise_forms.json"):
+        result.update(json.loads(path.read_text(encoding="utf-8-sig")))
+    return result
+
+
+def calculate(sid, example):
+    module = industry_module(sid)
+    payload = module.prepare_enterprise(example["header"], example["tables"])
+    return getattr(module, INDUSTRIES[sid][2])(payload)
+
+
+class AnnualOutputIdentityTests(unittest.TestCase):
+    def test_source_unit_and_unique_keys_for_seventeen_independent_examples(self):
+        cases = fixtures()
+        self.assertEqual(set(cases), set(INDUSTRIES))
+        for sid, example in cases.items():
+            with self.subTest(sid=sid):
+                annual = calculate(sid, example)
+                part = int(sid.split("_")[2])
+                self.assertEqual(annual["total_unit"], "tCO₂" if part in CO2_TOTALS else "tCO₂e")
+                self.assertEqual(Decimal(annual["total_tco2e"]), Decimal(example["expected"]))
+                lines = annual["lines"]
+                self.assertEqual(len({line["line_key"] for line in lines}), len(lines))
+                for line in lines:
+                    self.assertTrue(line["clause"].strip())
+                    self.assertTrue(line["source_key"].isascii())
+                    self.assertIn(line["gas_id"], {"CO2", "SF6", "CH4", "N2O", "CO2e"})
+                    if part in CO2_TOTALS:
+                        self.assertEqual((line["gas_id"], line["unit"]), ("CO2", "tCO₂"))
+                    if part in (10, 16):
+                        self.assertEqual(line['unit'], 'tCO₂e')
+                    if part in (11, 22, 23, 25):
+                        self.assertEqual(line['unit'], 'tCO₂' if line['gas_id'] == 'CO2' else 'tCO₂e')
+                if part == 2:
+                    self.assertEqual({r["gas_id"] for r in lines}, {"SF6", "CO2"})
+
+    def test_explicit_repeated_activities_remain_distinct_after_reordering(self):
+        sid = "gbt_32151_15_2023"
+        form = deepcopy(fixtures()[sid])
+        table = next(k for k in ("fuel_mass", "fuel_gas", "fuel_energy") if form["tables"].get(k))
+        rows = form["tables"][table]
+        rows.append(dict(rows[0], flow_id="另一个相同用量批次"))
+       

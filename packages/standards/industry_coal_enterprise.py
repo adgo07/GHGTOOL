@@ -93,7 +93,7 @@ def _mines(book):
         if total < 0:
             raise ValueError(f"煤矿“{mine}”的年度甲烷量为负，请核对进回风及时间边界。")
         amount = book.evaluate("methane_equivalent",{**volumes,"gwp":book.gwp},mine)
-        book.contribute("开采及矿后甲烷逸散当量", amount)
+        book.contribute("开采及矿后甲烷逸散当量", amount, gas="CH4")
         totals[mine] = total
     return totals
 
@@ -125,7 +125,7 @@ def _sources(book):
             raise ValueError(f"煤矿“{mine}”的利用和销毁甲烷超过该矿已计入的甲烷量。")
         values = dict(used_co2=co2 if used else 0, destroyed_co2=0 if used else co2,
                       used_ch4=ch4 if used else 0, destroyed_ch4=0 if used else ch4, gwp=book.gwp)
-        book.contribute("瓦斯利用及销毁净调整",book.evaluate("recovery_adjustment",values,aid))
+        book.contribute("瓦斯利用及销毁净调整",book.evaluate("recovery_adjustment",values,aid),gas="CO2e")
 
 
 def calculate_coal_enterprise(payload):

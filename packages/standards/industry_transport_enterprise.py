@@ -1,5 +1,6 @@
 """GB/T 32151.27—2024 enterprise calculation for a confirmed land-transport boundary."""
 from collections.abc import Mapping, Sequence
+from .industry_output_identity import line_key
 from decimal import Context, Decimal, localcontext
 import unicodedata
 
@@ -160,8 +161,9 @@ def _activity_result(row, statuses, modes, seen):
     if source in DEDUCTIONS:
         amount = -amount
     line = {"label": f"{SOURCE_LABELS[source]} · {activity.strip()}", "activity_id": activity.strip(),
-            "source": source, "method": method, "clause": op.clause, "amount": str(amount),
-            "gas_id": "CO2", "gas_mass_t": str(amount), "unit": "tCO₂e"}
+            "source": source, "source_key": source, "line_key": line_key(source, activity.strip()),
+            "method": method, "clause": op.clause, "amount": str(amount),
+            "gas_id": "CO2", "gas_mass_t": str(amount), "unit": "tCO₂"}
     parameters = [
         {"key": f.key, "label": f.label, "value": str(values[f.key]), "unit": f.unit,
          "activity_id": activity.strip(), "source": source, "method": method, "clause": op.clause}
@@ -210,7 +212,7 @@ def calculate_transport_enterprise(payload: Mapping) -> dict:
     return {"standard_id": STANDARD_ID, "standard_version": "2024", "algorithm_version": ALGORITHM_VERSION,
             "year": year, "input_snapshot": frozen_input, "parameter_snapshots": parameters, "lines": lines,
             "source_totals": {s: str(v) for s, v in subtotals.items()}, "deduction_tco2e": str(deductions),
-            "separate_information": disclosures, "total_tco2e": str(total), "warnings": warnings}
+            "separate_information": disclosures, "total_unit": "tCO₂e", "total_tco2e": str(total), "warnings": warnings}
 
 # Flat tables are an adapter for the desktop form. The structured contract above
 # is also independently callable and remains the only source of the calculation.

@@ -81,7 +81,7 @@ def read_enterprise_template(path,standard_id,spec):
             raise ValueError("企业模板的标准、版本或工作表不匹配。")
         main=iter(book["企业信息"].iter_rows())
         first=next(main,())
-        if not first or first[0].value!=spec["title"]:
+        if tuple(cell.value for cell in first[:2]) != (spec["title"], "年度企业核算") or any(cell.value is not None for cell in first[2:]):
             raise ValueError("企业信息表的行业不匹配。")
         header={}
         for field in (*COMMON_FIELDS,*spec["headers"]):
@@ -99,7 +99,7 @@ def read_enterprise_template(path,standard_id,spec):
             sheet=iter(book[title].iter_rows())
             first=next(sheet,())
             headings=next(sheet,())
-            if (not first or first[0].value !=label or tuple(c.value for c in headings[:len(fields)])!=tuple(_label(f) for f in fields)
+            if (not first or first[0].value !=label or any(cell.value is not None for cell in first[1:]) or tuple(c.value for c in headings[:len(fields)])!=tuple(_label(f) for f in fields)
                     or any(c.value is not None for c in headings[len(fields):])):
                 raise ValueError(f"{title} 的表头或单位不匹配。")
             items=[]
