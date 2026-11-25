@@ -229,6 +229,11 @@ class RPT02AppendixBTests(unittest.TestCase):
         self.assertNotIn("因子年度：",text)
         b1_heading = next(p for p in document.paragraphs if p.text == "B.1 温室气体排放量汇总")
         self.assertTrue(b1_heading.paragraph_format.page_break_before)
+        detail_headings = [p for p in document.paragraphs if p.text.startswith(("B.3 ", "B.4 ", "B.5 "))]
+        self.assertEqual(len(detail_headings), 3)
+        for heading in detail_headings:
+            self.assertFalse(heading.paragraph_format.page_break_before)
+            self.assertTrue(heading.paragraph_format.keep_with_next)
 
     def test_energy_snapshot_bare_id_and_same_id_different_units(self):
         record, *_ = build_acceptance_case("GUI")

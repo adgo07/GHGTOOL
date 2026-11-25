@@ -352,9 +352,13 @@ class AppendixBWorkbookImporter:
             if calculation is not None:
                 for problem in getattr(calculation, "problems", ()):
                     level = getattr(getattr(problem, "level", None), "value", getattr(problem, "level", None))
+                    code = getattr(problem, "code", "EXB01_CALCULATION_ISSUE")
+                    external_amount_issue = code in {"CAR-VAL-EXTERNAL-CO2-INPUT", "CAR-VAL-EXTERNAL-CO2-PENDING"}
                     message = ImportMessage(
-                        code=getattr(problem, "code", "EXB01_CALCULATION_ISSUE"),
+                        code=code,
                         message=getattr(problem, "message", "共享计算器返回了未说明的问题。"),
+                        location="软件补充!B5" if external_amount_issue else None,
+                        field_label="外部CO₂排放量" if external_amount_issue else None,
                     )
                     if str(level).upper() == "ERROR":
                         errors.append(message)
@@ -1142,21 +1146,20 @@ class AppendixBWorkbookImporter:
             if sheet[coordinate].data_type == "f":
                 errors.append(ImportMessage("EXB01_FORMULA_REJECTED", "软件补充输入不接受Excel公式，请填写固定内容。", f"软件补充!{coordinate}", "软件补充"))
         include = sheet["B4"].value
-        if include not in {"纳入", "不纳入"}:
+        if sheet["B4"].data_type != "f" and include not in {"纳入", "不纳入"}:
             errors.append(ImportMessage("EXB01_EXTERNAL_CHOICE", "请选择纳入或不纳入。", "软件补充!B4", "是否纳入"))
         declarations = []
         for coordinate in ("B10", "B11"):
             value = sheet[coordinate].value
-            if value not in {None, "", "未声明", "有"}:
+            if sheet[coordinate].data_type != "f" and value not in {None, "", "未声明", "有"}:
                 errors.append(ImportMessage("EXB01_EXTERNAL_DECLARATION", "活动声明请选择未声明或有。", f"软件补充!{coordinate}", "活动声明"))
             declarations.append(value == "有")
         raw = sheet["B5"].value
-        if include == "纳入":
-            # Retain the established adapter Numeric policy (numeric cell, <=15 digits)
-            # and lexical evidence; Domain remains the sole business validation.
-            reader.number(workbook, "软件补充", "B5", errors, required=False, field_label="外部CO₂排放量")
-        elif raw is not None:
-            reader.observe_unused(workbook, "软件补充", "B5", warnings, field_label="外部CO₂草稿")
+        if sheet["B5"].data_type != "f":
+            if include == "纳入":
+                reader.number(workbook, "软件补充", "B5", errors, required=False, field_label="外部CO₂排放量")
+            elif raw is not None:
+                reader.observe_unused(workbook, "软件补充", "B5", warnings, field_label="外部CO₂草稿")
         # Numerical cells use the OOXML lexical value, avoiding float round-trips.
         # Inactive text is an editable draft and is not numerically validated.
         amount = reader.numeric_lexemes.get(("软件补充", "B5")) if sheet["B5"].data_type == "n" and raw is not None else raw
