@@ -211,6 +211,15 @@ def _hfc_remainder(v):
 
 _FLUORO_CARBONATE = _carbonate("6.2.3.2 式（6）")
 _HFC23_DESTROYED = (Field("destroyed", "实际销毁的 HFC-23", "tHFC-23"),)
+_HFC23_BALANCE = (
+    Field("generated", "各生产线副产 HFC-23 合计", "tHFC-23"), Field("recovered", "回收量", "tHFC-23"),
+    *_HFC23_DESTROYED, _positive("gwp", "HFC-23 全球变暖潜势", "tCO₂e/tHFC-23"),
+)
+
+
+def _hfc23_process(v):
+    # The same destroyed tonnage both removes HFC-23 and produces CO₂.
+    return _hfc_remainder(v) + _hfc23_destruction_co2(v)
 
 FLUOROCHEMICAL = (_combustion("6.2.2 式（2）～（4）", measured=True) + (
     _FLUORO_CARBONATE,
@@ -219,10 +228,10 @@ FLUOROCHEMICAL = (_combustion("6.2.2 式（2）～（4）", measured=True) + (
             _FLUORO_CARBONATE.fields, CO2E, _carbonate_amount),
     Formula("destroyed_process_co2e", "HFC-23 销毁形成的 CO₂ 计入过程当量",
             "6.2.3.1、6.2.3.4 式（5）（9）", _HFC23_DESTROYED, CO2E, _hfc23_destruction_co2),
-    Formula("hfc23_remaining", "HCFC-22 生产的 HFC-23 排放", "6.2.3.3 式（7）", (
-        Field("generated", "各生产线副产 HFC-23 合计", "tHFC-23"), Field("recovered", "回收量", "tHFC-23"),
-        Field("destroyed", "实际销毁量", "tHFC-23"), _positive("gwp", "HFC-23 全球变暖潜势", "tCO₂e/tHFC-23"),
-    ), CO2E, _hfc_remainder),
+    Formula("hfc23_remaining", "HCFC-22 生产的 HFC-23 排放", "6.2.3.3 式（7）",
+            _HFC23_BALANCE, CO2E, _hfc_remainder),
+    Formula("hfc23_process", "HCFC-22 副产 HFC-23 与销毁转化 CO₂ 合计",
+            "6.2.3.1、6.2.3.3、6.2.3.4 式（5）（7）（9）", _HFC23_BALANCE, CO2E, _hfc23_process),
     Formula("hfc23_destroyed_mass", "销毁装置实际销毁量", "6.2.3.3 式（8）", (
         Field("inlet", "进入装置的 HFC-23", "tHFC-23"), Field("outlet", "出口含旁路排出的 HFC-23", "tHFC-23"),
     ), "tHFC-23", lambda v: _nonnegative(v["inlet"] - v["outlet"], "装置出口量超过进口量。")),

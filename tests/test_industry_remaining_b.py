@@ -3,7 +3,7 @@ import unittest
 from decimal import Decimal, localcontext
 
 from packages.standards.industry_remaining_b import FORMULAS
-from packages.standards.remaining_postings_b import CO2_GWP1_POSTINGS, POSTINGS
+from packages.standards.remaining_postings_b import CO2_GWP1_POSTINGS, FIXED_PARAMETERS, POSTINGS
 
 
 def formulas(part):
@@ -155,6 +155,14 @@ class RemainingIndustryBTests(unittest.TestCase):
             calculate(31, "wastewater", **basic, sludge=10, recovered=29)
         with self.assertRaises(ValueError):
             calculate(32, "wastewater", **basic, recovered=0, sludge=1)
+
+    def test_wood_official_cod_statistics_and_fixed_parameter(self):
+        self.assertEqual(calculate(31, "wastewater_cod", removed=150, sludge=10, ef="0.2", recovered=8),
+                         Decimal("0.42"))
+        self.assertEqual(POSTINGS["gbt_32151_31_2024"]["wastewater_cod"], "process")
+        self.assertEqual(FIXED_PARAMETERS["gbt_32151_31_2024", "wastewater_cod"][0][2:4], ("21", "tCO₂e/tCH₄"))
+        with self.assertRaises(ValueError):
+            calculate(31, "wastewater_cod", removed=150, sludge=10, ef="0.2", recovered=29)
 
     def test_coating_and_pigment_single_constituents(self):
         for part in (32, 33):

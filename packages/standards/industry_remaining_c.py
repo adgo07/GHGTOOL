@@ -314,12 +314,28 @@ def landfill_methane(v):
     return remaining * (1 - v["oxidation"]) * v["gwp"]
 
 
+def current_landfill_methane(v):
+    # Only the current W_t term of eq. 6. Historical W_x terms need
+    # the confirmed interpretation of DOC_x (GHG-STD-32151-49-001).
+    months = 6 - v["delay"]
+    if months < 0:
+        raise ValueError("延迟超过六个月时，式（6）本年项的时间系数需另外核实。")
+    fraction = 1 - (-months * v["k"] / 12).exp()
+    return (v["landfilled"] * v["doc"] * v["decomposable"] * v["correction"]
+            * fraction * v["methane"] / 100 * 16 / 12)
+
+
 LANDFILL = (
     component_total(("fuel", "landfill", "power_in", "heat_in"), EXPORTS, unit=CO2E, co2_flows=CO2_ENERGY_FLOWS), *energies(),
     method("landfill_methane", "填埋处理过程净排放", 5,
            [Field("generated", "已确认的本年甲烷产生量", CH4), Field("flared", "火炬销毁甲烷", CH4),
             Field("power", "用于发电的甲烷", CH4), Field("heat", "用于供热销毁的甲烷", CH4),
             Field("purified", "用于提纯的甲烷", CH4), ratio("oxidation", "覆盖层氧化因子"), METHANE_GWP], CO2E, landfill_methane),
+    method("current_landfill_generation", "仅本年入场垃圾对本年甲烷产生量的贡献", 6,
+           [Field("landfilled", "本年入场填埋量", "t"), Field("doc", "本年可降解有机碳含量", "tC/t", maximum="1"),
+            ratio("decomposable", "可分解的可降解有机碳比例"), ratio("correction", "本年甲烷修正因子"),
+            Field("delay", "厌氧分解延迟时间", "月"), Field("k", "甲烷产生率", "1/年"),
+            pct("methane", "填埋气甲烷体积分数")], CH4, current_landfill_methane),
     method("flared_methane", "火炬销毁甲烷量", 7,
            [Field("mass", "火炬管路甲烷质量", "kg"), pct("efficiency", "火炬效率")], CH4,
            lambda v: v["mass"] * v["efficiency"] / 100000),

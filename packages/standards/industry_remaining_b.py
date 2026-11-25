@@ -150,22 +150,27 @@ def removed_cod(v):
                             "出口COD高于进口，请核对同一废水系统的进出水浓度。")
 
 
-def wastewater(clause, *, sludge, recovered_kg, methane_gwp):
+def wastewater(clause, *, sludge, recovered_kg, methane_gwp, measured_cod=False):
     recovery_unit = "kgCH₄" if recovered_kg else "tCH₄"
     fields = (Field("volume", "厌氧处理废水量", "m³"),
               Field("cod_in", "进口COD浓度", "kgCOD/m³"), Field("cod_out", "出口COD浓度", "kgCOD/m³"))
+    if measured_cod:
+        fields = (Field("removed", "企业统计的厌氧处理去除COD总量", "kgCOD"),)
     if sludge:
         fields += (Field("sludge", "污泥移出的有机物量", "kgCOD"),)
     fields += (Field("ef", "实际采用的甲烷排放因子", "kgCH₄/kgCOD" if sludge else "tCH₄/tCOD"),
                Field("recovered", "本处理单元回收甲烷量", recovery_unit))
 
     def evaluate(v):
-        cod = positive_balance(removed_cod(v) - v.get("sludge", 0), "污泥移出COD超过已去除COD。")
+        removed = v["removed"] if measured_cod else removed_cod(v)
+        cod = positive_balance(removed - v.get("sludge", 0), "污泥移出COD超过已去除COD。")
         generated = cod * v["ef"] / 1000
         recovered = v["recovered"] / 1000 if recovered_kg else v["recovered"]
         return positive_balance(generated - recovered, "回收甲烷超过本单元生成量。") * Decimal(methane_gwp)
 
-    return Formula("wastewater", "废水厌氧处理甲烷折当量", clause, fields, EQ, evaluate)
+    key = "wastewater_cod" if measured_cod else "wastewater"
+    title = "按已统计去除COD量计算废水甲烷" if measured_cod else "按废水量及进出COD浓度计算甲烷"
+    return Formula(key, title, clause, fields, EQ, evaluate)
 
 
 def methane_factor(clause):
@@ -178,6 +183,7 @@ def methane_factor(clause):
 WOOD = (
     *fuels("6.2.2 式（2）～（4）"),
     wastewater("6.2.3 式（5）～（7）", sludge=True, recovered_kg=True, methane_gwp="21"),
+    wastewater("6.2.3.2.1 及式（5）（6）", sludge=True, recovered_kg=True, methane_gwp="21", measured_cod=True),
     methane_factor("6.2.3 式（8）"), *energy_flows((9, 11, 10, 12)), *heat_amounts(14, 13),
     aggregate(EQ, (("process", "废水厌氧处理"),)),
 )

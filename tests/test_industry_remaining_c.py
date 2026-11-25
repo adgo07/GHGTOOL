@@ -146,3 +146,17 @@ class RemainingIndustrialStandardsTests(unittest.TestCase):
         self.assertEqual(calc(48, "event_methane", volume=1000, ch4="0.25"), Decimal("0.17925"))
         with self.assertRaises(ValueError):
             calc(48, "purge_methane", volume=1000, ch4=50)
+
+    def test_current_landfilled_mass_is_only_one_generation_cohort(self):
+        from math import log
+        from packages.standards.remaining_postings_c import POSTINGS
+        fields = dict(landfilled=120, doc="0.2", decomposable="0.5", correction=1,
+                      delay=0, k=str(log(4)), methane=50)
+        # k = ln(4), half a year: half of the cohort's potential 8 tCH4.
+        self.assertAlmostEqual(float(calc(49, "current_landfill_generation", **fields)), 4, places=13)
+        fields["delay"] = 6
+        self.assertEqual(calc(49, "current_landfill_generation", **fields), 0)
+        fields["delay"] = 7
+        with self.assertRaises(ValueError):
+            calc(49, "current_landfill_generation", **fields)
+        self.assertNotIn("current_landfill_generation", POSTINGS["gbt_32151_49_2026"])

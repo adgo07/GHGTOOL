@@ -14,7 +14,7 @@ POSTINGS = {
         **_FUEL, "equipment_leak": "process", "welding_co2": "process", **_ENERGY,
     },
     "gbt_32151_30_2024": {**_FUEL, "ship_fuel": "fuel", **_ENERGY},
-    "gbt_32151_31_2024": {**_FUEL, "wastewater": "process", **_ENERGY},
+    "gbt_32151_31_2024": {**_FUEL, "wastewater": "process", "wastewater_cod": "process", **_ENERGY},
     "gbt_32151_32_2024": {
         **_MEASURED_FUEL,
         "feed_balance": "process", "fluorinated": "process", "wastewater": "process",
@@ -54,3 +54,30 @@ CO2_GWP1_POSTINGS = {
         "waste_solid", "co2_gas", "co2_liquid",
     }),
 }
+
+
+# Values are already required by the cited equation and never selected by the
+# program from the national emission-factor library. Store the exact adopted
+# value when the corresponding terminal row is used to create a record.
+FIXED_PARAMETERS = {
+    ("gbt_32151_31_2024", "wastewater"): (
+        ("gwp_ch4", "废水甲烷全球变暖潜势", "21", "tCO₂e/tCH₄", "6.2.3.1 式（5），PDF 第14页"),
+    ),
+    ("gbt_32151_32_2024", "wastewater"): (
+        ("gwp_ch4", "废水甲烷全球变暖潜势", "21", "tCO₂e/tCH₄", "6.2.3.3.1.1 式（10），PDF 第20页"),
+    ),
+    ("gbt_32151_33_2025", "wastewater"): (
+        ("gwp_ch4", "废水甲烷全球变暖潜势", "27.9", "tCO₂e/tCH₄", "6.2.4.2.1 式（10），PDF 第20～21页"),
+    ),
+    ("gbt_32151_33_2025", "nitrous_oxide"): (
+        ("gwp_n2o", "氧化亚氮全球变暖潜势", "273", "tCO₂e/tN₂O", "6.2.4.3.1 式（14），PDF 第21～22页"),
+    ),
+    ("gbt_32151_32_2024", "co2_gas"): (
+        ("density_co2", "标准状况二氧化碳密度", "19.77", "tCO₂/万Nm³", "6.2.5.1 式（21），PDF 第24页"),
+    ),
+    ("gbt_32151_33_2025", "co2_gas"): (
+        ("density_co2", "标准状况二氧化碳密度", "19.77", "tCO₂/万Nm³", "6.2.5.1 式（16），PDF 第23页"),
+    ),
+}
+
+FIXED_PARAMETERS["gbt_32151_31_2024", "wastewater_cod"] = FIXED_PARAMETERS["gbt_32151_31_2024", "wastewater"]

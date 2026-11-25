@@ -4,7 +4,7 @@ import unittest
 from decimal import Decimal, ROUND_DOWN, localcontext
 
 from packages.standards.industry_remaining_a import FORMULAS
-from packages.standards.remaining_postings_a import POSTINGS
+from packages.standards.remaining_postings_a import FIXED_PARAMETERS, POSTINGS
 
 
 def methods(part):
@@ -193,11 +193,12 @@ class RemainingIndustryExamples(unittest.TestCase):
         posted = calculate(17, "carbonate_process_co2e", **co2_carbonate)
         self.assertEqual((raw, posted), (Decimal("1.76"), Decimal("1.76")))
         self.assertEqual(routing["carbonate_process_co2e"], "process")
-        self.assertEqual(routing["destroyed_process_co2e"], "process")
+        self.assertNotIn("destroyed_process_co2e", routing)
+        self.assertNotIn("hfc23_remaining", routing)
+        self.assertEqual(routing["hfc23_process"], "process")
         entries = [
             ("carbonate_process_co2e", co2_carbonate),
-            ("hfc23_remaining", dict(generated=10, recovered=2, destroyed=7, gwp=100)),
-            ("destroyed_process_co2e", dict(destroyed=7)),
+            ("hfc23_process", dict(generated=10, recovered=2, destroyed=7, gwp=100)),
             ("f_product", dict(production=50, emission_pct=2, gwp=20)),
         ]
         fields = {f.key: Decimal(0) for f in methods(17)["enterprise_total"].fields}
@@ -222,3 +223,25 @@ class RemainingIndustryExamples(unittest.TestCase):
         self.assertEqual(calculate(19, "enterprise_total", **fields), 43)
         for key in ("system_total", "enterprise_total", "fuel_mass", "bought_power", "steam_known"):
             self.assertNotIn(key, routing)
+
+    def test_hfc23_single_enterprise_row_takes_both_gases_into_account(self):
+        key = "hfc23_process"
+        self.assertEqual(calculate(17, key, generated=10, recovered=2, destroyed=7, gwp=100), Decimal("104.4"))
+        self.assertEqual(calculate(17, key, generated=70, recovered=0, destroyed=70, gwp=100), Decimal("44"))
+        with self.assertRaisesRegex(ValueError, "副产量"):
+            calculate(17, key, generated=10, recovered=2, destroyed=70, gwp=100)
+        for old_single in ("hfc23_remaining", "hfc23_destroyed_co2", "destroyed_process_co2e",
+                           "hfc23_destroyed_mass", "process_total"):
+            self.assertNotIn(old_single, POSTINGS["gbt_32151_17_2023"])
+
+    def test_fixed_characterization_parameter_metadata_matches_each_posted_method(self):
+        self.assertEqual(len(FIXED_PARAMETERS), 6)
+        for (standard, key), parameters in FIXED_PARAMETERS.items():
+            with self.subTest(standard=standard, key=key):
+                self.assertIn(key, POSTINGS[standard])
+                ((parameter, _, value, unit, clause),) = parameters
+                self.assertTrue(clause)
+                if key.startswith("wastewater"):
+                    self.assertEqual((parameter, value, unit), ("methane_gwp", "21", "tCO₂e/tCH₄"))
+                else:
+                    self.assertEqual((parameter, value, unit), ("co2_gwp", "1", "tCO₂e/tCO₂"))
