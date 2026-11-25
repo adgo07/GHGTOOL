@@ -7948,6 +7948,17 @@ class CarbonMaterialAccountingPage(BasePage):
         assert isinstance(widgets, dict)
         values = {field: _ui_value(f"{prefix}.{field}", widgets[field]) for field in field_names}
 
+        if prefix == "fume" and values["fch"] is not None:
+            # P04A has no adopted default binding or source selector. A number
+            # entered here is not evidence of a C.1 fuel reference identity.
+            values["fch"] = ParameterValue(
+                parameter_id="CAR-PAR-P04A-FCH", value=values["fch"], unit="tC/GJ",
+                source_kind=ParameterSourceKind.USER_DEFINED,
+                source_id=None, source_version=None,
+                source_location="烟气监测段单位热值含碳量填写值。",
+                selection_reason="采用用户填写的烟气参数；未核验来源，不标为标准缺省或实测。",
+            )
+
         if prefix in _PROCESS_DEFAULT_PARAMETERS:
             default_parameter_id = _PROCESS_DEFAULT_PARAMETERS[prefix][0]
             factor = self._canonical_default_factor(default_parameter_id)

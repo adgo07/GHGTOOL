@@ -881,14 +881,6 @@ class AppendixBWorkbookImporter:
         self._warn_missing_source(warnings, value_location, label)
         return _user_parameter(normalized, parameter_id, unit, value_location)
 
-    def _factor_cell(self, value, default_factor, parameter_id, unit, location, warnings, label):
-        if value is None:
-            return self._parameter_value(default_factor, "采用当前期间 Resolver 核验的标准缺省参数。") if default_factor else None
-        if default_factor is not None and value == _factor_value(default_factor):
-            return self._parameter_value(default_factor, "数值与当前期间 Resolver 核验值完全一致。")
-        warnings.append(ImportMessage("EXB01_SOURCE_REFERENCE_MISSING", "此列没有来源字段；数值作为用户提供参数，来源待补充。", location, label))
-        return _user_parameter(value, parameter_id, unit, location)
-
     @staticmethod
     def _warn_missing_source(warnings, location, label):
         warnings.append(ImportMessage("EXB01_SOURCE_REFERENCE_MISSING", "工作簿未提供外部来源说明；此提醒不阻断预览或计算。", location, label))
@@ -1478,7 +1470,6 @@ class AppendixBWorkbookImporter:
             ws.max_row + 1,
         )
         labels = ("烟气流量", "焦油含量", "低位发热量", "单位热值含碳量", "碳氧化率", "监测段时长")
-        fch_default = self._default_factor("CAR-PAR-P04A-FCH", context.period)
         for row in range(3, stop):
             if not any(_has_value(ws[f"{col}{row}"]) for col in ("ABCDEFHIJKLM" if segmented else "ABCDEF")):
                 continue
@@ -1490,10 +1481,14 @@ class AppendixBWorkbookImporter:
             if any(value is None for value in values):
                 continue
             q, qvar, hm, fch_value, fox_pct, duration = values
-            fch = self._factor_cell(
-                fch_value, fch_default, "CAR-PAR-P04A-FCH", "tC/GJ",
-                f"B.6!D{row}", warnings, "单位热值含碳量",
-            )
+            # B.6 provides a numeric input, not a source selection. P04A has
+            # no adopted default binding; numerical equality cannot establish
+            # a C.1 fuel factor identity for this separate process parameter.
+            warnings.append(ImportMessage(
+                "EXB01_SOURCE_REFERENCE_MISSING", "此列没有来源字段；数值作为用户提供参数，来源待补充。",
+                f"B.6!D{row}", "单位热值含碳量",
+            ))
+            fch = _user_parameter(fch_value, "CAR-PAR-P04A-FCH", "tC/GJ", f"B.6!D{row}")
             fox = self.policy.divide(fox_pct, Decimal("100"))
             identity = {}
             if segmented:

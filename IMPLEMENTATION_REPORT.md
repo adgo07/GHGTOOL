@@ -1,20 +1,18 @@
-# 核算产品规则实施记录（2026-11-25）
+# 九项目录与炭素功能完善
 
 ## 平台 / Contract 预检查
 
-业务基线为 GHGTOOL@1b37e391ec41720e743510e68347fa2d21d160f1，平台锁为 Qingzhou-contracts@ee5feb0cc34dbd99790500fadd0c4c932e202a20。本任务不涉及中央公共 Contract。仓内既有的计算分层、物性子 Profile 与正式记录冻结要求继续适用，无 Contract 冲突，无需中央变更。相关标准问题 007、009、010、011、014、016、017，沿用已批准解释。
+起点 GHGTOOL@1b37e391ec41720e743510e68347fa2d21d160f1；结合 5c5e857 核算产品规则、fe3a780 炭素验收分支。Frozen 源按 platform-lock.json 锁定 Qingzhou-contracts@ee5feb0cc34dbd99790500fadd0c4c932e202a20。适用 Architecture V2.1、Numeric v1 和项目 Decimal40 Profile：UI 和数据访问分层，采用值、版本和来源可追溯，显示修约不回流计算，IF97 物性参考点容差只用于核验。现有项目差异获准，无中央 Contract 修改。UI、标准治理指南按中央已合并的 829853a943c421e0b9864d84f3d94970d2ddf688 核对。
 
-## 变更
+## 本轮产品变更
 
-AGENTS.md §2.1 收录数据来源提醒、缺项处理、物性与折标复用、因子集中管理、精简填报与 Word 披露的要求。参数注册库架构引用同一规则。现有碳素蒸汽 IF97 方法、计算边界和已批准因子继续使用；国家库数据接入留待替代关系确定。正式入口回归增加了缺少必需数值时记录库为空的断言。
+- 按官方原始目录页和本地原文封面核对九项标准编号、版本及日期。修正钢铁标准已实施后仍显示即将实施的问题。水泥原文封面与官方目录发布日期相差一天，已登记 GHG-STD-32151-8-001。保留目录发布日期，实施日一致。未改变正式业务解释。
+- 九项目录支持文件名和键盘中常见标准编号写法。多项实现注册时，直接发起业务可明确选择标准，取消保留此前页面，同一页面切换标准实际切换编辑器。Excel 仅展示和接受当前标准的项目输入；显式版本封套缺失标准版本时拒绝恢复。
+- 旧项目升级副本单独核算，原项目及正式记录保留。清除副本中原单元的记录链接，避免历史归属指向新项目。
+- 纳入先前 RS04 已验证的烟气手填参数来源修正与同输入十源对账，关联炭素问题 016、020。其余物性、热力及跨源核验参照 009、014、015、017、018。早期验收证据见 docs/rs04/；新测试独立记录。
+- 增加附录 B 混合算例，走 Excel 预览、保存、移除源表、重开、正式核算、Record、Word。独立预期：燃料 1.25×389.31×0.0153×0.99×44/12 = 27.0273601125；脱硫 10×0.9×0.44 = 3.96；直接量 30.9873601125 tCO₂。间接量 (100−2)×0.5306+(1−0.5)×2800×0.001×0.11 = 52.1528 tCO₂。合计 83.1401601125 tCO₂；Word 展示 83.14。
+- 为实际 Windows 独立包增加 Excel、项目恢复、IF97、SQLite 和 Word 业务诊断。使用临时数据库、1 t 过热蒸汽、0.0035 MPa、26.85 ℃。按 IF97 表 15 打印焓值及精度验证独立包；正式计算仍采用原物性输出。
 
-## 本地验证
+## 本地验证断点
 
-Windows、Python 3.12.14，Qt 使用 offscreen。命令如下。
-
-```powershell
-python -m unittest tests.test_b_heat_if97 tests.test_b_electricity_channels tests.test_uat02_usability.UAT02UsabilityTests.test_blank_enterprise_factor_source_warns_but_missing_value_blocks tests.test_main_integration_ui.MainIntegrationUiTests.test_word_export_after_catalog_change_uses_frozen_record tests.test_g07_records.G07UiTests.test_historical_snapshot_stays_stable_after_catalog_parameter_change
-git diff --check
-```
-
-首次受限环境中物性测试 22 项通过，4 个 Qt 测试模块加载 DLL 失败。本机重跑上述完整选择，30 项通过、0 失败、0 错误。覆盖 IF97 参考点与适用边界、电力因子渠道、来源说明留空、燃料必需参数缺失、目录变更后的历史快照与 Word 导出。差异格式检查通过。仅调整治理与测试断言，未运行全量套件、GitHub Actions 或安装包构建。
+python scripts/validate_canonical.py：1 次通过，9 标准、12 来源、102 参数、138 因子；pip check 校验当前 3.12 环境通过。python -m scripts.standalone_entry --probe-accounting（源码，离屏）取得 0.2804902595924022000 tCO₂ 和含 IF97 的 Word。14 项定向断言通过，首轮目录用例清理存在一个 SQLite 句柄错误；显式关闭测试连接后，原目录用例再次执行 1/1 通过。当前独立包、完整回归和新原生证据待更新。未运行新 GitHub Actions。
