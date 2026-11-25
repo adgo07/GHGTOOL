@@ -7,6 +7,7 @@ from packages.standards.industry_thermal import thermal_quantities
 CO2 = "tCO₂"
 EQ = "tCO₂e"
 NORMAL_GAS = "万Nm³"
+CO2_GWP = Decimal("1")  # GWP of the reference gas, tCO₂e/tCO₂.
 
 
 def pct(key, title):
@@ -61,15 +62,22 @@ def heat_amounts(steam_eq, water_eq):
     return thermal_quantities(f"蒸汽式（{steam_eq}）、热水式（{water_eq}）")
 
 
-def aggregate(unit, sources, *, exported=True, deduction=None, unit_scope=False):
+def aggregate(unit, sources, *, exported=True, deduction=None, unit_scope=False, co2_mass_fields=()):
     components = (("fuel", "化石燃料燃烧"), *sources, ("power_in", "购入电力"), ("heat_in", "购入热力"))
     subtract = (("power_out", "输出电力"), ("heat_out", "输出热力")) if exported else ()
     if deduction:
         subtract += (deduction,)
-    fields = tuple(Field(k, title + "分项合计", unit) for k, title in components + subtract)
+    fields = tuple(Field(k, title + "分项合计", CO2 if k in co2_mass_fields else unit)
+                   for k, title in components + subtract)
     title = "企业合计（分别汇总各核算单元的同类分项）" if unit_scope else "已核企业分项合计"
-    return Formula("subtotal", title, "式（1）", fields, unit, lambda v: (
-        sum(v[k] for k, _ in components) - sum(v[k] for k, _ in subtract)))
+    def evaluate(v):
+        # Where equation (1) specifies a CO₂ mass term alongside CO₂e terms,
+        # characterize only the identified CO₂ by its GWP before addition.
+        def contribution(key):
+            return v[key] * CO2_GWP if key in co2_mass_fields else v[key]
+        return sum(contribution(k) for k, _ in components) - sum(contribution(k) for k, _ in subtract)
+
+    return Formula("subtotal", title, "式（1）", fields, unit, evaluate)
 
 
 def inventory(v):
@@ -123,7 +131,8 @@ MECHANICAL = (
         Field("molar_mass", "各组分按体积分数加权的平均摩尔质量", "g/mol", exclusive_minimum=True),
     ), CO2, mixed_welding),
     *energy_flows((14, 15, 16, 17)), *heat_amounts(19, 18),
-    aggregate(EQ, (("process", "设备制造泄漏及保护焊"),)),
+    aggregate(EQ, (("process", "设备制造泄漏及保护焊"),),
+              co2_mass_fields=("fuel", "power_in", "heat_in", "power_out", "heat_out")),
 )
 
 SHIPPING = (

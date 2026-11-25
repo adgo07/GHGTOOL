@@ -37,3 +37,20 @@ POSTINGS = {
     "gbt_32151_39_2025": {**_FUEL, **_PURCHASES},
     "gbt_32151_40_2025": {**_FUEL, **_ENERGY},
 }
+
+
+# These named methods produce mass of pure CO₂, while equation (1) assigns
+# their destination to CO₂ equivalents. Only this gas is characterized by
+# GWP=1. Already characterized fugitive CH₄ / N₂O / refrigerant results
+# are expressly outside this binding.
+CO2_GWP1_POSTINGS = {
+    "gbt_32151_29_2024": frozenset({"welding_co2"}),
+    "gbt_32151_31_2024": frozenset({*_FUEL, *_ENERGY}),
+    "gbt_32151_32_2024": frozenset({
+        *_MEASURED_FUEL, *_ENERGY, "feed_balance", "waste_gas", "waste_solid", "co2_gas", "co2_liquid",
+    }),
+    "gbt_32151_33_2025": frozenset({
+        *_MEASURED_FUEL, *_ENERGY, "feed_balance", "carbonate", "reductant", "waste_gas",
+        "waste_solid", "co2_gas", "co2_liquid",
+    }),
+}

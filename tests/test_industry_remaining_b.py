@@ -3,7 +3,7 @@ import unittest
 from decimal import Decimal, localcontext
 
 from packages.standards.industry_remaining_b import FORMULAS
-from packages.standards.remaining_postings_b import POSTINGS
+from packages.standards.remaining_postings_b import CO2_GWP1_POSTINGS, POSTINGS
 
 
 def formulas(part):
@@ -43,6 +43,27 @@ class RemainingIndustryBTests(unittest.TestCase):
                     values[field] = 3
                     sign = -1 if field in {"power_out", "heat_out", "co2"} else 1
                     self.assertEqual(items["subtotal"].calculate(values), 3 * sign)
+
+    def test_unit_mismatches_require_explicit_pure_co2_characterization(self):
+        for standard, postings in POSTINGS.items():
+            with self.subTest(standard=standard):
+                methods = {f.key: f for f in FORMULAS[standard]}
+                targets = {f.key: f.unit for f in methods["subtotal"].fields}
+                conversions = CO2_GWP1_POSTINGS.get(standard, frozenset())
+                expected = {key for key, dest in postings.items() if methods[key].unit != targets[dest]}
+                self.assertEqual(expected, conversions)
+                for key in conversions:
+                    self.assertEqual(methods[key].unit, "tCO₂")
+                    self.assertEqual(targets[postings[key]], "tCO₂e")
+        mechanical = formulas(29)["subtotal"]
+        self.assertEqual(mechanical.unit, "tCO₂e")
+        self.assertEqual({f.key: f.unit for f in mechanical.fields}, {
+            "fuel": "tCO₂", "process": "tCO₂e", "power_in": "tCO₂", "heat_in": "tCO₂",
+            "power_out": "tCO₂", "heat_out": "tCO₂",
+        })
+        self.assertEqual(CO2_GWP1_POSTINGS["gbt_32151_29_2024"], {"welding_co2"})
+        self.assertNotIn("fluorinated", CO2_GWP1_POSTINGS["gbt_32151_32_2024"])
+        self.assertNotIn("nitrous_oxide", CO2_GWP1_POSTINGS["gbt_32151_33_2025"])
 
     def test_direct_consumption_posts_separately_from_carbonate_and_oxidation(self):
         postings = POSTINGS["gbt_32151_36_2024"]
