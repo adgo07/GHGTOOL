@@ -27,6 +27,10 @@ def smoke(artifact: str | Path, *, starts: int = 2, wait_seconds: float = 8.0) -
     with tempfile.TemporaryDirectory(prefix="qz-g08-smoke-") as data_root:
         environment = os.environ.copy()
         environment["LOCALAPPDATA"] = data_root
+        # Diagnostics create temporary projects. Keep every database outside
+        # the release directory, including on machines with restricted TEMP.
+        for name in ("TEMP", "TMP", "TMPDIR"):
+            environment[name] = data_root
         environment["QT_QPA_PLATFORM"] = "offscreen"
         environment.pop("QZ_G08_IMAGE_PROBE_PATH", None)
         image_probe = Path(data_root) / "image-resources.json"
