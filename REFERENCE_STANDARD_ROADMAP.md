@@ -347,7 +347,7 @@ RS05 PASS 后才允许把 `GB/T 32151.34—2024` 标记为当前软件的正式�
 | Windows | `DONE` | G08 已建立 Windows 离线交付基线；RS05 仍需按正式版 Gate 复核 |
 | Excel | `PARTIAL` | EXB01 PR #40已合并：附录B九表、Decimal/OOXML、Canonical项目与正式Record闭环、历史R2兼容；原生Excel/WPS保存回导仍OPEN，中央Excel Numeric交换仍OPEN/PARTIAL |
 | Conformance | `DONE` | N01-C 最终 Independent Re-Acceptance PASS；R1 PROFILE propagation / ambient independence / Unit-Quantity-coefficient 向量与 Numeric v1 adoption 均有执行证据 |
-| 下一标准准备状态 | `NOT STARTED` | 其他计划标准保持 catalog-only；须在 RS01～RS05 之后进入 RS06+ |
+| 下一标准准备状态 | `Stage A 工作稿待审` | 运行时仍为目录项；2026-11-25 已获准提前完成七项 Stage A 工作稿，正式行业开发仍在 RS05 之后 |
 
 参考标准总体状态：**`PARTIAL / NOT SUPPORTED`**。分段实现与PR53已合并，不等于整标准正式支持；原B2十项Gap关闭与GAP-009非阻塞provenance debt保留。B渠道历史对账见现有 `CONSUMER_INVENTORY.md`；旧表的“待PR46/B-HEAT”是历史执行时点。原生Office、鼠标/IME/人工DPI、企业样例和Release等缺项未被离屏测试或历史CI替代。
 
@@ -398,4 +398,6 @@ Owner批准V1.2及后续V2作为既有RS01/RS02/RS03路线内实施输入。A/�
 
 2026-10-25新建核算UI内部工作包：在PR60依赖基线上独立实施，现随PR63整合已合并PR62/PR64，不新增产品阶段。Owner产品意图为今后各标准提供独立外部CO₂软件补充入口；当前只调整既有炭素模块第九入口，不能据此实现其他七项标准规则、自动纳入ES/EI/ET或宣布SUPPORTED。后续标准仍受RS06+及逐标准整理/设计/实现/验收门禁约束。
 
-当前后续优先级：来源元数据修复及G08复验已通过；提供可靠图像/焦点的Windows会话或人工回执及WPS环境补原生缺项，再RS04独立验收；无需再次CU授权。标准状态及RS05出口不变。
+2026-11-25 复核更新：九项目录已核对。炭素十源对账、两套原生办公软件保存回导及 Word 分页已通过；Windows 单屏窄/宽窗口、中文字符、草稿恢复和 150% 进程缩放有实测记录。该批结果覆盖第 7、8 节中相应的历史待办。人工 IME、物理多屏等仍待补证，详见 [当前交接](HANDOFF.md) 和 [实施报告](IMPLEMENTATION_REPORT.md)。进入后续行业仍遵循第 8 节和 RS05 出口。
+
+用户已于 2026-11-25 单独授权七项提前整理原文。映射按行业存于 specs/carbon_accounting，索引与四项新问题见 [本轮实施报告](IMPLEMENTATION_REPORT.md)。该授权仅调整原文整理的时间。
