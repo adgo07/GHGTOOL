@@ -2,7 +2,7 @@
   "manifest": {
     "catalog_id": "qingzhou-carbon-catalog",
     "schema_version": "1.1.0",
-    "data_version": "2026.10.08-electricity2023.1",
+    "data_version": "2026.11.25-standards.1",
     "app_compatibility": "1.x",
     "canonical_format": "JSON",
     "generated_from": "data-source/carbon_accounting/catalog.json"
@@ -81,7 +81,7 @@
       "version": "2026",
       "official_url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=31093310962538CE25DAA30330B1BA83",
       "review_status": "VERIFIED",
-      "notes": "官方已核对但实施日期尚未到；仅作计划标准目录元数据，不录入核算规则。"
+      "notes": "2026-11-25 核对国家标准全文公开系统，标准现行。"
     },
     {
       "source_id": "SRC-32151-7-2023",
@@ -721,7 +721,7 @@
       "standard_name": "温室气体排放核算与报告要求 第5部分：钢铁生产企业",
       "standard_type": "INDUSTRY",
       "version": "2026",
-      "official_status": "UPCOMING",
+      "official_status": "ACTIVE",
       "publication_date": "2026-03-31",
       "implementation_date": "2026-10-01",
       "ics": "13.020.10",
@@ -737,7 +737,7 @@
       "parameter_refs": [],
       "emission_source_refs": [],
       "calculation_status": "PLANNED",
-      "notes": "官方来源已核对；实施前仅展示即将实施状态，不录入核算规则。"
+      "notes": "已登记标准目录，核算入口尚未开放。"
     },
     {
       "standard_id": "gbt_32151_7_2023",

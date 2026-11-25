@@ -4,6 +4,7 @@ import os
 import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal
@@ -142,7 +143,7 @@ class G04CatalogTests(unittest.TestCase):
         cls.service = CatalogQueryService(cls.repository, as_of=date(2026, 9, 12))
         cls.missing_url_path = Path(cls.temp_directory.name) / "catalog-missing-source-url.sqlite"
         build_catalog_database(DEFAULT_SOURCE_PATH, cls.missing_url_path)
-        with sqlite3.connect(cls.missing_url_path) as connection:
+        with closing(sqlite3.connect(cls.missing_url_path)) as connection:
             connection.execute("UPDATE source_documents SET official_url=NULL")
             connection.commit()
 
@@ -174,6 +175,16 @@ class G04CatalogTests(unittest.TestCase):
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0][0].standard_id, "gbt_32151_34_2024")
         self.assertIs(result[0][1], CatalogStatus.CURRENT)
+
+        for standard in self.repository.list_standards():
+            for query in (
+                standard.standard_number.replace("GB/T", "GB_T").replace("—", "-"),
+                standard.standard_number.replace("GB/T ", "GBT+").replace("—", "-"),
+                standard.standard_number.replace("GB/T", "ＧＢ／Ｔ").replace("—", "－"),
+            ):
+                with self.subTest(query=query):
+                    self.assertEqual([s.standard_id for s, _, _ in self.service.search_standards(query)],
+                                     [standard.standard_id])
 
         upcoming = self.service.search_standards(status=CatalogStatus.UPCOMING)
         self.assertEqual(
@@ -228,6 +239,10 @@ class G04CatalogTests(unittest.TestCase):
         self.assertIsNotNone(upcoming_detail)
         assert upcoming_detail is not None
         self.assertIs(upcoming_detail.status, CatalogStatus.UPCOMING)
+        on_effective_date = CatalogQueryService(self.repository, as_of=date(2026, 10, 1))
+        steel = on_effective_date.get_standard_detail("gbt_32151_5_2026")
+        self.assertIs(steel.status, CatalogStatus.CURRENT)
+        self.assertEqual(steel.standard.calculation_status, "PLANNED")
 
     def test_parameter_factor_search_supports_subject_source_and_source_trace(self) -> None:
         natural_gas = self.service.search_parameter_factors("天然气")
