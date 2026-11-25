@@ -7,7 +7,6 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, Q
     QLabel, QLineEdit, QMenu, QPushButton, QSizePolicy, QTableWidget, QTableWidgetItem, QToolButton, QWidget)
 
 from packages.application.enterprise_accounting import COMMON_FIELDS, EnterpriseInput, industry_module
-from packages.application.enterprise_workbook import read_enterprise_template, write_enterprise_template
 from packages.application.project_workspaces import AccountingUnitType, AccountingUnitWorkspace, ProjectWorkspace
 from .dialogs import InputDialog, MessageBox
 from .pages import BasePage
@@ -43,7 +42,8 @@ class EnterpriseAccountingPage(BasePage):
         self.projects=project_service
         self.calculator,self.formal,_=runtime.services(standard_id)
         module=industry_module(standard_id)
-        self.spec=module.FORM_SPEC
+        self.workbook = runtime.excel(standard_id)
+        self.spec = self.workbook.spec
         self.project_id=f"project.{uuid4().hex}"
         self.unit_id=f"unit.{uuid4().hex}"
         self.links=()
@@ -384,7 +384,7 @@ class EnterpriseAccountingPage(BasePage):
         path,_=QFileDialog.getSaveFileName(self,"保存企业输入模板",self.spec["title"]+"年度输入.xlsx","Excel (*.xlsx)")
         if path:
             try:
-                write_enterprise_template(Path(path),self.standard_id,self.spec)
+                self.workbook.write_template(Path(path))
                 self.feedback.setText("企业输入模板已保存。")
             except (OSError,ValueError) as exc:
                 self.feedback.setText(str(exc))
@@ -394,10 +394,10 @@ class EnterpriseAccountingPage(BasePage):
         if not path:
             return
         try:
-            header,tables=read_enterprise_template(Path(path),self.standard_id,self.spec)
+            value = self.workbook.read_input(Path(path), self.unit_id)
             if self.canonical() != (self.saved or self.initial) and not self.confirm_project_close():
                 return
-            self._load(EnterpriseInput.make(self.standard_id,self.unit_id,header,tables))
+            self._load(value)
             self.preview()
         except (OSError,ValueError) as exc:
             self.feedback.setText(str(exc))
