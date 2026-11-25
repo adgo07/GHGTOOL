@@ -22,8 +22,8 @@ class CanonicalCatalogTests(unittest.TestCase):
         cls.catalog = load_validated_catalog()
 
     def test_approved_minimal_catalog_loads(self) -> None:
-        self.assertEqual(len(self.catalog["standards"]), 9)
-        self.assertEqual(len(self.catalog["sources"]), 12)
+        self.assertEqual(len(self.catalog["standards"]), 19)
+        self.assertEqual(len(self.catalog["sources"]), 22)
         self.assertEqual(len(self.catalog["parameters"]), 102)
         self.assertEqual(len(self.catalog["factors"]), 138)
         self.assertEqual(self.catalog["manifest"]["canonical_format"], "JSON")
@@ -73,15 +73,15 @@ class CanonicalCatalogTests(unittest.TestCase):
                 source["source_id"] for source in self.catalog["sources"]
             })
 
-    def test_planned_standards_keep_scope_and_industry_parameter_references(self) -> None:
+    def test_regional_standards_keep_separate_industry_parameter_references(self) -> None:
         planned = [
             standard
             for standard in self.catalog["standards"]
             if standard["standard_id"] not in {"gbt_32150_2025", "gbt_32151_34_2024"}
         ]
-        self.assertEqual(len(planned), 7)
+        self.assertEqual(len(planned), 17)
         for standard in planned:
-            self.assertEqual(standard["calculation_status"], "PLANNED")
+            self.assertEqual(standard["calculation_status"], "IMPLEMENTED")
             self.assertEqual(standard["parameter_refs"], [])
             self.assertEqual(standard["emission_source_refs"], [])
 
@@ -417,7 +417,7 @@ class CanonicalCatalogTests(unittest.TestCase):
             "GB/T 32151.34—2024 第5.2.6.1条、附录D.1.1；PDF第30页；印刷页22",
         )
         self.assertEqual(self.catalog["manifest"]["schema_version"], "1.1.0")
-        self.assertEqual(self.catalog["manifest"]["data_version"], "2026.11.25-standards.2")
+        self.assertEqual(self.catalog["manifest"]["data_version"], "2026.11.25-regional.1")
     def test_duplicate_stable_id_blocks_validation(self) -> None:
         catalog = copy.deepcopy(self.catalog)
         catalog["sources"].append(copy.deepcopy(catalog["sources"][0]))

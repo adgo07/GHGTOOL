@@ -206,8 +206,8 @@ def _check_catalog(path: Path, issues: list[str]) -> str | None:
         )
     if not catalog_metadata.get("data_version"):
         issues.append("catalog data version is empty")
-    if standard_count != 9:
-        issues.append(f"expected 9 catalog standards, found {standard_count}")
+    if standard_count != 19:
+        issues.append(f"expected 19 catalog standards, found {standard_count}")
     if {"accounting_records", "audit_log"} & table_names:
         issues.append("release catalog contains records tables")
     return metadata.get("schema_version")

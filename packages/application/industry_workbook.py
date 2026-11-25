@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+from io import BytesIO
 import re
 from dataclasses import dataclass
 from decimal import Decimal
@@ -14,6 +15,7 @@ from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
 from openpyxl.utils.exceptions import InvalidFileException
 
+from packages.excel.ingress import read_worksheet_numeric_lexemes
 from packages.standards.industry_formula import Formula
 
 FORMAT = "ghgtool.industry.input.v1"
@@ -76,7 +78,9 @@ def save_workbook(book: Workbook, path: Path) -> None:
 
 def read_industry_workbook(path: Path, standard_id: str, formulas: tuple[Formula, ...]) -> tuple[PreviewRow, ...]:
     try:
-        book = load_workbook(path, read_only=True, data_only=False, keep_links=False)
+        source = Path(path).read_bytes()
+        lexemes = read_worksheet_numeric_lexemes(source)
+        book = load_workbook(BytesIO(source), read_only=True, data_only=False, keep_links=False)
     except (BadZipFile, InvalidFileException, KeyError) as exc:
         raise ValueError("无法读取分项输入工作簿，请核对文件格式。") from exc
     try:
@@ -119,7 +123,8 @@ def read_industry_workbook(path: Path, standard_id: str, formulas: tuple[Formula
                     try:
                         if isinstance(value, str) or isinstance(value, bool):
                             raise ValueError(f"{field.label}请使用数值单元格。")
-                        values[field.key] = field.parse(str(value) if isinstance(value,float) else value)
+                        coord = f"{get_column_letter(column)}{number}"
+                        values[field.key] = field.parse(lexemes.get((title,coord)))
                     except ValueError as exc:
                         raise ValueError(f"{title}!{get_column_letter(column)}{number} {exc}") from exc
                 try:

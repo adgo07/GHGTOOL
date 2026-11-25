@@ -170,7 +170,7 @@ class G04CatalogTests(unittest.TestCase):
         self.application.processEvents()
 
     def test_standard_search_status_year_and_date_derived_status(self) -> None:
-        self.assertEqual(len(self.service.search_standards()), 9)
+        self.assertEqual(len(self.service.search_standards()), 19)
         result = self.service.search_standards("32151.34")
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0][0].standard_id, "gbt_32151_34_2024")
@@ -194,12 +194,15 @@ class G04CatalogTests(unittest.TestCase):
         upcoming = self.service.search_standards(status=CatalogStatus.UPCOMING)
         self.assertEqual(
             [item[0].standard_id for item in upcoming],
-            ["gbt_32151_5_2026"],
+            ["gbt_32151_11_2026", "gbt_32151_5_2026"],
         )
         self.assertEqual(
             [item[0].standard_id for item in self.service.search_standards(publication_year=2023)],
             [
+                "gbt_32151_10_2023",
                 "gbt_32151_13_2023",
+                "gbt_32151_15_2023",
+                "gbt_32151_16_2023",
                 "gbt_32151_7_2023",
                 "gbt_32151_8_2023",
             ],
@@ -247,7 +250,7 @@ class G04CatalogTests(unittest.TestCase):
         on_effective_date = CatalogQueryService(self.repository, as_of=date(2026, 10, 1))
         steel = on_effective_date.get_standard_detail("gbt_32151_5_2026")
         self.assertIs(steel.status, CatalogStatus.CURRENT)
-        self.assertEqual(steel.standard.calculation_status, "PLANNED")
+        self.assertEqual(steel.standard.calculation_status, "IMPLEMENTED")
 
     def test_parameter_factor_search_supports_subject_source_and_source_trace(self) -> None:
         natural_gas = self.service.search_parameter_factors("天然气")
@@ -320,7 +323,7 @@ class G04CatalogTests(unittest.TestCase):
         self.assertIsNotNone(search)
         assert table is not None
         assert search is not None
-        self.assertEqual(table.rowCount(), 9)
+        self.assertEqual(table.rowCount(), 19)
         self.assertEqual(
             [table.horizontalHeaderItem(column).text() for column in range(table.columnCount())],
             ["标准编号", "标准名称", "标准状态", "实施日期", "软件支持"],
@@ -363,16 +366,16 @@ class G04CatalogTests(unittest.TestCase):
         page.search_input.clear()
         page.status_filter.setCurrentIndex(page.status_filter.findData(CatalogStatus.UPCOMING))
         self.application.processEvents()
-        self.assertEqual(table.rowCount(), 1)
-        self.assertEqual(table.item(0, 4).text(), "未开放")
-        table.setCurrentCell(0, 1)
+        self.assertEqual(table.rowCount(), 2)
+        self.assertEqual(table.item(1, 4).text(), "已实现，待验收")
+        table.setCurrentCell(1, 1)
         table.setFocus()
         QTest.keyClick(table, Qt.Key.Key_Return)
         for _ in range(4):
             self.application.processEvents()
         accounting_button = _standard_action_button(page, "gbt_32151_5_2026")
         self.assertFalse(accounting_button.isEnabled())
-        self.assertEqual(accounting_button.text(), "核算模块待开发")
+        self.assertEqual(accounting_button.text(), "当前状态下不可新建核算")
 
         page.findChild(QPushButton, "backToStandardListButton").click()
         page.status_filter.setCurrentIndex(0)
@@ -387,7 +390,7 @@ class G04CatalogTests(unittest.TestCase):
         shell.navigate(AppRoute.STANDARDS)
         self.assertIsNone(shell.selected_standard_id)
 
-        shell._request_standard_accounting("gbt_32151_1_2015")
+        shell._request_standard_accounting("gbt_32151_1_2099")
         self.application.processEvents()
         self.assertEqual(shell.current_route, AppRoute.STANDARDS)
         self.assertIsNone(shell.selected_standard_id)

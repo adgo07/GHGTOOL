@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import hashlib
 import os
 import subprocess
 import tempfile
@@ -56,11 +57,23 @@ def smoke(artifact: str | Path, *, starts: int = 2, wait_seconds: float = 8.0) -
         # last-place uncertainty through 1 t of steam and the adopted 0.11 tCO2/GJ.
         expected = Decimal("2549.91145") * Decimal("0.00011")
         tolerance = Decimal("0.000005") * Decimal("0.00011")
-        if (accounting["standard_id"] != "gbt_32151_34_2024" or accounting["catalog_count"] != 9
+        if (accounting["standard_id"] != "gbt_32151_34_2024" or accounting["catalog_count"] != 19
                 or not accounting["word_has_if97"] or accounting["unit"] != "tCO2"
                 or abs(Decimal(accounting["total"]) - expected) > tolerance):
             raise RuntimeError(f"standalone accounting verification failed: {accounting!r}")
         print(f"standalone-accounting: PASS (Excel → Project → IF97 → Record → Word, {accounting['total']} tCO2)")
+        industry_probe = Path(data_root) / "industry-results.json"
+        cases = Path(__file__).resolve().parents[1] / "conformance" / "regional"
+        subprocess.run([str(executable), "--probe-industries", str(industry_probe), "--industry-cases", str(cases)],
+                       cwd=root, env=environment, check=True, timeout=120)
+        industries = json.loads(industry_probe.read_text(encoding="utf-8"))
+        if len(industries["results"]) != 17 or len(industries["assets"]) != 3:
+            raise RuntimeError("standalone annual industry calculation or bundled parameter coverage is incomplete")
+        parameter_root = Path(__file__).resolve().parents[1] / "packages" / "standards"
+        for name, evidence in industries["assets"].items():
+            if hashlib.sha256((parameter_root / name).read_bytes()).hexdigest() != evidence["sha256"]:
+                raise RuntimeError(f"standalone parameter resource differs from the source release: {name}")
+        print("standalone-industries: PASS (17 exact annual totals; 3 byte-verified parameter assets)")
         for attempt in range(1, starts + 1):
             process = subprocess.Popen(
                 [str(executable)],

@@ -8,6 +8,7 @@ from pathlib import Path
 from PySide6.QtCore import QEvent, QTimer, QSize, Qt
 from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import (
+    QComboBox,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -208,6 +209,11 @@ class AppShell(QWidget):
             standard_id = self.selected_standard_id or self.standard_runtime.registry.default_standard_id
             self.standard_runtime.registry.require(standard_id)
             cached = self._standard_pages.get((route, standard_id))
+            if cached is None and self.standard_runtime.registry.require(standard_id).editor_key == "industry_enterprise":
+                other = AppRoute.EXCEL_IMPORT if route is AppRoute.NEW_ACCOUNTING else AppRoute.NEW_ACCOUNTING
+                cached = self._standard_pages.get((other, standard_id))
+                if cached is not None:
+                    self._standard_pages[(route, standard_id)] = cached
             if cached is not None:
                 self._pages[route] = cached
                 return cached
@@ -281,7 +287,7 @@ class AppShell(QWidget):
     def confirm_before_close(self) -> bool:
         """Offer explicit save, discard or cancel for unsaved project changes."""
 
-        pages = {page for (route, _standard), page in self._standard_pages.items() if route is AppRoute.NEW_ACCOUNTING}
+        pages = set(self._standard_pages.values())
         for page in pages:
             prompt = getattr(page, "confirm_project_close", None)
             if callable(prompt) and not prompt():
@@ -297,7 +303,9 @@ class AppShell(QWidget):
             if not choices:
                 self.router.navigate(AppRoute.STANDARDS)
                 return
-            if len(choices) > 1:
+            if self.standard_runtime.registry.preferred_standard_id:
+                self.selected_standard_id = self.standard_runtime.registry.preferred_standard_id
+            elif len(choices) > 1:
                 titles = [item.title for item in choices]
                 title, accepted = InputDialog.getItem(self, "选择核算标准", "适用标准", titles, editable=False)
                 if not accepted:
@@ -513,6 +521,12 @@ class AppShell(QWidget):
         main_layout.setContentsMargins(0, 0, 0, 0)
         main_layout.setSpacing(0)
 
+        self.standard_selector = QComboBox(main_content)
+        self.standard_selector.setAccessibleName("当前核算行业")
+        for item in self.standard_runtime.registry.implementations:
+            self.standard_selector.addItem(item.title, item.standard_id)
+        self.standard_selector.activated.connect(self._switch_standard)
+        main_layout.addWidget(self.standard_selector)
         self.main_scroll_area = ContentScrollArea(main_content)
         self.main_scroll_area.setObjectName("mainScrollArea")
         self.main_scroll_area.setWidgetResizable(True)
@@ -545,6 +559,11 @@ class AppShell(QWidget):
         main_layout.addWidget(self.main_scroll_area)
         return main_content
 
+    def _switch_standard(self, index):
+        route = self.current_route
+        if route in (AppRoute.NEW_ACCOUNTING, AppRoute.EXCEL_IMPORT):
+            self._navigate_to_standard(route, self.standard_selector.itemData(index))
+
     def _navigation_clicked(self, route: AppRoute) -> None:
         self.navigate(route)
         button = self._navigation_buttons.get(route)
@@ -570,6 +589,10 @@ class AppShell(QWidget):
             if previous_route in (AppRoute.NEW_ACCOUNTING, AppRoute.EXCEL_IMPORT):
                 self._invalidate_project_views()
         page = self._ensure_page(route)
+        show_selector = route in (AppRoute.NEW_ACCOUNTING, AppRoute.EXCEL_IMPORT) and self.standard_selector.count()>1
+        self.standard_selector.setVisible(show_selector)
+        if show_selector:
+            self.standard_selector.setCurrentIndex(self.standard_selector.findData(self.selected_standard_id))
         background = HOME_CANVAS_GRADIENT if route is AppRoute.HOME else PAGE_BACKGROUND
         self.scroll_host.set_background(background)
         if route is AppRoute.SETTINGS and previous_route is not AppRoute.SETTINGS:

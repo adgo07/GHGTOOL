@@ -4,7 +4,11 @@ def _carbon_material_editor(runtime, standard_id, **kwargs):
     calculator, formal, _preview = runtime.services(standard_id)
     return CarbonMaterialAccountingPage(calculator=calculator, calculation_use_case=formal, standard_id=standard_id, **kwargs)
 
-STANDARD_EDITORS = {"carbon_material": _carbon_material_editor}
+def _enterprise_editor(runtime, standard_id, **kwargs):
+    from .enterprise_page import EnterpriseAccountingPage
+    return EnterpriseAccountingPage(runtime, standard_id, **kwargs)
+
+STANDARD_EDITORS = {"carbon_material": _carbon_material_editor, "industry_enterprise": _enterprise_editor}
 
 def create_standard_editor(runtime, standard_id, **kwargs):
     implementation = runtime.registry.require(standard_id)

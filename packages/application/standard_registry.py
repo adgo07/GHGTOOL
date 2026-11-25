@@ -18,7 +18,8 @@ class StandardImplementation:
     input_codec_factory: Callable | None = None
 
 class StandardRegistry:
-    def __init__(self, implementations):
+    def __init__(self, implementations, *, preferred_standard_id=None):
+        self.preferred_standard_id = preferred_standard_id
         self._items = {}
         for item in implementations:
             if item.standard_id in self._items:
@@ -44,6 +45,8 @@ class StandardRegistry:
 
     @property
     def default_standard_id(self) -> str:
+        if self.preferred_standard_id in self._items:
+            return self.preferred_standard_id
         if len(self._items) != 1:
             raise ValueError("请明确选择核算标准。")
         return next(iter(self._items))
@@ -57,7 +60,9 @@ class StandardRegistry:
 
 def default_standard_registry() -> StandardRegistry:
     from .carbon_material_implementation import CARBON_MATERIAL_IMPLEMENTATION
-    return StandardRegistry((CARBON_MATERIAL_IMPLEMENTATION,))
+    from .enterprise_accounting import enterprise_implementations
+    return StandardRegistry((CARBON_MATERIAL_IMPLEMENTATION,*enterprise_implementations()),
+                            preferred_standard_id=CARBON_MATERIAL_IMPLEMENTATION.standard_id)
 
 class StandardRuntime:
     """Construct a standard's services only when a business page needs them."""
@@ -74,7 +79,7 @@ class StandardRuntime:
             from .carbon_accounting import CarbonAccountingUseCase, CarbonAccountingPreviewUseCase
             formal = self._injected_use_case
             if formal is not None and standard_id != self.registry.default_standard_id:
-                raise ValueError("注入的核算服务不属于所选标准。")
+                formal = None
             calculator = formal.calculator if formal is not None else implementation.calculator_factory(self.catalog)
             if formal is None and callable(getattr(self.records, "create_with_details", None)):
                 formal = CarbonAccountingUseCase(calculator, self.records)

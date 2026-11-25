@@ -2,7 +2,7 @@
   "manifest": {
     "catalog_id": "qingzhou-carbon-catalog",
     "schema_version": "1.1.0",
-    "data_version": "2026.11.25-standards.2",
+    "data_version": "2026.11.25-regional.1",
     "app_compatibility": "1.x",
     "canonical_format": "JSON",
     "generated_from": "data-source/carbon_accounting/catalog.json"
@@ -51,7 +51,7 @@
       "version": "2015",
       "official_url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=C3AD3D9EA0DA87FEA0344B960CDF0073",
       "review_status": "VERIFIED",
-      "notes": "仅作计划标准目录元数据，不录入核算规则。 适用范围依据第1章（印刷页1，PDF第4页）。"
+      "notes": "适用范围依据第1章（印刷页1，PDF第4页）。"
     },
     {
       "source_id": "SRC-32151-4-2026",
@@ -66,7 +66,7 @@
       "version": "2026",
       "official_url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=D9326C7BB9C30346C0BFEA26F1450444",
       "review_status": "VERIFIED",
-      "notes": "仅作计划标准目录元数据，不录入核算规则。 适用范围依据第1章（印刷页1，PDF第7页）。"
+      "notes": "适用范围依据第1章（印刷页1，PDF第7页）。"
     },
     {
       "source_id": "SRC-32151-5-2026",
@@ -96,7 +96,7 @@
       "version": "2023",
       "official_url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=59EEEA566EF58A3065BE81C31F37F34D",
       "review_status": "VERIFIED",
-      "notes": "仅作计划标准目录元数据，不录入核算规则。 适用范围依据第1章（印刷页1，PDF第9页）。"
+      "notes": "适用范围依据第1章（印刷页1，PDF第9页）。"
     },
     {
       "source_id": "SRC-32151-8-2023",
@@ -111,7 +111,7 @@
       "version": "2023",
       "official_url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=DD40B4BCA50AA5F90469E38EBB86CD26",
       "review_status": "VERIFIED",
-      "notes": "仅作计划标准目录元数据，不录入核算规则。 适用范围依据第1章（印刷页1，PDF第9页）。"
+      "notes": "适用范围依据第1章（印刷页1，PDF第9页）。"
     },
     {
       "source_id": "SRC-32151-13-2023",
@@ -126,7 +126,7 @@
       "version": "2023",
       "official_url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=C659D4569181F800FB5887D1A3514571",
       "review_status": "VERIFIED",
-      "notes": "仅作计划标准目录元数据，不录入核算规则。 适用范围依据第1章（印刷页1，PDF第7页）。"
+      "notes": "适用范围依据第1章（印刷页1，PDF第7页）。"
     },
     {
       "source_id": "SRC-32151-41-2024",
@@ -141,7 +141,7 @@
       "version": "2024",
       "official_url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=6B813C7EFCC0BF81BDEA9458BCFDA3F4",
       "review_status": "VERIFIED",
-      "notes": "仅作计划标准目录元数据，不录入核算规则。 适用范围依据第1章（印刷页1，PDF第9页）。"
+      "notes": "适用范围依据第1章（印刷页1，PDF第9页）。"
     },
     {
       "source_id": "SRC-ELEC-2023-47",
@@ -187,6 +187,156 @@
       "official_url": null,
       "review_status": "VERIFIED",
       "notes": "按 HANDOFF.md 第4.4节维护；单位换算不在业务页面散落实现。"
+    },
+    {
+      "source_id": "SRC-32151-2-2015",
+      "source_type": "OFFICIAL_STANDARD",
+      "document_no": "GB/T 32151.2—2015",
+      "document_name": "温室气体排放核算与报告要求 第2部分：电网企业",
+      "publisher": "中华人民共和国国家质量监督检验检疫总局、中国国家标准化管理委员会",
+      "publication_date": "2015-11-19",
+      "effective_from": "2016-06-01",
+      "effective_to": null,
+      "region": "中国",
+      "version": "2015",
+      "official_url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=48A01729E424797656F5DB6FF5808B66",
+      "review_status": "VERIFIED",
+      "notes": "原件 SHA-256 fb88be3a9b24155d818a796b3e3e629c626f8f05ed772fbd30113bbecc7f7ec3。适用范围见第 1 章。"
+    },
+    {
+      "source_id": "SRC-32151-10-2023",
+      "source_type": "OFFICIAL_STANDARD",
+      "document_no": "GB/T 32151.10—2023",
+      "document_name": "碳排放核算与报告要求 第10部分：化工生产企业",
+      "publisher": "国家市场监督管理总局、国家标准化管理委员会",
+      "publication_date": "2023-12-28",
+      "effective_from": "2024-07-01",
+      "effective_to": null,
+      "region": "中国",
+      "version": "2023",
+      "official_url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=30622856CDBD7BABD349C1A8D873B064",
+      "review_status": "VERIFIED",
+      "notes": "原件 SHA-256 2cc710bf501089603122f1ad0eafada19596bbd71c5c066e51e00b7f56ef816c。适用范围见第 1 章。"
+    },
+    {
+      "source_id": "SRC-32151-11-2026",
+      "source_type": "OFFICIAL_STANDARD",
+      "document_no": "GB/T 32151.11—2026",
+      "document_name": "温室气体排放核算与报告要求 第11部分：煤炭生产企业",
+      "publisher": "国家市场监督管理总局、国家标准化管理委员会",
+      "publication_date": "2026-03-31",
+      "effective_from": "2026-10-01",
+      "effective_to": null,
+      "region": "中国",
+      "version": "2026",
+      "official_url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=6BABC887B602EABE62CB1F207555231A",
+      "review_status": "VERIFIED",
+      "notes": "原件 SHA-256 7facae6c1f3138539d774f4ab8bf6707f2b278816bab1c0c8bd1ac6d08f7014d。适用范围见第 1 章。"
+    },
+    {
+      "source_id": "SRC-32151-15-2023",
+      "source_type": "OFFICIAL_STANDARD",
+      "document_no": "GB/T 32151.15—2023",
+      "document_name": "碳排放核算与报告要求 第15部分：石油化工企业",
+      "publisher": "国家市场监督管理总局、国家标准化管理委员会",
+      "publication_date": "2023-12-28",
+      "effective_from": "2024-07-01",
+      "effective_to": null,
+      "region": "中国",
+      "version": "2023",
+      "official_url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=CF3029247BB64D90B0F371F13AD11752",
+      "review_status": "VERIFIED",
+      "notes": "原件 SHA-256 6fb7eb9ee65dad4bc315845bcbcb663e96eaff41ce2543121c1ab18cbef98b69。适用范围见第 1 章。"
+    },
+    {
+      "source_id": "SRC-32151-16-2023",
+      "source_type": "OFFICIAL_STANDARD",
+      "document_no": "GB/T 32151.16—2023",
+      "document_name": "碳排放核算与报告要求 第16部分：石油天然气生产企业",
+      "publisher": "国家市场监督管理总局、国家标准化管理委员会",
+      "publication_date": "2023-12-28",
+      "effective_from": "2024-07-01",
+      "effective_to": null,
+      "region": "中国",
+      "version": "2023",
+      "official_url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=AF80CB22E227A98512F0EB22E45C01F1",
+      "review_status": "VERIFIED",
+      "notes": "原件 SHA-256 67c4fd0101a696231aa55c2dc136210f750951fc10a610bbd990da444ad95079。适用范围见第 1 章。"
+    },
+    {
+      "source_id": "SRC-32151-21-2024",
+      "source_type": "OFFICIAL_STANDARD",
+      "document_no": "GB/T 32151.21—2024",
+      "document_name": "温室气体排放核算与报告要求 第21部分：铸造企业",
+      "publisher": "国家市场监督管理总局、国家标准化管理委员会",
+      "publication_date": "2024-09-29",
+      "effective_from": "2025-04-01",
+      "effective_to": null,
+      "region": "中国",
+      "version": "2024",
+      "official_url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=E6B71B1F4037A5EB6E39B55EACAFBD76",
+      "review_status": "VERIFIED",
+      "notes": "原件 SHA-256 7c2e93bfbc34c1bed867341d499e5ecc55108440139e05c76c8837e39d9fc98e。适用范围见第 1 章。"
+    },
+    {
+      "source_id": "SRC-32151-22-2024",
+      "source_type": "OFFICIAL_STANDARD",
+      "document_no": "GB/T 32151.22—2024",
+      "document_name": "温室气体排放核算与报告要求 第22部分：畜禽养殖企业",
+      "publisher": "国家市场监督管理总局、国家标准化管理委员会",
+      "publication_date": "2024-09-29",
+      "effective_from": "2025-04-01",
+      "effective_to": null,
+      "region": "中国",
+      "version": "2024",
+      "official_url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=83C511C0269E2F0077C67247AE6524D6",
+      "review_status": "VERIFIED",
+      "notes": "原件 SHA-256 2920455c5c4942dbae8b971a5fa9c3f7b7a18f4c1ea641b34b99d094ebab11b9。适用范围见第 1 章。"
+    },
+    {
+      "source_id": "SRC-32151-23-2024",
+      "source_type": "OFFICIAL_STANDARD",
+      "document_no": "GB/T 32151.23—2024",
+      "document_name": "温室气体排放核算与报告要求 第23部分：种植业机构",
+      "publisher": "国家市场监督管理总局、国家标准化管理委员会",
+      "publication_date": "2024-10-26",
+      "effective_from": "2025-05-01",
+      "effective_to": null,
+      "region": "中国",
+      "version": "2024",
+      "official_url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=D12A8B8B3B67663527FD54DE6B2CCD12",
+      "review_status": "VERIFIED",
+      "notes": "原件 SHA-256 96b946523111d7fdbee4987247df2f5c0d216eb1c4b17d9d426556ec923bc286。适用范围见第 1 章。"
+    },
+    {
+      "source_id": "SRC-32151-25-2024",
+      "source_type": "OFFICIAL_STANDARD",
+      "document_no": "GB/T 32151.25—2024",
+      "document_name": "温室气体排放核算与报告要求 第25部分：食品、烟草及酒、饮料和精制茶企业",
+      "publisher": "国家市场监督管理总局、国家标准化管理委员会",
+      "publication_date": "2024-09-29",
+      "effective_from": "2025-04-01",
+      "effective_to": null,
+      "region": "中国",
+      "version": "2024",
+      "official_url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=4987B0E1F153813A2FDB99DC993F91DE",
+      "review_status": "VERIFIED",
+      "notes": "原件 SHA-256 9f3becbd8507849824549b6ebab0e87b6c22f3b36e236bb2c1de24e7d7bd8ab2。适用范围见第 1 章。"
+    },
+    {
+      "source_id": "SRC-32151-27-2024",
+      "source_type": "OFFICIAL_STANDARD",
+      "document_no": "GB/T 32151.27—2024",
+      "document_name": "温室气体排放核算与报告要求 第27部分：陆上交通运输企业",
+      "publisher": "国家市场监督管理总局、国家标准化管理委员会",
+      "publication_date": "2024-10-26",
+      "effective_from": "2025-05-01",
+      "effective_to": null,
+      "region": "中国",
+      "version": "2024",
+      "official_url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=CCD5C32F59D3F0AD21DBD48B26138A94",
+      "review_status": "VERIFIED",
+      "notes": "原件 SHA-256 8c2daf83d897f824477d693258eff35945ef8f07f49891194d728cf425c63c56。适用范围见第 1 章。"
     }
   ],
   "subjects": [
@@ -688,7 +838,7 @@
       ],
       "parameter_refs": [],
       "emission_source_refs": [],
-      "calculation_status": "PLANNED",
+      "calculation_status": "IMPLEMENTED",
       "notes": "适用于发电企业，以电力生产为主营业务的企业可按本标准核算和报告。兼营其他产品生产且产生温室气体排放时，相关活动应按相应行业要求核算后汇总报告。"
     },
     {
@@ -712,7 +862,7 @@
       ],
       "parameter_refs": [],
       "emission_source_refs": [],
-      "calculation_status": "PLANNED",
+      "calculation_status": "IMPLEMENTED",
       "notes": "适用于铝冶炼企业的温室气体排放核算与报告。"
     },
     {
@@ -736,7 +886,7 @@
       ],
       "parameter_refs": [],
       "emission_source_refs": [],
-      "calculation_status": "PLANNED",
+      "calculation_status": "IMPLEMENTED",
       "notes": "适用于钢铁生产企业，涵盖企业层级和标准列明的工序层级。其他产品生产活动产生的温室气体排放，按相应行业要求核算并汇总报告。"
     },
     {
@@ -760,7 +910,7 @@
       ],
       "parameter_refs": [],
       "emission_source_refs": [],
-      "calculation_status": "PLANNED",
+      "calculation_status": "IMPLEMENTED",
       "notes": "适用于平板玻璃生产企业，涵盖企业层级和平板玻璃生产的碳排放核算与报告。"
     },
     {
@@ -784,7 +934,7 @@
       ],
       "parameter_refs": [],
       "emission_source_refs": [],
-      "calculation_status": "PLANNED",
+      "calculation_status": "IMPLEMENTED",
       "notes": "适用于硅酸盐水泥熟料、通用水泥和特种水泥生产企业，涵盖企业层级和熟料生产的碳排放核算与报告。"
     },
     {
@@ -808,7 +958,7 @@
       ],
       "parameter_refs": [],
       "emission_source_refs": [],
-      "calculation_status": "PLANNED",
+      "calculation_status": "IMPLEMENTED",
       "notes": "适用于独立焦化企业的碳排放核算与报告。"
     },
     {
@@ -832,8 +982,248 @@
       ],
       "parameter_refs": [],
       "emission_source_refs": [],
-      "calculation_status": "PLANNED",
+      "calculation_status": "IMPLEMENTED",
       "notes": "适用于以工业硅生产为主营业务的企业开展温室气体排放核算与报告。"
+    },
+    {
+      "standard_id": "gbt_32151_2_2015",
+      "standard_number": "GB/T 32151.2—2015",
+      "standard_name": "温室气体排放核算与报告要求 第2部分：电网企业",
+      "standard_type": "INDUSTRY",
+      "version": "2015",
+      "official_status": "ACTIVE",
+      "publication_date": "2015-11-19",
+      "implementation_date": "2016-06-01",
+      "ics": "13.020",
+      "ccs": "Z04",
+      "issuing_authority": "中华人民共和国国家质量监督检验检疫总局、中国国家标准化管理委员会",
+      "competent_authority": "国家发展改革委",
+      "technical_committee": "国家发展改革委",
+      "official_source_id": "SRC-32151-2-2015",
+      "official_source_url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=48A01729E424797656F5DB6FF5808B66",
+      "base_standard_ids": [
+        "gbt_32150_2025"
+      ],
+      "parameter_refs": [],
+      "emission_source_refs": [],
+      "calculation_status": "IMPLEMENTED",
+      "notes": "适用于以输配电为主营业务的电网企业，按直辖市或省级电网边界核算。"
+    },
+    {
+      "standard_id": "gbt_32151_10_2023",
+      "standard_number": "GB/T 32151.10—2023",
+      "standard_name": "碳排放核算与报告要求 第10部分：化工生产企业",
+      "standard_type": "INDUSTRY",
+      "version": "2023",
+      "official_status": "ACTIVE",
+      "publication_date": "2023-12-28",
+      "implementation_date": "2024-07-01",
+      "ics": "13.020.10",
+      "ccs": "Z04",
+      "issuing_authority": "国家市场监督管理总局、国家标准化管理委员会",
+      "competent_authority": "中国石油和化学工业联合会",
+      "technical_committee": "中国石油和化学工业联合会",
+      "official_source_id": "SRC-32151-10-2023",
+      "official_source_url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=30622856CDBD7BABD349C1A8D873B064",
+      "base_standard_ids": [
+        "gbt_32150_2025"
+      ],
+      "parameter_refs": [],
+      "emission_source_refs": [],
+      "calculation_status": "IMPLEMENTED",
+      "notes": "适用于以化工产品生产活动为主营业务的企业，涉及二氧化碳和氧化亚氮。"
+    },
+    {
+      "standard_id": "gbt_32151_11_2026",
+      "standard_number": "GB/T 32151.11—2026",
+      "standard_name": "温室气体排放核算与报告要求 第11部分：煤炭生产企业",
+      "standard_type": "INDUSTRY",
+      "version": "2026",
+      "official_status": "ACTIVE",
+      "publication_date": "2026-03-31",
+      "implementation_date": "2026-10-01",
+      "ics": "13.020.10",
+      "ccs": "Z04",
+      "issuing_authority": "国家市场监督管理总局、国家标准化管理委员会",
+      "competent_authority": "生态环境部",
+      "technical_committee": "生态环境部",
+      "official_source_id": "SRC-32151-11-2026",
+      "official_source_url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=6BABC887B602EABE62CB1F207555231A",
+      "base_standard_ids": [
+        "gbt_32150_2025"
+      ],
+      "parameter_refs": [],
+      "emission_source_refs": [],
+      "calculation_status": "IMPLEMENTED",
+      "notes": "适用于煤炭生产企业温室气体排放量的核算与报告，独立煤炭洗选企业参照使用。"
+    },
+    {
+      "standard_id": "gbt_32151_15_2023",
+      "standard_number": "GB/T 32151.15—2023",
+      "standard_name": "碳排放核算与报告要求 第15部分：石油化工企业",
+      "standard_type": "INDUSTRY",
+      "version": "2023",
+      "official_status": "ACTIVE",
+      "publication_date": "2023-12-28",
+      "implementation_date": "2024-07-01",
+      "ics": "13.020.10",
+      "ccs": "Z04",
+      "issuing_authority": "国家市场监督管理总局、国家标准化管理委员会",
+      "competent_authority": "中国石油和化学工业联合会",
+      "technical_committee": "中国石油和化学工业联合会",
+      "official_source_id": "SRC-32151-15-2023",
+      "official_source_url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=CF3029247BB64D90B0F371F13AD11752",
+      "base_standard_ids": [
+        "gbt_32150_2025"
+      ],
+      "parameter_refs": [],
+      "emission_source_refs": [],
+      "calculation_status": "IMPLEMENTED",
+      "notes": "适用于以石油、天然气为主要原料生产石油产品和石油化工产品的企业，核算气体为二氧化碳。"
+    },
+    {
+      "standard_id": "gbt_32151_16_2023",
+      "standard_number": "GB/T 32151.16—2023",
+      "standard_name": "碳排放核算与报告要求 第16部分：石油天然气生产企业",
+      "standard_type": "INDUSTRY",
+      "version": "2023",
+      "official_status": "ACTIVE",
+      "publication_date": "2023-12-28",
+      "implementation_date": "2024-07-01",
+      "ics": "13.020.10",
+      "ccs": "Z04",
+      "issuing_authority": "国家市场监督管理总局、国家标准化管理委员会",
+      "competent_authority": "中国石油和化学工业联合会",
+      "technical_committee": "中国石油和化学工业联合会",
+      "official_source_id": "SRC-32151-16-2023",
+      "official_source_url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=AF80CB22E227A98512F0EB22E45C01F1",
+      "base_standard_ids": [
+        "gbt_32150_2025"
+      ],
+      "parameter_refs": [],
+      "emission_source_refs": [],
+      "calculation_status": "IMPLEMENTED",
+      "notes": "适用于以常规石油或天然气勘探开发、开采、处理、长输储运为主营业务的企业，涉及二氧化碳和甲烷。"
+    },
+    {
+      "standard_id": "gbt_32151_21_2024",
+      "standard_number": "GB/T 32151.21—2024",
+      "standard_name": "温室气体排放核算与报告要求 第21部分：铸造企业",
+      "standard_type": "INDUSTRY",
+      "version": "2024",
+      "official_status": "ACTIVE",
+      "publication_date": "2024-09-29",
+      "implementation_date": "2025-04-01",
+      "ics": "13.020.10",
+      "ccs": "J31",
+      "issuing_authority": "国家市场监督管理总局、国家标准化管理委员会",
+      "competent_authority": "国家标准委",
+      "technical_committee": "国家标准委",
+      "official_source_id": "SRC-32151-21-2024",
+      "official_source_url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=E6B71B1F4037A5EB6E39B55EACAFBD76",
+      "base_standard_ids": [
+        "gbt_32150_2025"
+      ],
+      "parameter_refs": [],
+      "emission_source_refs": [],
+      "calculation_status": "IMPLEMENTED",
+      "notes": "适用于铸造企业。范围包括燃料、铸造过程、购入与输出电热及铸件固碳。外包工序按原文说明。"
+    },
+    {
+      "standard_id": "gbt_32151_22_2024",
+      "standard_number": "GB/T 32151.22—2024",
+      "standard_name": "温室气体排放核算与报告要求 第22部分：畜禽养殖企业",
+      "standard_type": "INDUSTRY",
+      "version": "2024",
+      "official_status": "ACTIVE",
+      "publication_date": "2024-09-29",
+      "implementation_date": "2025-04-01",
+      "ics": "13.020",
+      "ccs": "Z04",
+      "issuing_authority": "国家市场监督管理总局、国家标准化管理委员会",
+      "competent_authority": "生态环境部",
+      "technical_committee": "生态环境部",
+      "official_source_id": "SRC-32151-22-2024",
+      "official_source_url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=83C511C0269E2F0077C67247AE6524D6",
+      "base_standard_ids": [
+        "gbt_32150_2025"
+      ],
+      "parameter_refs": [],
+      "emission_source_refs": [],
+      "calculation_status": "IMPLEMENTED",
+      "notes": "适用于畜禽养殖企业。按动物和粪便管理方式区分肠道与粪便甲烷、粪便氧化亚氮，并识别沼气回收及购售电热。"
+    },
+    {
+      "standard_id": "gbt_32151_23_2024",
+      "standard_number": "GB/T 32151.23—2024",
+      "standard_name": "温室气体排放核算与报告要求 第23部分：种植业机构",
+      "standard_type": "INDUSTRY",
+      "version": "2024",
+      "official_status": "ACTIVE",
+      "publication_date": "2024-10-26",
+      "implementation_date": "2025-05-01",
+      "ics": "13.020",
+      "ccs": "Z04",
+      "issuing_authority": "国家市场监督管理总局、国家标准化管理委员会",
+      "competent_authority": "生态环境部",
+      "technical_committee": "生态环境部",
+      "official_source_id": "SRC-32151-23-2024",
+      "official_source_url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=D12A8B8B3B67663527FD54DE6B2CCD12",
+      "base_standard_ids": [
+        "gbt_32150_2025"
+      ],
+      "parameter_refs": [],
+      "emission_source_refs": [],
+      "calculation_status": "IMPLEMENTED",
+      "notes": "适用于种植业机构。包括化石燃料、稻田甲烷、农田氧化亚氮及购入、输出电热。兼营养殖等活动须按相应行业核算。"
+    },
+    {
+      "standard_id": "gbt_32151_25_2024",
+      "standard_number": "GB/T 32151.25—2024",
+      "standard_name": "温室气体排放核算与报告要求 第25部分：食品、烟草及酒、饮料和精制茶企业",
+      "standard_type": "INDUSTRY",
+      "version": "2024",
+      "official_status": "ACTIVE",
+      "publication_date": "2024-09-29",
+      "implementation_date": "2025-04-01",
+      "ics": "13.020.10",
+      "ccs": "Z04",
+      "issuing_authority": "国家市场监督管理总局、国家标准化管理委员会",
+      "competent_authority": "生态环境部",
+      "technical_committee": "生态环境部",
+      "official_source_id": "SRC-32151-25-2024",
+      "official_source_url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=4987B0E1F153813A2FDB99DC993F91DE",
+      "base_standard_ids": [
+        "gbt_32150_2025"
+      ],
+      "parameter_refs": [],
+      "emission_source_refs": [],
+      "calculation_status": "IMPLEMENTED",
+      "notes": "适用于食品、烟草及酒、饮料和精制茶企业。过程活动涉及碳酸盐和符合条件的外购工业二氧化碳，厌氧废水处理还涉及甲烷。"
+    },
+    {
+      "standard_id": "gbt_32151_27_2024",
+      "standard_number": "GB/T 32151.27—2024",
+      "standard_name": "温室气体排放核算与报告要求 第27部分：陆上交通运输企业",
+      "standard_type": "INDUSTRY",
+      "version": "2024",
+      "official_status": "ACTIVE",
+      "publication_date": "2024-10-26",
+      "implementation_date": "2025-05-01",
+      "ics": "13.020",
+      "ccs": "Z04",
+      "issuing_authority": "国家市场监督管理总局、国家标准化管理委员会",
+      "competent_authority": "生态环境部",
+      "technical_committee": "生态环境部",
+      "official_source_id": "SRC-32151-27-2024",
+      "official_source_url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=CCD5C32F59D3F0AD21DBD48B26138A94",
+      "base_standard_ids": [
+        "gbt_32150_2025"
+      ],
+      "parameter_refs": [],
+      "emission_source_refs": [],
+      "calculation_status": "IMPLEMENTED",
+      "notes": "适用于道路货运、道路客运、城市公共汽电车、城市轨道、出租汽车及铁路运输企业。移动源与固定源分别统计，道路车辆尾气净化另计。"
     }
   ],
   "parameters": [

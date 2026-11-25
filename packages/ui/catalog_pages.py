@@ -32,6 +32,7 @@ from PySide6.QtWidgets import (
 )
 
 from packages.application.catalog_queries import CatalogQueryService
+from packages.application.industry_review import formulas_for
 from packages.application.source_display import format_source_reference, strip_source_page_numbers
 from packages.core.models import ParameterType, ReviewStatus
 from packages.core.models import ValueType
@@ -318,7 +319,7 @@ class StandardLibraryPage(BasePage):
             and standard.standard_type is CatalogStandardType.COMMON_RULES
         ):
             return "—"
-        return "未开放"
+        return "可分项试算" if formulas_for(standard.standard_id) else "未开放"
 
     def _refresh(self) -> None:
         from PySide6.QtGui import QFontMetrics
@@ -518,6 +519,12 @@ class StandardLibraryPage(BasePage):
         layout.addLayout(grid)
         self.detail_layout.addWidget(card)
 
+    def _open_subcalculations(self, standard, formulas):
+        from .industry_review import IndustryReviewDialog
+        dialog = IndustryReviewDialog(standard, formulas, self)
+        dialog.exec()
+        dialog.deleteLater()
+
     def _render_detail(self, detail: StandardDetail) -> None:
         _replace_layout_contents(self.detail_layout)
         standard = detail.standard
@@ -540,6 +547,12 @@ class StandardLibraryPage(BasePage):
         back_button.clicked.connect(self._return_to_list)
         actions_layout.addWidget(back_button)
         actions_layout.addStretch(1)
+        formulas = formulas_for(standard.standard_id)
+        if formulas:
+            trial = QPushButton("分项试算", actions)
+            trial.setObjectName("industryFormulaButton")
+            trial.clicked.connect(lambda: self._open_subcalculations(standard, formulas))
+            actions_layout.addWidget(trial)
         # Preserve the existing start-accounting gate, not a new UI policy.
         can_start = (
             self._standard_registry.supports(standard.standard_id, standard.version)
@@ -557,6 +570,9 @@ class StandardLibraryPage(BasePage):
         elif standard.calculation_status == "IMPLEMENTED":
             accounting_label = "当前状态下不可新建核算"
             accounting_tooltip = "当前标准状态不满足新建核算条件。"
+        elif formulas:
+            accounting_label = "企业核算待验证"
+            accounting_tooltip = "已核对的活动可使用分项试算。"
         else:
             accounting_label = "核算模块待开发"
             accounting_tooltip = "当前版本尚未开放该标准的核算模块。"
@@ -645,7 +661,19 @@ class StandardLibraryPage(BasePage):
                 "按正式行业标准及现有输入模型，区分活动量、实测数据与标准缺省值。",
                 "使用已实现的行业核算流程，并由冻结记录生成标准专属报告。",
             )
+            if supported and standard.standard_id == "gbt_32151_34_2024"
+            else (
+                "按本行业的企业边界核算已覆盖的排放源。",
+                "可逐笔填写活动数据，或导入本行业企业输入模板。",
+                "成功核算后保存不可编辑的记录，可由记录生成 Word。",
+            )
             if supported
+            else (
+                "已按本行业条款核对部分活动。",
+                "选择分项即可查看所需数据、单位和条款，也可用模板批量预览。",
+                "分项试算仅给出所选活动的结果。",
+            )
+            if formulas
             else (
                 "当前仅显示目录信息，不提供正式业务核算。",
                 "尚未建立该行业可执行输入与计算规则。",
