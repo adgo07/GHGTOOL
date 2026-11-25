@@ -8,6 +8,7 @@ import os
 import subprocess
 import tempfile
 import time
+from decimal import Decimal
 from pathlib import Path
 
 
@@ -47,6 +48,19 @@ def smoke(artifact: str | Path, *, starts: int = 2, wait_seconds: float = 8.0) -
         if not chinese.get("loaded") or chinese.get("safe_cancel") != "取消" or chinese.get("qt_cancel") != "取消":
             raise RuntimeError("standalone Chinese resource proof is invalid")
         print("standalone-chinese: PASS (actual packaged translation and safe buttons)")
+        accounting_probe = Path(data_root) / "accounting.json"
+        subprocess.run([str(executable), "--probe-accounting", str(accounting_probe)],
+                       cwd=root, env=environment, check=True, timeout=120)
+        accounting = json.loads(accounting_probe.read_text(encoding="utf-8"))
+        # IAPWS IF97 Table 15, 0.0035 MPa / 300 K. Transform the reference's
+        # last-place uncertainty through 1 t of steam and the adopted 0.11 tCO2/GJ.
+        expected = Decimal("2549.91145") * Decimal("0.00011")
+        tolerance = Decimal("0.000005") * Decimal("0.00011")
+        if (accounting["standard_id"] != "gbt_32151_34_2024" or accounting["catalog_count"] != 9
+                or not accounting["word_has_if97"] or accounting["unit"] != "tCO2"
+                or abs(Decimal(accounting["total"]) - expected) > tolerance):
+            raise RuntimeError(f"standalone accounting verification failed: {accounting!r}")
+        print(f"standalone-accounting: PASS (Excel → Project → IF97 → Record → Word, {accounting['total']} tCO2)")
         for attempt in range(1, starts + 1):
             process = subprocess.Popen(
                 [str(executable)],

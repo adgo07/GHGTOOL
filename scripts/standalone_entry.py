@@ -44,16 +44,21 @@ def verify_chinese_resources() -> dict:
 
 
 def entry() -> int:
-    if "--probe-images" in sys.argv[1:] or "--probe-chinese" in sys.argv[1:]:
-        parser = argparse.ArgumentParser(description="Isolated packaged PNG/SVG diagnostic")
+    if any(flag in sys.argv[1:] for flag in ("--probe-images", "--probe-chinese", "--probe-accounting")):
+        parser = argparse.ArgumentParser(description="Isolated standalone diagnostics")
         group = parser.add_mutually_exclusive_group(required=True)
         group.add_argument("--probe-images", type=Path)
         group.add_argument("--probe-chinese", type=Path)
+        group.add_argument("--probe-accounting", type=Path)
         args = parser.parse_args()
-        output = args.probe_images or args.probe_chinese
+        output = args.probe_images or args.probe_chinese or args.probe_accounting
         from PySide6.QtWidgets import QApplication
         application = QApplication.instance() or QApplication([])
-        result = verify_image_resources() if args.probe_images else verify_chinese_resources()
+        if args.probe_accounting:
+            from scripts.standalone_accounting_probe import verify_accounting
+            result = verify_accounting()
+        else:
+            result = verify_image_resources() if args.probe_images else verify_chinese_resources()
         with Path(output).open("x", encoding="utf-8") as stream:
             json.dump(result, stream)
         return 0
