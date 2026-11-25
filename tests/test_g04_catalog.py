@@ -177,6 +177,7 @@ class G04CatalogTests(unittest.TestCase):
         self.assertIs(result[0][1], CatalogStatus.CURRENT)
 
         for standard in self.repository.list_standards():
+            self.assertTrue(standard.notes.startswith("适用于"), standard.standard_number)
             for query in (
                 standard.standard_number.replace("GB/T", "GB_T").replace("—", "-"),
                 standard.standard_number.replace("GB/T ", "GBT+").replace("—", "-"),

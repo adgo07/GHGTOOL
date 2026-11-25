@@ -2,7 +2,7 @@
   "manifest": {
     "catalog_id": "qingzhou-carbon-catalog",
     "schema_version": "1.1.0",
-    "data_version": "2026.11.25-standards.1",
+    "data_version": "2026.11.25-standards.2",
     "app_compatibility": "1.x",
     "canonical_format": "JSON",
     "generated_from": "data-source/carbon_accounting/catalog.json"
@@ -21,7 +21,7 @@
       "version": "2025",
       "official_url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=6E4997D6B3118055931BC13C71B9A452",
       "review_status": "VERIFIED",
-      "notes": "仅保留目录和公共规则所需元数据；标准全文不进入程序包。"
+      "notes": "仅保留目录和公共规则所需元数据；标准全文不进入程序包。 适用范围依据第1章（印刷页1，PDF第7页）。"
     },
     {
       "source_id": "SRC-32151-34-2024",
@@ -36,7 +36,7 @@
       "version": "2024",
       "official_url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=E32D6CB8AF14D795CC640F8BBC85538D",
       "review_status": "VERIFIED",
-      "notes": "官方标准原文外置；文件名：34.GB_T 32151.34-2024 温室气体排放核算与报告要求 第34部分：炭素材料生产企业.pdf；43页；SHA-256：60B034B025E9E4BC97A6FD7E18946923B696012FED0D4A3A8E901FB530136738。C.4定位：PDF第27–28页、印刷页19–20；C.5定位：PDF第29页、印刷页21。完整蒸汽焓表、查表与插值由版本化Domain Calculator维护，不复制为Canonical数据表。保留C.4原文异常项1.40 MPa/195.04 ℃、1.40 MPa/204.3 ℃、1.50 MPa/207.1 ℃；按冻结SM01-R6项目执行口径，后两项分别按已批准的1.70 MPa及1.80 MPa解释，不宣称官方勘误。验证锚点：C.4饱和蒸汽1.70 MPa=2793.8 kJ/kg、1.80 MPa=2795.1 kJ/kg；C.5过热蒸汽1.0 MPa/300 ℃=3051.3 kJ/kg、3.0 MPa/350 ℃=3115.7 kJ/kg。"
+      "notes": "官方标准原文外置；文件名：34.GB_T 32151.34-2024 温室气体排放核算与报告要求 第34部分：炭素材料生产企业.pdf；43页；SHA-256：60B034B025E9E4BC97A6FD7E18946923B696012FED0D4A3A8E901FB530136738。C.4定位：PDF第27–28页、印刷页19–20；C.5定位：PDF第29页、印刷页21。完整蒸汽焓表、查表与插值由版本化Domain Calculator维护，不复制为Canonical数据表。保留C.4原文异常项1.40 MPa/195.04 ℃、1.40 MPa/204.3 ℃、1.50 MPa/207.1 ℃；按冻结SM01-R6项目执行口径，后两项分别按已批准的1.70 MPa及1.80 MPa解释，不宣称官方勘误。验证锚点：C.4饱和蒸汽1.70 MPa=2793.8 kJ/kg、1.80 MPa=2795.1 kJ/kg；C.5过热蒸汽1.0 MPa/300 ℃=3051.3 kJ/kg、3.0 MPa/350 ℃=3115.7 kJ/kg。 适用范围依据第1章（印刷页1，PDF第9页）。"
     },
     {
       "source_id": "SRC-32151-1-2015",
@@ -51,7 +51,7 @@
       "version": "2015",
       "official_url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=C3AD3D9EA0DA87FEA0344B960CDF0073",
       "review_status": "VERIFIED",
-      "notes": "仅作计划标准目录元数据，不录入核算规则。"
+      "notes": "仅作计划标准目录元数据，不录入核算规则。 适用范围依据第1章（印刷页1，PDF第4页）。"
     },
     {
       "source_id": "SRC-32151-4-2026",
@@ -66,7 +66,7 @@
       "version": "2026",
       "official_url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=D9326C7BB9C30346C0BFEA26F1450444",
       "review_status": "VERIFIED",
-      "notes": "仅作计划标准目录元数据，不录入核算规则。"
+      "notes": "仅作计划标准目录元数据，不录入核算规则。 适用范围依据第1章（印刷页1，PDF第7页）。"
     },
     {
       "source_id": "SRC-32151-5-2026",
@@ -81,7 +81,7 @@
       "version": "2026",
       "official_url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=31093310962538CE25DAA30330B1BA83",
       "review_status": "VERIFIED",
-      "notes": "2026-11-25 核对国家标准全文公开系统，标准现行。"
+      "notes": "2026-11-25 核对国家标准全文公开系统，标准现行。 适用范围依据第1章（印刷页1，PDF第9页）。"
     },
     {
       "source_id": "SRC-32151-7-2023",
@@ -96,7 +96,7 @@
       "version": "2023",
       "official_url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=59EEEA566EF58A3065BE81C31F37F34D",
       "review_status": "VERIFIED",
-      "notes": "仅作计划标准目录元数据，不录入核算规则。"
+      "notes": "仅作计划标准目录元数据，不录入核算规则。 适用范围依据第1章（印刷页1，PDF第9页）。"
     },
     {
       "source_id": "SRC-32151-8-2023",
@@ -111,7 +111,7 @@
       "version": "2023",
       "official_url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=DD40B4BCA50AA5F90469E38EBB86CD26",
       "review_status": "VERIFIED",
-      "notes": "仅作计划标准目录元数据，不录入核算规则。"
+      "notes": "仅作计划标准目录元数据，不录入核算规则。 适用范围依据第1章（印刷页1，PDF第9页）。"
     },
     {
       "source_id": "SRC-32151-13-2023",
@@ -126,7 +126,7 @@
       "version": "2023",
       "official_url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=C659D4569181F800FB5887D1A3514571",
       "review_status": "VERIFIED",
-      "notes": "仅作计划标准目录元数据，不录入核算规则。"
+      "notes": "仅作计划标准目录元数据，不录入核算规则。 适用范围依据第1章（印刷页1，PDF第7页）。"
     },
     {
       "source_id": "SRC-32151-41-2024",
@@ -141,7 +141,7 @@
       "version": "2024",
       "official_url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=6B813C7EFCC0BF81BDEA9458BCFDA3F4",
       "review_status": "VERIFIED",
-      "notes": "仅作计划标准目录元数据，不录入核算规则。"
+      "notes": "仅作计划标准目录元数据，不录入核算规则。 适用范围依据第1章（印刷页1，PDF第9页）。"
     },
     {
       "source_id": "SRC-ELEC-2023-47",
@@ -534,7 +534,7 @@
       ],
       "emission_source_refs": [],
       "calculation_status": "COMMON_RULES_ONLY",
-      "notes": "G02 只建立公共规则目录和参数引用，不实现规则解析。"
+      "notes": "适用于编制工业企业或组织的温室气体排放核算与报告标准；其他类型企业开展核算和报告时也可作为方法参考。"
     },
     {
       "standard_id": "gbt_32151_34_2024",
@@ -689,7 +689,7 @@
       "parameter_refs": [],
       "emission_source_refs": [],
       "calculation_status": "PLANNED",
-      "notes": "仅作目录元数据，核算入口保持禁用。"
+      "notes": "适用于发电企业，以电力生产为主营业务的企业可按本标准核算和报告。兼营其他产品生产且产生温室气体排放时，相关活动应按相应行业要求核算后汇总报告。"
     },
     {
       "standard_id": "gbt_32151_4_2026",
@@ -713,7 +713,7 @@
       "parameter_refs": [],
       "emission_source_refs": [],
       "calculation_status": "PLANNED",
-      "notes": "仅作目录元数据，核算入口保持禁用。"
+      "notes": "适用于铝冶炼企业的温室气体排放核算与报告。"
     },
     {
       "standard_id": "gbt_32151_5_2026",
@@ -737,7 +737,7 @@
       "parameter_refs": [],
       "emission_source_refs": [],
       "calculation_status": "PLANNED",
-      "notes": "已登记标准目录，核算入口尚未开放。"
+      "notes": "适用于钢铁生产企业，涵盖企业层级和标准列明的工序层级。其他产品生产活动产生的温室气体排放，按相应行业要求核算并汇总报告。"
     },
     {
       "standard_id": "gbt_32151_7_2023",
@@ -761,7 +761,7 @@
       "parameter_refs": [],
       "emission_source_refs": [],
       "calculation_status": "PLANNED",
-      "notes": "仅作目录元数据，核算入口保持禁用。"
+      "notes": "适用于平板玻璃生产企业，涵盖企业层级和平板玻璃生产的碳排放核算与报告。"
     },
     {
       "standard_id": "gbt_32151_8_2023",
@@ -785,7 +785,7 @@
       "parameter_refs": [],
       "emission_source_refs": [],
       "calculation_status": "PLANNED",
-      "notes": "仅作目录元数据，核算入口保持禁用。"
+      "notes": "适用于硅酸盐水泥熟料、通用水泥和特种水泥生产企业，涵盖企业层级和熟料生产的碳排放核算与报告。"
     },
     {
       "standard_id": "gbt_32151_13_2023",
@@ -809,7 +809,7 @@
       "parameter_refs": [],
       "emission_source_refs": [],
       "calculation_status": "PLANNED",
-      "notes": "仅作目录元数据，核算入口保持禁用。"
+      "notes": "适用于独立焦化企业的碳排放核算与报告。"
     },
     {
       "standard_id": "gbt_32151_41_2024",
@@ -833,7 +833,7 @@
       "parameter_refs": [],
       "emission_source_refs": [],
       "calculation_status": "PLANNED",
-      "notes": "仅作目录元数据，核算入口保持禁用。"
+      "notes": "适用于以工业硅生产为主营业务的企业开展温室气体排放核算与报告。"
     }
   ],
   "parameters": [

@@ -78,7 +78,7 @@ class PersistenceTests(unittest.TestCase):
             self.assertNotIn("audit_log", projects_tables)
 
             self.assertEqual(_metadata(paths["catalog"])["schema_version"], "003")
-            self.assertEqual(_metadata(paths["catalog"])["data_version"], "2026.11.25-standards.1")
+            self.assertEqual(_metadata(paths["catalog"])["data_version"], "2026.11.25-standards.2")
             self.assertEqual(_metadata(paths["user"])["data_version"], "not_applicable")
             self.assertEqual(_metadata(paths["records"])["data_version"], "not_applicable")
             self.assertEqual(_metadata(paths["projects"])["data_version"], "not_applicable")
