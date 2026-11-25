@@ -1,3 +1,7 @@
+# 2026-11-25 核算产品规则已落实，待独立验收
+
+长期规则见 AGENTS.md §2.1，实施和本地 30 项定向回归结果见 IMPLEMENTATION_REPORT.md。现行核算方法和标准支持范围沿用已批准决定。下文保留上一工作包记录。
+
 # PR63：CI 失败已修复，待新 head 必需检查
 
 2026-11-11。本轮GitHub Actions [42851736412](https://github.com/adgo07/GHGTOOL/actions/runs/42851736412/job/129953959407) 实际运行 head `5d1953f64fc988656ce71cb1ba9337d861be91d1` 的1156项：1153通过、3失败，2126.493s。全量已在原时限内完成；Standalone因依赖失败跳过，不能称此轮CI通过。
