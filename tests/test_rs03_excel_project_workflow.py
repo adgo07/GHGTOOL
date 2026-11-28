@@ -193,6 +193,45 @@ class Rs03ExcelProjectWorkflowTests(unittest.TestCase):
         self.assertIs(reopened.preview_use_case.calculator, self.shell.calculation_use_case.calculator)
         self.assertEqual(self.records.list_all(), ())
 
+    def test_mixed_source_golden_from_workbook_to_saved_report(self) -> None:
+        """RS04 算例：天然气燃烧、脱硫和电热双向流动，独立手算见工作包报告。"""
+        from packages.application.reporting import build_saved_record_report
+        from packages.infrastructure.reporting import render_report_docx
+        from docx import Document
+
+        workbook = load_workbook(self.workbook_path)
+        try:
+            for sheet, entries in {
+                "B.7": {"A3": "脱硫剂", "B3": 10, "J3": "缺省值", "K3": "缺省值", "L3": "缺省值"},
+                "B.8": {"B3": "电网电力", "C3": 100, "D3": 0.5306, "C4": 2, "D4": 0.5306},
+                "B.9": {"B3": "饱和蒸汽", "C3": 1, "F3": 2800, "H3": "已知焓", "I3": "缺省值",
+                        "J3": "边界外", "B4": "过热蒸汽", "C4": 0.5, "F4": 2800,
+                        "H4": "已知焓", "I4": "缺省值"},
+            }.items():
+                for cell, value in entries.items():
+                    workbook[sheet][cell] = value
+            workbook.save(self.workbook_path)
+        finally:
+            workbook.close()
+
+        project_id, _ = self._preview_and_save()
+        self.workbook_path.unlink()
+        self.assertTrue(self.page.open_project(project_id))
+        self.page.calculate_button.click()
+        record, = self.records.list_all()
+        totals = self.records.get_trace_snapshot(record.record_id)["aggregations"]
+        for key, expected in {"ES": "30.9873601125", "EI": "52.1528", "ET": "83.1401601125"}.items():
+            self.assertEqual(Decimal(totals[key]), Decimal(expected), key)
+        self.assertEqual(record.calculation_result.total_amount, Decimal("83.1401601125"))
+        self.assertEqual(self.projects.get(project_id).units[0].record_ids, (record.record_id,))
+
+        model = build_saved_record_report(self.records, record)
+        self.assertTrue(model.compact_pagination)
+        document = Document(BytesIO(render_report_docx(model)))
+        cells = {cell.text for table in document.tables for row in table.rows for cell in row.cells}
+        self.assertIn("30.99", cells)
+        self.assertIn("83.14", cells)
+
     def test_repeated_formal_calculation_appends_records_with_frozen_import_evidence(self) -> None:
         project_id, _ = self._preview_and_save()
         self.assertTrue(self.page.open_project(project_id))

@@ -208,6 +208,7 @@ class UAT02UsabilityTests(unittest.TestCase):
         self.page._run_calculation()
         self.assertTrue(self.page.result_card.isHidden())
         self.assertIn("未完成：请修正", self.page.calculation_status_hint.text())
+        self.assertFalse(self.page.record_repository.list_all())
         self.assertIn("单位含碳量", "\n".join(tree_texts(self.page.validation_list)))
         row.carbon_direct.setText("0.02")
         row.oxidation.setText("98")

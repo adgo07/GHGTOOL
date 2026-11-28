@@ -149,8 +149,30 @@ def _pending_standard_identity(payload: Any) -> tuple[str, str]:
     if not isinstance(payload, dict) or not isinstance(payload.get("units"), list):
         raise ProjectWorkspaceRepositoryError("invalid pending project workspace payload")
     if "standard_id" not in payload and "standard_version" not in payload:
-        return LEGACY_PROJECT_STANDARD
-    standard_id, version = payload["standard_id"], payload["standard_version"]
+        identities = set()
+        for unit in payload["units"]:
+            if not isinstance(unit, dict):
+                raise ProjectWorkspaceRepositoryError("invalid pending accounting unit payload")
+            canonical_payload = unit.get("canonical_input")
+            if canonical_payload is not None:
+                if not isinstance(canonical_payload, str):
+                    raise ProjectWorkspaceRepositoryError("invalid pending canonical input payload")
+                envelope = _load(canonical_payload, "pending canonical input")
+                if not isinstance(envelope, dict):
+                    raise ProjectWorkspaceRepositoryError("invalid pending canonical input envelope")
+                if envelope.get("codec") == "ghgtool.carbon_material_input":
+                    identity = LEGACY_PROJECT_STANDARD
+                elif envelope.get("codec") == "ghgtool.standard_input":
+                    identity = envelope.get("standard_id"), envelope.get("standard_version")
+                    if any(type(part) is not str or not part.strip() for part in identity):
+                        raise ProjectWorkspaceRepositoryError("invalid pending canonical input standard identity")
+                else:
+                    raise ProjectWorkspaceRepositoryError("unknown pending canonical input envelope")
+                identities.add(identity)
+        if len(identities) > 1:
+            raise ProjectWorkspaceRepositoryError("pending units use different standard identities")
+        return next(iter(identities), LEGACY_PROJECT_STANDARD)
+    standard_id, version = payload.get("standard_id"), payload.get("standard_version")
     if any(type(part) is not str or not part.strip() for part in (standard_id, version)):
         raise ProjectWorkspaceRepositoryError("invalid pending project standard identity")
     return standard_id, version

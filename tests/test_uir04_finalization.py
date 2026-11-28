@@ -326,7 +326,7 @@ class UIR04FinalizationTests(unittest.TestCase):
             )
             command = [sys.executable,
                        str(PROJECT_ROOT / "scripts" / "uir04_scale_acceptance.py"),
-                       "--scale", scale, "--work-area", "desktop"]
+                       "--scale", scale, "--work-area", "desktop", "--catalog", str(self.catalog_path)]
             try:
                 completed = subprocess.run(
                     command,

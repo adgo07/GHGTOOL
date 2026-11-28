@@ -1,0 +1,134 @@
+"""Independent annual examples replayed through both user-facing data paths."""
+import io
+import json
+import os
+import tempfile
+import unittest
+from decimal import Decimal, ROUND_HALF_UP
+from pathlib import Path
+from unittest.mock import patch
+
+os.environ.setdefault("QT_QPA_PLATFORM","offscreen")
+
+from docx import Document
+from openpyxl import load_workbook
+from PySide6.QtWidgets import QApplication, QTableWidgetItem
+from packages.application.catalog_queries import CatalogQueryService
+from packages.application.enterprise_accounting import COMMON_FIELDS, INDUSTRIES, EnterpriseInput, industry_module
+from packages.application.enterprise_workbook import read_enterprise_template, write_enterprise_template, template_tables
+from packages.application.project_workspaces import ProjectWorkspaceService
+from packages.application.reporting.service import build_saved_record_report
+from packages.application.standard_registry import StandardRuntime
+from packages.infrastructure.reporting.word_renderer import render_report_docx
+from packages.persistence import SQLiteRecordRepository
+from packages.persistence.projects_repository import SQLiteProjectWorkspaceRepository
+from packages.ui.enterprise_page import EnterpriseAccountingPage
+
+CASES=Path(__file__).resolve().parents[1]/"conformance"/"regional"
+
+
+def fixtures():
+    combined={}
+    for path in sorted(CASES.glob("*_enterprise_forms.json")):
+        entries=json.loads(path.read_text(encoding="utf-8-sig"))
+        if combined.keys() & entries.keys():
+            raise AssertionError("重复的行业年度用例")
+        combined.update(entries)
+    return combined
+
+
+class RegionalDeliveryTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app=QApplication.instance() or QApplication([])
+
+    def test_all_enabled_enterprises_have_an_independent_whole_year_example(self):
+        self.assertEqual(set(INDUSTRIES),set(fixtures()))
+
+    def check_enterprise(self,sid,case,root):
+        spec=industry_module(sid).FORM_SPEC
+        expected=Decimal(case["expected"])
+        path=root/"业务人员输入.xlsx"
+        write_enterprise_template(path,sid,spec)
+        book=load_workbook(path)
+        for row,(field,_,_) in enumerate((*COMMON_FIELDS,*spec["headers"]),2):
+            v=case["header"].get(field)
+            if field=="scope_confirmed":
+                v="是" if v is True else "否"
+            if v is not None:
+                book["企业信息"].cell(row,2,v)
+        for key,title,_,fields in template_tables(spec):
+            for row in case["tables"].get(key,[]):
+                book[title].append([row.get(field) for field,_,_ in fields])
+        book.save(path)
+        book.close()
+        header,tables=read_enterprise_template(path,sid,spec)
+        repo=SQLiteRecordRepository(root/"records.sqlite")
+        projects=ProjectWorkspaceService(SQLiteProjectWorkspaceRepository(root/"projects.sqlite"))
+        runtime=StandardRuntime(CatalogQueryService.empty(),record_repository=repo)
+        page=EnterpriseAccountingPage(runtime,sid,project_service=projects)
+        try:
+            for key, edit in page.fields.items():
+                raw = case["header"].get(key, "")
+                edit.setText(("是" if raw else "否") if isinstance(raw, bool) else str(raw))
+            page.confirm.setChecked(case["header"]["scope_confirmed"])
+            for key, rows in case["tables"].items():
+                page.selector.setCurrentIndex(page.selector.findData(key))
+                fields = spec["tables"][key][1]
+                for entry in rows:
+                    target = page.table.rowCount()
+                    page.table.insertRow(target)
+                    for column, (field, _, _) in enumerate(fields):
+                        raw = entry.get(field, "")
+                        text = ("是" if raw else "否") if isinstance(raw, bool) else str(raw)
+                        page.table.setItem(target, column, QTableWidgetItem(text))
+            page.preview()
+            manually_entered = page.calculator.calculate(page.canonical())
+            self.assertTrue(manually_entered.successful, manually_entered.problems)
+            self.assertEqual(manually_entered.result.total_amount, expected)
+            page.deleteLater()
+            page = EnterpriseAccountingPage(runtime, sid, project_service=projects)
+            with patch("packages.ui.enterprise_page.QFileDialog.getOpenFileName", return_value=(str(path), "")):
+                page._import()
+            self.assertEqual(page.calculator.calculate(page.canonical()).result.total_amount, expected)
+            self.assertEqual(len(repo.list_all()),0)
+            self.assertTrue(page.save_project())
+            project_id=page.project_id
+        finally:
+            page.deleteLater()
+        del page
+        path.unlink()
+        page=EnterpriseAccountingPage(runtime,sid,project_service=ProjectWorkspaceService(SQLiteProjectWorkspaceRepository(root/"projects.sqlite")))
+        try:
+            page.open_project(project_id)
+            page.calculate()
+            self.assertEqual(len(repo.list_all()),1,page.feedback.text())
+            rec=repo.get(page.links[-1])
+            self.assertEqual(rec.calculation_result.total_amount,expected)
+            self.assertEqual(len(projects.get(project_id).units[0].record_ids),1)
+            self.assertTrue(rec.parameter_snapshots)
+            page.calculate()
+            self.assertEqual(len(repo.list_all()),2)
+            # A subsequent source change cannot alter the earlier report.
+            with patch("packages.application.enterprise_accounting.EnterpriseCalculator.calculate", side_effect=AssertionError("历史记录不得重算")):
+                model=build_saved_record_report(repo,rec)
+                doc=Document(io.BytesIO(render_report_docx(model)))
+            cells=[c.text for t in doc.tables for row in t.rows for c in row.cells]
+            self.assertIn("企业合计",cells)
+            self.assertIn(str(expected.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),cells)
+            self.assertTrue(model.standard_name.startswith(INDUSTRIES[sid][0]))
+        finally:
+            page.deleteLater()
+            self.app.processEvents()
+
+
+
+def _annual_case(sid):
+    def verify(self):
+        with tempfile.TemporaryDirectory() as directory:
+            self.check_enterprise(sid, fixtures()[sid], Path(directory))
+    return verify
+
+
+for _standard in INDUSTRIES:
+    setattr(RegionalDeliveryTests, "test_annual_" + _standard, _annual_case(_standard))

@@ -1,5 +1,5 @@
 """Presentation-independent business report data shared by all renderers."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 REPORT_SCHEMA_VERSION = "3.1.0"
 
@@ -57,5 +57,7 @@ class ReportModel:
     template_sha256: str = ""
     input_template_sha256: str = ""
     input_template_version: str = ""
+    # Legacy report model fingerprints predate pagination metadata.
+    compact_pagination: bool = field(default=False, repr=False)
 
 

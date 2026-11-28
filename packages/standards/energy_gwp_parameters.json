@@ -1,0 +1,15 @@
+{
+  "asset_version": "GB32151-energy-gwp.1",
+  "gbt_32151_10_2023": {
+    "key": "n2o_gwp", "label": "氧化亚氮全球变暖潜势", "value": "310", "unit": "tCO₂e/tN₂O",
+    "source": "GB/T 32151.10—2023", "location": "6.2.3.1 式（5），印刷第10页"
+  },
+  "gbt_32151_11_2026": {
+    "key": "ch4_gwp", "label": "甲烷全球变暖潜势", "value": "28", "unit": "tCO₂e/tCH₄",
+    "source": "GB/T 32151.11—2026", "location": "6.2.3.1 式（5），印刷第11页"
+  },
+  "gbt_32151_16_2023": {
+    "key": "ch4_gwp", "label": "甲烷全球变暖潜势", "value": "28", "unit": "tCO₂e/tCH₄",
+    "source": "GB/T 32151.16—2023", "location": "6.2.3.1 式（5），印刷第12页"
+  }
+}

@@ -352,9 +352,13 @@ class AppendixBWorkbookImporter:
             if calculation is not None:
                 for problem in getattr(calculation, "problems", ()):
                     level = getattr(getattr(problem, "level", None), "value", getattr(problem, "level", None))
+                    code = getattr(problem, "code", "EXB01_CALCULATION_ISSUE")
+                    external_amount_issue = code in {"CAR-VAL-EXTERNAL-CO2-INPUT", "CAR-VAL-EXTERNAL-CO2-PENDING"}
                     message = ImportMessage(
-                        code=getattr(problem, "code", "EXB01_CALCULATION_ISSUE"),
+                        code=code,
                         message=getattr(problem, "message", "共享计算器返回了未说明的问题。"),
+                        location="软件补充!B5" if external_amount_issue else None,
+                        field_label="外部CO₂排放量" if external_amount_issue else None,
                     )
                     if str(level).upper() == "ERROR":
                         errors.append(message)
@@ -881,14 +885,6 @@ class AppendixBWorkbookImporter:
         self._warn_missing_source(warnings, value_location, label)
         return _user_parameter(normalized, parameter_id, unit, value_location)
 
-    def _factor_cell(self, value, default_factor, parameter_id, unit, location, warnings, label):
-        if value is None:
-            return self._parameter_value(default_factor, "采用当前期间 Resolver 核验的标准缺省参数。") if default_factor else None
-        if default_factor is not None and value == _factor_value(default_factor):
-            return self._parameter_value(default_factor, "数值与当前期间 Resolver 核验值完全一致。")
-        warnings.append(ImportMessage("EXB01_SOURCE_REFERENCE_MISSING", "此列没有来源字段；数值作为用户提供参数，来源待补充。", location, label))
-        return _user_parameter(value, parameter_id, unit, location)
-
     @staticmethod
     def _warn_missing_source(warnings, location, label):
         warnings.append(ImportMessage("EXB01_SOURCE_REFERENCE_MISSING", "工作簿未提供外部来源说明；此提醒不阻断预览或计算。", location, label))
@@ -1150,21 +1146,20 @@ class AppendixBWorkbookImporter:
             if sheet[coordinate].data_type == "f":
                 errors.append(ImportMessage("EXB01_FORMULA_REJECTED", "软件补充输入不接受Excel公式，请填写固定内容。", f"软件补充!{coordinate}", "软件补充"))
         include = sheet["B4"].value
-        if include not in {"纳入", "不纳入"}:
+        if sheet["B4"].data_type != "f" and include not in {"纳入", "不纳入"}:
             errors.append(ImportMessage("EXB01_EXTERNAL_CHOICE", "请选择纳入或不纳入。", "软件补充!B4", "是否纳入"))
         declarations = []
         for coordinate in ("B10", "B11"):
             value = sheet[coordinate].value
-            if value not in {None, "", "未声明", "有"}:
+            if sheet[coordinate].data_type != "f" and value not in {None, "", "未声明", "有"}:
                 errors.append(ImportMessage("EXB01_EXTERNAL_DECLARATION", "活动声明请选择未声明或有。", f"软件补充!{coordinate}", "活动声明"))
             declarations.append(value == "有")
         raw = sheet["B5"].value
-        if include == "纳入":
-            # Retain the established adapter Numeric policy (numeric cell, <=15 digits)
-            # and lexical evidence; Domain remains the sole business validation.
-            reader.number(workbook, "软件补充", "B5", errors, required=False, field_label="外部CO₂排放量")
-        elif raw is not None:
-            reader.observe_unused(workbook, "软件补充", "B5", warnings, field_label="外部CO₂草稿")
+        if sheet["B5"].data_type != "f":
+            if include == "纳入":
+                reader.number(workbook, "软件补充", "B5", errors, required=False, field_label="外部CO₂排放量")
+            elif raw is not None:
+                reader.observe_unused(workbook, "软件补充", "B5", warnings, field_label="外部CO₂草稿")
         # Numerical cells use the OOXML lexical value, avoiding float round-trips.
         # Inactive text is an editable draft and is not numerically validated.
         amount = reader.numeric_lexemes.get(("软件补充", "B5")) if sheet["B5"].data_type == "n" and raw is not None else raw
@@ -1478,7 +1473,6 @@ class AppendixBWorkbookImporter:
             ws.max_row + 1,
         )
         labels = ("烟气流量", "焦油含量", "低位发热量", "单位热值含碳量", "碳氧化率", "监测段时长")
-        fch_default = self._default_factor("CAR-PAR-P04A-FCH", context.period)
         for row in range(3, stop):
             if not any(_has_value(ws[f"{col}{row}"]) for col in ("ABCDEFHIJKLM" if segmented else "ABCDEF")):
                 continue
@@ -1490,10 +1484,14 @@ class AppendixBWorkbookImporter:
             if any(value is None for value in values):
                 continue
             q, qvar, hm, fch_value, fox_pct, duration = values
-            fch = self._factor_cell(
-                fch_value, fch_default, "CAR-PAR-P04A-FCH", "tC/GJ",
-                f"B.6!D{row}", warnings, "单位热值含碳量",
-            )
+            # B.6 provides a numeric input, not a source selection. P04A has
+            # no adopted default binding; numerical equality cannot establish
+            # a C.1 fuel factor identity for this separate process parameter.
+            warnings.append(ImportMessage(
+                "EXB01_SOURCE_REFERENCE_MISSING", "此列没有来源字段；数值作为用户提供参数，来源待补充。",
+                f"B.6!D{row}", "单位热值含碳量",
+            ))
+            fch = _user_parameter(fch_value, "CAR-PAR-P04A-FCH", "tC/GJ", f"B.6!D{row}")
             fox = self.policy.divide(fox_pct, Decimal("100"))
             identity = {}
             if segmented:

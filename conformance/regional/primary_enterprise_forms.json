@@ -1,0 +1,371 @@
+{
+  "gbt_32151_21_2024": {
+    "header": {
+      "year": "2025",
+      "enterprise_name": "宁夏铸造样例",
+      "scope_confirmed": true,
+      "has_other_standard_emissions": "否",
+      "absent_sources": "无"
+    },
+    "tables": {
+      "fuel__measured_mass": [
+        {
+          "activity_id": "炉用气",
+          "mass": "2",
+          "lhv": "40",
+          "factor": ".07"
+        }
+      ],
+      "metal_input__casting_raw": [
+        {
+          "activity_id": "废钢",
+          "mass": "6",
+          "factor": ".24"
+        }
+      ],
+      "pouring_auxiliary__inventory": [
+        {
+          "activity_id": "树脂库存",
+          "purchased": "16",
+          "opening": "3.5",
+          "closing": "5",
+          "other": "2",
+          "sold": "3.5",
+          "factor": ".25"
+        }
+      ],
+      "retained_castings__inventory": [
+        {
+          "activity_id": "铸件",
+          "sold": "18",
+          "opening": "3",
+          "closing": "6",
+          "factor": ".05"
+        }
+      ],
+      "purchased_power__metered": [
+        {
+          "activity_id": "购电",
+          "energy": "3",
+          "factor": ".42"
+        }
+      ],
+      "exported_power__metered": [
+        {
+          "activity_id": "售电",
+          "energy": "2",
+          "factor": ".37"
+        }
+      ],
+      "purchased_heat__metered": [
+        {
+          "activity_id": "购热",
+          "energy": "8",
+          "factor": ".075"
+        }
+      ],
+      "exported_heat__metered": [
+        {
+          "activity_id": "售热",
+          "energy": "5",
+          "factor": ".06"
+        }
+      ],
+      "disclosure__green_power": [
+        {
+          "label": "已含于购电表的绿电合同",
+          "value": "2"
+        }
+      ],
+      "disclosure__ccus": [
+        {
+          "label": "封存另报测试，不进入式（1）",
+          "value": "16"
+        }
+      ],
+      "disclosure__outsourcing": [
+        {
+          "label": "协作单位",
+          "value": "外协机加工"
+        }
+      ]
+    },
+    "expected": "9.06"
+  },
+  "gbt_32151_22_2024": {
+    "header": {
+      "year": "2025",
+      "enterprise_name": "宁夏养殖样例",
+      "scope_confirmed": true,
+      "has_other_standard_emissions": "否",
+      "absent_sources": "化石燃料燃烧、购入电力、购入热力、输出电力、输出热力",
+      "has_biogas_flare": "否"
+    },
+    "tables": {
+      "enteric__short_cycle": [
+        {
+          "activity_id": "短期肉猪肠道",
+          "animals": "730",
+          "days": "90",
+          "factor": "3"
+        }
+      ],
+      "manure_ch4__annual_stock": [
+        {
+          "activity_id": "粪便甲烷",
+          "stock": "180",
+          "factor": "2"
+        }
+      ],
+      "manure_n2o__annual_stock": [
+        {
+          "activity_id": "粪便氧化亚氮",
+          "stock": "180",
+          "direct": ".18",
+          "indirect": ".02",
+          "gwp": "280"
+        }
+      ],
+      "biogas_self__recovered": [
+        {
+          "activity_id": "厨房自用沼气",
+          "volume": ".5",
+          "methane_pct": "50"
+        }
+      ],
+      "biogas_supplied__recovered": [
+        {
+          "activity_id": "外供沼气",
+          "volume": ".25",
+          "methane_pct": "40"
+        }
+      ]
+    },
+    "expected": "28.64745"
+  },
+  "gbt_32151_23_2024": {
+    "header": {
+      "year": "2025",
+      "enterprise_name": "宁夏种植样例",
+      "scope_confirmed": true,
+      "has_other_standard_emissions": "否",
+      "absent_sources": "购入热力、输出电力、输出热力",
+      "contracted_operations_reviewed": "是"
+    },
+    "tables": {
+      "rice__rice_ch4": [
+        {
+          "activity_id": "水稻甲烷",
+          "area": "24",
+          "factor": "50",
+          "gwp": "30"
+        }
+      ],
+      "fertilizer__mineral": [
+        {
+          "activity_id": "施入氮肥",
+          "mass": "80",
+          "nitrogen_pct": "35",
+          "direct_factor": ".02",
+          "volatile_pct": "25",
+          "volatile_factor": ".02",
+          "leached_pct": "10",
+          "leached_factor": ".03",
+          "gwp": "280"
+        }
+      ],
+      "fuel__measured_mass": [
+        {
+          "activity_id": "外包农机燃料",
+          "mass": ".5",
+          "lhv": "40",
+          "factor": ".1"
+        }
+      ],
+      "purchased_power__metered": [
+        {
+          "activity_id": "租赁泵站用电",
+          "energy": "1",
+          "factor": ".5"
+        }
+      ]
+    },
+    "expected": "383.46"
+  },
+  "gbt_32151_25_2024": {
+    "header": {
+      "year": "2025",
+      "enterprise_name": "宁夏食品样例",
+      "scope_confirmed": true,
+      "has_other_standard_emissions": "否",
+      "absent_sources": "化石燃料燃烧"
+    },
+    "tables": {
+      "carbonates__carbonates": [
+        {
+          "activity_id": "碳酸盐批1",
+          "mass": "2.5",
+          "purity": "80",
+          "factor": ".4"
+        }
+      ],
+      "co2_feedstock__industrial": [
+        {
+          "activity_id": "工业二氧化碳",
+          "consumed": "12",
+          "loss": "2.5"
+        }
+      ],
+      "co2_feedstock__fermentation": [
+        {
+          "activity_id": "发酵原料",
+          "consumed": "20"
+        }
+      ],
+      "co2_feedstock__air_separation": [
+        {
+          "activity_id": "空分来源",
+          "consumed": "10"
+        }
+      ],
+      "wastewater__water_balance": [
+        {
+          "activity_id": "厌氧池",
+          "volume": "400",
+          "inlet": "1.1",
+          "outlet": ".35",
+          "sludge": "50",
+          "capacity": ".4",
+          "correction": ".5",
+          "recovered": "10"
+        }
+      ],
+      "purchased_power__metered": [
+        {
+          "activity_id": "购电",
+          "energy": "3",
+          "factor": ".42"
+        }
+      ],
+      "exported_power__metered": [
+        {
+          "activity_id": "售电",
+          "energy": "2",
+          "factor": ".37"
+        }
+      ],
+      "purchased_heat__metered": [
+        {
+          "activity_id": "购热",
+          "energy": "8",
+          "factor": ".075"
+        }
+      ],
+      "exported_heat__metered": [
+        {
+          "activity_id": "售热",
+          "energy": "5",
+          "factor": ".06"
+        }
+      ]
+    },
+    "expected": "3.036"
+  },
+  "gbt_32151_27_2024": {
+    "header": {
+      "year": "2025",
+      "enterprise_name": "宁夏陆运样例",
+      "scope_confirmed": true,
+      "transport_modes": "道路客运、道路货运、城市公共汽电车",
+      "has_other_standard_emissions": "否",
+      "absent_sources": "无"
+    },
+    "tables": {
+      "passenger_turnover_liquid": [
+        {
+          "activity_id": "客运柴油",
+          "turnover": "75",
+          "intensity": "6",
+          "lhv": "40",
+          "factor": ".07"
+        }
+      ],
+      "freight_turnover_gas": [
+        {
+          "activity_id": "货运气",
+          "turnover": "35",
+          "intensity": "2",
+          "lhv": "300",
+          "factor": ".05"
+        }
+      ],
+      "mixed_mass": [
+        {
+          "activity_id": "公交混合燃料",
+          "source": "移动源燃料",
+          "mass": "10",
+          "fossil_pct": "20",
+          "lhv": "40",
+          "factor": ".07"
+        }
+      ],
+      "pure_biomass": [
+        {
+          "activity_id": "公交纯生物质",
+          "source": "移动源燃料"
+        }
+      ],
+      "measured_gas": [
+        {
+          "activity_id": "锅炉天然气",
+          "source": "固定源燃料",
+          "volume": "2",
+          "lhv": "300",
+          "factor": ".05"
+        }
+      ],
+      "road_urea": [
+        {
+          "activity_id": "SCR",
+          "additive_kg": "1200",
+          "purity": "25"
+        }
+      ],
+      "power_metered": [
+        {
+          "activity_id": "电表1",
+          "direction": "购入",
+          "energy": "5",
+          "factor": ".4"
+        },
+        {
+          "activity_id": "电表2",
+          "direction": "购入",
+          "energy": "3",
+          "factor": ".5"
+        },
+        {
+          "activity_id": "外送电",
+          "direction": "输出",
+          "energy": "4",
+          "factor": ".25"
+        }
+      ],
+      "heat_metered": [
+        {
+          "activity_id": "购热",
+          "direction": "购入",
+          "energy": "2",
+          "factor": ".1"
+        },
+        {
+          "activity_id": "外供热",
+          "direction": "输出",
+          "energy": "3",
+          "factor": ".02"
+        }
+      ]
+    },
+    "expected": "39.825"
+  }
+}

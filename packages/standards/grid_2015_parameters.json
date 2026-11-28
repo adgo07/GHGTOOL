@@ -1,0 +1,10 @@
+{
+  "standard_id": "gbt_32151_2_2015",
+  "asset_version": "GBT32151.2-2015-GWP.1",
+  "source": "GB/T 32151.2—2015",
+  "official_url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=48A01729E424797656F5DB6FF5808B66",
+  "parameters": [
+    {"key": "sf6_gwp", "label": "六氟化硫全球变暖潜势", "value": "23900", "unit": "tCO₂e/tSF₆", "location": "5.2.2 式（2），印刷第3页"},
+    {"key": "co2_gwp", "label": "二氧化碳全球变暖潜势", "value": "1", "unit": "tCO₂e/tCO₂", "location": "5.2.3.1 式（3），印刷第4页"}
+  ]
+}

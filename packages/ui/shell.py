@@ -9,6 +9,7 @@ import logging
 from PySide6.QtCore import QEvent, QTimer, QSize, Qt
 from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import (
+    QComboBox,
     QFrame,
     QHBoxLayout,
     QInputDialog,
@@ -25,7 +26,7 @@ from packages.application.formal_accounting import FormalCalculation, resolve_fo
 from packages.application.catalog_queries import CatalogQueryService
 from packages.core.repositories import RecordRepository
 from packages.application.project_workspaces import ProjectWorkspaceService
-from packages.application.standard_registry import StandardRuntime
+from packages.application.standard_registry import OfflineCapability, StandardRuntime
 
 from .design_tokens import (
     BRAND_AREA_HEIGHT,
@@ -40,10 +41,10 @@ from .design_tokens import (
     SIDEBAR_WIDTH,
     responsive_page_margin,
 )
-from .dialogs import MessageBox
 from .icons import load_tinted_icon
 from .branding import BrandLogo
 from .wheel_guard import protect_wheel_inputs
+from .dialogs import MessageBox
 from .pages import create_page
 from .export_location import ExportLocationService
 from .routing import PageRouter
@@ -214,6 +215,11 @@ class AppShell(QWidget):
             implementation = self._selected_implementation()
             standard_key = (route, implementation.standard_id, implementation.version)
             cached = self._standard_pages.get(standard_key)
+            if cached is None and implementation.editor_key == "industry_enterprise":
+                other = AppRoute.EXCEL_IMPORT if route is AppRoute.NEW_ACCOUNTING else AppRoute.NEW_ACCOUNTING
+                cached = self._standard_pages.get((other, *implementation.identity))
+                if cached is not None:
+                    self._standard_pages[standard_key] = cached
             if cached is not None:
                 self._pages[route] = cached
                 return cached
@@ -288,7 +294,7 @@ class AppShell(QWidget):
     def confirm_before_close(self) -> bool:
         """Offer explicit save, discard or cancel for unsaved project changes."""
 
-        pages = {page for (route, _standard, _version), page in self._standard_pages.items() if route is AppRoute.NEW_ACCOUNTING}
+        pages = set(self._standard_pages.values())
         for page in pages:
             prompt = getattr(page, "confirm_project_close", None)
             if callable(prompt) and not prompt():
@@ -313,12 +319,16 @@ class AppShell(QWidget):
             return registry.default_implementation
         return registry.require(self.selected_standard_id, self.selected_standard_version)
 
+    def _standard_choices(self, route: AppRoute):
+        capability = OfflineCapability.EXCEL if route is AppRoute.EXCEL_IMPORT else OfflineCapability.PREVIEW
+        return tuple(
+            item for item in self.standard_runtime.registry.implementations
+            if item.supports(self.standard_runtime.edition, capability)
+        )
+
     def _select_standard_for(self, route: AppRoute) -> bool:
         registry = self.standard_runtime.registry
-        choices = tuple(
-            item for item in registry.implementations
-            if route is not AppRoute.EXCEL_IMPORT or item.excel_factory is not None
-        )
+        choices = self._standard_choices(route)
         if not choices:
             MessageBox.information(self, "功能暂不可用", "当前没有开放此功能的核算标准。")
             return False
@@ -327,6 +337,8 @@ class AppShell(QWidget):
             return True
         if len(choices) == 1:
             selected = choices[0]
+        elif self.selected_standard_id is None and registry.preferred_identity in {item.identity for item in choices}:
+            selected = registry.default_implementation
         else:
             labels = tuple(f"{item.title} · {item.version}" for item in choices)
             label, accepted = QInputDialog.getItem(self, "选择核算标准", "核算标准", labels, editable=False)
@@ -523,6 +535,10 @@ class AppShell(QWidget):
         main_layout.setContentsMargins(0, 0, 0, 0)
         main_layout.setSpacing(0)
 
+        self.standard_selector = QComboBox(main_content)
+        self.standard_selector.setAccessibleName("当前核算行业")
+        self.standard_selector.activated.connect(self._switch_standard)
+        main_layout.addWidget(self.standard_selector)
         self.main_scroll_area = ContentScrollArea(main_content)
         self.main_scroll_area.setObjectName("mainScrollArea")
         self.main_scroll_area.setWidgetResizable(True)
@@ -555,11 +571,20 @@ class AppShell(QWidget):
         main_layout.addWidget(self.main_scroll_area)
         return main_content
 
+    def _switch_standard(self, index):
+        route = self.current_route
+        standard_id = self.standard_selector.itemData(index)
+        version = self.standard_selector.itemData(index, Qt.ItemDataRole.UserRole + 1)
+        if route in _STANDARD_ROUTES and standard_id is not None and version is not None:
+            self.selected_standard_id = standard_id
+            self.selected_standard_version = version
+            self.navigate(route)
+
     def _navigation_clicked(self, route: AppRoute) -> None:
         self.navigate(route)
         button = self._navigation_buttons.get(route)
-        if button is not None and self.router.current_route is route:
-            button.setChecked(True)
+        if button is not None:
+            button.setChecked(self.router.current_route is route)
 
     def _navigation_icon(self, route: AppRoute, active: bool) -> QIcon:
         key = (route, active)
@@ -580,6 +605,15 @@ class AppShell(QWidget):
             if previous_route in (AppRoute.NEW_ACCOUNTING, AppRoute.EXCEL_IMPORT):
                 self._invalidate_project_views()
         page = self._ensure_page(route)
+        choices = self._standard_choices(route) if route in _STANDARD_ROUTES and self._custom_page_factory is None else ()
+        self.standard_selector.clear()
+        selected_identity = self.selected_standard_id, self.selected_standard_version
+        for index, item in enumerate(choices):
+            self.standard_selector.addItem(item.title, item.standard_id)
+            self.standard_selector.setItemData(index, item.version, Qt.ItemDataRole.UserRole + 1)
+            if item.identity == selected_identity:
+                self.standard_selector.setCurrentIndex(index)
+        self.standard_selector.setVisible(len(choices) > 1)
         background = HOME_CANVAS_GRADIENT if route is AppRoute.HOME else PAGE_BACKGROUND
         self.scroll_host.set_background(background)
         if route is AppRoute.SETTINGS and previous_route is not AppRoute.SETTINGS:

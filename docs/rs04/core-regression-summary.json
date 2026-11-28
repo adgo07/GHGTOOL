@@ -1,0 +1,32 @@
+{
+  "command": [
+    "<已验证的本仓.venv/Scripts/python.exe>",
+    "-B",
+    "-m",
+    "unittest",
+    "tests.test_numeric_contract_v1_adoption",
+    "tests.test_qzc_n01_c_numeric_unit_pilot",
+    "tests.test_pr48_mapping_arithmetic",
+    "tests.test_b_heat_if97",
+    "tests.test_b_heat_runtime",
+    "tests.test_b_fume_segments",
+    "-v"
+  ],
+  "cwd": "isolated acceptance worktree",
+  "environment": {
+    "TMP": "tmp/rs04-regression",
+    "TEMP": "tmp/rs04-regression",
+    "PYTHONDONTWRITEBYTECODE": "1"
+  },
+  "exit_code": 0,
+  "elapsed_seconds": 21.155999999988126,
+  "sample_guard_exit_code": 1,
+  "sample_guard_unchanged": true,
+  "unittest_count": 101,
+  "unittest_seconds": 17.163,
+  "outcome": "OK",
+  "log_sha256": "95320b5c23d286f4ed121a6c7a2afb40e741ff7991b27bef44ef8a009859df76",
+  "sample_guard_initial": "exit1 ModuleNotFoundError; 未证明保护，原日志保留，全部11文件hash不变",
+  "sample_guard_corrected": "项目导入前拒绝非空目录；exit1且11文件hash不变",
+  "sample_guard_script_current_sha256": "36cd36d5774454b7a3def5221f26e0da2c22ee0357bb73169a6a797cb675be4e"
+}

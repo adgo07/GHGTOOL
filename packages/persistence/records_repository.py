@@ -339,6 +339,7 @@ class SQLiteRecordRepository:
                         "standard_id": record.standard_id,
                         "standard_version": record.standard_version,
                         "parameter_snapshot_count": len(record.parameter_snapshots),
+                        "word_pagination": "compact-v1",
                     }),
                 ),
             )
@@ -591,6 +592,18 @@ class SQLiteRecordRepository:
             raise
         finally:
             connection.close()
+
+    def get_creation_details(self, record_id: str) -> dict[str, object]:
+        connection = self._connection()
+        try:
+            row = connection.execute(
+                "SELECT details_json FROM audit_log WHERE record_id = ? AND action = 'CREATE' ORDER BY rowid LIMIT 1",
+                (record_id,),
+            ).fetchone()
+        finally:
+            connection.close()
+        details = _load_json(row["details_json"], "audit.details_json") if row else {}
+        return details if isinstance(details, dict) else {}
 
     def get_snapshot_schema_version(self, record_id: str) -> int:
         """Return 1 when this record contains post-RS02-A detail snapshots."""

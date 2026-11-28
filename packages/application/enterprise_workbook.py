@@ -1,0 +1,163 @@
+"""Enterprise input templates. The import result is canonical and remains a preview."""
+import re
+from pathlib import Path
+from io import BytesIO
+from packages.excel.ingress import read_worksheet_numeric_lexemes
+from zipfile import BadZipFile
+
+from openpyxl import Workbook, load_workbook
+from openpyxl.worksheet.datavalidation import DataValidation
+from openpyxl.styles import Font
+from openpyxl.utils import get_column_letter
+from openpyxl.utils.exceptions import InvalidFileException
+
+from .enterprise_accounting import COMMON_FIELDS, EnterpriseInput, industry_module
+from .industry_workbook import save_workbook
+
+
+def _label(field):
+    _, label, unit = field
+    return f"{label}（{unit}）" if unit else label
+
+
+def template_tables(spec):
+    for i, (key, (label, fields)) in enumerate(spec["tables"].items(), 1):
+        safe_label = re.sub(r"[\\/:*?\[\]]", "、", label)
+        yield key, f"{i} {safe_label}"[:31], label, fields
+
+
+def write_enterprise_template(path, standard_id, spec):
+    book=Workbook()
+    try:
+        header=book.active
+        header.title="企业信息"
+        header.append([spec["title"],"年度企业核算"])
+        for field in (*COMMON_FIELDS,*spec["headers"]):
+            header.append([_label(field)])
+            choices = spec.get("field_choices", {}).get(field[0])
+            if choices:
+                validation = DataValidation(type="list", formula1='"' + ",".join(choices) + '"',
+                                            allow_blank=True, showErrorMessage=True)
+                validation.error = f"请从列表中选择{field[1]}。"
+                header.add_data_validation(validation)
+                validation.add(f"B{header.max_row}")
+        header.column_dimensions["A"].width=70
+        header.column_dimensions["B"].width=32
+        for _,title,label,fields in template_tables(spec):
+            sheet=book.create_sheet(title)
+            sheet.append([label])
+            sheet.append([_label(field) for field in fields])
+            sheet.freeze_panes="A3"
+            for i,field in enumerate(fields,1):
+                choices = spec.get("field_choices", {}).get(field[0])
+                if choices:
+                    column = get_column_letter(i)
+                    validation = DataValidation(type="list", formula1='"' + ",".join(choices) + '"',
+                                                allow_blank=True, showErrorMessage=True)
+                    validation.error = f"请从列表中选择{field[1]}。"
+                    sheet.add_data_validation(validation)
+                    validation.add(f"{column}3:{column}1048576")
+                sheet.cell(2,i).font=Font(bold=True,color="295E76")
+                sheet.column_dimensions[get_column_letter(i)].width=min(62,max(20,len(_label(field))*2))
+        meta=book.create_sheet("_template")
+        meta.append(["ghgtool.enterprise.v1",standard_id])
+        meta.sheet_state="hidden"
+        save_workbook(book,Path(path))
+    finally:
+        book.close()
+
+
+def _value(cell,title,lexemes):
+    if cell.data_type in ("f","e"):
+        raise ValueError(f"{title}!{cell.coordinate} 请输入数值或文字。")
+    if cell.value is None:
+        return ""
+    if isinstance(cell.value,bool):
+        return "是" if cell.value else "否"
+    if not isinstance(cell.value,(int,float,str)):
+        raise ValueError(f"{title}!{cell.coordinate} 不支持此单元格类型。")
+    if isinstance(cell.value,(float,int)):
+        try:
+            return lexemes[(title,cell.coordinate)]
+        except KeyError as exc:
+            raise ValueError(f"{title}!{cell.coordinate} 无法读取原始十进制数值。") from exc
+    return cell.value.strip()
+
+
+def _matching_fields(headings, current, legacy):
+    labels = [cell.value for cell in headings]
+    while labels and labels[-1] is None:
+        labels.pop()
+    for fields in (current, legacy):
+        if fields and labels == [_label(field) for field in fields]:
+            return fields
+    return None
+
+
+def read_enterprise_template(path,standard_id,spec):
+    try:
+        source=Path(path).read_bytes()
+        lexemes=read_worksheet_numeric_lexemes(source)
+        book=load_workbook(BytesIO(source),read_only=True,data_only=False,keep_links=False)
+    except (BadZipFile,InvalidFileException,KeyError) as exc:
+        raise ValueError("无法读取企业输入工作簿。") from exc
+    try:
+        names={"企业信息","_template",*(s[1] for s in template_tables(spec))}
+        if set(book.sheetnames)!=names or tuple(book["_template"].values)!= (("ghgtool.enterprise.v1",standard_id),):
+            raise ValueError("企业模板的标准、版本或工作表不匹配。")
+        main=iter(book["企业信息"].iter_rows())
+        first=next(main,())
+        if tuple(cell.value for cell in first[:2]) != (spec["title"], "年度企业核算") or any(cell.value is not None for cell in first[2:]):
+            raise ValueError("企业信息表的行业不匹配。")
+        header={}
+        for field in (*COMMON_FIELDS,*spec["headers"]):
+            row=next(main,())
+            if not row and field[0] in spec.get("legacy_omitted_headers", ()):
+                header[field[0]] = ""
+                continue
+            if not row or row[0].value!=_label(field) or any(c.value is not None for c in row[2:]):
+                raise ValueError(f"企业信息表的{field[1]}或单位已变更。")
+            header[field[0]]=_value(row[1],"企业信息",lexemes) if len(row)>1 else ""
+        if any(any(c.value is not None for c in row) for row in main):
+            raise ValueError("企业信息表含无法识别的数据。")
+        if header["scope_confirmed"] not in ("是","否",""):
+            raise ValueError("边界确认请填写是或否。")
+        header["scope_confirmed"]=header["scope_confirmed"]=="是"
+        tables={}
+        for key,title,label,fields in template_tables(spec):
+            sheet=iter(book[title].iter_rows())
+            first=next(sheet,())
+            headings=next(sheet,())
+            fields = _matching_fields(headings, fields, spec.get("legacy_table_fields", {}).get(key))
+            if (not first or first[0].value != label or any(cell.value is not None for cell in first[1:])
+                    or fields is None):
+                raise ValueError(f"{title} 的表头或单位不匹配。")
+            items=[]
+            for number,row in enumerate(sheet,3):
+                if not any(c.value is not None for c in row):
+                    continue
+                if any(c.value is not None for c in row[len(fields):]):
+                    raise ValueError(f"{title} 第 {number} 行含未知数据列。")
+                items.append({field[0]:_value(c,title,lexemes) for field,c in zip(fields,row)})
+            tables[key]=items
+        return header,tables
+    finally:
+        book.close()
+
+class EnterpriseWorkbookAdapter:
+    """Registered workbook entry point for one exact industry edition."""
+
+    def __init__(self, standard_id, preview):
+        self.standard_id = standard_id
+        self.spec = industry_module(standard_id).FORM_SPEC
+        self.preview = preview
+
+    def write_template(self, path):
+        write_enterprise_template(path, self.standard_id, self.spec)
+
+    def read_input(self, path, input_id):
+        header, tables = read_enterprise_template(path, self.standard_id, self.spec)
+        return EnterpriseInput.make(self.standard_id, input_id, header, tables)
+
+    def import_preview(self, path, input_id):
+        return self.preview.calculate(self.read_input(path, input_id))
