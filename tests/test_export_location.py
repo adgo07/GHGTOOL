@@ -18,6 +18,7 @@ from packages.ui.export_location import (
     sanitize_filename_component,
     template_export_filename,
 )
+from packages.ui.report_export import write_report_atomically
 
 
 class MemorySettingsRepository:
@@ -55,6 +56,30 @@ class ExportLocationTests(unittest.TestCase):
                 documents / "青舟温室气体核算" / "导出文件" / "附录B模板_2.0.0.xlsx",
             )
             self.assertTrue(target.parent.is_dir())
+            self.assertEqual(list(target.parent.iterdir()), [])
+
+    def test_probe_only_retries_collisions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            service = ExportLocationService(documents_location_provider=lambda: Path(directory))
+            system_open = os.open
+            attempts = []
+
+            def collide_once(path, flags, mode):
+                attempts.append(path)
+                if len(attempts) == 1:
+                    raise FileExistsError("collision")
+                return system_open(path, flags, mode)
+
+            with patch("packages.ui.export_location.os.open", side_effect=collide_once):
+                target = service.prepare_dialog_path("报告.docx")
+
+            self.assertEqual(len(set(attempts)), 2)
+            self.assertEqual(list(target.parent.iterdir()), [])
+
+            with patch("packages.ui.export_location.os.open", side_effect=FileExistsError("collision")) as opener:
+                with self.assertRaises(FileExistsError):
+                    service.prepare_dialog_path("报告.docx")
+                self.assertEqual(opener.call_count, 3)
 
     def test_default_directory_does_not_depend_on_the_process_working_directory(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -141,7 +166,8 @@ class ExportLocationTests(unittest.TestCase):
             selected = str(Path(directory) / "chosen.docx")
 
             with (
-                patch.object(service, "prepare_dialog_path", side_effect=PermissionError("denied")),
+                patch("packages.ui.export_location.os.open", side_effect=[PermissionError("denied"), AssertionError("retried")]) as opener,
+                patch("os.access", return_value=True),
                 patch("packages.ui.export_location.QMessageBox.warning") as warning,
             ):
                 result = choose_export_path(
@@ -154,6 +180,7 @@ class ExportLocationTests(unittest.TestCase):
                 )
 
             self.assertEqual(result[0], selected)
+            opener.assert_called_once()
             warning.assert_called_once()
             self.assertIn("明确选择", warning.call_args.args[2])
             self.assertEqual(
@@ -161,6 +188,31 @@ class ExportLocationTests(unittest.TestCase):
                 parent.windowTitle(),
             )
         parent.close()
+
+    def test_word_atomic_write_does_not_retry_permission_failure_or_replace_existing_report(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "报告.docx"
+            target.write_bytes(b"old report")
+            with (
+                patch("packages.ui.export_location.os.open", side_effect=[PermissionError("denied"), AssertionError("retried")]) as opener,
+                patch("os.access", return_value=True),
+            ):
+                with self.assertRaises(PermissionError):
+                    write_report_atomically(target, b"new report")
+                opener.assert_called_once()
+            self.assertEqual(target.read_bytes(), b"old report")
+            self.assertEqual(list(target.parent.iterdir()), [target])
+
+            with patch("packages.ui.report_export.os.replace", side_effect=PermissionError("denied")):
+                with self.assertRaises(PermissionError):
+                    write_report_atomically(target, b"new report")
+            self.assertEqual(target.read_bytes(), b"old report")
+            self.assertEqual(list(target.parent.iterdir()), [target])
+
+            write_report_atomically(target, b"new report")
+            write_report_atomically(target, b"subsequent report")
+            self.assertEqual(target.read_bytes(), b"subsequent report")
+            self.assertEqual(list(target.parent.iterdir()), [target])
 
     def test_filename_has_business_context_and_windows_safe_components(self):
         record = SimpleNamespace(

@@ -5,10 +5,11 @@ from __future__ import annotations
 from packages.ui.dialogs import MessageBox as QMessageBox
 
 import logging
+import os
 import re
-import tempfile
 from pathlib import Path
-from typing import Callable
+from typing import BinaryIO, Callable
+from uuid import uuid4
 
 from PySide6.QtCore import QStandardPaths, QUrl
 from PySide6.QtGui import QDesktopServices
@@ -32,6 +33,24 @@ class ExportLocationError(RuntimeError):
 
 
 FileDialog = Callable[[QWidget, str, str, str], tuple[str, str]]
+
+
+def open_exclusive_export_temporary_file(
+    directory: Path, prefix: str, *, delete_on_close: bool = False,
+) -> tuple[Path, BinaryIO]:
+    """Open a sibling temporary file and retry only a filename collision."""
+    flags = getattr(os, "O_TEMPORARY", 0) if delete_on_close else 0
+
+    def opener(path: str, mode_flags: int) -> int:
+        return os.open(path, mode_flags | flags, 0o600)
+
+    for attempt in range(3):
+        path = directory / f"{prefix}{uuid4().hex}.tmp"
+        try:
+            return path, open(path, "xb", opener=opener)
+        except FileExistsError:
+            if attempt == 2:
+                raise
 
 
 def sanitize_filename_component(
@@ -170,10 +189,10 @@ class ExportLocationService:
         """Create the preferred directory for an export attempt and return its target."""
         directory = self.preferred_directory()
         directory.mkdir(parents=True, exist_ok=True)
-        with tempfile.NamedTemporaryFile(
-            prefix=".qz-export-check-", dir=directory, delete=True
-        ):
-            pass
+        probe_path, probe = open_exclusive_export_temporary_file(directory, ".qz-export-check-", delete_on_close=True)
+        probe.close()
+        if not getattr(os, "O_TEMPORARY", 0):
+            probe_path.unlink()
         filename_path = Path(filename).name
         stem = sanitize_filename_component(
             Path(filename_path).stem, fallback="导出文件", max_length=160

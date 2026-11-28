@@ -9,7 +9,6 @@ import hashlib
 import logging
 import os
 from pathlib import Path
-import tempfile
 from typing import Protocol
 from uuid import uuid4
 
@@ -34,6 +33,7 @@ from packages.infrastructure.reporting import render_report_docx
 from .export_location import (
     ExportLocationService,
     choose_export_path,
+    open_exclusive_export_temporary_file,
     report_export_filename,
     service_for_parent,
     show_export_success,
@@ -58,14 +58,8 @@ def write_report_atomically(path: Path, content: bytes) -> None:
     """Replace a target only after the complete report has been written."""
     temporary_path: Path | None = None
     try:
-        with tempfile.NamedTemporaryFile(
-            mode="wb",
-            prefix=".ghg-report-",
-            suffix=".tmp",
-            dir=path.parent,
-            delete=False,
-        ) as temporary_file:
-            temporary_path = Path(temporary_file.name)
+        temporary_path, temporary_file = open_exclusive_export_temporary_file(path.parent, ".ghg-report-")
+        with temporary_file:
             temporary_file.write(content)
             temporary_file.flush()
         os.replace(temporary_path, path)
