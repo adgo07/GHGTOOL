@@ -114,6 +114,32 @@ class AccountingProjectUiTests(unittest.TestCase):
         row.oxidation_source.setCurrentIndex(row.oxidation_source.findData("MEASURED"))
         row.source_reference.setText(source_reference)
 
+    def test_portable_draft_reopens_incomplete_values_without_widget_state(self) -> None:
+        self.page.project_name.setText("可恢复草稿")
+        self.page.enterprise_name.setEditText("未完成企业")
+        self.page.period_type.setCurrentIndex(3)
+        self.page.reporting_fields["boundary_description"].setText("草稿边界")
+        fuel = self.page._fuel_rows[0]
+        fuel.activity.setText("12.")
+        self.assertTrue(self.page._save_project())
+
+        saved = self.project_service.get(self.page._workspace.project_id)
+        unit = saved.units[0]
+        self.assertIsNone(unit.canonical_input)
+        self.assertIsNotNone(unit.portable_draft)
+        self.assertNotIn("enterpriseNameInput", str(unit.portable_draft.payload))
+        self.assertNotIn("accountingPeriodType", str(unit.portable_draft.payload))
+        saved = self.project_service.save(replace(saved, units=(replace(unit, form_state={}),)))
+
+        reopened = self._new_page()
+        self.addCleanup(dispose_test_widget, reopened)
+        self.assertTrue(reopened.open_project_from_home(saved.project_id))
+        self.assertEqual(reopened.enterprise_name.currentText(), "未完成企业")
+        self.assertEqual(reopened._period().start.month, 3)
+        self.assertEqual(reopened._fuel_rows[0].activity.text(), "12.")
+        self.assertEqual(reopened.reporting_fields["boundary_description"].text(), "草稿边界")
+        self.assertEqual(self.records.list_all(), ())
+
     def test_project_unit_controls_expand_and_expose_save_and_unit_management(self) -> None:
         toggle = self.page.findChild(QPushButton, "projectUnitControlsToggle")
         card = self.page.findChild(QWidget, "projectUnitControlsCard")
@@ -166,7 +192,7 @@ class AccountingProjectUiTests(unittest.TestCase):
         legacy_state[f"fgd_{legacy_instance_id}_{legacy_component_ids[1]}_cal"] = "2"
         legacy_state.pop("fgdGroupAmountInput", None)
         legacy_state.pop("fgdReagentNameInput", None)
-        legacy_unit = replace(unit, form_state=legacy_state)
+        legacy_unit = replace(unit, form_state=legacy_state, portable_draft=None)
         legacy_workspace = replace(workspace, units=(legacy_unit,))
         self.project_service.save(legacy_workspace)
 
@@ -755,7 +781,7 @@ class AccountingProjectUiTests(unittest.TestCase):
         ):
             legacy_state.pop(key, None)
         legacy_fingerprint = self.page._fingerprint_state(legacy_state)
-        legacy_unit = replace(unit, form_state=legacy_state, input_fingerprint=legacy_fingerprint)
+        legacy_unit = replace(unit, form_state=legacy_state, portable_draft=None, input_fingerprint=legacy_fingerprint)
         self.project_service.save(replace(workspace, units=(legacy_unit,)))
         project_id = workspace.project_id
 

@@ -68,7 +68,7 @@ class CarbonMaterialExcel:
                     upgraded_batches.append(batch)
                 value = replace(value, material_execution_version="MATERIAL_V2", fume_execution_version="FUME_V2", fgd_units=tuple(upgraded_batches), fgd=upgraded_batches[0] if len(upgraded_batches)==1 else None)
             units.append(replace(unit, unit_id=unit_ids[unit.unit_id], canonical_input=value, result_snapshot=None, input_fingerprint=None))
-        return replace(workspace, project_id=f"project.{uuid4().hex}", name=workspace.name + "（输入规则升级副本）", active_unit_id=unit_ids[workspace.active_unit_id], units=tuple(units))
+        return replace(workspace, project_id=f"project.{uuid4().hex}", name=workspace.name + "（输入规则升级副本）", active_unit_id=unit_ids[workspace.active_unit_id], units=tuple(units), revision=None)
 
     def regions(self, period):
         from .uat03_parameter_queries import UAT03ParameterQueries
@@ -119,5 +119,6 @@ def input_codec():
 CARBON_MATERIAL_IMPLEMENTATION = StandardImplementation(
     standard_id="gbt_32151_34_2024", version="2024", title="GB/T 32151.34—2024", editor_key="carbon_material",
     calculator_factory=create_calculator, excel_factory=CarbonMaterialExcel, report_factory=create_report, accepts_input=accepts_input, input_codec_factory=input_codec,
+    draft_versions=(1,),
     reference_providers=(("CARBON_MATERIAL_C4", steam_reference_view), ("CARBON_MATERIAL_C5", steam_reference_view)),
 )

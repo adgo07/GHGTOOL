@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from packages.application import (
-    CarbonAccountingUseCase,
     resolve_formal_record_repository,
     CatalogQueryService,
     ProjectWorkspaceService,
 )
+from packages.application.formal_accounting import FormalCalculation
+from packages.application.standard_registry import StandardRuntime
 from packages.persistence.catalog_queries_factory import create_catalog_query_service
 from packages.core.repositories import RecordRepository
 
@@ -45,8 +46,8 @@ def create_shell(
     catalog_service: CatalogQueryService | None = None,
     record_repository: RecordRepository | None = None,
     project_service: ProjectWorkspaceService | None = None,
-    calculation_use_case: CarbonAccountingUseCase | None = None,
-    standard_runtime=None,
+    calculation_use_case: FormalCalculation | None = None,
+    standard_runtime: StandardRuntime | None = None,
     export_location_service: ExportLocationService | None = None,
 ) -> AppShell:
     """Build the product shell from services composed by the desktop entry point."""
@@ -58,7 +59,8 @@ def create_shell(
         logo_path=config.logo_path(),
         icon_directory=config.icons_directory(),
         catalog_service=catalog_service or create_catalog_query_service(
-            config.resolved_catalog_database()
+            config.resolved_catalog_database(),
+            standard_registry=standard_runtime.registry if standard_runtime is not None else None,
         ),
         record_repository=record_repository,
         project_service=project_service,

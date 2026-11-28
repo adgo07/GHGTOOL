@@ -4,12 +4,14 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from pathlib import Path
+import logging
 
 from PySide6.QtCore import QEvent, QTimer, QSize, Qt
 from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QPushButton,
     QScrollArea,
@@ -19,7 +21,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from packages.application import CarbonAccountingUseCase, resolve_formal_record_repository
+from packages.application.formal_accounting import FormalCalculation, resolve_formal_record_repository
 from packages.application.catalog_queries import CatalogQueryService
 from packages.core.repositories import RecordRepository
 from packages.application.project_workspaces import ProjectWorkspaceService
@@ -38,12 +40,14 @@ from .design_tokens import (
     SIDEBAR_WIDTH,
     responsive_page_margin,
 )
+from .dialogs import MessageBox
 from .icons import load_tinted_icon
 from .branding import BrandLogo
 from .wheel_guard import protect_wheel_inputs
 from .pages import create_page
 from .export_location import ExportLocationService
 from .routing import PageRouter
+from .standard_editors import standard_project_route
 from .view_models import AppRoute, ShellViewModel
 
 
@@ -51,6 +55,9 @@ PageFactory = Callable[
     [AppRoute, ShellViewModel, Callable[[AppRoute], None], QWidget | None],
     QWidget,
 ]
+
+_LOGGER = logging.getLogger(__name__)
+_STANDARD_ROUTES = (AppRoute.NEW_ACCOUNTING, AppRoute.EXCEL_IMPORT)
 
 
 _SIDEBAR_BACKGROUND = (
@@ -155,7 +162,7 @@ class AppShell(QWidget):
         catalog_service: CatalogQueryService | None = None,
         record_repository: RecordRepository | None = None,
         project_service: ProjectWorkspaceService | None = None,
-        calculation_use_case: CarbonAccountingUseCase | None = None,
+        calculation_use_case: FormalCalculation | None = None,
         standard_runtime=None,
         export_location_service: ExportLocationService | None = None,
     ) -> None:
@@ -171,6 +178,7 @@ class AppShell(QWidget):
         self.standard_runtime = standard_runtime or StandardRuntime(self.catalog_service, self.record_repository, calculation_use_case)
         self.export_location_service = export_location_service
         self.selected_standard_id: str | None = None
+        self.selected_standard_version: str | None = None
         self._custom_page_factory = page_factory
         self._page_factory = page_factory or create_page
         self._navigation_buttons: dict[AppRoute, QPushButton] = {}
@@ -180,7 +188,7 @@ class AppShell(QWidget):
         self._visible_route: AppRoute | None = None
         self._settings_from_home = False
         self._pages: dict[AppRoute, QWidget] = {}
-        self._standard_pages: dict[tuple[AppRoute, str], QWidget] = {}
+        self._standard_pages: dict[tuple[AppRoute, str, str], QWidget] = {}
         self._content_geometry_refresh_pending = False
         self._pending_route_scroll_restore = False
         self.router = PageRouter((item.route for item in view_model.navigation), self)
@@ -201,11 +209,11 @@ class AppShell(QWidget):
         QTimer.singleShot(0, self, self.update_content_geometry)
 
     def _ensure_page(self, route: AppRoute) -> QWidget:
-        standard_id = None
-        if self._custom_page_factory is None and route in (AppRoute.NEW_ACCOUNTING, AppRoute.EXCEL_IMPORT):
-            standard_id = self.selected_standard_id or self.standard_runtime.registry.default_standard_id
-            self.standard_runtime.registry.require(standard_id)
-            cached = self._standard_pages.get((route, standard_id))
+        standard_key = None
+        if self._custom_page_factory is None and route in _STANDARD_ROUTES:
+            implementation = self._selected_implementation()
+            standard_key = (route, implementation.standard_id, implementation.version)
+            cached = self._standard_pages.get(standard_key)
             if cached is not None:
                 self._pages[route] = cached
                 return cached
@@ -224,13 +232,14 @@ class AppShell(QWidget):
                 logo_path=self._logo_path,
                 icon_directory=self._icon_directory,
                 standard_runtime=self.standard_runtime,
-                standard_id=self.selected_standard_id,
+                standard_id=standard_key[1] if standard_key is not None else None,
+                standard_version=standard_key[2] if standard_key is not None else None,
             )
         else:
             page = self._page_factory(route, self.view_model, self.navigate, self)
         self._pages[route] = page
-        if standard_id is not None:
-            self._standard_pages[(route, standard_id)] = page
+        if standard_key is not None:
+            self._standard_pages[standard_key] = page
         protect_wheel_inputs(page)
         self.page_stack.addWidget(page)
         accounting_requested = getattr(page, "accounting_requested", None)
@@ -264,8 +273,8 @@ class AppShell(QWidget):
     @property
     def calculation_use_case(self):
         """Compatibility access explicitly requests the selected formal service."""
-        standard_id = self.selected_standard_id or self.standard_runtime.registry.default_standard_id
-        return self.standard_runtime.services(standard_id)[1]
+        implementation = self._selected_implementation()
+        return self.standard_runtime.services(implementation.standard_id, implementation.version)[1]
 
     @property
     def current_route(self) -> AppRoute | None:
@@ -279,7 +288,7 @@ class AppShell(QWidget):
     def confirm_before_close(self) -> bool:
         """Offer explicit save, discard or cancel for unsaved project changes."""
 
-        pages = {page for (route, _standard), page in self._standard_pages.items() if route is AppRoute.NEW_ACCOUNTING}
+        pages = {page for (route, _standard, _version), page in self._standard_pages.items() if route is AppRoute.NEW_ACCOUNTING}
         for page in pages:
             prompt = getattr(page, "confirm_project_close", None)
             if callable(prompt) and not prompt():
@@ -289,7 +298,44 @@ class AppShell(QWidget):
     def navigate(self, route: AppRoute) -> None:
         """Switch pages without discarding the active new-accounting input."""
 
-        self.router.navigate(route)
+        if self._custom_page_factory is None and route in _STANDARD_ROUTES and not self._select_standard_for(route):
+            return
+        if self.router.current_route is route and route in _STANDARD_ROUTES:
+            page = self._ensure_page(route)
+            if page is not self.page_stack.currentWidget():
+                self._show_route(route)
+        else:
+            self.router.navigate(route)
+
+    def _selected_implementation(self):
+        registry = self.standard_runtime.registry
+        if self.selected_standard_id is None:
+            return registry.default_implementation
+        return registry.require(self.selected_standard_id, self.selected_standard_version)
+
+    def _select_standard_for(self, route: AppRoute) -> bool:
+        registry = self.standard_runtime.registry
+        choices = tuple(
+            item for item in registry.implementations
+            if route is not AppRoute.EXCEL_IMPORT or item.excel_factory is not None
+        )
+        if not choices:
+            MessageBox.information(self, "功能暂不可用", "当前没有开放此功能的核算标准。")
+            return False
+        if any((item.standard_id, item.version) == (self.selected_standard_id, self.selected_standard_version)
+               for item in choices):
+            return True
+        if len(choices) == 1:
+            selected = choices[0]
+        else:
+            labels = tuple(f"{item.title} · {item.version}" for item in choices)
+            label, accepted = QInputDialog.getItem(self, "选择核算标准", "核算标准", labels, editable=False)
+            if not accepted:
+                return False
+            selected = choices[labels.index(label)]
+        self.selected_standard_id = selected.standard_id
+        self.selected_standard_version = selected.version
+        return True
 
     def _refresh_record_views(self, _record_id: str | None = None) -> None:
         for page in set((*self._pages.values(), *self._standard_pages.values())):
@@ -318,26 +364,45 @@ class AppShell(QWidget):
         self.navigate(AppRoute.RECORDS)
 
     def _request_canonical_project(self, project_id: str) -> None:
-        self.navigate(AppRoute.EXCEL_IMPORT)
-        page = self._pages.get(AppRoute.EXCEL_IMPORT)
-        open_project = getattr(page, "open_project", None)
+        self._request_home_project(project_id)
+
+    def _request_home_project(self, project_id: str) -> None:
+        if not project_id or self.project_service is None:
+            return
+        try:
+            workspace = self.project_service.get(project_id)
+        except Exception:
+            _LOGGER.exception("Unable to read saved project")
+            MessageBox.warning(self, "项目打开失败", "无法读取所选项目。请检查本地项目数据后重试。")
+            return
+        if workspace is None:
+            MessageBox.warning(self, "项目打开失败", "未找到所选项目。请刷新项目列表后重试。")
+            return
+        registry = self.standard_runtime.registry
+        if not registry.supports(workspace.standard_id, workspace.standard_version):
+            MessageBox.warning(self, "项目打开失败", "当前版本暂未开放该项目使用的核算标准或版本。")
+            return
+        implementation = registry.require(workspace.standard_id, workspace.standard_version)
+        route = standard_project_route(implementation, workspace)
+        if route is AppRoute.EXCEL_IMPORT and implementation.excel_factory is None:
+            MessageBox.warning(self, "项目打开失败", "当前版本暂未开放该项目使用的表格导入功能。")
+            return
+        self.selected_standard_id = implementation.standard_id
+        self.selected_standard_version = implementation.version
+        self.navigate(route)
+        page = self._pages.get(route)
+        open_project = getattr(page, "open_project_from_home", None) or getattr(page, "open_project", None)
         if callable(open_project):
             open_project(project_id)
 
-    def _request_home_project(self, project_id: str) -> None:
-        page = self._ensure_page(AppRoute.NEW_ACCOUNTING)
-        open_project = getattr(page, "open_project_from_home", None)
-        if not project_id or not callable(open_project):
-            return
-        self.navigate(AppRoute.NEW_ACCOUNTING)
-        open_project(project_id)
-
     def _request_home_project_manager(self) -> None:
-        page = self._ensure_page(AppRoute.NEW_ACCOUNTING)
+        self.navigate(AppRoute.NEW_ACCOUNTING)
+        if self.current_route is not AppRoute.NEW_ACCOUNTING:
+            return
+        page = self._pages.get(AppRoute.NEW_ACCOUNTING)
         show_manager = getattr(page, "show_project_manager", None)
         if not callable(show_manager):
             return
-        self.navigate(AppRoute.NEW_ACCOUNTING)
         show_manager()
 
         card = getattr(page, "project_unit_card", None)
@@ -348,12 +413,15 @@ class AppShell(QWidget):
                 lambda: self.main_scroll_area.ensureWidgetVisible(card, 0, 18),
             )
 
-    def _request_standard_accounting(self, standard_id: str) -> None:
-        """Route only the implemented industry standard to its dedicated page."""
+    def _request_standard_accounting(self, standard_id: str, standard_version: str | None = None) -> None:
+        """Open the registered editor for the selected standard and version."""
 
-        if not self.standard_runtime.registry.supports(standard_id):
+        registry = self.standard_runtime.registry
+        if not registry.supports(standard_id, standard_version):
             return
-        self.selected_standard_id = standard_id
+        implementation = registry.require(standard_id, standard_version)
+        self.selected_standard_id = implementation.standard_id
+        self.selected_standard_version = implementation.version
         self.navigate(AppRoute.NEW_ACCOUNTING)
 
     def _build_sidebar(self) -> QFrame:

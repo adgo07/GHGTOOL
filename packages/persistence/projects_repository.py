@@ -16,10 +16,15 @@ from packages.application.canonical_input_codec import (
 from packages.application.project_workspaces import (
     AccountingUnitType,
     AccountingUnitWorkspace,
+    InputDraft,
+    LEGACY_PROJECT_STANDARD,
     ProjectRecordAssociationError,
     ProjectWorkspace,
+    ProjectWorkspaceConflictError,
     ProjectWorkspaceRepositoryError,
 )
+
+from packages.application.standard_registry import StandardRegistry, default_standard_registry
 
 from .sqlite import initialize_database
 
@@ -88,11 +93,34 @@ def _load_ingress_provenance(value: str, field: str) -> dict[str, object]:
     return payload
 
 
-def _workspace_payload(workspace: ProjectWorkspace) -> dict[str, Any]:
+def _draft_payload(draft: InputDraft | None, implementation) -> dict[str, object] | None:
+    if draft is None:
+        return None
+    if draft.version not in implementation.draft_versions:
+        raise ValueError("项目的未完成输入版本不受支持。")
+    _validate_plain_json(draft.payload, "portable_draft")
+    return {"version": draft.version, "payload": draft.payload}
+
+
+def _draft_from_payload(payload: object, implementation) -> InputDraft | None:
+    if payload is None:
+        return None
+    if not isinstance(payload, dict) or set(payload) != {"version", "payload"}:
+        raise ValueError("项目的未完成输入格式无效。")
+    draft = InputDraft(payload["version"], payload["payload"])
+    _draft_payload(draft, implementation)
+    return draft
+
+
+def _workspace_payload(workspace: ProjectWorkspace, registry: StandardRegistry) -> dict[str, Any]:
+    implementation = registry.require(*workspace.standard_identity)
     return {
         "project_id": workspace.project_id,
         "name": workspace.name,
         "active_unit_id": workspace.active_unit_id,
+        "revision": workspace.revision,
+        "standard_id": workspace.standard_id,
+        "standard_version": workspace.standard_version,
         "units": [
             {
                 "unit_id": unit.unit_id,
@@ -100,11 +128,12 @@ def _workspace_payload(workspace: ProjectWorkspace) -> dict[str, Any]:
                 "unit_type": unit.unit_type.value,
                 "position": unit.position,
                 "form_state": unit.form_state,
+                "portable_draft": _draft_payload(unit.portable_draft, implementation),
                 "result_snapshot": unit.result_snapshot,
                 "record_ids": list(unit.record_ids),
                 "input_fingerprint": unit.input_fingerprint,
                 "canonical_input": (
-                    encode_canonical_input(unit.canonical_input)
+                    encode_canonical_input(unit.canonical_input, standard_registry=registry, expected_standard=implementation.identity)
                     if unit.canonical_input is not None
                     else None
                 ),
@@ -115,9 +144,19 @@ def _workspace_payload(workspace: ProjectWorkspace) -> dict[str, Any]:
     }
 
 
-def _workspace_from_payload(payload: Any) -> ProjectWorkspace:
+def _pending_standard_identity(payload: Any) -> tuple[str, str]:
     if not isinstance(payload, dict) or not isinstance(payload.get("units"), list):
         raise ProjectWorkspaceRepositoryError("invalid pending project workspace payload")
+    if "standard_id" not in payload and "standard_version" not in payload:
+        return LEGACY_PROJECT_STANDARD
+    standard_id, version = payload["standard_id"], payload["standard_version"]
+    if any(type(part) is not str or not part.strip() for part in (standard_id, version)):
+        raise ProjectWorkspaceRepositoryError("invalid pending project standard identity")
+    return standard_id, version
+
+
+def _workspace_from_payload(payload: Any, registry: StandardRegistry) -> ProjectWorkspace:
+    implementation = registry.require(*_pending_standard_identity(payload))
     units: list[AccountingUnitWorkspace] = []
     for item in payload["units"]:
         if not isinstance(item, dict):
@@ -126,7 +165,7 @@ def _workspace_from_payload(payload: Any) -> ProjectWorkspace:
         if canonical_payload is not None and not isinstance(canonical_payload, str):
             raise ProjectWorkspaceRepositoryError("invalid pending canonical input payload")
         canonical_input = (
-            decode_canonical_input(canonical_payload)
+            decode_canonical_input(canonical_payload, standard_registry=registry, expected_standard=implementation.identity)
             if canonical_payload is not None
             else None
         )
@@ -142,6 +181,7 @@ def _workspace_from_payload(payload: Any) -> ProjectWorkspace:
                 unit_type=AccountingUnitType(str(item["unit_type"])),
                 position=int(item["position"]),
                 form_state=item["form_state"],
+                portable_draft=_draft_from_payload(item.get("portable_draft"), implementation),
                 result_snapshot=item.get("result_snapshot"),
                 record_ids=tuple(str(record_id) for record_id in item.get("record_ids", ())),
                 input_fingerprint=(
@@ -158,6 +198,9 @@ def _workspace_from_payload(payload: Any) -> ProjectWorkspace:
         name=str(payload["name"]),
         active_unit_id=str(payload["active_unit_id"]),
         units=tuple(units),
+        revision=payload.get("revision"),
+        standard_id=implementation.standard_id,
+        standard_version=implementation.version,
     )
 
 
@@ -166,7 +209,9 @@ def _merge_pending_record_link(
     pending: ProjectWorkspace,
     record_id: str,
     unit_id: str,
-) -> tuple[ProjectWorkspace, bool]:
+    *,
+    recovering: bool,
+) -> ProjectWorkspace:
     """Merge only a queued record association into the latest saved project.
 
     The pending payload is a recovery snapshot, not an authoritative project
@@ -174,7 +219,7 @@ def _merge_pending_record_link(
     and unrelated units therefore always come from ``current``.
     """
 
-    if pending.project_id != current.project_id:
+    if pending.project_id != current.project_id or pending.standard_identity != current.standard_identity:
         raise ProjectWorkspaceRepositoryError(
             f"pending record {record_id} belongs to a different project"
         )
@@ -190,7 +235,7 @@ def _merge_pending_record_link(
     current_links = [unit for unit in current.units if record_id in unit.record_ids]
     if current_links:
         if len(current_links) == 1 and current_links[0].unit_id == unit_id:
-            return current, False
+            return current
         raise ProjectWorkspaceRepositoryError(
             f"record {record_id} is already linked to a different accounting unit"
         )
@@ -199,21 +244,24 @@ def _merge_pending_record_link(
         index for index, unit in enumerate(current.units) if unit.unit_id == unit_id
     ]
     if len(target_indexes) != 1:
-        raise ProjectWorkspaceRepositoryError(
+        raise _RecordLinkTargetUnavailable(
             f"cannot recover record {record_id}: accounting unit {unit_id} is unavailable"
         )
 
     pending_unit = pending_units[0]
     target_index = target_indexes[0]
     current_unit = current.units[target_index]
-    pending_position = pending_unit.record_ids.index(record_id)
-    known_predecessors = set(pending_unit.record_ids[:pending_position])
-    insert_at = 0
-    for index, current_record_id in enumerate(current_unit.record_ids):
-        if current_record_id in known_predecessors:
-            insert_at = index + 1
     record_ids_list = list(current_unit.record_ids)
-    record_ids_list.insert(insert_at, record_id)
+    if recovering:
+        pending_position = pending_unit.record_ids.index(record_id)
+        known_predecessors = set(pending_unit.record_ids[:pending_position])
+        insert_at = 0
+        for index, current_record_id in enumerate(current_unit.record_ids):
+            if current_record_id in known_predecessors:
+                insert_at = index + 1
+        record_ids_list.insert(insert_at, record_id)
+    else:
+        record_ids_list.append(record_id)
     record_ids = tuple(record_ids_list)
 
     current_result_id = (
@@ -223,7 +271,7 @@ def _merge_pending_record_link(
         else None
     )
     use_pending_result = (
-        current_result_id is None or current_result_id in pending_unit.record_ids
+        not recovering or current_result_id is None or current_result_id in pending_unit.record_ids
     )
     merged_unit = replace(
         current_unit,
@@ -241,13 +289,28 @@ def _merge_pending_record_link(
     )
     units = list(current.units)
     units[target_index] = merged_unit
-    return replace(current, units=tuple(units)), True
+    return replace(current, units=tuple(units))
+
+
+class _RecordLinkTargetUnavailable(ProjectWorkspaceRepositoryError):
+    """A queued link has no saved project or input unit to update."""
+
+
+class _RecordLinkMarkerUnavailable(ProjectWorkspaceRepositoryError):
+    """The association was canceled by concurrent project deletion."""
 
 
 class SQLiteProjectWorkspaceRepository:
     """Stores editable project state; it has no table or FK into records.sqlite."""
 
-    def __init__(self, path: str | Path, *, app_version: str = "1.1.0") -> None:
+    def __init__(
+        self,
+        path: str | Path,
+        *,
+        app_version: str = "1.1.0",
+        standard_registry: StandardRegistry | None = None,
+    ) -> None:
+        self.standard_registry = standard_registry if standard_registry is not None else default_standard_registry()
         self.path = initialize_database(
             path,
             "projects",
@@ -257,29 +320,90 @@ class SQLiteProjectWorkspaceRepository:
         )
         self._recover_pending_links()
 
-    def save(self, workspace: ProjectWorkspace) -> None:
+    def save(self, workspace: ProjectWorkspace) -> ProjectWorkspace:
+        return self._save(workspace)
+
+    def _save(
+        self,
+        workspace: ProjectWorkspace,
+        *,
+        record_link: tuple[str, str] | None = None,
+        recovering: bool = False,
+    ) -> ProjectWorkspace:
+        """Check and write against a single SQLite write transaction."""
+
         now = datetime.now(timezone.utc).isoformat()
         connection = sqlite3.connect(self.path)
         try:
             connection.execute("PRAGMA foreign_keys = ON")
             connection.execute("BEGIN IMMEDIATE")
+            registry = self.standard_registry
+            implementation = registry.require(*workspace.standard_identity)
             existing = connection.execute(
-                "SELECT created_at FROM projects WHERE project_id=?", (workspace.project_id,)
+                "SELECT project_id,name,active_unit_id,standard_id,standard_version,revision,created_at "
+                "FROM projects WHERE project_id=?",
+                (workspace.project_id,),
             ).fetchone()
-            created_at = str(existing[0]) if existing else now
+            if existing is not None and tuple(existing[3:5]) != workspace.standard_identity:
+                raise ValueError("已保存项目的标准与版本不能更改。")
+            revision = int(existing[5]) if existing else None
+            if record_link is not None:
+                marker = connection.execute(
+                    "SELECT 1 FROM pending_record_links WHERE record_id=? AND unit_id=? AND project_id=?",
+                    (*record_link, workspace.project_id),
+                ).fetchone()
+                if existing is not None:
+                    current = self._read_workspace(connection, existing)
+                    if any(record_link[0] in unit.record_ids for unit in current.units):
+                        _merge_pending_record_link(current, workspace, *record_link, recovering=recovering)
+                        return current
+                if marker is None:
+                    raise _RecordLinkMarkerUnavailable("项目恢复标记已移除，无法保存核算记录关联。")
+                if existing is None and workspace.revision is not None:
+                    raise _RecordLinkTargetUnavailable("项目已删除，无法恢复核算记录关联。")
+                if existing is not None and workspace.revision != revision:
+                    merged = _merge_pending_record_link(
+                        current, workspace, *record_link, recovering=recovering,
+                    )
+                    unit = next(unit for unit in merged.units if unit.unit_id == record_link[1])
+                    next_revision = int(existing[5]) + 1
+                    connection.execute(
+                        "UPDATE projects SET updated_at=?,revision=? WHERE project_id=?",
+                        (now, next_revision, merged.project_id),
+                    )
+                    connection.execute(
+                        "UPDATE accounting_units SET result_snapshot_json=?,record_ids_json=?,input_fingerprint=? "
+                        "WHERE project_id=? AND unit_id=?",
+                        (
+                            _dump(unit.result_snapshot) if unit.result_snapshot is not None else None,
+                            _dump(list(unit.record_ids)),
+                            unit.input_fingerprint,
+                            merged.project_id,
+                            unit.unit_id,
+                        ),
+                    )
+                    connection.commit()
+                    return replace(merged, revision=next_revision)
+            elif workspace.revision != revision:
+                raise ProjectWorkspaceConflictError("项目已在其他窗口更新或删除，请重新打开已保存项目。")
+
+            created_at = str(existing[6]) if existing else now
+            next_revision = 0 if revision is None else revision + 1
             connection.execute(
-                "INSERT INTO projects(project_id,name,active_unit_id,created_at,updated_at) "
-                "VALUES(?,?,?,?,?) ON CONFLICT(project_id) DO UPDATE SET "
-                "name=excluded.name, active_unit_id=excluded.active_unit_id, updated_at=excluded.updated_at",
-                (workspace.project_id, workspace.name, workspace.active_unit_id, created_at, now),
+                "INSERT INTO projects(project_id,name,active_unit_id,created_at,updated_at,standard_id,standard_version,revision) "
+                "VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(project_id) DO UPDATE SET "
+                "name=excluded.name, active_unit_id=excluded.active_unit_id, updated_at=excluded.updated_at, "
+                "revision=excluded.revision",
+                (workspace.project_id, workspace.name, workspace.active_unit_id, created_at, now,
+                 *workspace.standard_identity, next_revision),
             )
             connection.execute("DELETE FROM accounting_units WHERE project_id=?", (workspace.project_id,))
             for unit in workspace.units:
                 connection.execute(
                     "INSERT INTO accounting_units(unit_id,project_id,unit_name,unit_type,position,"
                     "form_state_json,result_snapshot_json,record_ids_json,input_fingerprint,"
-                    "canonical_input_json,ingress_provenance_json) "
-                    "VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                    "canonical_input_json,ingress_provenance_json,portable_draft_json) "
+                    "VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
                     (
                         unit.unit_id,
                         workspace.project_id,
@@ -290,20 +414,23 @@ class SQLiteProjectWorkspaceRepository:
                         _dump(unit.result_snapshot) if unit.result_snapshot is not None else None,
                         _dump(list(unit.record_ids)),
                         unit.input_fingerprint,
-                        encode_canonical_input(unit.canonical_input)
+                        encode_canonical_input(unit.canonical_input, standard_registry=registry, expected_standard=implementation.identity)
                         if unit.canonical_input is not None
                         else None,
                         _dump_ingress_provenance(unit.ingress_provenance),
+                        _dump(_draft_payload(unit.portable_draft, implementation))
+                        if unit.portable_draft is not None else None,
                     ),
                 )
             connection.commit()
+            return replace(workspace, revision=next_revision)
         except (sqlite3.Error, TypeError, ValueError) as exc:
             connection.rollback()
             raise ProjectWorkspaceRepositoryError(f"cannot save project {workspace.project_id}: {exc}") from exc
         finally:
             connection.close()
 
-    def save_after_record(self, workspace: ProjectWorkspace, record_id: str) -> None:
+    def save_after_record(self, workspace: ProjectWorkspace, record_id: str) -> ProjectWorkspace:
         """Durably queue, save and clear one successful-record association."""
 
         linked_units = [unit for unit in workspace.units if record_id in unit.record_ids]
@@ -317,14 +444,12 @@ class SQLiteProjectWorkspaceRepository:
             with connection:
                 connection.execute(
                     "INSERT INTO pending_record_links(record_id,project_id,unit_id,workspace_json,created_at) "
-                    "VALUES(?,?,?,?,?) ON CONFLICT(record_id) DO UPDATE SET "
-                    "project_id=excluded.project_id,unit_id=excluded.unit_id,"
-                    "workspace_json=excluded.workspace_json,created_at=excluded.created_at",
+                    "VALUES(?,?,?,?,?) ON CONFLICT(record_id) DO NOTHING",
                     (
                         record_id,
                         workspace.project_id,
                         linked_units[0].unit_id,
-                        _dump(_workspace_payload(workspace)),
+                        _dump(_workspace_payload(workspace, self.standard_registry)),
                         now,
                     ),
                 )
@@ -339,15 +464,21 @@ class SQLiteProjectWorkspaceRepository:
             connection.close()
 
         try:
-            self.save(workspace)
+            saved = self._save(workspace, record_link=(record_id, linked_units[0].unit_id))
+        except _RecordLinkMarkerUnavailable as exc:
+            raise ProjectRecordAssociationError(
+                str(exc), recovery_pending=False, association_saved=False, target_unavailable=True,
+            ) from exc
         except ProjectWorkspaceRepositoryError as exc:
             raise ProjectRecordAssociationError(
                 f"record {record_id} was created; its project association was not saved, "
                 f"but the recovery marker is queued for recovery: {exc}",
                 recovery_pending=True,
                 association_saved=False,
+                target_unavailable=isinstance(exc, _RecordLinkTargetUnavailable),
             ) from exc
         self._clear_pending_link(record_id)
+        return saved
 
     def _clear_pending_link(self, record_id: str) -> None:
         connection = sqlite3.connect(self.path)
@@ -377,27 +508,21 @@ class SQLiteProjectWorkspaceRepository:
             connection.close()
         for record_id, project_id, unit_id, workspace_json in rows:
             try:
-                pending = _workspace_from_payload(
-                    _load(str(workspace_json), "pending_record_links.workspace_json")
-                )
+                payload = _load(str(workspace_json), "pending_record_links.workspace_json")
+                if not self.standard_registry.supports(*_pending_standard_identity(payload)):
+                    # The installation that supports this version can resume replay.
+                    continue
+                pending = _workspace_from_payload(payload, self.standard_registry)
                 if pending.project_id != str(project_id):
                     raise ProjectWorkspaceRepositoryError(
                         f"pending record {record_id} has inconsistent project metadata"
                     )
-                current = self.get(str(project_id))
-                if current is None:
-                    workspace = pending
-                    changed = True
-                else:
-                    workspace, changed = _merge_pending_record_link(
-                        current,
-                        pending,
-                        str(record_id),
-                        str(unit_id),
-                    )
-                if changed:
-                    self.save(workspace)
+                self._save(pending, record_link=(str(record_id), str(unit_id)), recovering=True)
                 self._clear_pending_link(str(record_id))
+            except (_RecordLinkTargetUnavailable, _RecordLinkMarkerUnavailable):
+                # Keep recovery evidence for the already immutable record.
+                # A removed project or unit must not prevent opening other projects.
+                continue
             except (KeyError, TypeError, ValueError, ProjectWorkspaceRepositoryError) as exc:
                 raise ProjectWorkspaceRepositoryError(
                     f"cannot recover pending project association for record {record_id}: {exc}"
@@ -406,14 +531,14 @@ class SQLiteProjectWorkspaceRepository:
     def get(self, project_id: str) -> ProjectWorkspace | None:
         connection = sqlite3.connect(self.path)
         try:
+            connection.execute("BEGIN")
             project = connection.execute(
-                "SELECT project_id,name,active_unit_id FROM projects WHERE project_id=?",
+                "SELECT project_id,name,active_unit_id,standard_id,standard_version,revision FROM projects WHERE project_id=?",
                 (project_id,),
             ).fetchone()
             if project is None:
                 return None
-            units = self._units(connection, project_id)
-            return ProjectWorkspace(str(project[0]), str(project[1]), str(project[2]), units)
+            return self._read_workspace(connection, project)
         except (sqlite3.Error, TypeError, ValueError) as exc:
             raise ProjectWorkspaceRepositoryError(f"cannot read project {project_id}: {exc}") from exc
         finally:
@@ -422,20 +547,15 @@ class SQLiteProjectWorkspaceRepository:
     def list_all(self) -> tuple[ProjectWorkspace, ...]:
         connection = sqlite3.connect(self.path)
         try:
-            ids = tuple(str(row[0]) for row in connection.execute(
-                "SELECT project_id FROM projects ORDER BY updated_at DESC, project_id"
-            ))
-            projects: list[ProjectWorkspace] = []
-            for project_id in ids:
-                project = connection.execute(
-                    "SELECT project_id,name,active_unit_id FROM projects WHERE project_id=?",
-                    (project_id,),
-                ).fetchone()
-                if project is not None:
-                    projects.append(ProjectWorkspace(
-                        str(project[0]), str(project[1]), str(project[2]), self._units(connection, project_id)
-                    ))
-            return tuple(projects)
+            connection.execute("BEGIN")
+            projects = connection.execute(
+                "SELECT project_id,name,active_unit_id,standard_id,standard_version,revision "
+                "FROM projects ORDER BY updated_at DESC, project_id"
+            ).fetchall()
+            return tuple(
+                self._read_workspace(connection, project) for project in projects
+                if self.standard_registry.supports(project[3], project[4])
+            )
         except (sqlite3.Error, TypeError, ValueError) as exc:
             raise ProjectWorkspaceRepositoryError(f"cannot list projects: {exc}") from exc
         finally:
@@ -482,11 +602,16 @@ class SQLiteProjectWorkspaceRepository:
         finally:
             connection.close()
 
-    @staticmethod
-    def _units(connection: sqlite3.Connection, project_id: str) -> tuple[AccountingUnitWorkspace, ...]:
+    def _read_workspace(self, connection: sqlite3.Connection, project) -> ProjectWorkspace:
+        project_id, name, active_unit_id, standard_id, standard_version, revision, *_ = project
+        implementation = self.standard_registry.require(standard_id, standard_version)
+        units = self._units(connection, project_id, implementation)
+        return ProjectWorkspace(project_id, name, active_unit_id, units, standard_id, standard_version, revision)
+
+    def _units(self, connection: sqlite3.Connection, project_id: str, implementation) -> tuple[AccountingUnitWorkspace, ...]:
         rows = connection.execute(
             "SELECT unit_id,unit_name,unit_type,position,form_state_json,result_snapshot_json,"
-            "record_ids_json,input_fingerprint,canonical_input_json,ingress_provenance_json "
+            "record_ids_json,input_fingerprint,canonical_input_json,ingress_provenance_json,portable_draft_json "
             "FROM accounting_units WHERE project_id=? "
             "ORDER BY position,unit_id",
             (project_id,),
@@ -502,8 +627,13 @@ class SQLiteProjectWorkspaceRepository:
                 record_ids=tuple(str(item) for item in _load(str(row[6]), "accounting_units.record_ids_json")),
                 input_fingerprint=str(row[7]) if row[7] is not None else None,
                 canonical_input=(
-                    decode_canonical_input(str(row[8])) if row[8] is not None else None
+                    decode_canonical_input(
+                        str(row[8]), standard_registry=self.standard_registry, expected_standard=implementation.identity
+                    ) if row[8] is not None else None
                 ),
+                portable_draft=_draft_from_payload(
+                    _load(str(row[10]), "accounting_units.portable_draft_json"), implementation
+                ) if row[10] is not None else None,
                 ingress_provenance=(
                     _load_ingress_provenance(str(row[9]), "accounting_units.ingress_provenance_json")
                     if row[9] is not None

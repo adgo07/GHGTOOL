@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
-from decimal import Decimal
-from decimal import ROUND_HALF_UP, localcontext
+from decimal import Decimal, InvalidOperation
 import re
 from typing import Any, Mapping, Sequence
 
+from packages.core.decimal_policy import DecimalPolicy
 from packages.core.models import AccountingRecord
 from packages.standards.carbon_material import (
     SOURCE_BAKING,
@@ -104,14 +104,9 @@ def _display_amount(value: object) -> str:
     if value in (None, ""):
         return ""
     try:
-        decimal_value = value if isinstance(value, Decimal) else Decimal(str(value))
-    except Exception:
+        return DecimalPolicy().format_for_display(value if isinstance(value, Decimal) else str(value))
+    except (InvalidOperation, ValueError):
         return _text(value)
-    if not decimal_value.is_finite():
-        return _text(value)
-    with localcontext() as context:
-        context.prec = max(50, len(decimal_value.as_tuple().digits) + 8)
-        return format(decimal_value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP), ".2f")
 
 
 def _enum(value: object, names: Mapping[str, str]) -> str:

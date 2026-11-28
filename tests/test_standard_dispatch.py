@@ -158,10 +158,136 @@ class StandardDispatchTest(unittest.TestCase):
             self.assertIs(page.excel_adapter, binding)
             self.assertEqual(page.templateButton.text(), "下载测试模板")
             self.assertNotIn("附录 B", page.templateButton.text())
+            self.assertIsNone(page.findChild(QWidget, "importRegion"))
+            self.assertIsNone(page.findChild(QWidget, "importBoundaryConfirmed"))
             fake.excel_factory.assert_called_once()
         finally:
             page.deleteLater()
             self.app.processEvents()
+
+    def test_saved_canonical_project_opens_its_versioned_editor_without_excel(self):
+        import json
+        from dataclasses import replace
+        from tempfile import TemporaryDirectory
+
+        from packages.application.project_workspaces import ProjectWorkspaceService
+        from packages.persistence.projects_repository import SQLiteProjectWorkspaceRepository
+
+        codec = SimpleNamespace(
+            CANONICAL_INPUT_CODEC_VERSION=1,
+            encode_canonical_input=lambda value: json.dumps({"amount": value.amount}),
+            decode_canonical_input=lambda text: SimpleNamespace(amount=json.loads(text)["amount"]),
+        )
+        first = replace(
+            self.fake("test_saved"), version="1", excel_factory=None,
+            accepts_input=lambda value: isinstance(value, SimpleNamespace) and hasattr(value, "amount"),
+            input_codec_factory=lambda: codec,
+        )
+        second = replace(first, version="2")
+        registry = StandardRegistry((first, second))
+        runtime = StandardRuntime(CatalogQueryService.empty(), registry=registry)
+        added = {}
+
+        def editor(_runtime, standard_id, *, standard_version, **kwargs):
+            widget = QWidget(kwargs["parent"])
+            widget.open_project = Mock()
+            added[(standard_id, standard_version)] = widget
+            return widget
+
+        with TemporaryDirectory() as temporary, patch.dict(STANDARD_EDITORS, {first.editor_key: editor}):
+            repository = SQLiteProjectWorkspaceRepository(Path(temporary) / "projects.sqlite", standard_registry=registry)
+            projects = ProjectWorkspaceService(repository)
+            workspace = projects.new_workspace(standard_id=second.standard_id, standard_version=second.version)
+            workspace = projects.save(replace(
+                workspace, units=(replace(workspace.units[0], canonical_input=SimpleNamespace(amount="2.5")),),
+            ))
+            shell = AppShell(
+                carbon_accounting_view_model(), Path("absent-logo"), Path("absent-icons"),
+                standard_runtime=runtime, project_service=projects,
+            )
+            try:
+                shell._request_standard_accounting(*first.identity)
+                shell._request_home_project(workspace.project_id)
+                self.assertEqual(shell.current_route, AppRoute.NEW_ACCOUNTING)
+                self.assertEqual(shell.selected_standard_version, second.version)
+                self.assertIs(shell.page_stack.currentWidget(), added[second.identity])
+                added[second.identity].open_project.assert_called_once_with(workspace.project_id)
+                added[first.identity].open_project.assert_not_called()
+                self.assertNotIn(AppRoute.EXCEL_IMPORT, shell._pages)
+            finally:
+                shell.deleteLater()
+                self.app.processEvents()
+
+    def test_fake_workbook_saves_and_previews_without_industry_fields_or_phantom_record(self):
+        import json
+        from dataclasses import replace
+        from datetime import datetime, timezone
+        from tempfile import TemporaryDirectory
+
+        from packages.application.project_workspaces import AccountingUnitType, ProjectWorkspaceService
+        from packages.persistence.projects_repository import SQLiteProjectWorkspaceRepository
+        from packages.excel.ingress import UnitCalculationPreview, WorkbookImportPreview, WorkbookProvenance
+        from packages.ui.pages import ExcelImportPage
+
+        def workbook_context(*, period, enterprise_name):
+            return SimpleNamespace(period=period, enterprise_name=enterprise_name)
+
+        def import_preview(_path, *, context):
+            unit = UnitCalculationPreview("test-unit", "测试单元", AccountingUnitType.OTHER, context, preview_result)
+            return WorkbookImportPreview(
+                WorkbookProvenance(
+                    "a" * 64, "test workbook", "1", fake.standard_id, fake.version,
+                    "test policy", datetime.now(timezone.utc),
+                ),
+                (unit,), (), (),
+            )
+
+        preview_result = SimpleNamespace(
+            successful=True, result=SimpleNamespace(total_amount=3, total_unit="tCO2"), problems=(),
+        )
+        fake = replace(
+            self.fake(), accepts_input=lambda value: isinstance(value, SimpleNamespace) and hasattr(value, "period"),
+            input_codec_factory=lambda: SimpleNamespace(
+                CANONICAL_INPUT_CODEC_VERSION=1,
+                encode_canonical_input=lambda value: json.dumps({"enterprise_name": value.enterprise_name}),
+                decode_canonical_input=lambda text: SimpleNamespace(
+                    period=page._period_for_import(), enterprise_name=json.loads(text)["enterprise_name"],
+                ),
+            ),
+        )
+        fake.calculator_factory.return_value.calculate.return_value = preview_result
+        fake.excel_factory.return_value = SimpleNamespace(
+            template_button_label="下载测试模板", template_description="测试表式",
+            context=workbook_context, import_preview=import_preview,
+        )
+        registry = StandardRegistry((fake,))
+        runtime = StandardRuntime(CatalogQueryService.empty(), registry=registry)
+        with TemporaryDirectory() as temporary:
+            repository = SQLiteProjectWorkspaceRepository(Path(temporary) / "projects.sqlite", standard_registry=registry)
+            page = ExcelImportPage(standard_runtime=runtime, project_service=ProjectWorkspaceService(repository))
+            created = Mock()
+            page.record_created.connect(created)
+            try:
+                page.import_period_type.setCurrentIndex(page.import_period_type.findData("ANNUAL"))
+                page.import_period_start.setText("2025-01-01")
+                page.import_period_end.setText("2025-12-31")
+                page._select_workbook(Path("test-workbook.xlsx"))
+                page._run_selected_workbook_preview()
+                self.assertTrue(page.save_project_button.isEnabled())
+                page._save_preview_as_project()
+                self.assertEqual(page._workspace.standard_identity, fake.identity)
+                self.assertNotIn("电力地区", page.saved_context_label.text())
+                page.calculation_use_case = Mock()
+                page.calculation_use_case.calculate.return_value = SimpleNamespace(
+                    successful=True, result=preview_result.result, record=None, problems=(),
+                )
+                page._calculate_selected_unit()
+                self.assertIn("未附带已保存的正式记录", page.status_label.text())
+                self.assertEqual(repository.get(page._workspace.project_id).units[0].record_ids, ())
+                created.assert_not_called()
+            finally:
+                page.deleteLater()
+                self.app.processEvents()
 
     def test_public_composition_does_not_construct_carbon_standard(self):
         root = Path(__file__).resolve().parents[1]
@@ -192,6 +318,24 @@ class StandardDispatchTest(unittest.TestCase):
         with self.assertRaises(CanonicalInputCodecError):decode_canonical_input(json.dumps(document),standard_registry=registry)
         document["standard_id"]=fake.standard_id;document["input_version"]=99
         with self.assertRaises(CanonicalInputCodecError):decode_canonical_input(json.dumps(document),standard_registry=registry)
+
+    def test_catalog_uses_registered_reference_provider_without_registration_order_fallback(self):
+        from dataclasses import replace
+
+        table = SimpleNamespace(source_table_id="t", source_id="s", provider_id="sample")
+        view = ("列",), (("值",),), "来源"
+        provider = Mock(return_value=view)
+        first = replace(self.fake("A"), reference_providers=(("sample", provider),))
+        second = replace(self.fake("B"), reference_providers=(("sample", provider),))
+        repository = Mock()
+        repository.list_source_tables.return_value = (table,)
+        repository.list_sources.return_value = ()
+        catalog = CatalogQueryService(repository, standard_registry=StandardRegistry((first, second)))
+        self.assertEqual(catalog.get_source_table_view("t"), view)
+        provider.assert_called_once_with(table, "标准资料")
+        ambiguous = replace(second, reference_providers=(("sample", Mock()),))
+        with self.assertRaisesRegex(ValueError, "多个实现"):
+            StandardRegistry((ambiguous, first)).reference_view(table, "标准资料")
 
     def test_registry_rejects_duplicate_implementations(self):
         fake = self.fake()

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+from packages.application.standard_registry import StandardRegistry
 from packages.core.models import AccountingRecord
 
 from .model import ReportModel, build_report_model
@@ -13,6 +14,7 @@ def build_saved_record_report(
     repository: object,
     record: AccountingRecord,
     *,
+    standard_registry: StandardRegistry | None = None,
     supplementary_info: Mapping[str, object] | None = None,
 ) -> ReportModel:
     """Read frozen record snapshots only; this function never invokes a calculator."""
@@ -33,6 +35,7 @@ def build_saved_record_report(
         read("get_provenance_snapshot", {}),
         read("get_reporting_snapshot", {}),
         read("get_report_qualification", {}),
+        standard_registry=standard_registry,
         supplementary_info=supplementary_info,
         snapshot_schema_version=schema_version,
     )

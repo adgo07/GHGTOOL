@@ -185,7 +185,7 @@ class _StandardLibraryTable(ReadableTable):
 class StandardLibraryPage(BasePage):
     """Searchable standard list and independent, read-only detail view."""
 
-    accounting_requested = Signal(str)
+    accounting_requested = Signal(str, str)
 
     def __init__(
         self,
@@ -566,7 +566,7 @@ class StandardLibraryPage(BasePage):
         accounting_button.setProperty("standardId", standard.standard_id)
         if can_start:
             accounting_button.clicked.connect(
-                lambda: self.accounting_requested.emit(standard.standard_id)
+                lambda: self.accounting_requested.emit(standard.standard_id, standard.version)
             )
         else:
             accounting_button.setToolTip(accounting_tooltip)

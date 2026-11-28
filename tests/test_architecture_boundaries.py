@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import ast
+import subprocess
+import sys
 import unittest
 from pathlib import Path
 
@@ -82,6 +84,24 @@ class ArchitectureBoundaryTests(unittest.TestCase):
                 if forbidden:
                     violations.append(f"{path.relative_to(PACKAGES_ROOT.parent)}:{node.lineno}: {module}")
         self.assertEqual(violations, [], "forbidden architectural imports:\n" + "\n".join(violations))
+
+    def test_neutral_offline_components_load_without_desktop_or_industry_packages(self) -> None:
+        # -S runs without site-packages, including Qt, Office adapters and CoolProp.
+        program = """
+import sys
+from packages.application.project_workspaces import ProjectWorkspaceService
+from packages.application.standard_registry import StandardRegistry
+from packages.standards.catalog import EmptyCatalogRepository
+
+assert not any(name.startswith('packages.standards.carbon_material') for name in sys.modules)
+"""
+        run = subprocess.run(
+            [sys.executable, "-S", "-c", program],
+            cwd=PACKAGES_ROOT.parent,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(run.returncode, 0, run.stderr)
 
     def test_core_and_standards_do_not_depend_on_desktop_or_persistence(self) -> None:
         for package in ("core", "standards"):

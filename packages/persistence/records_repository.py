@@ -53,7 +53,7 @@ def _encode(value: Any) -> Any:
     if isinstance(value, Enum):
         return value.value
     if isinstance(value, Decimal):
-        return str(value)
+        return format(value, "G")
     if isinstance(value, (datetime, date)):
         return value.isoformat()
     if is_dataclass(value):

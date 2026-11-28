@@ -125,7 +125,7 @@ def _encode_value(value: object) -> object:
     if isinstance(value, Decimal):
         if not value.is_finite():
             raise CanonicalInputCodecError("Decimal values must be finite")
-        return {"$kind": "decimal", "value": str(value)}
+        return {"$kind": "decimal", "value": format(value, "G")}
     if isinstance(value, datetime):
         return {"$kind": "datetime", "value": value.isoformat()}
     if isinstance(value, date):

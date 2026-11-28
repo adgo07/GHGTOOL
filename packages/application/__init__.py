@@ -2,9 +2,9 @@
 
 from .catalog_queries import CatalogQueryService
 from .enterprise_history import list_enterprise_name_candidates
-from .carbon_accounting import (
-    CarbonAccountingPreviewUseCase,
-    CarbonAccountingUseCase,
+from .formal_accounting import (
+    PreviewAccountingUseCase as CarbonAccountingPreviewUseCase,
+    FormalAccountingUseCase as CarbonAccountingUseCase,
     resolve_formal_record_repository,
     RecordPersistenceError,
     RecordRepositoryConfigurationError,

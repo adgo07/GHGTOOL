@@ -368,14 +368,15 @@ class G03ShellTest(unittest.TestCase):
             location="B.2!B4",
             field_label="燃料“其他能源品种”的消耗量单位",
         )
-        page._show_fuel_path_choices(
+        presentation = page.excel_presentation
+        presentation.show_choices(
             SimpleNamespace(units=(SimpleNamespace(errors=(error,)),))
         )
 
-        selector = page.fuel_override_panel.findChild(QComboBox, "fuelPathOverride_B_2_B4")
+        selector = presentation.override_panel.findChild(QComboBox, "fuelPathOverride_B_2_B4")
         self.assertIsNotNone(selector)
         self.assertIsNone(selector.currentData())
-        retry = page.fuel_override_panel.findChild(QPushButton, "retryFuelPathPreviewButton")
+        retry = presentation.override_panel.findChild(QPushButton, "retryFuelPathPreviewButton")
         self.assertFalse(retry.isEnabled())
         page._last_preview = SimpleNamespace(units=(SimpleNamespace(can_calculate=True, input_value=object()),))
         page._preview_context_key = ("previous check",)
@@ -383,7 +384,7 @@ class G03ShellTest(unittest.TestCase):
         self.assertIsNone(page._last_preview)
         self.assertFalse(page.save_project_button.isEnabled())
         self.assertIn("重新预览", page.preview_panel.summary.text())
-        self.assertIs(page._fuel_path_from_widget(selector.currentData()), FuelPath.MASS)
+        self.assertIs(presentation.adapter.parse_path(selector.currentData()), FuelPath.MASS)
         self.assertTrue(retry.isEnabled())
 
     def test_logo_and_main_content_resize_rules(self) -> None:

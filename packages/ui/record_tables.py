@@ -147,7 +147,7 @@ class FrozenFootnoteDelegate(QStyledItemDelegate):
 class ReportTableCard(QFrame):
     """A report table rendered with its frozen headings, merges, and notes."""
 
-    def __init__(self, report: ReportTable, parent: QWidget | None = None) -> None:
+    def __init__(self, report: ReportTable, parent: QWidget | None = None, *, source_tooltip=None) -> None:
         from PySide6.QtGui import QColor
         super().__init__(parent)
         self.report = report
@@ -234,11 +234,11 @@ class ReportTableCard(QFrame):
                     accessible_text = f"{row_context}；{accessible_text}"
                 item.setData(Qt.ItemDataRole.AccessibleTextRole, accessible_text)
                 if cell.source_detail:
-                    from .record_experience import business_source_text
-                    item.setToolTip(business_source_text(cell.source_detail))
+                    shown = source_tooltip(cell.source_detail) if source_tooltip is not None else cell.source_detail
+                    item.setToolTip(shown)
                     item.setData(
                         Qt.ItemDataRole.AccessibleDescriptionRole,
-                        business_source_text(cell.source_detail),
+                        shown,
                     )
                 table.setItem(header_count + row_index, column_index, item)
 
@@ -348,6 +348,7 @@ class RecordReportTab(QWidget):
         audit_sections: Sequence[tuple[str, str]] = (),
         audit_tables: Sequence[ReportTable] = (),
         business_sections: Sequence[tuple[str, str]] = (),
+        source_tooltip=None,
     ) -> None:
         self._clear_layout()
         sections = tuple(sections)
@@ -370,7 +371,7 @@ class RecordReportTab(QWidget):
                 heading.setStyleSheet("font-size: 17px; font-weight: 600; color: #18364F; padding-top: 3px;")
                 self.content_layout.addWidget(heading)
             for report in section.tables:
-                card = ReportTableCard(report, self.content)
+                card = ReportTableCard(report, self.content, source_tooltip=source_tooltip)
                 self.report_table_cards.append(card)
                 self.content_layout.addWidget(card)
             for note in section.notes:

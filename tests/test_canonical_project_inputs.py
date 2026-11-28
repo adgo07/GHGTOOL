@@ -447,11 +447,12 @@ class CanonicalProjectInputTests(unittest.TestCase):
                 self.assertEqual(restored.units[0].form_state, {"legacy": "kept"})
                 self.assertIsNone(restored.units[0].canonical_input)
                 self.assertIsNone(restored.units[0].ingress_provenance)
+                self.assertEqual(restored.revision, 0)
                 connection = sqlite3.connect(database)
                 try:
                     self.assertEqual(
                         connection.execute("SELECT version FROM schema_migrations ORDER BY version").fetchall(),
-                        [(1,), (2,), (3,)],
+                        [(1,), (2,), (3,), (4,), (5,)],
                     )
                     self.assertEqual(
                         connection.execute("SELECT COUNT(*) FROM pending_record_links").fetchone()[0],
@@ -497,7 +498,7 @@ class CanonicalProjectInputTests(unittest.TestCase):
                 workspace,
                 units=(replace(workspace.units[0], canonical_input=_rich_input(), ingress_provenance=_provenance("原始")),),
             )
-            repository.save(workspace)
+            workspace = repository.save(workspace)
             for column, bad_payload in (
                 ("canonical_input_json", "not-json"),
                 ("ingress_provenance_json", "[]"),
@@ -516,7 +517,7 @@ class CanonicalProjectInputTests(unittest.TestCase):
                         repository.get(workspace.project_id)
                     with self.assertRaises(ProjectWorkspaceRepositoryError):
                         repository.list_all()
-                    repository.save(workspace)
+                    workspace = repository.save(workspace)
 
     def test_provenance_rejects_floats_on_save_and_load(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -537,7 +538,7 @@ class CanonicalProjectInputTests(unittest.TestCase):
                 workspace,
                 units=(replace(workspace.units[0], ingress_provenance=_provenance("valid")),),
             )
-            repository.save(valid_workspace)
+            valid_workspace = repository.save(valid_workspace)
             for bad_json in ('{"raw_value":1.25}', '{"raw_value":NaN}', '{"raw_value":Infinity}'):
                 with self.subTest(bad_json=bad_json):
                     connection = sqlite3.connect(database)
@@ -551,7 +552,7 @@ class CanonicalProjectInputTests(unittest.TestCase):
                         connection.close()
                     with self.assertRaises(ProjectWorkspaceRepositoryError):
                         repository.get(workspace.project_id)
-                    repository.save(valid_workspace)
+                    valid_workspace = repository.save(valid_workspace)
 
     def test_pending_recovery_preserves_canonical_input_and_latest_saved_provenance(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -568,13 +569,13 @@ class CanonicalProjectInputTests(unittest.TestCase):
                 input_fingerprint="fingerprint.pending",
             )
             pending = replace(initial, units=(pending_unit,))
-            original_save = repository.save
-            repository.save = lambda _workspace: (_ for _ in ()).throw(
+            original_save = repository._save
+            repository._save = lambda _workspace, **_options: (_ for _ in ()).throw(
                 ProjectWorkspaceRepositoryError("simulated project write failure")
             )  # type: ignore[method-assign]
             with self.assertRaisesRegex(ProjectWorkspaceRepositoryError, "queued for recovery"):
                 repository.save_after_record(pending, "record.pending")
-            repository.save = original_save  # type: ignore[method-assign]
+            repository._save = original_save  # type: ignore[method-assign]
 
             latest_unit = replace(
                 initial.units[0],
@@ -608,13 +609,13 @@ class CanonicalProjectInputTests(unittest.TestCase):
                     record_ids=("record.full-recovery",),
                 ),),
             )
-            original_save = repository.save
-            repository.save = lambda _workspace: (_ for _ in ()).throw(
+            original_save = repository._save
+            repository._save = lambda _workspace, **_options: (_ for _ in ()).throw(
                 ProjectWorkspaceRepositoryError("simulated project write failure")
             )  # type: ignore[method-assign]
             with self.assertRaises(ProjectWorkspaceRepositoryError):
                 repository.save_after_record(linked, "record.full-recovery")
-            repository.save = original_save  # type: ignore[method-assign]
+            repository._save = original_save  # type: ignore[method-assign]
 
             recovered = SQLiteProjectWorkspaceRepository(database).get(initial.project_id)
             self.assertIsNotNone(recovered)
