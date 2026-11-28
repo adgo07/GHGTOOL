@@ -1,19 +1,4 @@
-"""N01-C numeric authority boundary for GB/T 32151.34.
-
-N01-C originally fixed ambient ``Decimal`` context leakage by guarding the
-calculator entry point.  Independent acceptance then found a second, distinct
-failure mode: authoritative helpers such as ``_mul`` created a fresh default
-``DecimalPolicy`` and therefore silently fell back to p40/HALF_UP even when a
-calculator invocation explicitly requested p28, p34 or p50.
-
-R1 defines one numeric authority scope per ``CarbonMaterialCalculator``
-invocation.  The calculator's declared policy is carried by a ContextVar,
-direct ``Decimal`` arithmetic runs under the matching local context, and the
-legacy module helpers ``_d``/``_mul`` are rebound to consume that active policy.
-Standalone formula-helper calls outside a calculator scope retain the historical
-default profile for backwards compatibility; they are not the authoritative
-calculator invocation covered by this pilot.
-"""
+"""Declared numeric scope for the carbon-material calculator and its formula helpers."""
 
 from __future__ import annotations
 
@@ -26,14 +11,9 @@ from typing import Iterator
 from packages.core.decimal_policy import DecimalPolicy
 from packages.core.errors import DomainValidationError
 
-from . import carbon_material
 
 
 N01C_ALGORITHM_VERSION = "CAR-SM01-2026-10-09-G06.2-N01C-R1.1"
-ORIGINAL_CALCULATE = carbon_material.CarbonMaterialCalculator.calculate
-ORIGINAL_D = carbon_material._d
-ORIGINAL_MUL = carbon_material._mul
-_INSTALL_MARKER = "_qzc_n01c_declared_decimal_context_installed"
 _ACTIVE_POLICY: ContextVar[DecimalPolicy | None] = ContextVar(
     "qzc_n01c_active_decimal_policy",
     default=None,
@@ -62,9 +42,7 @@ def declared_numeric_profile(policy: DecimalPolicy) -> Iterator[DecimalPolicy]:
 
     token = _ACTIVE_POLICY.set(policy)
     try:
-        with localcontext() as context:
-            context.prec = policy.precision
-            context.rounding = policy.rounding
+        with localcontext(policy.context()):
             yield policy
     finally:
         _ACTIVE_POLICY.reset(token)
@@ -114,33 +92,38 @@ def _assert_unit_policy_matches_calculator(calculator) -> None:
         )
 
 
-def install_declared_decimal_context() -> None:
-    """Install the idempotent R1 authoritative numeric-profile boundary."""
+def with_declared_numeric_profile(calculate):
+    """Apply the calculator's declared policy at its formal entry point."""
 
-    calculator = carbon_material.CarbonMaterialCalculator
-    if getattr(calculator, _INSTALL_MARKER, False):
-        return
-
-    # Formula functions resolve these names at call time.  Rebinding the two
-    # helpers keeps the existing GB/T formula bodies intact while eliminating
-    # their silent default-policy arithmetic inside a calculator invocation.
-    carbon_material._d = _declared_d
-    carbon_material._mul = _declared_mul
-
-    original = ORIGINAL_CALCULATE
-
-    @wraps(original)
-    def calculate_with_declared_context(self, input_value, *, calculated_at=None):
+    @wraps(calculate)
+    def wrapped(self, input_value, *, calculated_at=None):
         _assert_unit_policy_matches_calculator(self)
         with declared_numeric_profile(self.policy):
-            return original(self, input_value, calculated_at=calculated_at)
+            return calculate(self, input_value, calculated_at=calculated_at)
 
-    calculator.calculate = calculate_with_declared_context
-    setattr(calculator, _INSTALL_MARKER, True)
+    return wrapped
 
-    # N01C_ALGORITHM_VERSION identifies the historical Numeric adoption evidence.
-    # The current Domain Calculator declares its own effective algorithm version;
-    # installing an unchanged numeric guard must not overwrite later business versions.
+
+def install_declared_decimal_context() -> None:
+    """Compatibility entry point. The calculator now declares its guard directly."""
+
+
+def ORIGINAL_CALCULATE(calculator, input_value, *, calculated_at=None):
+    """Unwrapped historical entry point used by Numeric adoption conformance."""
+    from .carbon_material import CarbonMaterialCalculator
+    return CarbonMaterialCalculator.calculate.__wrapped__(calculator, input_value, calculated_at=calculated_at)
+
+
+def ORIGINAL_D(value):
+    return DecimalPolicy().parse(value)
+
+
+def ORIGINAL_MUL(*values):
+    policy = DecimalPolicy()
+    result = Decimal("1")
+    for value in values:
+        result = policy.multiply(result, value)
+    return result
 
 
 __all__ = [

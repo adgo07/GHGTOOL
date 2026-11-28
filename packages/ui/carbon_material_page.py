@@ -20,7 +20,7 @@ from packages.standards.carbon_material_input_policy import InputOrigin, paramet
 from collections.abc import Callable, Mapping
 from datetime import date, datetime, timezone
 from dataclasses import dataclass, fields as dataclass_fields, is_dataclass, replace
-from decimal import Decimal, InvalidOperation, ROUND_HALF_UP, localcontext
+from decimal import Decimal, InvalidOperation, localcontext
 from enum import Enum
 import hashlib
 import json
@@ -72,6 +72,8 @@ from packages.application.project_workspaces import (
     AccountingUnitType,
     AccountingUnitWorkspace,
     ProjectRecordAssociationError,
+    InputDraft,
+    ProjectWorkspaceConflictError,
     ProjectWorkspace,
     ProjectWorkspaceService,
 )
@@ -121,6 +123,7 @@ from packages.standards.carbon_material_normalization import (
     MaterialRole,
     normalize_material_inputs,
 )
+from packages.core.decimal_policy import DecimalPolicy
 from packages.core.models import AccountingPeriod, RecordStatus, ReviewStatus, ValueType
 from packages.core.parameter_resolution import (
     NATIONAL_ELECTRICITY_PARAMETER_ID,
@@ -136,6 +139,7 @@ from .carbon_material_fuel import _FuelRow
 from .carbon_material_legacy_state import legacy_fuel_type,legacy_fuel_path,legacy_carbon_basis
 from packages.standards.carbon_material_process_inputs import PROCESS_MATERIAL_ROLES as _PROCESS_MATERIAL_ROLES, PROCESS_MATERIAL_DEFAULT_CATEGORY_INDICES as _PROCESS_MATERIAL_DEFAULT_CATEGORY_INDICES, PROCESS_MATERIAL_DEFAULT_ROLE as _PROCESS_MATERIAL_DEFAULT_ROLE
 from .report_export import export_saved_record_report
+from .project_feedback import project_association_notice, workspace_revision_merged
 from .field_specs import SOURCE_LABELS, get_field_spec, ui_to_domain_value
 from .source_cards import SourceCard, SourceCardPresentationState, SourceToggleButton, SourceHeaderSwitch
 from .compact_choices import SegmentedChoiceControl
@@ -260,7 +264,7 @@ def _display_amount(value: Decimal, unit: str) -> str:
 
     amount = Decimal(str(value))
     if amount.is_zero():
-        amount = abs(amount)
+        amount = amount.copy_abs()
     return f"{_display_compact_decimal(amount)} {_display_unit(unit)}"
 
 
@@ -271,13 +275,14 @@ def _display_compact_decimal(value: Decimal) -> str:
     if amount.is_zero():
         return "0.00"
     places = max(2, -amount.adjusted() + 2)
+    policy = DecimalPolicy()
     if places > 12:
-        return f"{amount:.3E}"
-    with localcontext() as context:
-        context.prec = max(28, len(amount.as_tuple().digits) + places + 4)
-        rounded = amount.quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP)
+        with localcontext(policy.context()):
+            return f"{amount:.3E}"
+    rounded = policy.round_for_display(amount, places)
     if rounded.is_zero():
-        return f"{amount:.3E}"
+        with localcontext(policy.context()):
+            return f"{amount:.3E}"
     return f"{rounded:.2f}" if places == 2 else format(rounded, "f").rstrip("0").rstrip(".")
 
 class _ElectricityRow(QWidget):
@@ -686,6 +691,7 @@ class CarbonMaterialAccountingPage(BasePage):
         project_service: ProjectWorkspaceService | None = None,
         parent: QWidget | None = None,
         calculation_use_case: CarbonAccountingUseCase | None = None,
+        standard_version: str | None = None,
     ) -> None:
         super().__init__(AppRoute.NEW_ACCOUNTING, parent)
         self.catalog_service = catalog_service or CatalogQueryService.empty()
@@ -718,6 +724,7 @@ class CarbonMaterialAccountingPage(BasePage):
             )
         self.calculator = calculator
         self.standard_id = standard_id
+        self.standard_version = standard_version or getattr(calculator, 'standard_version', None) or STANDARD_VERSION
         self._calculation_index = 0
         self._latest_record_id: str | None = None
         self._latest_record = None
@@ -770,7 +777,9 @@ class CarbonMaterialAccountingPage(BasePage):
         self._validation_count_override: tuple[int, int] | None = None
         self._calculation_has_result = False
         self._stale_result_notice = False
-        self._workspace = project_service.new_workspace() if project_service is not None else ProjectWorkspaceService.new_workspace()
+        self._workspace = ProjectWorkspaceService.new_workspace(
+            standard_id=self.standard_id, standard_version=self.standard_version,
+        )
         self._active_unit_index = 0
         self._project_dirty = False
         self._restoring_workspace = False
@@ -1469,11 +1478,12 @@ class CarbonMaterialAccountingPage(BasePage):
         if self.project_service is not None:
             try:
                 workspaces = self.project_service.list_all()
-            except Exception as exc:
-                self._show_project_store_error("读取已保存项目", exc)
+            except Exception:
+                self._show_project_store_error("读取已保存项目")
                 workspaces = ()
             for workspace in workspaces:
-                self.saved_projects.addItem(workspace.name, workspace.project_id)
+                if workspace.standard_identity == self._workspace.standard_identity:
+                    self.saved_projects.addItem(workspace.name, workspace.project_id)
         index = self.saved_projects.findData(current_id)
         if index >= 0:
             self.saved_projects.setCurrentIndex(index)
@@ -1482,23 +1492,19 @@ class CarbonMaterialAccountingPage(BasePage):
         self.open_project_button.setEnabled(enabled)
         self.delete_project_button.setEnabled(enabled)
 
-    def _show_project_store_error(self, action: str, exc: Exception) -> None:
-        self.project_save_status.setText(
-            f"{action}失败；核算记录数据库未受影响。请检查项目数据文件后重试。"
-        )
-        QMessageBox.critical(
-            self,
-            "核算项目数据无法使用",
-            f"{action}失败。项目数据可能损坏、被占用或不可写；"
-            "既有核算记录没有被修改。\n\n"
-            f"详细信息：{exc}",
-        )
+    def _show_project_store_error(self, action: str) -> None:
+        _LOGGER.exception("Unable to access saved project data")
+        message = f"{action}失败。请检查项目数据文件是否可读写，然后重试。"
+        self.project_save_status.setText(message)
+        QMessageBox.critical(self, "核算项目数据无法使用", message)
 
     def _workspace_with_current_form(self) -> ProjectWorkspace:
+        state = self._capture_form_state()
         units = list(self._workspace.units)
         units[self._active_unit_index] = replace(
             units[self._active_unit_index],
-            form_state=self._capture_form_state(),
+            form_state=state,
+            portable_draft=self._capture_portable_draft(state),
         )
         return replace(
             self._workspace,
@@ -1519,8 +1525,8 @@ class CarbonMaterialAccountingPage(BasePage):
         persisted = self.project_service.get(self._workspace.project_id)
         if persisted is None:
             only_unit = replace(completed_unit, position=0)
-            return ProjectWorkspace(
-                project_id=self._workspace.project_id,
+            return replace(
+                self._workspace,
                 name=self.project_name.text().strip() or self._workspace.name,
                 active_unit_id=only_unit.unit_id,
                 units=(only_unit,),
@@ -1531,6 +1537,7 @@ class CarbonMaterialAccountingPage(BasePage):
                 units[index] = replace(
                     saved_unit,
                     form_state=completed_unit.form_state,
+                    portable_draft=completed_unit.portable_draft,
                     result_snapshot=completed_unit.result_snapshot,
                     record_ids=completed_unit.record_ids,
                     input_fingerprint=completed_unit.input_fingerprint,
@@ -1540,6 +1547,7 @@ class CarbonMaterialAccountingPage(BasePage):
             units.append(replace(completed_unit, position=len(units)))
         return replace(
             persisted,
+            revision=self._workspace.revision,
             active_unit_id=completed_unit.unit_id,
             units=tuple(units),
         )
@@ -1787,6 +1795,174 @@ class CarbonMaterialAccountingPage(BasePage):
                     "heat_source": source or "",
                 })
         self._restore_unified_energy_rows(migrated)
+
+    @staticmethod
+    def _draft_choice(data):
+        if isinstance(data, (tuple, list)):
+            return [CarbonMaterialAccountingPage._draft_choice(item) for item in data]
+        return getattr(data, "value", data)
+
+    def _draft_controls(self):
+        """Map business field paths to the current editor's controls."""
+        identity = {
+            "enterprise_name": self.enterprise_name,
+            "period_type": self.period_type,
+            "period_year": self.period_year,
+            "period_start": self.period_start,
+            "period_end": self.period_end,
+            "other_activity_present": self.other_activity_present,
+            "transport_present": self.transport_present,
+        }
+        external = {
+            "included": self.external_included,
+            "amount": self.external_amount,
+            "label": self.external_label,
+        }
+        for scope, controls in (
+            ("identity", identity),
+            ("source_status", self._source_statuses),
+            ("external", external),
+            ("reporting", self.reporting_fields),
+            ("activity_evidence", self.activity_evidence_fields),
+            ("factor_evidence", self.factor_evidence_fields),
+            ("activity_evidence_sources", self.activity_evidence_sources),
+            ("factor_evidence_sources", self.factor_evidence_sources),
+        ):
+            for key, control in controls.items():
+                yield (scope, key), control
+        for prefix, rows in self._process_rows.items():
+            for row in rows:
+                scope = ("process", prefix, str(row["instance_id"]))
+                for key, control in row.get("fields", {}).items():
+                    yield (*scope, "activity", key), control
+                for key, control in row.get("flags", {}).items():
+                    yield (*scope, "boundary", key), control
+                for key in ("instance_name", "reagent_name", "group_amount", "segment_start", "segment_end", "duration_unit"):
+                    if key in row:
+                        yield (*scope, "details", key), row[key]
+                for key, control in self._material_controls.get(row.get("controls_key"), {}).items():
+                    yield (*scope, "material_basis", key), control
+                for material in row.get("materials", ()):
+                    for key, control in material.items():
+                        yield (*scope, "material", str(material["line_id"]), key), control
+                for component in row.get("components", ()):
+                    for key, control in component.items():
+                        if key == "carbonate_type" or key.startswith("_"):
+                            continue
+                        yield (*scope, "component", str(component["component_id"]), key), control
+        for index, row in enumerate(self._output_electricity_rows):
+            for key, control in row.items():
+                yield ("exported_electricity", str(index), key), control
+        for prefix, rows in self._heat_rows.items():
+            for index, row in enumerate(rows):
+                for key, control in row.items():
+                    yield ("heat", prefix, str(index), key), control
+        for key, attribute in (
+            ("purchased_heat_factor", "heat_factor_selector"),
+            ("purchased_heat_selection_reason", "heat_factor_selection_reason"),
+            ("exported_heat_factor", "exported_heat_factor_selector"),
+            ("exported_heat_selection_reason", "exported_heat_factor_reason"),
+        ):
+            yield ("legacy_heat", key), getattr(self, attribute)
+
+    @staticmethod
+    def _draft_field_key(parts: tuple[str, ...]) -> str:
+        # Encode each component separately so user-defined IDs cannot create aliases.
+        return json.dumps(parts, ensure_ascii=False, separators=(",", ":"))
+
+    _PORTABLE_DRAFT_STRUCTURE = (
+        "external_state_recorded", "external_known_facts", "energy_rows", "process_instances",
+        "fgd_carbonate_texts", "fgd_carbonate_confirmations", "fgd_factor_provenance",
+        "fgd_ratio_modes", "fgd_legacy_amount_groups", "fgd_legacy_missing_reagent_names",
+        "exported_electricity_line_ids", "heat_line_ids", "heat_legacy_factor_overrides",
+        "material_execution_version", "material_source_drafts", "fgd_source_drafts",
+        "fgd_identities", "fume_execution_version", "fume_identities",
+    )
+
+    def _capture_portable_draft(self, state: dict[str, object]) -> InputDraft:
+        structure = {key: state[key] for key in self._PORTABLE_DRAFT_STRUCTURE if key in state}
+        old_fuel_choices = {"type", "path", "carbon_basis", "lhv_source", "carbon_source", "direct_carbon_source", "oxidation_source"}
+        structure["fuel_rows"] = [
+            {key: value for key, value in row.items() if key not in old_fuel_choices}
+            for row in state["fuel_rows"]
+        ]
+        structure["electricity_rows"] = [
+            {
+                "row_key": row.row_key,
+                "detail_id": row.detail_id.text(),
+                "amount": row.amount.text(),
+                "choices": {
+                    key: self._draft_choice(getattr(row, key).currentData())
+                    for key in ("acquisition", "attribute", "proof_type", "proof_status")
+                },
+            }
+            for row in self._electricity_rows
+        ]
+        values = {}
+        for parts, control in self._draft_controls():
+            if isinstance(control, QComboBox):
+                value = control.currentText() if control is self.enterprise_name else self._draft_choice(control.currentData())
+                if not (value is None or isinstance(value, (str, bool, int, list))):
+                    continue
+            elif isinstance(control, QLineEdit):
+                value = control.text()
+            elif isinstance(control, QCheckBox):
+                value = control.isChecked()
+            elif isinstance(control, QSpinBox):
+                value = control.value()
+            elif isinstance(control, QDateEdit):
+                value = control.date().toString("yyyy-MM-dd")
+            else:
+                continue
+            values[self._draft_field_key(parts)] = value
+        return InputDraft(1, {"structure": structure, "values": values})
+
+    def _restore_portable_values(self, values: dict[str, object]) -> None:
+        for parts, control in self._draft_controls():
+            key = self._draft_field_key(parts)
+            if key not in values:
+                continue
+            value = values[key]
+            if control is self.enterprise_name and isinstance(value, str):
+                control.setEditText(value)
+            elif isinstance(control, QComboBox):
+                for index in range(control.count()):
+                    if self._draft_choice(control.itemData(index)) == value:
+                        control.setCurrentIndex(index)
+                        break
+            elif isinstance(control, QLineEdit) and isinstance(value, str):
+                control.setText(value)
+            elif isinstance(control, QCheckBox) and isinstance(value, bool):
+                control.setChecked(value)
+            elif isinstance(control, QSpinBox) and type(value) is int:
+                control.setValue(value)
+            elif isinstance(control, QDateEdit) and isinstance(value, str):
+                date = QDate.fromString(value, "yyyy-MM-dd")
+                if date.isValid():
+                    control.setDate(date)
+
+    def _restore_saved_unit(self, unit: AccountingUnitWorkspace) -> None:
+        draft = unit.portable_draft
+        if draft is None:
+            self._restore_form_state(unit.form_state)
+            return
+        structure = draft.payload.get("structure")
+        values = draft.payload.get("values")
+        if draft.version != 1 or not isinstance(structure, dict) or not isinstance(values, dict):
+            raise ValueError("项目的未完成输入格式无效。")
+        state = {
+            key: unit.form_state[key] for key in (
+                "material_upgrade_original_state", "fgd_upgrade_original_state", "fume_upgrade_original_state",
+                "material_legacy_values_unresolved", "fgd_legacy_unresolved",
+                "reportDataDetailsToggle",
+            )
+            if key in unit.form_state
+        }
+        for key in (*self._PORTABLE_DRAFT_STRUCTURE, "fuel_rows", "electricity_rows"):
+            if key in structure:
+                state[key] = structure[key]
+        state.update(business_fingerprint_version=2, steam_input_version=2)
+        self._restore_form_state(state, portable_values=values)
 
     def _capture_form_state(self) -> dict[str, object]:
         values: dict[str, object] = {"external_state_recorded": self._external_state_recorded, "external_known_facts": dict(self._external_known_facts)}
@@ -2124,7 +2300,12 @@ class CarbonMaterialAccountingPage(BasePage):
                     self._refresh_fgd_ratio_control(component, field)
                     self._refresh_fgd_factor_reference(component)
 
-    def _restore_form_state(self, state: dict[str, object]) -> None:
+    def _restore_form_state(
+        self,
+        state: dict[str, object],
+        *,
+        portable_values: dict[str, object] | None = None,
+    ) -> None:
         self._fgd_legacy_unresolved = state.get("fgd_legacy_unresolved", {})
         self._material_execution_version = state.get("material_execution_version", "MATERIAL_V1")
         self._material_upgrade_original_state = state.get("material_upgrade_original_state")
@@ -2158,6 +2339,13 @@ class CarbonMaterialAccountingPage(BasePage):
                     (row.proof_type, "proof_type"),
                     (row.proof_status, "proof_status"),
                 ):
+                    choices = stored.get("choices")
+                    if isinstance(choices, dict) and key in choices:
+                        for index in range(combo.count()):
+                            if self._draft_choice(combo.itemData(index)) == choices[key]:
+                                combo.setCurrentIndex(index)
+                                break
+                        continue
                     index = stored.get(key)
                     if isinstance(index, int) and 0 <= index < combo.count():
                         combo.setCurrentIndex(index)
@@ -2293,7 +2481,9 @@ class CarbonMaterialAccountingPage(BasePage):
                 legacy_defaults = {
                     "lhv": "" if legacy_factor_map["lhv"] is None else str(legacy_factor_map["lhv"].value),
                     "carbon": "" if legacy_factor_map["carbon"] is None else str(legacy_factor_map["carbon"].value),
-                    "oxidation": "" if legacy_factor_map["oxidation"] is None else str(legacy_factor_map["oxidation"].value * Decimal("100")),
+                    "oxidation": "" if legacy_factor_map["oxidation"] is None else str(
+                        self.calculator.policy.multiply(legacy_factor_map["oxidation"].value, 100)
+                    ),
                 }
                 for key, combo in (("lhv", row.lhv_source), ("carbon", row.carbon_source), ("oxidation", row.oxidation_source)):
                     value = legacy_inputs[key]
@@ -2435,6 +2625,8 @@ class CarbonMaterialAccountingPage(BasePage):
         # A blank unit must not inherit controls from the previously active unit.
         apply_values(default_state)
         apply_values(state)
+        if portable_values is not None:
+            self._restore_portable_values(portable_values)
         c2_texts = state.get("fgd_carbonate_texts", default_state.get("fgd_carbonate_texts", {}))
         c2_confirmations = state.get("fgd_carbonate_confirmations", {})
         c2_provenance = state.get("fgd_factor_provenance", {})
@@ -2636,7 +2828,7 @@ class CarbonMaterialAccountingPage(BasePage):
         selected = self._workspace.units[index]
         self._active_unit_index = index
         self._workspace = replace(self._workspace, active_unit_id=selected.unit_id)
-        self._restore_form_state(selected.form_state)
+        self._restore_saved_unit(selected)
         self._project_dirty = True
         self.project_save_status.setText(f"项目有未保存的修改（当前单元：{selected.name}）。")
 
@@ -2658,7 +2850,7 @@ class CarbonMaterialAccountingPage(BasePage):
         )
         self._workspace = replace(self._workspace, active_unit_id=unit.unit_id, units=(*self._workspace.units, unit))
         self._refresh_unit_selector(unit.unit_id)
-        self._restore_form_state(unit.form_state)
+        self._restore_saved_unit(unit)
         for row in self._fuel_rows:
             self._refresh_fuel_row(row, initialize_defaults=True)
         self._project_dirty = True
@@ -2688,7 +2880,7 @@ class CarbonMaterialAccountingPage(BasePage):
         target = units[max(0, self._active_unit_index - 1)]
         self._workspace = replace(self._workspace, active_unit_id=target.unit_id, units=tuple(units))
         self._refresh_unit_selector(target.unit_id)
-        self._restore_form_state(target.form_state)
+        self._restore_saved_unit(target)
         self._project_dirty = True
         self.project_save_status.setText("项目有未保存的修改。历史核算记录未删除。")
 
@@ -2700,9 +2892,14 @@ class CarbonMaterialAccountingPage(BasePage):
         self._workspace = self._workspace_with_current_form()
         if self.project_service is not None:
             try:
-                self.project_service.save(self._workspace)
-            except Exception as exc:
-                QMessageBox.critical(self, "保存失败", f"项目未能保存：{exc}")
+                self._workspace = self.project_service.save(self._workspace)
+            except ProjectWorkspaceConflictError:
+                message = "项目已在其他位置更新或删除。请重新打开已保存版本后再修改，当前输入仍保留在此页面。"
+                self.project_save_status.setText(message)
+                QMessageBox.warning(self, "项目保存冲突", message)
+                return False
+            except Exception:
+                self._show_project_store_error("保存项目")
                 return False
         self._project_dirty = False
         self._input_dirty = False
@@ -2717,10 +2914,13 @@ class CarbonMaterialAccountingPage(BasePage):
         project_id = self.saved_projects.currentData()
         try:
             workspace = self.project_service.get(str(project_id)) if project_id else None
-        except Exception as exc:
-            self._show_project_store_error("打开项目", exc)
+        except Exception:
+            self._show_project_store_error("打开项目")
             return
         if workspace is None:
+            return
+        if workspace.standard_identity != self._workspace.standard_identity:
+            self.project_save_status.setText("所选项目使用另一核算标准或版本，请从首页打开。")
             return
         if self._project_dirty and not self._confirm_save_discard_cancel("打开其他项目"):
             return
@@ -2731,7 +2931,7 @@ class CarbonMaterialAccountingPage(BasePage):
         self.project_name.setText(workspace.name)
         self._active_unit_index = next(i for i, unit in enumerate(workspace.units) if unit.unit_id == workspace.active_unit_id)
         self._refresh_unit_selector(workspace.active_unit_id)
-        self._restore_form_state(workspace.units[self._active_unit_index].form_state)
+        self._restore_saved_unit(workspace.units[self._active_unit_index])
         self._refresh_enterprise_candidates()
         self._project_dirty = False
         self.project_save_status.setText("已打开已保存项目。")
@@ -2762,9 +2962,15 @@ class CarbonMaterialAccountingPage(BasePage):
         answer = QMessageBox.question(self, "删除项目", "删除所选项目及其未完成输入？既有核算记录和审计不会删除。", button_texts={QMessageBox.StandardButton.Yes: "删除"})
         if answer != QMessageBox.StandardButton.Yes:
             return
-        deleted = self.project_service.delete(str(project_id))
+        try:
+            deleted = self.project_service.delete(str(project_id))
+        except Exception:
+            self._show_project_store_error("删除项目")
+            return
         if deleted and str(project_id) == self._workspace.project_id:
-            self._workspace = self.project_service.new_workspace()
+            self._workspace = self.project_service.new_workspace(
+                standard_id=self.standard_id, standard_version=self.standard_version,
+            )
             self.project_name.setText(self._workspace.name)
             self._active_unit_index = 0
             self._refresh_unit_selector(self._workspace.active_unit_id)
@@ -4379,7 +4585,9 @@ class CarbonMaterialAccountingPage(BasePage):
         default_values = {
             "lhv": "" if lhv_factor is None else str(lhv_factor.value),
             "carbon": "" if carbon_factor is None else str(carbon_factor.value),
-            "oxidation": "" if oxidation_factor is None else str(oxidation_factor.value * Decimal("100")),
+            "oxidation": "" if oxidation_factor is None else str(
+                self.calculator.policy.multiply(oxidation_factor.value, 100)
+            ),
         }
         modes = {
             "lhv": self._fuel_source_mode(row, "lhv"),
@@ -5526,7 +5734,7 @@ class CarbonMaterialAccountingPage(BasePage):
     def _set_fgd_ratio_default(self, component: dict[str, object], field: str) -> None:
         result = self._fgd_resolution(component, field)
         factor = result.factor
-        default_text = format(Decimal(str(factor.value)) * Decimal("100"), "f") if factor is not None else ""
+        default_text = format(self.calculator.policy.multiply(factor.value, 100), "f") if factor is not None else ""
         if "." in default_text:
             default_text = default_text.rstrip("0").rstrip(".")
         mode_combo = component.get(f"{field}_source")
@@ -7881,8 +8089,8 @@ class CarbonMaterialAccountingPage(BasePage):
                         if factor is not None and raw is not None:
                             current_default = Decimal(str(factor.value))
                             if Decimal(str(raw)) != current_default:
-                                shown_value = Decimal(str(raw)) * Decimal("100")
-                                current_shown_value = current_default * Decimal("100")
+                                shown_value = self.calculator.policy.multiply(Decimal(str(raw)), 100)
+                                current_shown_value = self.calculator.policy.multiply(current_default, 100)
                                 label = "碳酸盐含量" if field == "i" else "转化率"
                                 raise DomainValidationError(
                                     f"脱硫剂{label}标准缺省保存值 {shown_value}% 与当前目录值 "
@@ -8090,10 +8298,14 @@ class CarbonMaterialAccountingPage(BasePage):
             self._electricity("enterprise.current", self._period())
         except (DomainValidationError, InvalidOperation, ValueError) as exc:
             self._electricity_resolution_states.clear()
+            message = (
+                self._sanitize_business_message(str(exc)) if isinstance(exc, DomainValidationError)
+                else "请核对电量、核算期间及因子选项。"
+            )
             for row in self._energy_family_rows.get("electricity", ()):
                 if row.kind.currentData() == "purchased_electricity" and row.attribute.currentData() != "SELF_CONSUMED_EXCLUDED" and row.amount.text().strip():
                     self._electricity_resolution_states[row.line_id.text().strip()] = "ERROR"
-                    row.status.setText(f"电力因子：需要处理 · {exc}")
+                    row.status.setText(f"电力因子：需要处理 · {message}")
             self._refresh_source_cards()
 
     def _render_electricity_parameter_states(self, details: tuple[ElectricityConsumptionDetail, ...]) -> None:
@@ -8119,11 +8331,15 @@ class CarbonMaterialAccountingPage(BasePage):
                 snapshot_at=datetime.now(timezone.utc),
             )
         except (DomainValidationError, InvalidOperation, KeyError, ValueError) as exc:
+            message = (
+                self._sanitize_business_message(str(exc)) if isinstance(exc, DomainValidationError)
+                else "请检查因子选项后重试。"
+            )
             for detail in details:
                 row = energy_rows.get(detail.detail_id)
                 self._electricity_resolution_states[detail.detail_id] = "ERROR"
                 if row is not None:
-                    row.status.setText(f"电力因子：暂未确定 · {exc}")
+                    row.status.setText(f"电力因子：暂未确定 · {message}")
             return
         for resolution in resolutions:
             detail_id = resolution.detail.detail_id
@@ -8935,14 +9151,18 @@ class CarbonMaterialAccountingPage(BasePage):
             outcome = self.calculation_use_case.calculate(self._input())
         except RecordPersistenceError as exc:
             _LOGGER.exception("Formal carbon-accounting record persistence failed: %s", exc)
-            self._show_formal_calculation_error(f"未能保存核算记录：{exc}")
+            self._show_formal_calculation_error("无法写入核算记录。请检查记录数据位置是否可写后重试。")
             return
         except (DomainValidationError, InvalidOperation, ValueError) as exc:
             raw_message = str(exc)
             _LOGGER.error("Carbon-material calculation input validation failed: %s", raw_message)
+            message = (
+                self._sanitize_business_message(raw_message) if isinstance(exc, DomainValidationError)
+                else "核算输入格式无效。请检查核算期间和已录入的数值。"
+            )
             root = self._validation_root("必须修正")
             source = self._validation_child(root, "核算信息", ("source", "general"))
-            source.addChild(QTreeWidgetItem([self._sanitize_business_message(raw_message)]))
+            source.addChild(QTreeWidgetItem([message]))
             self._update_validation_root_labels()
             self.validation_list.expandAll()
             self.quality_card.setVisible(True)
@@ -9093,12 +9313,12 @@ class CarbonMaterialAccountingPage(BasePage):
                 "calculation_fingerprint": calculation_fingerprint,
                 "reporting_fingerprint": reporting_fingerprint,
             }
+            self._workspace = ProjectWorkspaceService.with_record_link(
+                self._workspace, active.unit_id, outcome.record.record_id,
+                result_snapshot=result_snapshot, input_fingerprint=fingerprint,
+            )
             updated_unit = replace(
-                active,
-                form_state=state,
-                result_snapshot=result_snapshot,
-                record_ids=(*active.record_ids, outcome.record.record_id),
-                input_fingerprint=fingerprint,
+                self._unit(), form_state=state, portable_draft=self._capture_portable_draft(state),
             )
             units = list(self._workspace.units)
             units[self._active_unit_index] = updated_unit
@@ -9108,38 +9328,27 @@ class CarbonMaterialAccountingPage(BasePage):
             if self.project_service is not None:
                 try:
                     association_workspace = self._workspace_for_record_link(updated_unit)
-                    self.project_service.save_after_record(
-                        association_workspace,
-                        outcome.record.record_id,
+                    persisted = self.project_service.save_after_record(
+                        association_workspace, outcome.record.record_id,
                     )
-                except Exception as exc:
-                    if isinstance(exc, ProjectRecordAssociationError):
-                        if exc.association_saved:
-                            status = "核算记录已生成并关联到项目，但恢复标记未能清理，待再次检查。"
-                            recovery_detail = "项目关联已经保存，但恢复标记清理失败；标记仍待恢复流程处理。"
-                        elif exc.recovery_pending:
-                            status = "核算记录已生成；项目关联未保存，但恢复标记已保存，可重新打开软件继续恢复。"
-                            recovery_detail = "项目关联尚未保存，恢复标记已经写入；重新打开软件可继续恢复。"
-                        else:
-                            status = "核算记录已生成；项目关联未保存，恢复标记未写入。请点击“保存项目”保存当前关联。"
-                            recovery_detail = "项目关联尚未保存，恢复标记写入失败；请点击“保存项目”保存当前关联。"
-                    else:
-                        status = "核算记录已生成，但项目关联处理失败；请查看详情并核对项目保存状态。"
-                        recovery_detail = "无法确认项目恢复标记状态；请核对项目保存状态。"
+                except Exception as error:
+                    _LOGGER.exception("Unable to complete project association for a saved record")
+                    status, guidance = project_association_notice(error, editor_can_save=True)
+                    if isinstance(error, ProjectRecordAssociationError) and error.persisted_workspace is not None:
+                        if self._adopt_project_link_revision(error.persisted_workspace):
+                            guidance += "项目已在其他位置更新，请重新打开已保存版本后再修改。"
                     self.project_save_status.setText(status)
-                    QMessageBox.critical(
-                        self,
-                        "核算记录关联失败",
-                        "成功核算记录已经安全保存在记录库中，不会撤销或删除。"
-                        f"{recovery_detail}\n\n"
-                        f"详细信息：{exc}",
-                    )
+                    QMessageBox.critical(self, "核算记录关联失败", f"{status}\n\n{guidance}")
                 else:
-                    self._project_dirty = association_workspace != self._workspace
-                    self.project_save_status.setText(
-                        "核算记录已生成并关联到当前核算单元。"
-                        + ("其他未保存的项目修改仍需点击“保存项目”。" if self._project_dirty else "")
-                    )
+                    if self._adopt_project_link_revision(persisted):
+                        self.project_save_status.setText(
+                            "核算记录已生成并关联到当前核算单元。项目已在其他位置更新，请重新打开已保存版本后再修改。"
+                        )
+                    else:
+                        self.project_save_status.setText(
+                            "核算记录已生成并关联到当前核算单元。"
+                            + ("其他未保存的项目修改仍需点击“保存项目”。" if self._project_dirty else "")
+                        )
                     self._refresh_saved_projects()
             else:
                 self.project_save_status.setText("核算记录已生成；当前项目未配置持久化服务。")
@@ -9147,6 +9356,14 @@ class CarbonMaterialAccountingPage(BasePage):
         QTimer.singleShot(0, self, lambda: self._scroll_to_widget(self.result_card))
         self._refresh_live_feedback()
         self._schedule_layout_refresh()
+
+    def _adopt_project_link_revision(self, persisted: ProjectWorkspace) -> bool:
+        """Keep local edits and accept the new revision only when no merge was needed."""
+        if workspace_revision_merged(self._workspace, persisted):
+            return True
+        self._project_dirty = persisted != self._workspace
+        self._workspace = replace(self._workspace, revision=persisted.revision)
+        return False
 
     def _show_formal_calculation_error(self, message: str) -> None:
         """Show a workflow or persistence failure without presenting a result."""

@@ -11,13 +11,13 @@ from PySide6.QtGui import QCloseEvent, QFont
 from PySide6.QtWidgets import QApplication, QMainWindow
 
 from packages.application import (
-    CarbonAccountingUseCase,
     resolve_formal_record_repository,
     CatalogQueryService,
     ProjectWorkspaceService,
 )
 from packages.persistence.catalog_queries_factory import create_catalog_query_service
-from packages.application.standard_registry import StandardRuntime
+from packages.application.formal_accounting import FormalCalculation
+from packages.application.standard_registry import StandardRegistry, StandardRuntime, default_standard_registry
 from packages.core.repositories import RecordRepository
 from packages.persistence import (
     MigrationError,
@@ -59,8 +59,10 @@ def create_main_window(
     catalog_service: CatalogQueryService | None = None,
     record_repository: RecordRepository | None = None,
     project_service: ProjectWorkspaceService | None = None,
-    calculation_use_case: CarbonAccountingUseCase | None = None,
+    calculation_use_case: FormalCalculation | None = None,
     export_location_service: ExportLocationService | None = None,
+    *,
+    standard_registry: StandardRegistry | None = None,
 ) -> QMainWindow:
     """Create the desktop shell and compose its formal calculation workflow."""
 
@@ -68,8 +70,12 @@ def create_main_window(
     if application is not None:
         initialize_chinese(application)
     app_config = config or AppConfig()
+    registry = standard_registry
+    if registry is None and project_service is not None:
+        registry = getattr(getattr(project_service, "repository", None), "standard_registry", None)
+    registry = registry or default_standard_registry()
     catalog = catalog_service or create_catalog_query_service(
-        app_config.resolved_catalog_database()
+        app_config.resolved_catalog_database(), standard_registry=registry
     )
     records = resolve_formal_record_repository(calculation_use_case, record_repository)
     if records is None:
@@ -78,7 +84,7 @@ def create_main_window(
             app_version=app_config.app_version,
         )
 
-    runtime = StandardRuntime(catalog, records, calculation_use_case)
+    runtime = StandardRuntime(catalog, records, calculation_use_case, registry=registry)
 
     window = CarbonAccountingMainWindow()
     window.setObjectName("mainWindow")
@@ -118,6 +124,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         return 1
     report_chinese_failure(application, logger)
+    registry = default_standard_registry()
     try:
         record_repository = SQLiteRecordRepository(
             config.resolved_records_database(),
@@ -133,8 +140,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         QMessageBox.critical(
             None,
             "核算记录数据无法打开",
-            "核算记录数据库无法创建或安全迁移。请检查记录数据文件后重试。\n\n"
-            f"详细信息：{exc}",
+            "核算记录数据库无法创建或安全迁移。请检查记录数据文件后重试。",
         )
         logger.close()
         return 1
@@ -142,6 +148,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         project_service = ProjectWorkspaceService(
             SQLiteProjectWorkspaceRepository(
                 config.resolved_projects_database(),
+                standard_registry=registry,
                 app_version=config.app_version,
             )
         )
@@ -155,8 +162,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         QMessageBox.critical(
             None,
             "核算项目数据无法打开",
-            "项目数据文件无法创建或安全迁移。核算记录数据库未被修改。\n\n"
-            f"详细信息：{exc}",
+            "项目数据文件无法创建或安全迁移。核算记录数据库未被修改。请检查项目数据文件后重试。",
         )
         logger.close()
         return 1
@@ -182,6 +188,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         export_location_service = ExportLocationService()
     window = create_main_window(
         config,
+        standard_registry=registry,
         record_repository=record_repository,
         project_service=project_service,
         export_location_service=export_location_service,

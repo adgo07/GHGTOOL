@@ -1,6 +1,8 @@
 """只读同Record冻结软件补充；不提供求和、求值或目录查询入口。"""
 from collections.abc import Mapping
-from decimal import Decimal, localcontext, ROUND_HALF_UP
+from decimal import Decimal, localcontext
+
+from packages.core.decimal_policy import DecimalPolicy
 
 
 def _number(value):
@@ -8,11 +10,11 @@ def _number(value):
     try:
         number=Decimal(str(value))
         if not number.is_finite():return '历史未记录'
-        with localcontext() as context:
-            context.prec=max(50,len(number.as_tuple().digits)+16);context.rounding=ROUND_HALF_UP
+        policy = DecimalPolicy()
+        with localcontext(policy.context()):
             if number.adjusted() >= 15:
                 return format(number,'.2E')
-            display=format(number.quantize(Decimal('.01')),'f')
+            display = policy.format_for_display(number)
             return format(number,'.2E') if number and Decimal(display)==0 else display
     except (ValueError,ArithmeticError):return '历史未记录'
 

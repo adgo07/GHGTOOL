@@ -47,8 +47,7 @@ def _display_number(value):
         return text
     displayed=_display_amount(number)
     if number != 0 and Decimal(displayed)==0:
-        with localcontext() as context:
-            context.rounding=ROUND_HALF_UP
+        with localcontext(DecimalPolicy().context()):
             return format(number,'.2E')
     return displayed
 

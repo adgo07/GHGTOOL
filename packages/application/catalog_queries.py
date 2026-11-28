@@ -10,6 +10,7 @@ from enum import Enum
 import hashlib
 import json
 
+from .standard_registry import StandardRegistry, default_standard_registry
 from packages.core.models import OfficialStatus, ParameterType, ReviewStatus, SourceType, ValueType
 from packages.standards.catalog import (
     CatalogRepository,
@@ -130,7 +131,14 @@ def value_category_for(factor: FactorCatalogRecord) -> CatalogValueCategory:
 class CatalogQueryService:
     """Application service that exposes read-only, user-oriented catalog queries."""
 
-    def __init__(self, repository: CatalogRepository, *, as_of: date | None = None) -> None:
+    def __init__(
+        self,
+        repository: CatalogRepository,
+        *,
+        as_of: date | None = None,
+        standard_registry: StandardRegistry | None = None,
+    ) -> None:
+        self._standard_registry = standard_registry
         self._repository = repository
         self._as_of = as_of or date.today()
 
@@ -458,8 +466,8 @@ class CatalogQueryService:
             return None
         source = next((item for item in self._repository.list_sources() if item.source_id == table.source_id), None)
         source_label = source.document_no if source else "标准资料"
-        from .standard_registry import default_standard_registry
-        reference_view = default_standard_registry().reference_view(table, source_label)
+        registry = self._standard_registry or default_standard_registry()
+        reference_view = registry.reference_view(table, source_label)
         if reference_view is not None:
             return reference_view
         if table.provider_id == "CANONICAL_CONVERSION_RULES":

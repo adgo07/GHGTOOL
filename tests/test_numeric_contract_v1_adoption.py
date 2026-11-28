@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timezone
-from decimal import Decimal, ROUND_HALF_EVEN, ROUND_HALF_UP, localcontext
+from decimal import Clamped, Decimal, Inexact, ROUND_HALF_EVEN, ROUND_HALF_UP, Rounded, Subnormal, localcontext
 import json
 from pathlib import Path
 import unittest
@@ -143,6 +143,32 @@ class NumericContractV1AdoptionTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(DomainValidationError, "numeric profile mismatch"):
             calculator.calculate(_fuel_only_input(), calculated_at=SNAPSHOT_AT)
+
+    def test_formal_record_is_independent_of_ambient_traps_and_exponents(self) -> None:
+        value = _fuel_only_input()
+        formal = CarbonAccountingUseCase(CarbonMaterialCalculator(), InMemoryRecordRepository())
+        expected = formal.calculate(value, calculated_at=SNAPSHOT_AT)
+        for prior_inexact in (False, True):
+            with localcontext() as ambient:
+                ambient.prec = 2
+                ambient.rounding = ROUND_HALF_EVEN
+                ambient.Emin = -2
+                ambient.Emax = 2
+                ambient.capitals = 0
+                ambient.clamp = 1
+                for signal in (Inexact, Rounded, Subnormal, Clamped):
+                    ambient.traps[signal] = True
+                ambient.clear_flags()
+                ambient.flags[Inexact] = prior_inexact
+                initial_flags = ambient.flags.copy()
+                observed = formal.calculate(value, calculated_at=SNAPSHOT_AT)
+                self.assertEqual(DecimalPolicy().multiply("1E+60", "2"), Decimal("2E+60"))
+                self.assertEqual(DecimalPolicy().divide("1E-60", "2"), Decimal("5E-61"))
+                self.assertEqual(ambient.flags, initial_flags)
+
+            self.assertIsNotNone(observed.record)
+            self.assertEqual(observed.result, expected.result)
+            self.assertEqual(observed.evidence, expected.evidence)
 
     def test_exact_business_comparison_and_display_separation_remain_intact(self) -> None:
         vector = next(

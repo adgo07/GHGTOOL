@@ -14,6 +14,10 @@ from packages.application import (
     ProjectWorkspace,
     ProjectWorkspaceService,
 )
+from packages.application.project_workspaces import (
+    ProjectRecordAssociationError,
+    ProjectWorkspaceConflictError,
+)
 from packages.persistence import (
     MigrationError,
     ProjectWorkspaceRepositoryError,
@@ -23,6 +27,59 @@ from packages.persistence import (
 
 
 class ProjectWorkspacePersistenceTests(unittest.TestCase):
+    def test_stale_project_save_cannot_remove_new_record_association(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "projects.sqlite"
+            service = ProjectWorkspaceService(SQLiteProjectWorkspaceRepository(database))
+            other = ProjectWorkspaceService(SQLiteProjectWorkspaceRepository(database))
+            initial = service.save(service.new_workspace("原项目"))
+            stale = other.get(initial.project_id)
+            assert stale is not None
+
+            updated_unit = replace(initial.units[0], form_state={"input": "fresh"})
+            linked = service.with_record_link(
+                replace(initial, units=(updated_unit,)), initial.active_unit_id, "record.first",
+                result_snapshot={"record_id": "record.first"}, input_fingerprint="first",
+            )
+            current = service.save_after_record(linked, "record.first")
+            self.assertEqual(current.revision, initial.revision + 1)
+            self.assertEqual(current.units[0].form_state, {"input": "fresh"})
+
+            with self.assertRaises(ProjectWorkspaceConflictError):
+                other.save(replace(stale, name="过期改名"))
+            reloaded = other.get(initial.project_id)
+            assert reloaded is not None
+            renamed = other.save(replace(reloaded, name="重新打开后改名"))
+            self.assertEqual(renamed.units[0].record_ids, ("record.first",))
+
+            stale_link = service.with_record_link(
+                stale, stale.active_unit_id, "record.second",
+                result_snapshot={"record_id": "record.second"}, input_fingerprint="second",
+            )
+            merged = service.save_after_record(stale_link, "record.second")
+            self.assertEqual(merged.name, renamed.name)
+            self.assertEqual(merged.units[0].record_ids, ("record.first", "record.second"))
+            self.assertEqual(merged.units[0].form_state, {"input": "fresh"})
+            self.assertEqual(merged.units[0].result_snapshot, {"record_id": "record.second"})
+            self.assertEqual(merged.revision, renamed.revision + 1)
+
+    def test_stale_association_cannot_restore_deleted_project(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "projects.sqlite"
+            service = ProjectWorkspaceService(SQLiteProjectWorkspaceRepository(database))
+            initial = service.save(service.new_workspace())
+            self.assertTrue(service.delete(initial.project_id))
+            linked = service.with_record_link(
+                initial, initial.active_unit_id, "record.kept",
+                result_snapshot={"record_id": "record.kept"}, input_fingerprint="kept",
+            )
+            with self.assertRaises(ProjectRecordAssociationError) as failure:
+                service.save_after_record(linked, "record.kept")
+            self.assertTrue(failure.exception.recovery_pending)
+            self.assertFalse(failure.exception.association_saved)
+            self.assertTrue(failure.exception.target_unavailable)
+            self.assertIsNone(SQLiteProjectWorkspaceRepository(database).get(initial.project_id))
+
     def test_project_updated_at_query_is_read_only_and_returns_aware_utc(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "projects.sqlite"
@@ -179,13 +236,13 @@ class ProjectWorkspacePersistenceTests(unittest.TestCase):
                 input_fingerprint="fingerprint.recover",
             )
             workspace = replace(initial, units=(unit,))
-            original_save = repository.save
-            repository.save = lambda _workspace: (_ for _ in ()).throw(  # type: ignore[method-assign]
+            original_save = repository._save
+            repository._save = lambda _workspace, **_options: (_ for _ in ()).throw(  # type: ignore[method-assign]
                 ProjectWorkspaceRepositoryError("simulated project write failure")
             )
             with self.assertRaisesRegex(ProjectWorkspaceRepositoryError, "queued for recovery"):
                 repository.save_after_record(workspace, "record.recover")
-            repository.save = original_save  # type: ignore[method-assign]
+            repository._save = original_save  # type: ignore[method-assign]
 
             connection = sqlite3.connect(database)
             try:
@@ -227,6 +284,8 @@ class ProjectWorkspacePersistenceTests(unittest.TestCase):
             with self.assertRaisesRegex(ProjectWorkspaceRepositoryError, "clear failure"):
                 repository.save_after_record(linked, "record.clear")
             repository._clear_pending_link = original_clear  # type: ignore[method-assign]
+            linked = repository.get(initial.project_id)
+            assert linked is not None
 
             newer_unit = replace(
                 linked_unit,
@@ -257,7 +316,7 @@ class ProjectWorkspacePersistenceTests(unittest.TestCase):
             database = Path(directory) / "projects.sqlite"
             repository = SQLiteProjectWorkspaceRepository(database)
             initial = ProjectWorkspaceService.new_workspace("original")
-            repository.save(initial)
+            initial = repository.save(initial)
             pending_unit = replace(
                 initial.units[0],
                 form_state={"enterprise_name": "calculated input"},
@@ -266,13 +325,13 @@ class ProjectWorkspacePersistenceTests(unittest.TestCase):
                 input_fingerprint="fingerprint.merge",
             )
             pending = replace(initial, units=(pending_unit,))
-            original_save = repository.save
-            repository.save = lambda _workspace: (_ for _ in ()).throw(  # type: ignore[method-assign]
+            original_save = repository._save
+            repository._save = lambda _workspace, **_options: (_ for _ in ()).throw(  # type: ignore[method-assign]
                 ProjectWorkspaceRepositoryError("simulated project write failure")
             )
             with self.assertRaisesRegex(ProjectWorkspaceRepositoryError, "queued for recovery"):
                 repository.save_after_record(pending, "record.merge")
-            repository.save = original_save  # type: ignore[method-assign]
+            repository._save = original_save  # type: ignore[method-assign]
 
             newer_unit = replace(
                 initial.units[0],
@@ -304,7 +363,7 @@ class ProjectWorkspacePersistenceTests(unittest.TestCase):
             database = Path(directory) / "projects.sqlite"
             repository = SQLiteProjectWorkspaceRepository(database)
             initial = ProjectWorkspaceService.new_workspace("original")
-            repository.save(initial)
+            initial = repository.save(initial)
             pending_unit = replace(
                 initial.units[0],
                 result_snapshot={"record_id": "record.pending", "total": "2"},
@@ -312,13 +371,13 @@ class ProjectWorkspacePersistenceTests(unittest.TestCase):
                 input_fingerprint="fingerprint.pending",
             )
             pending = replace(initial, units=(pending_unit,))
-            original_save = repository.save
-            repository.save = lambda _workspace: (_ for _ in ()).throw(  # type: ignore[method-assign]
+            original_save = repository._save
+            repository._save = lambda _workspace, **_options: (_ for _ in ()).throw(  # type: ignore[method-assign]
                 ProjectWorkspaceRepositoryError("simulated project write failure")
             )
             with self.assertRaisesRegex(ProjectWorkspaceRepositoryError, "queued for recovery"):
                 repository.save_after_record(pending, "record.pending")
-            repository.save = original_save  # type: ignore[method-assign]
+            repository._save = original_save  # type: ignore[method-assign]
 
             later_result = {"record_id": "record.later", "total": "3"}
             later_unit = replace(

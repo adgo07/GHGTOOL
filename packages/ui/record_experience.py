@@ -1,14 +1,15 @@
-"""Read-only, snapshot-backed presentation helpers for RS02 record views."""
+"""Snapshot-backed business explanations for the carbon-material standard."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping
-from decimal import Decimal, InvalidOperation, ROUND_HALF_UP, localcontext
+from decimal import Decimal, InvalidOperation, localcontext
 from enum import Enum
 import re
 from typing import Any
 
-from packages.core.models import AccountingRecord, PeriodType, RecordStatus
+from packages.core.decimal_policy import DecimalPolicy
+from packages.core.models import AccountingRecord, PeriodType
 from packages.standards.carbon_material import (
     SOURCE_BAKING,
     SOURCE_CALCINATION,
@@ -23,7 +24,6 @@ from packages.standards.carbon_material import (
 )
 
 
-STANDARD_LABELS = {"gbt_32151_34_2024": "GB/T 32151.34—2024"}
 SOURCE_LABELS = {
     SOURCE_FUEL: "化石燃料燃烧",
     SOURCE_CALCINATION: "原料煅烧",
@@ -51,11 +51,6 @@ SELECTION_LABELS = {
     "MANUAL_OVERRIDE": "人工指定", "INTERPOLATED": "插值结果", "DERIVED": "推导值",
 }
 PERIOD_LABELS = {PeriodType.ANNUAL: "年度", PeriodType.MONTHLY: "月度", PeriodType.CUSTOM: "自定义期间"}
-STATUS_LABELS = {
-    RecordStatus.COMPLETED: "已完成",
-    RecordStatus.COMPLETED_WITH_WARNINGS: "已完成（含提醒）",
-}
-
 REPORT_FIELD_LABELS = {
     "activity": "活动数据", "path": "计量路径", "lower_heating_value": "低位发热量", "carbon_content": "单位热值含碳量/含碳量",
     "oxidation_rate": "碳氧化率", "gc": "待煅烧原料总量", "wfc": "原料固定碳含量",
@@ -85,23 +80,17 @@ INSTANCE_FIELDS = {
 }
 
 
-class SnapshotState(str, Enum):
-    PRESENT = "PRESENT"
-    EMPTY = "EMPTY"
-    LEGACY = "LEGACY"
-    CORRUPT = "CORRUPT"
-
-
-SNAPSHOT_STATE_LABELS = {
-    SnapshotState.PRESENT: "已保存",
-    SnapshotState.EMPTY: "本次未填写 / 未记录。",
-    SnapshotState.LEGACY: "该历史记录生成时尚未保存此信息。",
-    SnapshotState.CORRUPT: "无法读取该历史信息。",
-}
-
-
-def standard_label(standard_id: str) -> str:
-    return STANDARD_LABELS.get(standard_id, "标准名称未记录")
+from packages.ui.record_presentation import (
+    SNAPSHOT_STATE_LABELS,
+    SnapshotState,
+    _has_content,
+    build_record_report_model,
+    format_amount,
+    snapshot_state,
+    snapshot_state_text,
+    standard_label,
+    status_label,
+)
 
 
 def period_label(record: AccountingRecord) -> str:
@@ -111,56 +100,6 @@ def period_label(record: AccountingRecord) -> str:
     if period.period_type is PeriodType.MONTHLY:
         return f"{period.start.year}年{period.start.month:02d}月"
     return f"自定义期间 {period.start.isoformat()} 至 {period.end.isoformat()}"
-
-
-def status_label(status: RecordStatus) -> str:
-    return STATUS_LABELS.get(status, "已完成")
-
-
-def format_amount(value: object, unit: str = "tCO₂") -> str:
-    unit = {"tCO2": "tCO₂"}.get(unit, unit)
-    if value is None:
-        return "历史记录未保存该分项"
-    try:
-        amount = Decimal(str(value))
-        places = 2 if amount.is_zero() else max(2, -amount.adjusted() + 2)
-        if places > 12:
-            number = f"{amount:.3E}"
-        else:
-            with localcontext() as context:
-                context.prec = max(28, len(amount.as_tuple().digits) + places + 4)
-                shown = amount.quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP)
-            number = f"{shown:,.2f}" if places == 2 else f"{shown:,.{places}f}".rstrip("0").rstrip(".")
-    except (InvalidOperation, ValueError):
-        number = str(value)
-    return f"{number} {unit}".strip()
-
-
-def _has_content(value: object, *, omit: frozenset[str] = frozenset()) -> bool:
-    if value is None or value == "" or value == [] or value == {}:
-        return False
-    if isinstance(value, Mapping):
-        return any(_has_content(item, omit=omit) for key, item in value.items() if str(key) not in omit)
-    if isinstance(value, (list, tuple)):
-        return any(_has_content(item, omit=omit) for item in value)
-    return True
-
-
-def snapshot_state(value: object, schema_available: bool, *, read_error: bool = False) -> SnapshotState:
-    if read_error:
-        return SnapshotState.CORRUPT
-    if value is None:
-        return SnapshotState.EMPTY if schema_available else SnapshotState.LEGACY
-    if not isinstance(value, Mapping):
-        return SnapshotState.CORRUPT
-    if not _has_content(value):
-        return SnapshotState.EMPTY if schema_available else SnapshotState.LEGACY
-    return SnapshotState.PRESENT
-
-
-def snapshot_state_text(value: object, schema_available: bool, *, read_error: bool = False) -> str:
-    state = snapshot_state(value, schema_available, read_error=read_error)
-    return SNAPSHOT_STATE_LABELS[state]
 
 
 def _plain_value(value: object, evidence_names: Mapping[str, str] | None = None) -> str:
@@ -239,11 +178,6 @@ def _trace_steps(trace: object) -> tuple[Mapping[str, Any], ...]:
         return ()
     steps = trace.get("formula_steps", ())
     return tuple(step for step in steps if isinstance(step, Mapping)) if isinstance(steps, (tuple, list)) else ()
-
-
-def build_record_report_model(record,raw,trace,reporting, *, provenance=None,qualification=None):
-    from packages.application.reporting import build_report_model
-    return build_report_model(record,raw,trace,provenance or {},reporting,qualification or {},snapshot_schema_version=1 if isinstance(raw,Mapping) else 0)
 
 
 def build_report_view(record: AccountingRecord,raw: object,trace: object,reporting: object) -> str:

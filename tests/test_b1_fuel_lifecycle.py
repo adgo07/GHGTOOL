@@ -1,7 +1,7 @@
 """Fuel-only canonical/project/record/Word chain, with independent arithmetic."""
 from dataclasses import asdict, replace
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, Inexact, localcontext
 from io import BytesIO
 import tempfile
 from pathlib import Path
@@ -95,6 +95,24 @@ class FuelLifecycleTests(unittest.TestCase):
                 self.assertTrue(outcome.successful, outcome.problems)
                 self.assertEqual(outcome.result.total_amount, Decimal("10.78000000000000000000000000000000000000"))
                 self.assertIs(outcome.input.fuel_inputs[0].carbon_content.source_kind, ParameterSourceKind.CALCULATED)
+
+    def test_large_frozen_result_builds_and_renders_word_report(self):
+        value = fuel_input()
+        value = replace(value, fuel_inputs=(replace(value.fuel_inputs[0], activity="1e60"),))
+        outcome = self.formal.calculate(value)
+        self.assertTrue(outcome.successful, outcome.problems)
+        record = outcome.record
+        before = asdict(record)
+        with localcontext() as ambient:
+            ambient.Emax = 2
+            ambient.traps[Inexact] = True
+            report = build_saved_record_report(self.records, record)
+            document = Document(BytesIO(render_report_docx(report)))
+        self.assertIn(
+            format(record.calculation_result.total_amount, ".2f"),
+            "\n".join(cell.text for table in document.tables for row in table.rows for cell in row.cells),
+        )
+        self.assertEqual(asdict(self.records.get(record.record_id)), before)
 
     def test_illegal_fch_and_missing_measured_input_write_no_record(self):
         for value in (fuel_input(kind=ParameterSourceKind.CALCULATED),

@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from packages.application.standard_registry import StandardRegistry
 from packages.application.reporting import ReportModel, build_saved_record_report
 from packages.core.models import AccountingRecord
 from packages.core.repositories import RecordRepository
@@ -143,6 +144,7 @@ def export_saved_record_report(
     file_dialog: FileDialog | None = None,
     export_location_service: ExportLocationService | None = None,
     renderer: Renderer | None = None,
+    standard_registry: StandardRegistry | None = None,
 ) -> bool:
     """Run the shared collect, render, atomic-save, and audit flow for one Record."""
     collect = supplementary_dialog or (
@@ -190,7 +192,10 @@ def export_saved_record_report(
             return False
 
     try:
-        report = build_saved_record_report(record_repository, record, supplementary_info=supplementary)
+        report = build_saved_record_report(
+            record_repository, record,
+            supplementary_info=supplementary, standard_registry=standard_registry,
+        )
         document_bytes = (renderer or render_report_docx)(report)
     except Exception:
         _LOGGER.exception("Unable to generate Word report for record %s", record.record_id)

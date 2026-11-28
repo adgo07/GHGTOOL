@@ -9,7 +9,6 @@ from dataclasses import fields, is_dataclass, replace
 from datetime import date, datetime
 from decimal import Decimal
 from enum import Enum
-from html import escape as html_escape
 import hashlib
 import json
 import logging
@@ -57,13 +56,13 @@ from packages.application.project_workspaces import (
 from packages.core.models import AccountingPeriod, AccountingRecord, PeriodType, RecordStatus
 from packages.core.record_summaries import RecordSummary
 from packages.core.repositories import RecordRepository
-from packages.application.carbon_accounting import (
-    CarbonAccountingPreviewUseCase,
-    CarbonAccountingUseCase,
+from packages.application.formal_accounting import (
+    FormalCalculation,
     RecordPersistenceError,
     resolve_formal_record_repository,
 )
-from packages.application.standard_registry import StandardRuntime
+from packages.application.standard_registry import StandardRuntime, default_standard_registry
+from packages.excel.ingress import WorkbookFatalError
 from .report_export import export_saved_record_report, report_supplementary_dialog
 from .export_location import (
     choose_export_path,
@@ -71,23 +70,17 @@ from .export_location import (
     show_export_success,
     template_export_filename,
 )
-from .record_experience import (
+from .record_presentation import (
     SnapshotState,
-    REPORT_FIELD_LABELS,
-    build_activity_evidence_view,
-    build_frozen_activity_view,
-    business_choice_label,
-    build_home_record_label,
-    build_parameter_view,
-    build_calculation_basis_view,
-    build_quality_view,
-    standard_label,
     build_record_report_model,
-    evidence_names_for,
     format_amount,
     status_label,
     snapshot_state,
+    standard_label,
 )
+from .standard_editors import record_presentation_for
+from .branding import BrandLogo
+from .project_feedback import project_association_notice, workspace_revision_merged
 
 from .design_tokens import (
     COMPACT_HOME_PAGE_SIDE_MARGIN,
@@ -139,395 +132,6 @@ def _record_repository_change_token(repository: object | None) -> object | None:
     if token is not None:
         return token
     return getattr(repository, "revision", None)
-
-
-_SNAPSHOT_LABELS = {
-    "input_id": "输入编号",
-    "enterprise_id": "企业编号",
-    "enterprise_name": "企业名称",
-    "period": "核算期间",
-    "accounting_period": "核算期间",
-    "period_type": "期间类型",
-    "start": "开始日期",
-    "end": "结束日期",
-    "boundary_confirmed": "核算边界确认",
-    "boundary_component_ids": "边界范围",
-    "source_states": "排放源状态",
-    "emission_sources": "排放源状态",
-    "source_judgment": "排放源判断",
-    "status": "状态",
-    "fuel_inputs": "燃料活动数据",
-    "calcination": "煅烧活动数据",
-    "baking": "焙烧/炭化活动数据",
-    "graphitization": "石墨化活动数据",
-    "fume_incineration": "烟气焚烧治理活动数据",
-    "fgd": "烟气脱硫净化活动数据",
-    "electricity_details": "电力明细",
-    "exported_electricity": "输出电力",
-    "purchased_heat": "外购热力",
-    "exported_heat": "输出热力",
-    "other_activity_present": "其他行业活动",
-    "transport_present": "上下游运输",
-    "fuel_id": "燃料编号",
-    "path": "燃料路径",
-    "activity": "活动量",
-    "activity_amount": "活动量",
-    "carbon_content": "含碳量",
-    "oxidation_rate": "氧化率",
-    "lower_heating_value": "低位发热量",
-    "electricity_detail_id": "关联电力明细",
-    "detail_id": "明细编号",
-    "electricity_amount": "用电量",
-    "amount": "数量",
-    "electricity_unit": "用电量单位",
-    "unit": "单位",
-    "activities": "已保存的活动数据",
-    "activity_id": "活动编号",
-    "included": "参与核算",
-    "fuel_type": "燃料种类",
-    "acquisition_mode": "取得方式",
-    "attribute": "电力属性",
-    "proof_type": "证明类型",
-    "proof_status": "证明状态",
-    "proof": "证明材料",
-    "proof_reference": "证明编号/定位",
-    "evidence": "证明材料",
-    "evidence_reference": "证明编号/定位",
-    "mass_basis": "质量基准",
-    "composition_basis": "成分基准",
-    "normalized_basis": "折算基准",
-    "component_kind": "成分性质",
-    "fixed_carbon_component_kind": "固定碳成分性质",
-    "volatile_matter_component_kind": "挥发分成分性质",
-    "moisture_evidence": "水分修正证明",
-    "conversion_evidence": "换算证明",
-    "carbon_output_included_in_input": "碳产品是否计入投入",
-    "furnace_loss_included": "炉损是否计入",
-    "value": "数值",
-    "source_type": "数据来源类型",
-    "source_level": "数据来源级别",
-    "source_reference": "数据来源说明",
-    "parameter_id": "参数编号",
-    "source_kind": "参数来源类型",
-    "source_id": "来源编号",
-    "source_version": "来源版本",
-    "source_location": "来源定位",
-    "selection_reason": "选择理由",
-    "factor_id": "因子编号",
-    "factor_year": "因子年份",
-    "line_id": "明细编号",
-    "enthalpy": "焓值",
-    "steam_kind": "蒸汽类型",
-    "pressure_mpa": "压力",
-    "temperature_c": "温度",
-    "components": "碳酸盐组分",
-    "cal": "碳酸盐用量",
-    "i": "碳酸盐含量",
-    "ef1": "排放因子",
-    "tr": "转化率",
-    "reporting_data": "报告信息与数据来源",
-    "organization_nature": "单位性质",
-    "industry": "所属行业",
-    "social_credit_code": "统一社会信用代码",
-    "legal_representative": "法定代表人",
-    "preparer_name": "填报负责人",
-    "preparer_contact": "负责人联系方式",
-    "boundary_description": "核算边界说明",
-    "products_and_process": "主要产品/工艺流程",
-    "emission_source_identification": "排放源识别说明",
-    "other_report_information": "其他报告说明",
-    "activity_evidence": "活动数据来源证据",
-    "measured_factor_evidence": "实测因子证据",
-    "applies_to": "适用范围",
-    "monitoring_location": "监测地点",
-    "monitoring_method": "获取/监测方法",
-    "instrument": "仪器/计量设备",
-    "accuracy": "设备精度",
-    "recording_frequency": "记录频次",
-    "acquisition_time": "数据取得时间",
-    "sampling_method": "取样方法",
-    "sampling_frequency": "取样频次",
-    "testing_method": "检测方法",
-    "testing_frequency": "检测频次",
-    "referenced_standard": "依据标准",
-    "reason": "采用理由/说明",
-}
-
-_SNAPSHOT_VALUE_LABELS = {
-    "ANNUAL": "年度",
-    "MONTHLY": "月度",
-    "PRIMARY": "原始数据",
-    "SECONDARY": "次级数据",
-    "PROXY": "替代数据",
-    "MANUAL": "手工录入",
-    "METER": "计量数据",
-    "INVOLVED": "涉及",
-    "NOT_INVOLVED": "不涉及",
-    "UNCONFIRMED": "未确认",
-    "PURCHASED": "外购",
-    "SELF_CONSUMED": "自发自用",
-    "ORDINARY": "常规电力",
-    "NONFOSSIL": "非化石能源电力",
-    "FOSSIL": "化石能源电力",
-    "NONE": "无证明",
-    "CONTRACT_AND_SETTLEMENT": "合同及结算凭证",
-    "GEC": "绿证",
-    "MONTHLY_ORIGINAL_RECORD": "月度原始记录",
-    "NOT_PROVIDED": "未提供",
-    "VALID": "有效",
-    "INVALID": "无效",
-    "RECEIVED": "收到基",
-    "DRY": "干基",
-    "OTHER_DOCUMENTED": "其他有证明基准",
-    "UNKNOWN": "未确认",
-    "FIXED_CARBON": "固定碳",
-    "VOLATILE_MATTER": "挥发分",
-    "TOTAL_CARBON": "总碳",
-    "SATURATED": "饱和蒸汽",
-    "SUPERHEATED": "过热蒸汽",
-    "STANDARD_DEFAULT": "标准缺省值",
-    "STANDARD_SPECIFIED": "标准规定值",
-    "MEASURED": "实测值",
-    "CALCULATED": "计算值",
-    "OFFICIAL_PUBLISHED": "官方发布值",
-    "USER_DEFINED": "用户指定值",
-    "PROJECT_SPECIFIED": "项目指定值",
-}
-
-# These formatters are used only by the historical record presentation.
-_SNAPSHOT_LABELS.update(REPORT_FIELD_LABELS)
-_SNAPSHOT_LABELS.update({
-    "calcinations": "原料煅烧过程", "bakings": "焙烧/炭化过程",
-    "graphitizations": "石墨化过程", "fume_incinerations": "烟气焚烧设施",
-    "fgd_units": "烟气脱硫设施", "materials": "物料明细", "name": "物料名称",
-    "role": "物料用途", "mass_t": "质量（t）", "fixed_carbon_pct": "固定碳含量（%）",
-    "volatile_matter_pct": "挥发分含量（%）",
-})
-_SNAPSHOT_VALUE_LABELS["ratio"] = "比例（0～1）"
-
-_SNAPSHOT_ACTIVITY_KEYS = (
-    "activity_amount",
-    "fuel_inputs",
-    "calcination",
-    "baking",
-    "graphitization",
-    "fume_incineration",
-    "fgd",
-    "purchased_heat",
-    "exported_heat",
-    "exported_electricity",
-)
-_SNAPSHOT_SOURCE_KEYS = ("source_states", "emission_sources", "source_judgment")
-_SNAPSHOT_ELECTRICITY_KEYS = ("electricity_details",)
-_SNAPSHOT_PROOF_KEYS = frozenset(
-    {"proof", "proof_type", "proof_status", "proof_reference", "evidence", "evidence_reference"}
-)
-_SNAPSHOT_INTERNAL_EVIDENCE_KEYS = frozenset({
-    "evidence_id", "source_ids", "evidence_ref_ids", "input_id", "enterprise_id",
-    "instance_id", "detail_id", "line_id", "parameter_id", "factor_id",
-    "source_id", "ingress_provenance", "activity_id", "boundary_component_ids",
-    "snapshot_id", "record_id", "result_id", "algorithm_version", "schema_version",
-})
-
-
-def _snapshot_label(key: object) -> str:
-    key_text = str(key)
-    if key_text.endswith("电力明细证明"):
-        return key_text
-    return _SNAPSHOT_LABELS.get(key_text, "其他已保存输入")
-
-
-def _snapshot_scalar(value: Any, field_name: str | None = None) -> str:
-    if value is None:
-        return "未填写"
-    if isinstance(value, bool):
-        return "是" if value else "否"
-    text = str(value)
-    free_text_fields = {"name", "enterprise_name", "source_reference", "source_location", "source_version",
-                        "selection_reason", "proof", "proof_reference", "evidence", "evidence_reference",
-                        "reason", "note", "boundary_description", "products_and_process",
-                        "emission_source_identification", "other_report_information"}
-    if field_name in free_text_fields:
-        return text
-    return _SNAPSHOT_VALUE_LABELS.get(text, business_choice_label(text, field_name=field_name))
-
-
-def _snapshot_measurement(value: dict[str, Any]) -> str:
-    amount = _snapshot_scalar(value.get("value"))
-    unit = value.get("unit")
-    text = f"{amount} {unit}".strip() if unit else amount
-    extras = []
-    for key in (
-        "source_type",
-        "source_level",
-        "source_reference",
-        "source_kind",
-        "source_version",
-        "source_location",
-        "selection_reason",
-        "factor_year",
-    ):
-        if value.get(key) not in (None, "", [], {}):
-            extras.append(f"{_snapshot_label(key)}：{_snapshot_scalar(value[key], key)}")
-    return "；".join((text, *extras))
-
-
-def _snapshot_lines(
-    value: Any,
-    *,
-    indent: str = "",
-    excluded_keys: frozenset[str] = _SNAPSHOT_INTERNAL_EVIDENCE_KEYS,
-) -> list[str]:
-    if isinstance(value, dict):
-        if "value" in value and "unit" in value:
-            return [f"{indent}{_snapshot_measurement(value)}"]
-        lines: list[str] = []
-        paired_keys: set[str] = set()
-        for amount_key, unit_key, label in (
-            ("electricity_amount", "electricity_unit", "用电量"),
-            ("amount", "unit", "数量"),
-        ):
-            if value.get(amount_key) not in (None, "", [], {}) and value.get(unit_key) not in (None, "", [], {}):
-                lines.append(
-                    f"{indent}{label}：{_snapshot_scalar(value[amount_key])} {_snapshot_scalar(value[unit_key])}"
-                )
-                paired_keys.update((amount_key, unit_key))
-        for key, item in value.items():
-            if str(key) in excluded_keys or str(key) in paired_keys or item in (None, "", [], {}):
-                continue
-            label = _snapshot_label(key)
-            if isinstance(item, (dict, list)):
-                lines.append(f"{indent}{label}：")
-                lines.extend(_snapshot_lines(item, indent=indent + "  ", excluded_keys=excluded_keys))
-            else:
-                lines.append(f"{indent}{label}：{_snapshot_scalar(item, str(key))}")
-        return lines or [f"{indent}未记录"]
-    if isinstance(value, list):
-        lines = []
-        for index, item in enumerate(value, 1):
-            lines.append(f"{indent}第{index}项：")
-            lines.extend(_snapshot_lines(item, indent=indent + "  ", excluded_keys=excluded_keys))
-        return lines or [f"{indent}未记录"]
-    return [f"{indent}{_snapshot_scalar(value)}"]
-
-
-def _format_business_snapshot(raw_snapshot: object) -> str:
-    """Render the immutable raw snapshot as business-oriented read-only sections."""
-
-    if not isinstance(raw_snapshot, dict):
-        return "无法读取历史输入快照。"
-
-    lines: list[str] = []
-    activity = {key: raw_snapshot[key] for key in _SNAPSHOT_ACTIVITY_KEYS if key in raw_snapshot}
-    sources = {key: raw_snapshot[key] for key in _SNAPSHOT_SOURCE_KEYS if key in raw_snapshot}
-    electricity = {key: raw_snapshot[key] for key in _SNAPSHOT_ELECTRICITY_KEYS if key in raw_snapshot}
-    proof = {key: raw_snapshot[key] for key in raw_snapshot if key in _SNAPSHOT_PROOF_KEYS}
-    for index, detail in enumerate(raw_snapshot.get("electricity_details") or (), 1):
-        if isinstance(detail, dict):
-            detail_proof = {key: detail[key] for key in detail if key in _SNAPSHOT_PROOF_KEYS}
-            if detail_proof:
-                proof[f"第{index}条电力明细证明"] = detail_proof
-
-    consumed = set(activity) | set(sources) | set(electricity) | set(proof) | {"reporting_data"}
-    other = {key: value for key, value in raw_snapshot.items() if key not in consumed}
-    sections = (
-        ("活动数据", activity),
-        ("排放源", sources),
-        ("电力明细", electricity),
-        ("证明状态", proof),
-        ("其他输入", other),
-    )
-    for title, section in sections:
-        lines.append(f"【{title}】")
-        if title == "电力明细":
-            lines.extend(_snapshot_lines(section, indent="  ", excluded_keys=_SNAPSHOT_PROOF_KEYS | _SNAPSHOT_INTERNAL_EVIDENCE_KEYS))
-        else:
-            lines.extend(_snapshot_lines(section, indent="  "))
-    return "\n".join(lines)
-
-
-def _format_reporting_snapshot(reporting_snapshot: object) -> str:
-    if not isinstance(reporting_snapshot, dict) or not reporting_snapshot:
-        return "历史记录未保存该信息。"
-    return "\n".join(
-        _snapshot_lines(reporting_snapshot, excluded_keys=_SNAPSHOT_INTERNAL_EVIDENCE_KEYS)
-    )
-
-
-def _record_summary_markup(summary: str) -> str:
-    """Style the already-built frozen-record summary without reinterpreting values."""
-
-    sections: dict[str, list[str]] = {"基本信息": [], "核算结果": []}
-    notes: list[str] = []
-    current: str | None = None
-    for raw_line in summary.splitlines():
-        line = raw_line.strip()
-        if line in sections:
-            current = line
-        elif line.startswith("关键提醒：") or line.startswith("标准报告数据 "):
-            notes.append(line)
-        elif line and current is not None:
-            sections[current].append(line)
-
-    info_rows = []
-    for line in sections["基本信息"]:
-        label, separator, value = line.partition("：")
-        if separator:
-            info_rows.append(
-                "<tr>"
-                f'<td style="padding:5px 12px 5px 0;color:#526A7D;white-space:nowrap">{html_escape(label)}</td>'
-                f'<td style="padding:5px 0;color:#213A4F">{html_escape(value)}</td>'
-                "</tr>"
-            )
-        else:
-            info_rows.append(
-                f'<tr><td colspan="2" style="padding:5px 0;color:#213A4F">{html_escape(line)}</td></tr>'
-            )
-
-    result_lines = sections["核算结果"]
-    total_line = next(
-        (line for line in result_lines if line.startswith("温室气体排放总量：")),
-        "历史记录未保存总排放量。",
-    )
-    other_results = [line for line in result_lines if line != total_line]
-    result_rows = []
-    for index in range(0, len(other_results), 2):
-        cells = other_results[index:index + 2]
-        rendered_cells = "".join(
-            '<td style="width:50%;vertical-align:top;padding:11px 12px;'
-            'border:1px solid #DCEAF3;border-radius:9px;background:#F7FBFE;'
-            f'color:#395B73">{html_escape(line)}</td>'
-            for line in cells
-        )
-        if len(cells) == 1:
-            rendered_cells += '<td style="width:50%"></td>'
-        result_rows.append(f"<tr>{rendered_cells}</tr>")
-    note_markup = "".join(
-        '<p style="margin:10px 0 0;padding:9px 11px;background:#EFF7FD;'
-        'border-left:3px solid #4299C5;color:#47697F">'
-        f"{html_escape(note)}</p>"
-        for note in notes
-    )
-    return (
-        '<html><body style="font-family:\'Microsoft YaHei UI\',\'Microsoft YaHei\',sans-serif;'
-        'font-size:10pt;color:#213A4F">'
-        '<h3 style="margin:2px 0 10px;color:#18364F;font-size:12pt">基本信息</h3>'
-        '<table width="100%" cellspacing="0" cellpadding="0" '
-        'style="border-collapse:collapse;margin-bottom:16px">'
-        + "".join(info_rows)
-        + '</table><h3 style="margin:6px 0 10px;color:#18364F;font-size:12pt">核算结果</h3>'
-        '<div style="padding:14px 16px;border:1px solid #CFE5F3;border-radius:10px;'
-        'background:#ECF7FF;color:#155C88;font-size:11pt;font-weight:600">'
-        + html_escape(total_line)
-        + '</div><table width="100%" cellspacing="8" cellpadding="0" style="margin:3px -8px 0">'
-        + "".join(result_rows)
-        + "</table>"
-        + note_markup
-        + "</body></html>"
-    )
-
-
-from .branding import BrandLogo
 
 
 class BasePage(QWidget):
@@ -1559,12 +1163,14 @@ class RecordLibraryPage(BasePage):
         parent: QWidget | None = None,
         project_service=None,
         navigate: Navigate | None = None,
+        standard_registry=None,
     ) -> None:
         from .business_page_style import ReadableTable, apply_business_page_style, surface
         super().__init__(AppRoute.RECORDS, parent)
         self.record_repository = record_repository
         self.project_service = project_service
         self._navigate = navigate
+        self.standard_registry = standard_registry or default_standard_registry()
         self._records: tuple[RecordSummary, ...] = ()
         self._all_summaries: tuple[RecordSummary, ...] = ()
         self._summaries_dirty = True
@@ -1809,7 +1415,7 @@ class RecordLibraryPage(BasePage):
                 or query in " ".join((
                     record.enterprise_name or "",
                     _summary_period_label(record),
-                    standard_label(record.standard_id),
+                    standard_label(record.standard_id, record.standard_version, self.standard_registry),
                     format_amount(record.total_amount, record.total_unit),
                     status_label(record.status),
                     record.record_id,
@@ -1835,7 +1441,7 @@ class RecordLibraryPage(BasePage):
                 values = (
                     f"{company}\n{workspace}",
                     period,
-                    standard_label(summary.standard_id),
+                    standard_label(summary.standard_id, summary.standard_version, self.standard_registry),
                     total,
                     status_label(summary.status),
                     created,
@@ -2006,6 +1612,7 @@ class RecordLibraryPage(BasePage):
         self._detail_record = None
         self.record_total_value.setText("—")
         self.record_identity.clear()
+        self.export_word_button.setEnabled(False)
         self.summary_view.clear(message)
         self.input_basis_view.clear(message)
 
@@ -2015,13 +1622,17 @@ class RecordLibraryPage(BasePage):
         if self.record_repository is None:
             return None
         getter = getattr(self.record_repository, "get", None)
-        if callable(getter):
-            record = getter(record_id)
-        else:
-            record = next(
-                (item for item in self.record_repository.list_all() if item.record_id == record_id),
-                None,
-            )
+        try:
+            if callable(getter):
+                record = getter(record_id)
+            else:
+                record = next(
+                    (item for item in self.record_repository.list_all() if item.record_id == record_id),
+                    None,
+                )
+        except Exception:
+            _LOGGER.exception("Unable to read selected formal record")
+            return None
         self._detail_record_id = record_id if record is not None else None
         self._detail_record = record
         return record
@@ -2037,8 +1648,14 @@ class RecordLibraryPage(BasePage):
             return
         self._detail_record_id = summary.record_id
         self._detail_record = record
+        has_report = (
+            self.standard_registry.supports(record.standard_id, record.standard_version)
+            and self.standard_registry.require(record.standard_id, record.standard_version).report_factory is not None
+        )
+        self.export_word_button.setEnabled(has_report)
+        presentation = record_presentation_for(self.standard_registry, record)
         self.record_total_caption.setText(
-            "原标准核算总量 ET（冻结值）" if record.standard_id == "gbt_32151_34_2024" else "冻结排放总量"
+            presentation.total_caption if presentation is not None else "冻结排放总量"
         )
         self.record_total_value.setText(format_amount(summary.total_amount, summary.total_unit))
         self.record_identity.setText(f"{status_label(summary.status)} · {_summary_period_label(summary)} · 历史记录只读")
@@ -2075,81 +1692,50 @@ class RecordLibraryPage(BasePage):
             report_notice="无法读取该历史记录的业务输入快照；以下仅列出其他可取得的冻结信息。"
         else:
             report_notice=""
-        activity_text = build_activity_evidence_view(raw, reporting, states["reporting"])
-        parameter_state = (
-            SnapshotState.PRESENT if record.parameter_snapshots else
-            SnapshotState.EMPTY if schema_available else SnapshotState.LEGACY
-        )
-        parameter_text = build_parameter_view(record, evidence_names_for(reporting), parameter_state)
-        quality_text = build_quality_view(record, values["qualification"], qualification_state)
-        professional = build_calculation_basis_view(
-            record, trace=values["trace"], provenance=values["provenance"],
-            states={
-                "Trace 快照": states["trace"], "Provenance 快照": states["provenance"],
-            },
-        )
-        if states["trace"] is SnapshotState.LEGACY:
-            professional += "\n\n该记录生成时未保存完整计算过程快照。"
-        fallback_inputs = (
-            ("已保存的活动数据", build_frozen_activity_view(record)),
-            ("已保存的业务输入", _format_business_snapshot(values["raw"])),
-            ("已保存的报告资料", _format_reporting_snapshot(values["reporting"])),
-        )
-        sections = (
-            ("标准报告数据", report_notice),
-            ("活动数据与来源证据", activity_text),
-            ("参数与因子来源", parameter_text),
-            ("数据质量与提醒", quality_text),
-            ("冻结计算依据", professional),
+        fallback_inputs, sections, professional, full_basis = (
+            presentation.business_sections(record, values, states, schema_available)
+            if presentation is not None else ((), (), None, None)
         )
         try:
-            model=build_record_report_model(record,raw,trace,reporting,provenance=values["provenance"],qualification=values["qualification"])
+            model = build_record_report_model(
+                record, raw, trace, reporting, provenance=values["provenance"],
+                qualification=values["qualification"], standard_registry=self.standard_registry,
+            )
         except ValueError:
             fallback = "此历史记录未提供业务报告表式；以下仍可查看保存时的业务结果、输入和依据。"
             self.summary_view.set_sections((), notices=(fallback,), business_sections=((
                 "冻结核算结果",
                 f"企业：{record.input_snapshot.enterprise_name or '未填写'}\n"
-                f"核算标准：{standard_label(record.standard_id)}\n"
+                f"核算标准：{standard_label(record.standard_id, record.standard_version, self.standard_registry)}\n"
                 f"冻结排放总量：{format_amount(record.calculation_result.total_amount, record.calculation_result.total_unit)}",
             ),))
             self.input_basis_view.set_sections((), notices=(report_notice,) if report_notice else (),
-                                               business_sections=(*fallback_inputs, *sections[1:]))
+                                               business_sections=(*fallback_inputs, *sections))
         else:
-            summary_sections = tuple(
-                section for section in model.sections
-                if section.section_id in {"basic", "b1"}
-            )
-            detail_sections = tuple(
-                section for section in model.sections
-                if section.section_id not in {"basic", "b1"}
-            )
-            all_tables = tuple(table for section in model.sections for table in section.tables)
+            summary_ids = presentation.summary_sections if presentation is not None else frozenset()
+            summary_sections = tuple(section for section in model.sections if section.section_id in summary_ids)
+            detail_sections = tuple(section for section in model.sections if section.section_id not in summary_ids)
             detail_notices = [report_notice] if report_notice else []
-            if not any(section.section_id == "evidence" for section in detail_sections):
-                if states["reporting"] is SnapshotState.LEGACY:
-                    detail_notices.append("该历史记录生成时未保存报告信息快照，独立来源证据不可用。")
-                elif states["reporting"] is SnapshotState.CORRUPT:
-                    detail_notices.append("无法读取该记录的报告信息快照，独立来源证据不可用。")
-                else:
-                    detail_notices.append("该记录未保存独立来源证据条目；已记录的活动数据和参数来源见 B.2—B.9。")
-            self.summary_view.set_sections(summary_sections, notices=model.notices)
+            if presentation is not None:
+                detail_notices.append(presentation.detail_notice(states, detail_sections))
+            if not summary_sections:
+                summary_sections, detail_sections = detail_sections, ()
+            source_tooltip = presentation.source_tooltip if presentation is not None else None
+            self.summary_view.set_sections(summary_sections, notices=model.notices, source_tooltip=source_tooltip)
             self.input_basis_view.set_sections(
                 detail_sections,
                 notices=detail_notices,
+                source_tooltip=source_tooltip,
                 business_sections=(
                     *(fallback_inputs if states["raw"] is not SnapshotState.PRESENT or states["trace"] is not SnapshotState.PRESENT else ()),
-                    *sections[1:],
+                    *sections,
                 ),
             )
-        full_basis = build_calculation_basis_view(
-            record, trace=values["trace"], provenance=values["provenance"],
-            states={"Trace 快照": states["trace"], "Provenance 快照": states["provenance"]},
-            display_values=False,
-        )
-        for label in self.input_basis_view.business_basis_labels:
-            if label.text() == professional:
-                label.setToolTip(full_basis)
-                label.setAccessibleDescription(full_basis)
+        if full_basis is not None:
+            for label in self.input_basis_view.business_basis_labels:
+                if label.text() == professional:
+                    label.setToolTip(full_basis)
+                    label.setAccessibleDescription(full_basis)
         self.detail_heading.setText(record.input_snapshot.enterprise_name or "核算记录详情")
 
     def _delete_selected(self) -> None:
@@ -2194,10 +1780,11 @@ class RecordLibraryPage(BasePage):
             self.record_repository,
             record,
             supplementary_dialog=self._report_supplementary_dialog,
+            standard_registry=self.standard_registry,
         )
 
 class ExcelImportPage(BasePage):
-    """Appendix B import, saved canonical projects, formal calculation and record access."""
+    """Workbook import, saved canonical projects, formal calculation and record access."""
 
     record_created = Signal(str)
     record_requested = Signal(str)
@@ -2206,11 +1793,12 @@ class ExcelImportPage(BasePage):
         self,
         parent: QWidget | None = None,
         catalog_service: CatalogQueryService | None = None,
-        calculation_use_case: CarbonAccountingUseCase | None = None,
+        calculation_use_case: FormalCalculation | None = None,
         project_service: ProjectWorkspaceService | None = None,
         record_repository: RecordRepository | None = None,
         standard_runtime=None,
         standard_id: str | None = None,
+        standard_version: str | None = None,
     ) -> None:
         super().__init__(AppRoute.EXCEL_IMPORT, parent)
         self.calculation_use_case = calculation_use_case
@@ -2219,9 +1807,10 @@ class ExcelImportPage(BasePage):
         self.catalog_service = catalog_service or CatalogQueryService.empty()
         self.standard_runtime = standard_runtime or StandardRuntime(self.catalog_service, self.record_repository, calculation_use_case)
         self.standard_id = standard_id or self.standard_runtime.registry.default_standard_id
-        self.implementation = self.standard_runtime.registry.require(self.standard_id)
-        _calculator, self.calculation_use_case, self.preview_use_case = self.standard_runtime.services(self.standard_id)
-        self.excel_adapter = self.standard_runtime.excel(self.standard_id)
+        self.implementation = self.standard_runtime.registry.require(self.standard_id, standard_version)
+        self.standard_version = self.implementation.version
+        _calculator, self.calculation_use_case, self.preview_use_case = self.standard_runtime.services(self.standard_id, self.standard_version)
+        self.excel_adapter = self.standard_runtime.excel(self.standard_id, self.standard_version)
         self._last_preview = None
         self._last_workbook_path: Path | None = None
         self._chosen_workbook_path: Path | None = None
@@ -2229,8 +1818,8 @@ class ExcelImportPage(BasePage):
         self._preview_workbook_warnings: tuple[object, ...] = ()
         self._workspace: ProjectWorkspace | None = None
         self._selected_unit_id: str | None = None
-        self._fuel_path_overrides: dict[str, Any] = {}
-        self._fuel_override_combos: dict[str, QComboBox] = {}
+        from .standard_editors import create_excel_presentation
+        self.excel_presentation = create_excel_presentation(self.implementation, self.excel_adapter)
         self._preview_context_key: tuple[object, ...] | None = None
 
         self.add_header("表格导入")
@@ -2246,17 +1835,31 @@ class ExcelImportPage(BasePage):
         elif self._workspace is None and self.saved_projects.count() == 0:
             self.status_label.setText("暂无已保存的 Excel 项目；保存项目后可在此处重新打开。")
 
+    @property
+    def import_boundary_confirmed(self):
+        return self.excel_presentation.boundary
+
+    @property
+    def import_region(self):
+        return self.excel_presentation.region
+
     def _download_template(self) -> None:
-        template_service = self.excel_adapter.templates
-        template = template_service.get(self.standard_id)
+        try:
+            template_service = self.excel_adapter.templates
+            template = template_service.get(self.standard_id)
+        except Exception:
+            _LOGGER.exception("Unable to read workbook template")
+            QMessageBox.warning(self, "模板不可用", "无法读取此标准的 Excel 模板。请检查应用安装后重试。")
+            return
         filename = template_export_filename(
             template.standard_id,
             template.template_version,
+            template_kind=getattr(self.excel_presentation, "template_kind", "输入模板"),
         )
         location_service = service_for_parent(self)
         target, _ = choose_export_path(
             self,
-            self.excel_adapter.template_dialog_title,
+            getattr(self.excel_adapter, "template_dialog_title", "保存 Excel 模板"),
             filename,
             "Excel 工作簿 (*.xlsx)",
             location_service=location_service,
@@ -2280,23 +1883,23 @@ class ExcelImportPage(BasePage):
         try:
             template_service.copy_to(path, standard_id=self.standard_id)
         except Exception:
-            _LOGGER.exception("Unable to copy approved Appendix B template to %s", path)
+            _LOGGER.exception("Unable to copy workbook template")
             QMessageBox.critical(
                 self,
                 "模板未保存",
-                f"无法保存附录 B 模板。\n目标位置：\n{path}\n请检查文件夹和权限后重试。",
+                f"无法保存 Excel 模板。\n目标位置：\n{path}\n请检查文件夹和权限后重试。",
             )
             return
         show_export_success(
             self,
             "模板已保存",
-            f"{template.standard_version} 附录 B 模板（模板版本 {template.template_version}）已保存到：\n{path}",
+            f"{self.implementation.title} Excel 模板（模板版本 {template.template_version}）已保存到：\n{path}",
             path,
         )
 
     def _choose_workbook(self) -> None:
         target, _ = QFileDialog.getOpenFileName(
-            self, "选择附录 B 工作簿", "", "Excel 工作簿 (*.xlsx)"
+            self, "选择 Excel 工作簿", "", "Excel 工作簿 (*.xlsx)"
         )
         if target:
             self._select_workbook(Path(target))
@@ -2309,7 +1912,10 @@ class ExcelImportPage(BasePage):
         self.project_name.setText(path.stem)
         self.preview_panel.set_summary("已选择工作簿，请检查并预览。")
         self.preview_panel.set_units(())
-        self.preview_panel.set_empty("已选择工作簿；请补充核算信息、确认边界后检查并预览。")
+        self.preview_panel.set_empty(
+            self.excel_presentation.preview_prompt if self.excel_presentation is not None
+            else "已选择工作簿。请补充核算信息后检查并预览。"
+        )
         self.status_label.setText("工作簿已选择；尚未导入预览，也未生成项目或正式记录。")
         self._update_controls()
 
@@ -2318,11 +1924,8 @@ class ExcelImportPage(BasePage):
             self.status_label.setText("请先选择 Excel 工作簿。")
             self.preview_panel.set_summary("尚未选择工作簿。", state="warning")
             return
-        if self._fuel_override_combos and all(
-            self._fuel_path_from_widget(combo.currentData()) is not None
-            for combo in self._fuel_override_combos.values()
-        ):
-            self._repreview_with_fuel_paths()
+        if self.excel_presentation is not None and self.excel_presentation.choices_ready():
+            self._repreview_with_choices()
         else:
             self._preview_workbook(self._chosen_workbook_path)
 
@@ -2347,144 +1950,43 @@ class ExcelImportPage(BasePage):
             }
             raise ValueError(period_labels.get(period_type, "核算期间无效。")) from exc
 
-    def _refresh_import_regions(self, *_args) -> None:
-        selected = self.import_region.currentData()
-        regions: tuple[str, ...] = ()
-        try:
-            period = self._period_for_import()
-            regions = self.excel_adapter.regions(period)
-        except (AttributeError, TypeError, ValueError):
-            regions = ()
-        blocker = QSignalBlocker(self.import_region)
-        self.import_region.clear()
-        self.import_region.addItem("全国（使用全国路径）", None)
-        for region in regions:
-            self.import_region.addItem(region, region)
-        selected_index = self.import_region.findData(selected)
-        self.import_region.setCurrentIndex(max(0, selected_index))
-        del blocker
-
     def _build_import_context(self):
-        enterprise_name = self.import_enterprise_name.text().strip() or None
+        extras = self.excel_presentation.context_values() if self.excel_presentation is not None else {}
         return self.excel_adapter.context(
             period=self._period_for_import(),
-            enterprise_name=enterprise_name,
-            region=self.import_region.currentData(),
-            boundary_confirmed=self.import_boundary_confirmed.isChecked(),
-            fuel_path_overrides=dict(self._fuel_path_overrides),
+            enterprise_name=self.import_enterprise_name.text().strip() or None,
+            **extras,
         )
 
-    def _clear_fuel_override_panel(self) -> None:
-        self._fuel_override_combos.clear()
-        self.repreview_with_fuel_paths_button = None
-        while self.fuel_override_layout.count():
-            item = self.fuel_override_layout.takeAt(0)
-            widget = item.widget()
-            if widget is not None:
-                widget.deleteLater()
-            nested = item.layout()
-            if nested is not None:
-                while nested.count():
-                    child_item = nested.takeAt(0)
-                    child_widget = child_item.widget()
-                    if child_widget is not None:
-                        child_widget.deleteLater()
-                nested.deleteLater()
-        self.fuel_override_panel.hide()
+    def _clear_import_choices(self, *, reset=False):
+        if self.excel_presentation is not None:
+            self.excel_presentation.clear_choices(reset=reset)
 
-    def _show_fuel_path_choices(self, preview) -> None:
-        self._clear_fuel_override_panel()
-        if not preview.units:
-            return
-        errors = [
-            item
-            for item in preview.units[0].errors
-            if item.code == self.excel_adapter.path_error_code
-        ]
-        if not errors:
-            return
-        heading = QLabel(
-            "有燃料的计量路径需要说明。请选择体积或质量计量，再重新预览。",
-            self.fuel_override_panel,
-        )
-        heading.setWordWrap(True)
-        self.fuel_override_layout.addWidget(heading)
-        path_labels = self.excel_adapter.path_labels
-        for error in errors:
-            row = QHBoxLayout()
-            label = QLabel(error.field_label or "燃料计量路径", self.fuel_override_panel)
-            label.setWordWrap(True)
-            row.addWidget(label, 1)
-            selector = QComboBox(self.fuel_override_panel)
-            selector.setObjectName(f"fuelPathOverride_{error.location.replace('!', '_').replace('.', '_')}")
-            selector.addItem("请选择", None)
-            for fuel_path, display in path_labels.items():
-                selector.addItem(display, fuel_path.value)
-            selected = self._fuel_path_overrides.get(error.location)
-            selector.setCurrentIndex(max(0, selector.findData(selected)))
-            selector.currentIndexChanged.connect(self._fuel_path_choice_changed)
-            self._fuel_override_combos[error.location] = selector
-            row.addWidget(selector)
-            self.fuel_override_layout.addLayout(row)
-        self.repreview_with_fuel_paths_button = QPushButton(
-            "按所选路径重新预览",
-            self.fuel_override_panel,
-        )
-        self.repreview_with_fuel_paths_button.setObjectName("retryFuelPathPreviewButton")
-        self.repreview_with_fuel_paths_button.clicked.connect(self._repreview_with_fuel_paths)
-        self.fuel_override_layout.addWidget(self.repreview_with_fuel_paths_button)
-        self.fuel_override_panel.show()
-        self._update_fuel_override_button()
+    def _repreview_with_choices(self):
+        if self._last_workbook_path is not None:
+            self.excel_presentation.apply_choices()
+            self._preview_workbook(self._last_workbook_path, preserve_overrides=True)
 
-    def _fuel_path_choice_changed(self, *_args) -> None:
-        self._update_fuel_override_button()
+    def _invalidate_import_choice(self, message):
         if self._last_preview is not None:
             self._last_preview = None
             self._preview_context_key = None
-            self.preview_panel.set_summary("计量路径已修改，请按所选路径重新预览。", state="warning")
-            self.status_label.setText("计量路径已修改；重新预览前不能保存项目。")
+            self.preview_panel.set_summary(message, state="warning")
+            self.status_label.setText(message)
             self._update_controls()
-
-    def _fuel_path_from_widget(self, value):
-        return self.excel_adapter.parse_path(value)
-
-    def _update_fuel_override_button(self, *_args) -> None:
-        button = getattr(self, "repreview_with_fuel_paths_button", None)
-        if button is not None:
-            button.setEnabled(
-                bool(self._fuel_override_combos)
-                and all(
-                    self._fuel_path_from_widget(combo.currentData()) is not None
-                    for combo in self._fuel_override_combos.values()
-                )
-            )
-
-    def _repreview_with_fuel_paths(self) -> None:
-        if self._last_workbook_path is None:
-            return
-        self._fuel_path_overrides = {
-            location: fuel_path
-            for location, combo in self._fuel_override_combos.items()
-            if (fuel_path := self._fuel_path_from_widget(combo.currentData())) is not None
-        }
-        self._preview_workbook(self._last_workbook_path, preserve_overrides=True)
 
     def _import_context_key(self) -> tuple[object, ...] | None:
         try:
             period = self._period_for_import()
         except ValueError:
             return None
-        overrides = tuple(
-            sorted((location, path.value) for location, path in self._fuel_path_overrides.items())
-        )
+        extras = self.excel_presentation.context_key() if self.excel_presentation is not None else ()
         return (
             period.period_type.value,
             period.start.isoformat(),
             period.end.isoformat(),
             self.import_enterprise_name.text().strip() or None,
-            self.import_region.currentData(),
-            self.import_boundary_confirmed.isChecked(),
-            overrides,
+            extras,
         )
 
     def _import_context_changed(self, *_args) -> None:
@@ -2499,7 +2001,7 @@ class ExcelImportPage(BasePage):
         self.preview_panel.set_summary("导入信息已变化，需要重新检查工作簿。", state="warning")
         self.preview_panel.set_units(())
         self.preview_panel.set_details(
-            "核算期间、企业、地区或边界信息已修改；请重新检查并预览后再保存项目。"
+            "导入所需的核算信息已修改，请重新检查并预览。"
         )
         self.status_label.setText("导入信息已修改；请重新检查并预览后再保存项目。")
         self._update_controls()
@@ -2518,38 +2020,35 @@ class ExcelImportPage(BasePage):
         self.unit_selector.clear()
         del blocker
         self.unit_record_selector.clear()
-        self._clear_fuel_override_panel()
+        self._clear_import_choices()
         self.preview_panel.set_units(())
         self._update_controls()
 
     def _preview_workbook(self, path: Path, *, preserve_overrides: bool = False) -> None:
         same_source = path == self._last_workbook_path
         if not preserve_overrides or not same_source:
-            self._fuel_path_overrides.clear()
-            self._clear_fuel_override_panel()
+            self._clear_import_choices(reset=True)
         self._detach_active_project_for_import()
         self._chosen_workbook_path = path
         self.selected_file_label.setText(path.name)
         self.selected_file_label.setToolTip(str(path))
         self.project_name.setText(path.stem)
         try:
+            self._period_for_import()
+        except ValueError as error:
+            message = str(error)  # Validation messages from the period controls.
+            self._show_preview_failure(path, message)
+            return
+        try:
             context = self._build_import_context()
             preview = self.excel_adapter.import_preview(path, context=context)
             preview_context_key = self._import_context_key()
-        except Exception as exc:
-            self._last_preview = None
-            self._preview_context_key = None
-            self._last_workbook_path = None
-            self._chosen_workbook_path = path
-            self._preview_units = ()
-            self._preview_workbook_warnings = ()
-            self.preview_panel.set_summary("工作簿检查未完成。", state="error")
-            self.preview_panel.set_units(())
-            self.preview_panel.set_details(f"无法预览该工作簿：{exc}")
-            self.selected_file_label.setText(path.name)
-            self.selected_file_label.setToolTip(str(path))
-            self.status_label.setText(f"工作簿无法预览：{exc}")
-            self._update_controls()
+        except WorkbookFatalError as error:
+            self._show_preview_failure(path, f"无法预览：{self._friendly_import_message(str(error))}")
+            return
+        except Exception:
+            _LOGGER.exception("Unable to preview selected workbook")
+            self._show_preview_failure(path, "无法读取工作簿。请确认文件可打开并使用所选标准的模板。")
             return
 
         self._last_preview = preview
@@ -2558,7 +2057,8 @@ class ExcelImportPage(BasePage):
         self._preview_context_key = preview_context_key
         self.selected_file_label.setText(path.name)
         self.selected_file_label.setToolTip(str(path))
-        self._show_fuel_path_choices(preview)
+        if self.excel_presentation is not None:
+            self.excel_presentation.show_choices(preview)
         self._workspace = None
         self._selected_unit_id = None
         self.project_name.setReadOnly(False)
@@ -2575,6 +2075,19 @@ class ExcelImportPage(BasePage):
             if valid_count
             else "预览完成：没有有效核算单元可保存；请修正工作簿后重新预览。"
         )
+        self._update_controls()
+
+    def _show_preview_failure(self, path: Path, message: str) -> None:
+        self._last_preview = None
+        self._preview_context_key = None
+        self._last_workbook_path = None
+        self._chosen_workbook_path = path
+        self._preview_units = ()
+        self._preview_workbook_warnings = ()
+        self.preview_panel.set_summary("工作簿检查未完成。", state="error")
+        self.preview_panel.set_units(())
+        self.preview_panel.set_details(message)
+        self.status_label.setText(message)
         self._update_controls()
 
     @staticmethod
@@ -2633,7 +2146,7 @@ class ExcelImportPage(BasePage):
         type_names = {"WHOLE_SITE": "全厂", "PROCESS": "工序", "OTHER": "其他"}
         lines = [
             f"核算单元：{unit.name}（{type_names.get(unit.unit_type.value, '核算单元')}）",
-            f"模板版本：{self._last_preview.provenance.template_version if self._last_preview else '附录 B'}",
+            f"模板版本：{self._last_preview.provenance.template_version if self._last_preview else '未识别'}",
             f"本工作簿共 {len(self._preview_units)} 个核算单元。",
         ]
         valid = unit.can_calculate and unit.input_value is not None
@@ -2726,7 +2239,7 @@ class ExcelImportPage(BasePage):
     def _build_ingress_provenance(self, preview, unit) -> dict[str, object]:
         source_path = self._last_workbook_path
         return {
-            "source": "EXCEL_APPENDIX_B",
+            "source": self.excel_presentation.ingress_source if self.excel_presentation is not None else "EXCEL",
             "workbook": {
                 "sha256": preview.provenance.workbook_sha256,
                 "file_name": source_path.name if source_path is not None else None,
@@ -2774,32 +2287,35 @@ class ExcelImportPage(BasePage):
         name = self.project_name.text().strip()
         if not name:
             name = self._last_workbook_path.stem if self._last_workbook_path is not None else "Excel 导入项目"
-        units = tuple(
-            AccountingUnitWorkspace(
-                unit_id=f"unit.{uuid4().hex}",
-                name=unit.name,
-                unit_type=unit.unit_type,
-                position=index,
-                form_state={},
-                canonical_input=unit.input_value,
-                ingress_provenance=self._build_ingress_provenance(preview, unit),
-                input_fingerprint=hashlib.sha256(
-                    encode_canonical_input(unit.input_value).encode("utf-8")
-                ).hexdigest(),
-            )
-            for index, unit in enumerate(valid_units)
-        )
-        workspace = ProjectWorkspace(
-            project_id=f"project.{uuid4().hex}",
-            name=name,
-            active_unit_id=units[0].unit_id,
-            units=units,
-        )
         try:
-            self.project_service.save(workspace)
-        except Exception as exc:
-            self.status_label.setText(f"项目保存失败；未生成正式记录：{exc}")
-            QMessageBox.warning(self, "项目保存失败", str(exc))
+            units = tuple(
+                AccountingUnitWorkspace(
+                    unit_id=f"unit.{uuid4().hex}",
+                    name=unit.name,
+                    unit_type=unit.unit_type,
+                    position=index,
+                    form_state={},
+                    canonical_input=unit.input_value,
+                    ingress_provenance=self._build_ingress_provenance(preview, unit),
+                    input_fingerprint=hashlib.sha256(
+                        self._encode_input(unit.input_value).encode("utf-8")
+                    ).hexdigest(),
+                )
+                for index, unit in enumerate(valid_units)
+            )
+            workspace = ProjectWorkspace(
+                project_id=f"project.{uuid4().hex}",
+                name=name,
+                active_unit_id=units[0].unit_id,
+                units=units,
+                standard_id=self.standard_id,
+                standard_version=self.standard_version,
+            )
+            workspace = self.project_service.save(workspace) or workspace
+        except Exception:
+            _LOGGER.exception("Unable to save workbook project")
+            self.status_label.setText("项目保存失败；请检查项目数据位置是否可写后重试。")
+            QMessageBox.warning(self, "项目保存失败", self.status_label.text())
             return
         self._last_preview = None
         self._preview_context_key = None
@@ -2820,10 +2336,11 @@ class ExcelImportPage(BasePage):
         if self.project_service is not None:
             try:
                 workspaces = self.project_service.list_all()
-            except Exception as exc:
-                self.status_label.setText(f"无法读取已保存项目：{exc}")
+            except Exception:
+                _LOGGER.exception("Unable to list workbook projects")
+                self.status_label.setText("无法读取已保存项目。请检查本地项目数据后重试。")
         for workspace in workspaces:
-            if any(unit.canonical_input is not None for unit in workspace.units):
+            if self._workspace_matches(workspace) and any(unit.canonical_input is not None for unit in workspace.units):
                 self.saved_projects.addItem(workspace.name, workspace.project_id)
         index = self.saved_projects.findData(previous)
         if index >= 0:
@@ -2842,13 +2359,20 @@ class ExcelImportPage(BasePage):
             return False
         try:
             workspace = self.project_service.get(project_id)
-        except Exception as exc:
-            self.status_label.setText(f"打开项目失败：{exc}")
-            QMessageBox.warning(self, "项目打开失败", str(exc))
+        except Exception:
+            _LOGGER.exception("Unable to open workbook project")
+            self.status_label.setText("无法打开所选项目。请检查本地项目数据后重试。")
+            QMessageBox.warning(self, "项目打开失败", self.status_label.text())
             return False
         if workspace is None:
             self.status_label.setText("未找到所选项目；请刷新项目列表后重试。")
             return False
+        if not self._workspace_matches(workspace):
+            self.status_label.setText("所选项目使用另一核算标准或版本，请从首页打开。")
+            return False
+        return self._load_saved_workspace(workspace)
+
+    def _load_saved_workspace(self, workspace: ProjectWorkspace) -> bool:
         canonical_units = [unit for unit in workspace.units if unit.canonical_input is not None]
         if not canonical_units:
             self.status_label.setText("所选项目没有可打开的 Excel 核算单元。")
@@ -2863,7 +2387,7 @@ class ExcelImportPage(BasePage):
         self._preview_workbook_warnings = ()
         self.selected_file_label.setText("已打开已保存项目；无需重新选择源工作簿")
         self.selected_file_label.setToolTip("")
-        self._clear_fuel_override_panel()
+        self._clear_import_choices()
         self.project_name.setText(workspace.name)
         self.project_name.setReadOnly(True)
         self._selected_unit_id = workspace.active_unit_id if any(unit.unit_id == workspace.active_unit_id for unit in canonical_units) else canonical_units[0].unit_id
@@ -2879,6 +2403,15 @@ class ExcelImportPage(BasePage):
         self._selected_unit_changed()
         self.status_label.setText(f"已打开项目“{workspace.name}”；原工作簿不是重新打开所必需的。")
         return True
+
+    def _workspace_matches(self, workspace: ProjectWorkspace) -> bool:
+        return (workspace.standard_id, workspace.standard_version) == (self.standard_id, self.standard_version)
+
+    def _encode_input(self, value):
+        return encode_canonical_input(
+            value, standard_registry=self.standard_runtime.registry,
+            expected_standard=(self.standard_id, self.standard_version),
+        )
 
     def _selected_unit(self):
         if self._workspace is None:
@@ -2915,10 +2448,11 @@ class ExcelImportPage(BasePage):
             return
         try:
             outcome = self.preview_use_case.calculate(unit.canonical_input)
-        except Exception as exc:
+        except Exception:
+            _LOGGER.exception("Unable to preview saved workbook unit")
             self.preview_panel.set_summary("已保存项目中的单元暂时无法预览。", state="error")
             self.preview_panel.set_units(((unit.name, "无法预览", "—"),), selectable=False)
-            self.preview_panel.set_details(f"已保存项目中的单元无法预览：{exc}")
+            self.preview_panel.set_details("请检查项目输入及应用日志后重试。")
             return
         lines = [
             f"已保存项目：{self._workspace.name}",
@@ -2952,11 +2486,14 @@ class ExcelImportPage(BasePage):
 
     def _update_controls(self) -> None:
         can_upgrade = getattr(self.excel_adapter, "can_upgrade_workspace", None)
-        self.material_upgrade_button.setVisible(bool(self._workspace is not None and callable(can_upgrade) and can_upgrade(self._workspace)))
+        if self.material_upgrade_button is not None:
+            self.material_upgrade_button.setVisible(
+                bool(self._workspace is not None and callable(can_upgrade) and can_upgrade(self._workspace))
+            )
         for control in (
             self.import_enterprise_name, self.import_period_type,
             self.import_period_start, self.import_period_end,
-            self.import_region, self.import_boundary_confirmed,
+            *self._extended_import_fields,
         ):
             control.setEnabled(self._workspace is None)
         valid_import = self._last_preview is not None and any(unit.can_calculate for unit in self._last_preview.units)
@@ -2993,16 +2530,13 @@ class ExcelImportPage(BasePage):
         self.saved_context_label.setVisible(self._workspace is not None)
         if unit is not None and unit.canonical_input is not None:
             value = unit.canonical_input
-            power = (*value.electricity_details, *value.exported_electricity)
-            regions = tuple(dict.fromkeys(line.region or "未指定地区（沿用保存输入）" for line in power))
-            region_text = "、".join(regions) if regions else "未保存电力地区条目"
-            self.saved_context_label.setText(
-                f"当前项目：{self._workspace.name} · {unit.name}\n"
-                f"企业：{value.enterprise_name or '未填写'}\n"
-                f"保存期间：{value.period.start.isoformat()} 至 {value.period.end.isoformat()}\n"
-                f"保存的电力地区：{region_text}\n"
-                f"核算边界：{'已确认' if value.boundary_confirmed else '未确认'}（按项目保存值）"
-            )
+            extra_lines = self.excel_presentation.saved_context(value) if self.excel_presentation is not None else ()
+            self.saved_context_label.setText("\n".join((
+                f"当前项目：{self._workspace.name} · {unit.name}",
+                f"企业：{value.enterprise_name or '未填写'}",
+                f"保存期间：{value.period.start.isoformat()} 至 {value.period.end.isoformat()}",
+                *extra_lines,
+            )))
         self.calculate_button.setText("再次核算并新增记录" if unit is not None and unit.record_ids else "核算并生成记录")
         self.unit_selector.setVisible(self._workspace is not None)
         self.calculate_button.setVisible(self._workspace is not None)
@@ -3030,9 +2564,7 @@ class ExcelImportPage(BasePage):
         if self._workspace is None or self.project_service is None or not callable(upgrade):
             return
         answer = QMessageBox.question(self, "确认输入规则升级",
-            "将保留原项目并另存输入规则升级副本：材料按角色计碳及显式换算，脱硫明确设施、批次与组分身份；字段、单位及来源保留，不补默认。"
-            "烟气旧输入保留但不补造区间：需在当前模板填写真实监测段，再预览并另存项目，未补齐不能正式核算。"
-            "尚未试算，不声明数值差异。升级不产生核算记录；取消不写回。",
+            self.excel_presentation.upgrade_confirmation,
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
         if answer != QMessageBox.StandardButton.Yes:
             return
@@ -3040,12 +2572,12 @@ class ExcelImportPage(BasePage):
             upgraded = upgrade(self._workspace)
             self.project_service.save(upgraded)
         except Exception:
-            _LOGGER.exception("材料项目升级副本保存失败")
+            _LOGGER.exception("Unable to save upgraded workspace")
             self.status_label.setText("升级未完成，原项目保持不变。")
             return
         self._refresh_saved_projects()
         self.open_project(upgraded.project_id)
-        self.status_label.setText("已保存输入规则升级副本；必要数据仍需校验。旧烟气需用当前模板补齐真实监测区间再预览另存，尚未生成核算记录。")
+        self.status_label.setText(self.excel_presentation.upgrade_completed)
 
     def _calculate_selected_unit(self) -> None:
         unit = self._selected_unit()
@@ -3054,6 +2586,9 @@ class ExcelImportPage(BasePage):
             self._update_controls()
             return
         try:
+            fingerprint = hashlib.sha256(
+                self._encode_input(unit.canonical_input).encode("utf-8")
+            ).hexdigest()
             outcome = self.calculation_use_case.calculate(
                 unit.canonical_input,
                 ingress_provenance=unit.ingress_provenance,
@@ -3073,16 +2608,15 @@ class ExcelImportPage(BasePage):
             self.status_label.setText(f"本次核算未通过校验，未生成正式记录。{messages}")
             return
         record = outcome.record
-        if not hasattr(self, "_created_record_by_unit"):
-            self._created_record_by_unit = {}
-        self._created_record_by_unit[unit.unit_id] = record.record_id
         if record is None:
             self.status_label.setText("计算结果未附带已保存的正式记录；请检查正式核算配置。")
             return
+        if not hasattr(self, "_created_record_by_unit"):
+            self._created_record_by_unit = {}
+        self._created_record_by_unit[unit.unit_id] = record.record_id
 
         self.record_created.emit(record.record_id)
         result = outcome.result
-        encoded_input = encode_canonical_input(unit.canonical_input)
         result_snapshot = {
             "record_id": record.record_id,
             "total_amount": str(result.total_amount) if result is not None else str(record.calculation_result.total_amount),
@@ -3090,42 +2624,34 @@ class ExcelImportPage(BasePage):
             "status": record.status.value,
             "calculated_at": record.created_at.isoformat(),
         }
-        updated_unit = replace(
-            unit,
-            result_snapshot=result_snapshot,
-            record_ids=unit.record_ids + (record.record_id,),
-            input_fingerprint=hashlib.sha256(encoded_input.encode("utf-8")).hexdigest(),
-        )
-        updated_workspace = replace(
-            self._workspace,
-            active_unit_id=unit.unit_id,
-            units=tuple(updated_unit if candidate.unit_id == unit.unit_id else candidate for candidate in self._workspace.units),
+        updated_workspace = self.project_service.with_record_link(
+            replace(self._workspace, active_unit_id=unit.unit_id),
+            unit.unit_id, record.record_id, result_snapshot=result_snapshot,
+            input_fingerprint=fingerprint,
         )
         self._workspace = updated_workspace
         try:
-            self.project_service.save_after_record(updated_workspace, record.record_id)
-        except ProjectRecordAssociationError as exc:
-            _LOGGER.exception("Project association state for saved record %s", record.record_id)
-            if exc.association_saved:
-                message = "正式记录已保存，项目关联也已保存，但恢复标记未能清理；可在核算记录页面查看该记录。"
-            elif exc.recovery_pending:
-                message = "正式记录已保存，但项目关联失败；恢复信息已保留，项目关联待恢复。可在核算记录页面查看该记录。"
-            else:
-                message = "正式记录已保存，但项目关联和恢复信息均未保存。请在核算记录页面查看该记录，并保存诊断信息以便排查项目关联。"
-            self.status_label.setText(message)
-            QMessageBox.warning(self, "正式记录已保存，项目关联待处理", message)
-            self._selected_unit_changed(preferred_record_id=record.record_id)
-            return
-        except Exception:
-            _LOGGER.exception("Project association state is unknown for saved record %s", record.record_id)
-            message = "正式记录已保存，但项目关联状态无法确认。请先在核算记录页面检查该记录，并保存诊断信息以便排查。"
-            self.status_label.setText(message)
-            QMessageBox.warning(self, "项目关联状态无法确认", message)
+            persisted = self.project_service.save_after_record(updated_workspace, record.record_id)
+        except Exception as error:
+            _LOGGER.exception("Unable to complete project association for a saved record")
+            if isinstance(error, ProjectRecordAssociationError) and error.persisted_workspace is not None:
+                self._adopt_project_link_workspace(updated_workspace, error.persisted_workspace)
+            status, guidance = project_association_notice(error)
+            self.status_label.setText(f"{status}{guidance}")
+            title = "核算记录关联待处理" if isinstance(error, ProjectRecordAssociationError) else "项目关联状态无法确认"
+            QMessageBox.warning(self, title, self.status_label.text())
             self._selected_unit_changed(preferred_record_id=record.record_id)
             return
 
+        self._adopt_project_link_workspace(updated_workspace, persisted)
         self.status_label.setText("正式核算已完成并新增一条不可编辑记录；项目已保存该记录关联。")
         self._selected_unit_changed(preferred_record_id=record.record_id)
+
+    def _adopt_project_link_workspace(self, before: ProjectWorkspace, saved: ProjectWorkspace) -> None:
+        if workspace_revision_merged(before, saved):
+            self._load_saved_workspace(saved)
+        else:
+            self._workspace = saved
 
     def _open_latest_record(self) -> None:
         unit = self._selected_unit()
@@ -3207,9 +2733,6 @@ class ExcelImportPage(BasePage):
         self.import_period_end = QLineEdit(file_section)
         self.import_period_end.setObjectName("importPeriodEnd")
         self.import_period_end.setPlaceholderText("YYYY-MM-DD")
-        self.import_region = QComboBox(file_section)
-        self.import_region.setObjectName("importRegion")
-        self.import_region.addItem("全国（使用全国路径）", None)
         grid = QGridLayout()
         grid.setHorizontalSpacing(16)
         grid.setVerticalSpacing(8)
@@ -3218,7 +2741,6 @@ class ExcelImportPage(BasePage):
             ("期间类型", self.import_period_type, 0, 2, 1),
             ("开始日期", self.import_period_start, 2, 0, 1),
             ("结束日期", self.import_period_end, 2, 1, 1),
-            ("电力地区", self.import_region, 2, 2, 1),
         ):
             label = QLabel(label_text, file_section)
             label.setObjectName("detailFieldLabel")
@@ -3229,43 +2751,39 @@ class ExcelImportPage(BasePage):
         for column in range(3):
             grid.setColumnStretch(column, 1)
         context_layout.addLayout(grid)
-        from .business_page_style import BusinessCheckBox
-        self.import_boundary_confirmed = BusinessCheckBox("我已确认本次核算边界", file_section)
-        self.import_boundary_confirmed.setObjectName("importBoundaryConfirmed")
-        context_layout.addWidget(self.import_boundary_confirmed)
-        self.fuel_override_panel = QFrame(file_section)
-        self.fuel_override_panel.setObjectName("fuelPathOverridePanel")
-        self.fuel_override_layout = QVBoxLayout(self.fuel_override_panel)
-        self.fuel_override_layout.setContentsMargins(0, 0, 0, 0)
-        self.fuel_override_panel.hide()
-        file_layout.addWidget(self.fuel_override_panel)
+        self._extended_import_fields = ()
+        if self.excel_presentation is not None:
+            self._extended_import_fields = self.excel_presentation.add_controls(
+                file_section, grid, context_layout, file_layout,
+                period=self._period_for_import, invalidate=self._invalidate_import_choice,
+                context_changed=self._import_context_changed, retry=self._repreview_with_choices,
+            )
+            self.import_period_type.currentIndexChanged.connect(self.excel_presentation.refresh_choices)
+            self.import_period_start.editingFinished.connect(self.excel_presentation.refresh_choices)
+            self.import_period_end.editingFinished.connect(self.excel_presentation.refresh_choices)
         check_row = QHBoxLayout()
         check_row.addStretch(1)
         check_row.addWidget(self.preview_button)
         file_layout.addLayout(check_row)
-        QWidget.setTabOrder(self.selectFileButton, self.import_enterprise_name)
-        for before, after in zip(
-            (self.import_enterprise_name, self.import_period_type, self.import_period_start,
-             self.import_period_end, self.import_region, self.import_boundary_confirmed),
-            (self.import_period_type, self.import_period_start, self.import_period_end,
-             self.import_region, self.import_boundary_confirmed, self.preview_button),
-        ):
+        tab_order = (
+            self.selectFileButton, self.import_enterprise_name, self.import_period_type,
+            self.import_period_start, self.import_period_end, *self._extended_import_fields, self.preview_button,
+        )
+        for before, after in zip(tab_order, tab_order[1:]):
             QWidget.setTabOrder(before, after)
-        self.import_period_type.currentIndexChanged.connect(self._refresh_import_regions)
         self.import_period_type.currentIndexChanged.connect(self._import_context_changed)
-        self.import_period_start.editingFinished.connect(self._refresh_import_regions)
-        self.import_period_end.editingFinished.connect(self._refresh_import_regions)
         self.import_period_start.textChanged.connect(self._import_context_changed)
         self.import_period_end.textChanged.connect(self._import_context_changed)
         self.import_enterprise_name.textChanged.connect(self._import_context_changed)
-        self.import_region.currentIndexChanged.connect(self._import_context_changed)
-        self.import_boundary_confirmed.stateChanged.connect(self._import_context_changed)
         self.body_layout.addWidget(file_section)
 
         preview_section, preview_layout = surface("数据预览与检查", self, "excelImportCheckSection")
         self.preview_panel = ExcelImportPreviewPanel(preview_section)
         self.preview_panel.units.currentCellChanged.connect(self._preview_unit_selection_changed)
-        self.preview_panel.set_empty("选择工作簿、补充核算信息并确认边界后，点击“检查并预览”。")
+        self.preview_panel.set_empty(
+            self.excel_presentation.preview_prompt if self.excel_presentation is not None
+            else "选择工作簿并补充核算信息后，点击“检查并预览”。"
+        )
         self.preview_text = self.preview_panel.details
         preview_layout.addWidget(self.preview_panel)
         self.body_layout.addWidget(preview_section)
@@ -3340,13 +2858,12 @@ class ExcelImportPage(BasePage):
         self.save_scope_label.setWordWrap(True)
         project_layout.addWidget(self.save_scope_label)
         project_layout.addWidget(self.open_record_button, 0, Qt.AlignmentFlag.AlignRight)
-        upgrade_row = QHBoxLayout()
-        upgrade_row.addStretch(1)
-        self.material_upgrade_button = QPushButton("升级输入规则副本", action_section)
-        self.material_upgrade_button.setObjectName("upgradeMaterialProjectButton")
-        self.material_upgrade_button.clicked.connect(self._upgrade_material_project)
-        upgrade_row.addWidget(self.material_upgrade_button)
-        project_layout.addLayout(upgrade_row)
+        self.material_upgrade_button = None
+        if self.excel_presentation is not None and hasattr(self.excel_presentation, "upgrade_confirmation"):
+            self.material_upgrade_button = QPushButton("升级输入规则副本", action_section)
+            self.material_upgrade_button.setObjectName("upgradeMaterialProjectButton")
+            self.material_upgrade_button.clicked.connect(self._upgrade_material_project)
+            project_layout.addWidget(self.material_upgrade_button, 0, Qt.AlignmentFlag.AlignRight)
         self.status_label = QLabel(action_section)
         self.status_label.setObjectName("excelWorkflowStatus")
         self.status_label.setWordWrap(True)
@@ -3364,11 +2881,12 @@ def create_page(
     catalog_service: CatalogQueryService | None = None,
     record_repository: RecordRepository | None = None,
     project_service=None,
-    calculation_use_case: CarbonAccountingUseCase | None = None,
+    calculation_use_case: FormalCalculation | None = None,
     logo_path: Path | None = None,
     icon_directory: Path | None = None,
     standard_runtime=None,
     standard_id: str | None = None,
+    standard_version: str | None = None,
 ) -> QWidget:
     """Create exactly one page for a validated public route."""
 
@@ -3391,6 +2909,7 @@ def create_page(
             record_repository=record_repository,
             standard_runtime=standard_runtime,
             standard_id=standard_id,
+            standard_version=standard_version,
         )
     if route is AppRoute.STANDARDS:
         from .catalog_pages import StandardLibraryPage
@@ -3404,13 +2923,17 @@ def create_page(
             catalog_service or CatalogQueryService.empty(), navigate, parent
         )
     if route is AppRoute.RECORDS:
-        return RecordLibraryPage(record_repository, parent, project_service=project_service, navigate=navigate)
+        return RecordLibraryPage(
+            record_repository, parent, project_service=project_service, navigate=navigate,
+            standard_registry=getattr(standard_runtime, "registry", None),
+        )
     if route is AppRoute.NEW_ACCOUNTING:
         from .standard_editors import create_standard_editor
         catalog = catalog_service or CatalogQueryService.empty()
         runtime = standard_runtime or StandardRuntime(catalog, record_repository, calculation_use_case)
         return create_standard_editor(
             runtime, standard_id or runtime.registry.default_standard_id,
+            standard_version=standard_version,
             catalog_service=catalog, record_repository=record_repository,
             project_service=project_service, parent=parent,
         )

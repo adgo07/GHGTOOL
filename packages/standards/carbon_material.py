@@ -20,6 +20,7 @@ from packages.standards.carbon_material_input_policy import (
 )
 
 from dataclasses import dataclass, field, fields as dataclass_fields, is_dataclass, replace
+from ._numeric_authority import _declared_d as _d, _declared_mul as _mul, with_declared_numeric_profile
 from .carbon_material_external_co2 import ExternalCO2Input, evaluate_external_co2_supplement
 from datetime import date, datetime, timezone, timedelta
 from decimal import Decimal
@@ -1029,10 +1030,6 @@ class CarbonMaterialCalculationOutcome:
 
 
 
-def _d(value: str | Decimal | int) -> Decimal:
-    return DecimalPolicy().parse(value)
-
-
 def _trace_variable(name: str, value: object) -> tuple[str, Decimal, str] | None:
     if isinstance(value, (InputValue, ParameterValue)):
         return name, value.value, value.unit
@@ -1135,14 +1132,6 @@ def verify_record_aggregation(trace_snapshot: Mapping[str, object], calculation_
     except (KeyError, ValueError, ArithmeticError) as exc:
         return (f"saved trace contains invalid arithmetic values: {exc}",)
     return ()
-
-
-def _mul(*values: str | Decimal | int) -> Decimal:
-    policy = DecimalPolicy()
-    result = Decimal("1")
-    for value in values:
-        result = policy.multiply(result, value)
-    return result
 
 
 def fuel_volume_emission(afv: str | Decimal | int, fcv: str | Decimal | int, fox: str | Decimal | int) -> Decimal:
@@ -2218,6 +2207,7 @@ class CarbonMaterialCalculator:
         entries.extend((key,value) for key,value in evaluation.method_provenance if key not in dict(entries))
         return tuple(entries)
 
+    @with_declared_numeric_profile
     def calculate(self, input_value: CarbonMaterialInput, *, calculated_at: datetime | None = None) -> CarbonMaterialCalculationOutcome:
         if not isinstance(input_value, CarbonMaterialInput):
             raise DomainValidationError("input_value must be a CarbonMaterialInput")

@@ -77,11 +77,14 @@ def report_export_filename(record: object) -> str:
     return "_".join(parts) + ".docx"
 
 
-def template_export_filename(standard_id: object, template_version: object) -> str:
+def template_export_filename(
+    standard_id: object, template_version: object, *, template_kind: str = "输入模板",
+) -> str:
     """Build a Windows-safe input-template filename with its registered version."""
     standard = sanitize_filename_component(standard_id, fallback="标准", max_length=64)
     version = sanitize_filename_component(template_version, fallback="当前版本", max_length=24)
-    return f"{standard}_附录B输入模板_v{version}.xlsx"
+    kind = sanitize_filename_component(template_kind, fallback="输入模板", max_length=24)
+    return f"{standard}_{kind}_v{version}.xlsx"
 
 
 def _system_documents_location() -> Path | None:
