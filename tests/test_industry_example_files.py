@@ -17,7 +17,7 @@ class IndustryExampleFilesTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     build_examples(destination)
             self.assertFalse(destination.exists())
-            self.assertEqual(build_examples(destination), destination)
+            self.assertTrue(build_examples(destination).samefile(destination))
             self.assertEqual(len(list(destination.glob("*.xlsx"))), 51)
             summary = (destination / "示例清单.md").read_text(encoding="utf-8")
             self.assertEqual(summary.count(".xlsx>"), 51)
