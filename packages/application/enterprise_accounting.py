@@ -9,6 +9,7 @@ from importlib import import_module
 from uuid import uuid4
 import re
 
+from packages.standards.industry_formula import NUMERIC_CONTRACT_VERSION, NUMERIC_PROFILE_ID
 from packages.standards.remaining_industries import REMAINING_TITLES
 from packages.core.errors import IssueLevel, ValidationProblem
 from packages.core.models import (AccountingInput, AccountingPeriod, AccountingRecord, CalculationLine,
@@ -188,9 +189,11 @@ class EnterpriseCalculator:
                 source_id,version_id,
                 method,
                 {ParameterSelectionMethod.STANDARD_REQUIRED: "标准指定", ParameterSelectionMethod.SYSTEM_RECOMMENDED: "采用参考值"}.get(method, "本项目采用值"),self.standard_id,now,source_location=item.get("location") or item.get("clause") or None))
+        trace = {key: value for key, value in result.items() if key not in ("input_snapshot", "parameter_snapshots")}
+        trace.update(numeric_contract_version=NUMERIC_CONTRACT_VERSION, numeric_profile_id=NUMERIC_PROFILE_ID)
         evidence=EnterpriseEvidence(core_input,result["standard_version"],tuple(result.get("rule_ids") or [version]),
             _json({"header":data["header"],"tables":data["tables"],"adopted_input":result["input_snapshot"]}),
-            _json({key:val for key,val in result.items() if key not in ("input_snapshot","parameter_snapshots")}),_json({"parameters":result["parameter_snapshots"]}),
+            _json(trace),_json({"parameters":result["parameter_snapshots"]}),
             _json({"standard_name":INDUSTRIES[self.standard_id][0],"year":year}),_json({"annual":True}))
         return EnterpriseOutcome(value,version,warnings,formal,tuple(snapshots),evidence)
 

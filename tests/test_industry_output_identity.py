@@ -3,9 +3,12 @@ from copy import deepcopy
 from decimal import Decimal
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 
-from packages.application.enterprise_accounting import INDUSTRIES, industry_module
+from packages.application.enterprise_accounting import EnterpriseCalculator, EnterpriseInput, INDUSTRIES, industry_module
+from packages.application.formal_accounting import FormalAccountingUseCase
+from packages.persistence import SQLiteRecordRepository
 
 CASES = Path(__file__).resolve().parents[1] / "conformance" / "regional"
 CO2_TOTALS = {1, 3, 6, 7, 8, 9, 13, 14, 15, 18, 19, 21, 28, 30, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 51, 52, 54}
@@ -25,6 +28,33 @@ def calculate(sid, example):
 
 
 class AnnualOutputIdentityTests(unittest.TestCase):
+    def test_numeric_trace_identifies_the_formal_profile_in_results_and_sqlite(self):
+        cases = fixtures()
+        for sid, example in cases.items():
+            with self.subTest(sid=sid):
+                value = EnterpriseInput.make(sid, "unit.numeric-audit", example["header"], example["tables"])
+                outcome = EnterpriseCalculator(sid).calculate(value)
+                self.assertTrue(outcome.successful, outcome.problems)
+                trace = json.loads(outcome.evidence.trace_snapshot_json)
+                self.assertEqual(trace["numeric_contract_version"], "v1")
+                self.assertEqual(trace["numeric_profile_id"], "GHGTOOL_CARBON_DECIMAL40_CURRENT")
+                self.assertEqual(trace["algorithm_version"], outcome.result.algorithm_version)
+
+        with TemporaryDirectory() as directory:
+            database = Path(directory) / "records.sqlite"
+            repo = SQLiteRecordRepository(database)
+            sid = "gbt_32151_39_2025"
+            example = cases[sid]
+            value = EnterpriseInput.make(sid, "unit.numeric-audit", example["header"], example["tables"])
+            outcome = FormalAccountingUseCase(EnterpriseCalculator(sid), repo).calculate(value)
+            self.assertIsNotNone(outcome.record)
+            reopened = SQLiteRecordRepository(database)
+            record = reopened.get(outcome.record.record_id)
+            trace = reopened.get_trace_snapshot(record.record_id)
+            self.assertEqual(trace["numeric_contract_version"], "v1")
+            self.assertEqual(trace["numeric_profile_id"], "GHGTOOL_CARBON_DECIMAL40_CURRENT")
+            self.assertEqual(trace["algorithm_version"], record.algorithm_version)
+
     def test_source_unit_and_unique_keys_for_all_independent_examples(self):
         cases = fixtures()
         self.assertEqual(set(cases), set(INDUSTRIES))

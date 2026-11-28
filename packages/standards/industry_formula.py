@@ -3,11 +3,13 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import KW_ONLY, dataclass
-from decimal import Context, Decimal, DecimalException, localcontext
+from decimal import ROUND_HALF_UP, Decimal, DecimalException, localcontext
 
 from packages.core.decimal_policy import DecimalPolicy, DecimalPolicyError
 
-POLICY = DecimalPolicy()
+NUMERIC_CONTRACT_VERSION = "v1"
+NUMERIC_PROFILE_ID = "GHGTOOL_CARBON_DECIMAL40_CURRENT"
+POLICY = DecimalPolicy(precision=40, rounding=ROUND_HALF_UP)
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,7 +53,7 @@ class Formula:
     def calculate(self, values: Mapping[str, str | int | Decimal]) -> Decimal:
         if values.keys() - {field.key for field in self.fields}:
             raise ValueError("输入包含其他计算方法的字段，请核对所选方法。")
-        with localcontext(Context(prec=POLICY.precision, rounding=POLICY.rounding)):
+        with localcontext(POLICY.context()):
             parsed = {}
             for field in self.fields:
                 if field.key not in values:
