@@ -1,3 +1,9 @@
+# 多标准离线边界与功能修复
+
+2026-11-28。基线为 PR63 合并提交 `1b37e391ec41720e743510e68347fa2d21d160f1`。PR63 的 Windows 全量与独立包检查已通过。历史回执见 [Windows CI](https://github.com/adgo07/GHGTOOL/actions/runs/42859240059)。
+
+本包交接见 TASK_STATE.md 与 IMPLEMENTATION_REPORT.md。以下为 PR63 历史过程。
+
 # PR63：CI 失败已修复，待新 head 必需检查
 
 2026-11-11。本轮GitHub Actions [42851736412](https://github.com/adgo07/GHGTOOL/actions/runs/42851736412/job/129953959407) 实际运行 head `5d1953f64fc988656ce71cb1ba9337d861be91d1` 的1156项：1153通过、3失败，2126.493s。全量已在原时限内完成；Standalone因依赖失败跳过，不能称此轮CI通过。
