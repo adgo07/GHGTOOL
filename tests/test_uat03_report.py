@@ -12,6 +12,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtWidgets import QApplication, QWidget
 
+from packages.application.enterprise_accounting import EnterpriseInput
 from packages.application.enterprise_history import list_enterprise_name_candidates
 from packages.application.project_workspaces import ProjectWorkspaceService
 from packages.ui import report_export
@@ -153,6 +154,19 @@ class EnterpriseHistoryTests(unittest.TestCase):
             list_enterprise_name_candidates(project_service=projects),
             ("规范项目企业",),
         )
+
+    def test_mixed_industry_and_carbon_projects_keep_canonical_enterprise_names(self) -> None:
+        gypsum = EnterpriseInput.make("gbt_32151_39_2025", "unit.gypsum", {"enterprise_name": " 石膏企业 "}, {})
+        unit = SimpleNamespace(canonical_input=gypsum, form_state={"enterpriseNameInput": "过时草稿"})
+        unknown = SimpleNamespace(canonical_input=object(), form_state={"enterpriseNameInput": "兼容草稿企业"})
+        projects = FakeProjectService((
+            _project("project.gypsum", unit),
+            _project("project.carbon", _unit(canonical_name="炭素企业")),
+            _project("project.unknown", unknown),
+        ))
+
+        self.assertEqual(list_enterprise_name_candidates(project_service=projects),
+                         ("石膏企业", "炭素企业", "兼容草稿企业"))
 
     def test_legacy_object_name_is_read_when_project_has_no_canonical_input(self) -> None:
         projects = LegacyProjectService(

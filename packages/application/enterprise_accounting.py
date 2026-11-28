@@ -62,6 +62,12 @@ class EnterpriseInput:
     def unpack(self):
         return json.loads(self.data)
 
+    @property
+    def enterprise_name(self) -> str | None:
+        """Expose the industry header's enterprise name for saved project history."""
+        name = self.unpack()["header"].get("enterprise_name")
+        return name if isinstance(name, str) else None
+
 
 class EnterpriseCodec:
     CANONICAL_INPUT_CODEC_VERSION = 1
