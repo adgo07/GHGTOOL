@@ -8644,6 +8644,9 @@ class CarbonMaterialAccountingPage(BasePage):
 
     def _install_dirty_tracking(self) -> None:
         for widget in self.findChildren(QWidget):
+            if widget is self.saved_projects:
+                # Choosing a destination project does not edit the current draft.
+                continue
             if widget.objectName() in {"showProfessionalDetailsCheckBox", "accountingSourceNavigation", "compactSourceDirectory"}:
                 continue
             self._wire_dirty_tracking(widget)
