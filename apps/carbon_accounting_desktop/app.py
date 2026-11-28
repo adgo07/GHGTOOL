@@ -72,7 +72,7 @@ def create_main_window(
     app_config = config or AppConfig()
     registry = standard_registry
     if registry is None and project_service is not None:
-        registry = getattr(project_service.repository, "standard_registry", None)
+        registry = getattr(getattr(project_service, "repository", None), "standard_registry", None)
     registry = registry or default_standard_registry()
     catalog = catalog_service or create_catalog_query_service(
         app_config.resolved_catalog_database(), standard_registry=registry
@@ -162,7 +162,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         QMessageBox.critical(
             None,
             "核算项目数据无法打开",
-            "项目数据文件无法创建或安全迁移。请检查项目数据文件后重试。",
+            "项目数据文件无法创建或安全迁移。核算记录数据库未被修改。请检查项目数据文件后重试。",
         )
         logger.close()
         return 1

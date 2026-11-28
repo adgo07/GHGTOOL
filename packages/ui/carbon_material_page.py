@@ -71,6 +71,7 @@ from packages.application.uat03_parameter_queries import UAT03ParameterQueries
 from packages.application.project_workspaces import (
     AccountingUnitType,
     AccountingUnitWorkspace,
+    ProjectRecordAssociationError,
     InputDraft,
     ProjectWorkspaceConflictError,
     ProjectWorkspace,
@@ -138,7 +139,7 @@ from .carbon_material_fuel import _FuelRow
 from .carbon_material_legacy_state import legacy_fuel_type,legacy_fuel_path,legacy_carbon_basis
 from packages.standards.carbon_material_process_inputs import PROCESS_MATERIAL_ROLES as _PROCESS_MATERIAL_ROLES, PROCESS_MATERIAL_DEFAULT_CATEGORY_INDICES as _PROCESS_MATERIAL_DEFAULT_CATEGORY_INDICES, PROCESS_MATERIAL_DEFAULT_ROLE as _PROCESS_MATERIAL_DEFAULT_ROLE
 from .report_export import export_saved_record_report
-from .project_feedback import project_association_notice
+from .project_feedback import project_association_notice, workspace_revision_merged
 from .field_specs import SOURCE_LABELS, get_field_spec, ui_to_domain_value
 from .source_cards import SourceCard, SourceCardPresentationState, SourceToggleButton, SourceHeaderSwitch
 from .compact_choices import SegmentedChoiceControl
@@ -1493,7 +1494,7 @@ class CarbonMaterialAccountingPage(BasePage):
 
     def _show_project_store_error(self, action: str) -> None:
         _LOGGER.exception("Unable to access saved project data")
-        message = f"{action}失败。请检查项目数据文件是否可读写，然后重试。详细原因见运行日志。"
+        message = f"{action}失败。请检查项目数据文件是否可读写，然后重试。"
         self.project_save_status.setText(message)
         QMessageBox.critical(self, "核算项目数据无法使用", message)
 
@@ -1953,6 +1954,7 @@ class CarbonMaterialAccountingPage(BasePage):
             key: unit.form_state[key] for key in (
                 "material_upgrade_original_state", "fgd_upgrade_original_state", "fume_upgrade_original_state",
                 "material_legacy_values_unresolved", "fgd_legacy_unresolved",
+                "reportDataDetailsToggle",
             )
             if key in unit.form_state
         }
@@ -8296,10 +8298,14 @@ class CarbonMaterialAccountingPage(BasePage):
             self._electricity("enterprise.current", self._period())
         except (DomainValidationError, InvalidOperation, ValueError) as exc:
             self._electricity_resolution_states.clear()
+            message = (
+                self._sanitize_business_message(str(exc)) if isinstance(exc, DomainValidationError)
+                else "请核对电量、核算期间及因子选项。"
+            )
             for row in self._energy_family_rows.get("electricity", ()):
                 if row.kind.currentData() == "purchased_electricity" and row.attribute.currentData() != "SELF_CONSUMED_EXCLUDED" and row.amount.text().strip():
                     self._electricity_resolution_states[row.line_id.text().strip()] = "ERROR"
-                    row.status.setText(f"电力因子：需要处理 · {exc}")
+                    row.status.setText(f"电力因子：需要处理 · {message}")
             self._refresh_source_cards()
 
     def _render_electricity_parameter_states(self, details: tuple[ElectricityConsumptionDetail, ...]) -> None:
@@ -8325,11 +8331,15 @@ class CarbonMaterialAccountingPage(BasePage):
                 snapshot_at=datetime.now(timezone.utc),
             )
         except (DomainValidationError, InvalidOperation, KeyError, ValueError) as exc:
+            message = (
+                self._sanitize_business_message(str(exc)) if isinstance(exc, DomainValidationError)
+                else "请检查因子选项后重试。"
+            )
             for detail in details:
                 row = energy_rows.get(detail.detail_id)
                 self._electricity_resolution_states[detail.detail_id] = "ERROR"
                 if row is not None:
-                    row.status.setText(f"电力因子：暂未确定 · {exc}")
+                    row.status.setText(f"电力因子：暂未确定 · {message}")
             return
         for resolution in resolutions:
             detail_id = resolution.detail.detail_id
@@ -9146,9 +9156,13 @@ class CarbonMaterialAccountingPage(BasePage):
         except (DomainValidationError, InvalidOperation, ValueError) as exc:
             raw_message = str(exc)
             _LOGGER.error("Carbon-material calculation input validation failed: %s", raw_message)
+            message = (
+                self._sanitize_business_message(raw_message) if isinstance(exc, DomainValidationError)
+                else "核算输入格式无效。请检查核算期间和已录入的数值。"
+            )
             root = self._validation_root("必须修正")
             source = self._validation_child(root, "核算信息", ("source", "general"))
-            source.addChild(QTreeWidgetItem([self._sanitize_business_message(raw_message)]))
+            source.addChild(QTreeWidgetItem([message]))
             self._update_validation_root_labels()
             self.validation_list.expandAll()
             self.quality_card.setVisible(True)
@@ -9320,18 +9334,17 @@ class CarbonMaterialAccountingPage(BasePage):
                 except Exception as error:
                     _LOGGER.exception("Unable to complete project association for a saved record")
                     status, guidance = project_association_notice(error, editor_can_save=True)
+                    if isinstance(error, ProjectRecordAssociationError) and error.persisted_workspace is not None:
+                        if self._adopt_project_link_revision(error.persisted_workspace):
+                            guidance += "项目已在其他位置更新，请重新打开已保存版本后再修改。"
                     self.project_save_status.setText(status)
                     QMessageBox.critical(self, "核算记录关联失败", f"{status}\n\n{guidance}")
                 else:
-                    revision = self._workspace.revision
-                    merged = revision is not None and persisted.revision is not None and persisted.revision > revision + 1
-                    if merged:
+                    if self._adopt_project_link_revision(persisted):
                         self.project_save_status.setText(
                             "核算记录已生成并关联到当前核算单元。项目已在其他位置更新，请重新打开已保存版本后再修改。"
                         )
                     else:
-                        self._workspace = replace(self._workspace, revision=persisted.revision)
-                        self._project_dirty = association_workspace != self._workspace
                         self.project_save_status.setText(
                             "核算记录已生成并关联到当前核算单元。"
                             + ("其他未保存的项目修改仍需点击“保存项目”。" if self._project_dirty else "")
@@ -9343,6 +9356,14 @@ class CarbonMaterialAccountingPage(BasePage):
         QTimer.singleShot(0, self, lambda: self._scroll_to_widget(self.result_card))
         self._refresh_live_feedback()
         self._schedule_layout_refresh()
+
+    def _adopt_project_link_revision(self, persisted: ProjectWorkspace) -> bool:
+        """Keep local edits and accept the new revision only when no merge was needed."""
+        if workspace_revision_merged(self._workspace, persisted):
+            return True
+        self._project_dirty = persisted != self._workspace
+        self._workspace = replace(self._workspace, revision=persisted.revision)
+        return False
 
     def _show_formal_calculation_error(self, message: str) -> None:
         """Show a workflow or persistence failure without presenting a result."""

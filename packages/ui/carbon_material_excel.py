@@ -8,6 +8,7 @@ from .business_page_style import BusinessCheckBox
 
 class CarbonMaterialExcelPresentation:
     ingress_source = "EXCEL_APPENDIX_B"
+    template_kind = "附录B输入模板"
     preview_prompt = "选择工作簿、补充核算信息并确认边界后，点击“检查并预览”。"
     upgrade_confirmation = (
         "将保留原项目并另存输入规则升级副本：材料按角色计碳及显式换算，脱硫明确设施、批次与组分身份；"

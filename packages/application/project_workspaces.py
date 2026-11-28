@@ -34,6 +34,7 @@ class ProjectRecordAssociationError(ProjectWorkspaceRepositoryError):
         self.recovery_pending = recovery_pending
         self.association_saved = association_saved
         self.target_unavailable = target_unavailable
+        self.persisted_workspace: ProjectWorkspace | None = None
 
 
 class AccountingUnitType(str, Enum):

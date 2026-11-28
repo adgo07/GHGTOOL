@@ -88,8 +88,13 @@ def snapshot_state_text(value: object, schema_available: bool, *, read_error: bo
     return SNAPSHOT_STATE_LABELS[state]
 
 
-def build_record_report_model(record,raw,trace,reporting, *, provenance=None,qualification=None, standard_registry=None):
+def build_record_report_model(
+    record, raw, trace, reporting, *, provenance=None, qualification=None, standard_registry=None
+):
     from packages.application.reporting import build_report_model
-    return build_report_model(record,raw,trace,provenance or {},reporting,qualification or {},snapshot_schema_version=1 if isinstance(raw, Mapping) else 0, standard_registry=standard_registry)
 
-
+    return build_report_model(
+        record, raw, trace, provenance or {}, reporting, qualification or {},
+        snapshot_schema_version=1 if isinstance(raw, Mapping) else 0,
+        standard_registry=standard_registry,
+    )

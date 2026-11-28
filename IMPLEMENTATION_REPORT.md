@@ -24,3 +24,11 @@
 | python -m unittest tests.test_project_workspaces tests.test_canonical_project_inputs tests.test_numeric_contract_v1_adoption tests.test_b1_fuel_lifecycle | 实施阶段 39 通过 |
 
 全量 Windows 测试与独立包的执行来源为 GitHub Actions，以本 PR 当前 head 的检查回执为准。其他操作系统的安装、运行、商店发布及小程序运行时不在本次 Windows 包交付范围内。
+
+### 集成复验
+
+- Python 3.12 执行 python -m unittest tests.test_standard_dispatch tests.test_offline_standard_dispatch tests.test_architecture_boundaries，23 项通过。python -m unittest tests.test_g06_carbon_material tests.test_offline_standard_dispatch，30 项通过。
+- python -m unittest tests.test_g08_delivery tests.test_standard_library_pilot tests.test_g07_records tests.test_record_summaries tests.test_project_workspaces tests.test_canonical_project_inputs 首轮 71 项，58 项通过、12 项错误、1 项失败。修复了普通记录格式化的依赖与项目启动失败提示；同一 Python 3.12 环境按首轮日志重跑全部 13 个受影响用例，13 项通过。
+- Qt 本地工作树回归中，炭素项目界面最初 22 项中 15 项通过。修复业务草稿恢复、结果指纹及桌面展示恢复后，将 7 个失败场景与新增未完成输入场景分两组重跑，8 项通过。本组由实施者使用本机 Python 3.13 Qt 执行。标准计算回归使用项目 Python 3.12。
+- python scripts/validate_canonical.py 通过，覆盖 9 项标准目录、12 项来源、102 项参数、138 项因子；python -m compileall -q apps packages scripts tests 通过。
+- Computer Use 在 Windows 会话以独立数据目录启动测试进程，未枚举到可操作的产品窗口，原生点击未验证。新用户点击核算后重新打开记录的真实 Qt 离屏用例通过。完整门禁以 [PR 65](https://github.com/adgo07/GHGTOOL/pull/65) 对应提交的 CI 检查为准。

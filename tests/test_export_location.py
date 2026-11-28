@@ -81,7 +81,7 @@ class ExportLocationTests(unittest.TestCase):
 
     def test_template_filename_includes_template_version(self):
         self.assertEqual(
-            template_export_filename("GB/T 32151.34—2024", "2.0.0"),
+            template_export_filename("GB/T 32151.34—2024", "2.0.0", template_kind="附录B输入模板"),
             "GB_T 32151.34—2024_附录B输入模板_v2.0.0.xlsx",
         )
 

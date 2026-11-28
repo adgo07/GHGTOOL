@@ -49,6 +49,7 @@ from packages.application.catalog_queries import CatalogQueryService
 from packages.application.canonical_input_codec import encode_canonical_input
 from packages.application.project_workspaces import (
     AccountingUnitWorkspace,
+    ProjectRecordAssociationError,
     ProjectWorkspace,
     ProjectWorkspaceService,
 )
@@ -79,7 +80,7 @@ from .record_presentation import (
 )
 from .standard_editors import record_presentation_for
 from .branding import BrandLogo
-from .project_feedback import project_association_notice
+from .project_feedback import project_association_notice, workspace_revision_merged
 
 from .design_tokens import (
     COMPACT_HOME_PAGE_SIDE_MARGIN,
@@ -1853,11 +1854,12 @@ class ExcelImportPage(BasePage):
         filename = template_export_filename(
             template.standard_id,
             template.template_version,
+            template_kind=getattr(self.excel_presentation, "template_kind", "输入模板"),
         )
         location_service = service_for_parent(self)
         target, _ = choose_export_path(
             self,
-            self.excel_adapter.template_dialog_title,
+            getattr(self.excel_adapter, "template_dialog_title", "保存 Excel 模板"),
             filename,
             "Excel 工作簿 (*.xlsx)",
             location_service=location_service,
@@ -2285,30 +2287,30 @@ class ExcelImportPage(BasePage):
         name = self.project_name.text().strip()
         if not name:
             name = self._last_workbook_path.stem if self._last_workbook_path is not None else "Excel 导入项目"
-        units = tuple(
-            AccountingUnitWorkspace(
-                unit_id=f"unit.{uuid4().hex}",
-                name=unit.name,
-                unit_type=unit.unit_type,
-                position=index,
-                form_state={},
-                canonical_input=unit.input_value,
-                ingress_provenance=self._build_ingress_provenance(preview, unit),
-                input_fingerprint=hashlib.sha256(
-                    self._encode_input(unit.input_value).encode("utf-8")
-                ).hexdigest(),
-            )
-            for index, unit in enumerate(valid_units)
-        )
-        workspace = ProjectWorkspace(
-            project_id=f"project.{uuid4().hex}",
-            name=name,
-            active_unit_id=units[0].unit_id,
-            units=units,
-            standard_id=self.standard_id,
-            standard_version=self.standard_version,
-        )
         try:
+            units = tuple(
+                AccountingUnitWorkspace(
+                    unit_id=f"unit.{uuid4().hex}",
+                    name=unit.name,
+                    unit_type=unit.unit_type,
+                    position=index,
+                    form_state={},
+                    canonical_input=unit.input_value,
+                    ingress_provenance=self._build_ingress_provenance(preview, unit),
+                    input_fingerprint=hashlib.sha256(
+                        self._encode_input(unit.input_value).encode("utf-8")
+                    ).hexdigest(),
+                )
+                for index, unit in enumerate(valid_units)
+            )
+            workspace = ProjectWorkspace(
+                project_id=f"project.{uuid4().hex}",
+                name=name,
+                active_unit_id=units[0].unit_id,
+                units=units,
+                standard_id=self.standard_id,
+                standard_version=self.standard_version,
+            )
             workspace = self.project_service.save(workspace) or workspace
         except Exception:
             _LOGGER.exception("Unable to save workbook project")
@@ -2368,6 +2370,9 @@ class ExcelImportPage(BasePage):
         if not self._workspace_matches(workspace):
             self.status_label.setText("所选项目使用另一核算标准或版本，请从首页打开。")
             return False
+        return self._load_saved_workspace(workspace)
+
+    def _load_saved_workspace(self, workspace: ProjectWorkspace) -> bool:
         canonical_units = [unit for unit in workspace.units if unit.canonical_input is not None]
         if not canonical_units:
             self.status_label.setText("所选项目没有可打开的 Excel 核算单元。")
@@ -2581,6 +2586,9 @@ class ExcelImportPage(BasePage):
             self._update_controls()
             return
         try:
+            fingerprint = hashlib.sha256(
+                self._encode_input(unit.canonical_input).encode("utf-8")
+            ).hexdigest()
             outcome = self.calculation_use_case.calculate(
                 unit.canonical_input,
                 ingress_provenance=unit.ingress_provenance,
@@ -2609,7 +2617,6 @@ class ExcelImportPage(BasePage):
 
         self.record_created.emit(record.record_id)
         result = outcome.result
-        encoded_input = self._encode_input(unit.canonical_input)
         result_snapshot = {
             "record_id": record.record_id,
             "total_amount": str(result.total_amount) if result is not None else str(record.calculation_result.total_amount),
@@ -2620,26 +2627,31 @@ class ExcelImportPage(BasePage):
         updated_workspace = self.project_service.with_record_link(
             replace(self._workspace, active_unit_id=unit.unit_id),
             unit.unit_id, record.record_id, result_snapshot=result_snapshot,
-            input_fingerprint=hashlib.sha256(encoded_input.encode("utf-8")).hexdigest(),
+            input_fingerprint=fingerprint,
         )
         self._workspace = updated_workspace
         try:
             persisted = self.project_service.save_after_record(updated_workspace, record.record_id)
         except Exception as error:
             _LOGGER.exception("Unable to complete project association for a saved record")
+            if isinstance(error, ProjectRecordAssociationError) and error.persisted_workspace is not None:
+                self._adopt_project_link_workspace(updated_workspace, error.persisted_workspace)
             status, guidance = project_association_notice(error)
             self.status_label.setText(f"{status}{guidance}")
-            QMessageBox.warning(self, "核算记录关联待处理", self.status_label.text())
+            title = "核算记录关联待处理" if isinstance(error, ProjectRecordAssociationError) else "项目关联状态无法确认"
+            QMessageBox.warning(self, title, self.status_label.text())
             self._selected_unit_changed(preferred_record_id=record.record_id)
             return
 
-        # A concurrent save may have changed the project name, units or inputs.
-        if persisted.revision is not None and updated_workspace.revision is not None and persisted.revision > updated_workspace.revision + 1:
-            self.open_project(persisted.project_id)
-        else:
-            self._workspace = persisted
+        self._adopt_project_link_workspace(updated_workspace, persisted)
         self.status_label.setText("正式核算已完成并新增一条不可编辑记录；项目已保存该记录关联。")
         self._selected_unit_changed(preferred_record_id=record.record_id)
+
+    def _adopt_project_link_workspace(self, before: ProjectWorkspace, saved: ProjectWorkspace) -> None:
+        if workspace_revision_merged(before, saved):
+            self._load_saved_workspace(saved)
+        else:
+            self._workspace = saved
 
     def _open_latest_record(self) -> None:
         unit = self._selected_unit()

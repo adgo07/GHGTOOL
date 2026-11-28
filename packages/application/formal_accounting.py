@@ -212,5 +212,3 @@ class PreviewAccountingUseCase:
         calculated_at: datetime | None = None,
     ) -> CalculationOutcome:
         return self.calculator.calculate(input_value, calculated_at=calculated_at)
-
-

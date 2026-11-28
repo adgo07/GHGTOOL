@@ -151,6 +151,12 @@ class Pr35PendingMarkerFailureTests(unittest.TestCase):
             record_id,
             tuple(record_id for unit in persisted_workspace.units for record_id in unit.record_ids),
         )
+        self.assertEqual(self.page._workspace.revision, persisted_workspace.revision)
+        self.page.project_name.setText("标记清理失败后仍可保存")
+        with patch.object(QMessageBox, "warning") as warning:
+            self.assertTrue(self.page._save_project())
+        warning.assert_not_called()
+        self.assertEqual(self.projects.get(self.workspace.project_id).name, "标记清理失败后仍可保存")
         with closing(sqlite3.connect(self.projects_path)) as connection:
             self.assertEqual(
                 connection.execute(

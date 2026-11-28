@@ -477,7 +477,11 @@ class SQLiteProjectWorkspaceRepository:
                 association_saved=False,
                 target_unavailable=isinstance(exc, _RecordLinkTargetUnavailable),
             ) from exc
-        self._clear_pending_link(record_id)
+        try:
+            self._clear_pending_link(record_id)
+        except ProjectRecordAssociationError as error:
+            error.persisted_workspace = saved
+            raise
         return saved
 
     def _clear_pending_link(self, record_id: str) -> None:
