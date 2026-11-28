@@ -61,7 +61,7 @@ from packages.application.formal_accounting import (
     RecordPersistenceError,
     resolve_formal_record_repository,
 )
-from packages.application.standard_registry import StandardRuntime, default_standard_registry
+from packages.application.standard_registry import OfflineCapability, StandardRuntime, default_standard_registry
 from packages.excel.ingress import WorkbookFatalError
 from .report_export import export_saved_record_report, report_supplementary_dialog
 from .export_location import (
@@ -78,7 +78,7 @@ from .record_presentation import (
     snapshot_state,
     standard_label,
 )
-from .standard_editors import record_presentation_for
+from .standard_presentation import StandardPresentations
 from .branding import BrandLogo
 from .project_feedback import project_association_notice, workspace_revision_merged
 
@@ -1164,6 +1164,7 @@ class RecordLibraryPage(BasePage):
         project_service=None,
         navigate: Navigate | None = None,
         standard_registry=None,
+        standard_presentations: StandardPresentations | None = None,
     ) -> None:
         from .business_page_style import ReadableTable, apply_business_page_style, surface
         super().__init__(AppRoute.RECORDS, parent)
@@ -1171,6 +1172,11 @@ class RecordLibraryPage(BasePage):
         self.project_service = project_service
         self._navigate = navigate
         self.standard_registry = standard_registry or default_standard_registry()
+        if standard_presentations is None:
+            from .desktop_standard_presentations import desktop_standard_presentations
+
+            standard_presentations = desktop_standard_presentations(self.standard_registry)
+        self.standard_presentations = standard_presentations
         self._records: tuple[RecordSummary, ...] = ()
         self._all_summaries: tuple[RecordSummary, ...] = ()
         self._summaries_dirty = True
@@ -1653,7 +1659,8 @@ class RecordLibraryPage(BasePage):
             and self.standard_registry.require(record.standard_id, record.standard_version).report_factory is not None
         )
         self.export_word_button.setEnabled(has_report)
-        presentation = record_presentation_for(self.standard_registry, record)
+        contribution = self.standard_presentations.get((record.standard_id, record.standard_version))
+        presentation = contribution.record_view() if contribution is not None and contribution.record_view else None
         self.record_total_caption.setText(
             presentation.total_caption if presentation is not None else "冻结排放总量"
         )
@@ -1696,13 +1703,20 @@ class RecordLibraryPage(BasePage):
             presentation.business_sections(record, values, states, schema_available)
             if presentation is not None else ((), (), None, None)
         )
-        try:
-            model = build_record_report_model(
-                record, raw, trace, reporting, provenance=values["provenance"],
-                qualification=values["qualification"], standard_registry=self.standard_registry,
+        model = None
+        if has_report:
+            try:
+                model = build_record_report_model(
+                    record, raw, trace, reporting, provenance=values["provenance"],
+                    qualification=values["qualification"], standard_registry=self.standard_registry,
+                )
+            except ValueError:
+                pass
+        if model is None:
+            fallback = (
+                "此历史记录未提供业务报告表式；以下仍可查看保存时的业务结果、输入和依据。"
+                if has_report else "当前配置无法生成此历史记录的报告，仍可查看冻结核算结果。"
             )
-        except ValueError:
-            fallback = "此历史记录未提供业务报告表式；以下仍可查看保存时的业务结果、输入和依据。"
             self.summary_view.set_sections((), notices=(fallback,), business_sections=((
                 "冻结核算结果",
                 f"企业：{record.input_snapshot.enterprise_name or '未填写'}\n"
@@ -1799,6 +1813,7 @@ class ExcelImportPage(BasePage):
         standard_runtime=None,
         standard_id: str | None = None,
         standard_version: str | None = None,
+        excel_presentation_factory: Callable | None = None,
     ) -> None:
         super().__init__(AppRoute.EXCEL_IMPORT, parent)
         self.calculation_use_case = calculation_use_case
@@ -1818,8 +1833,12 @@ class ExcelImportPage(BasePage):
         self._preview_workbook_warnings: tuple[object, ...] = ()
         self._workspace: ProjectWorkspace | None = None
         self._selected_unit_id: str | None = None
-        from .standard_editors import create_excel_presentation
-        self.excel_presentation = create_excel_presentation(self.implementation, self.excel_adapter)
+        if excel_presentation_factory is None:
+            from .desktop_standard_presentations import desktop_standard_presentations
+
+            contribution = desktop_standard_presentations(self.standard_runtime.registry)[self.implementation.identity]
+            excel_presentation_factory = contribution.excel_preview
+        self.excel_presentation = excel_presentation_factory(self.excel_adapter) if excel_presentation_factory else None
         self._preview_context_key: tuple[object, ...] | None = None
 
         self.add_header("表格导入")
@@ -2898,6 +2917,8 @@ def create_page(
     standard_runtime=None,
     standard_id: str | None = None,
     standard_version: str | None = None,
+    standard_presentations: StandardPresentations | None = None,
+    preferred_reference_source_id: str | None = None,
 ) -> QWidget:
     """Create exactly one page for a validated public route."""
 
@@ -2911,51 +2932,42 @@ def create_page(
             logo_path=logo_path,
             icon_directory=icon_directory,
         )
-    if route is AppRoute.EXCEL_IMPORT:
-        if standard_id is not None and standard_runtime is not None:
-            implementation = standard_runtime.registry.require(standard_id, standard_version)
-            if implementation.editor_key == "industry_enterprise":
-                from .standard_editors import create_standard_editor
+    if route in (AppRoute.NEW_ACCOUNTING, AppRoute.EXCEL_IMPORT):
+        catalog = catalog_service or CatalogQueryService.empty()
+        runtime = standard_runtime or StandardRuntime(catalog, record_repository, calculation_use_case)
+        implementation = runtime.registry.require(standard_id or runtime.registry.default_standard_id, standard_version)
+        if standard_presentations is None:
+            from .desktop_standard_presentations import desktop_standard_presentations
 
-                return create_standard_editor(
-                    standard_runtime, standard_id, standard_version=standard_version,
-                    route=route, parent=parent, project_service=project_service,
-                )
-        return ExcelImportPage(
-            parent,
-            catalog_service=catalog_service,
-            calculation_use_case=calculation_use_case,
-            project_service=project_service,
-            record_repository=record_repository,
-            standard_runtime=standard_runtime,
-            standard_id=standard_id,
-            standard_version=standard_version,
+            standard_presentations = desktop_standard_presentations(runtime.registry)
+        presentation = standard_presentations.get(implementation.identity)
+        factory = presentation.page_factory(route) if presentation is not None else None
+        capability = OfflineCapability.EXCEL if route is AppRoute.EXCEL_IMPORT else OfflineCapability.PREVIEW
+        if factory is None or not runtime.supports(*implementation.identity, capability):
+            raise ValueError("所选标准尚未配置此核算界面。")
+        return factory(
+            runtime, implementation.standard_id, standard_version=implementation.version, route=route,
+            parent=parent, project_service=project_service, catalog_service=catalog,
+            record_repository=record_repository, calculation_use_case=calculation_use_case,
         )
     if route is AppRoute.STANDARDS:
         from .catalog_pages import StandardLibraryPage
 
         return StandardLibraryPage(catalog_service or CatalogQueryService.empty(), navigate, parent,
-                                   standard_registry=getattr(standard_runtime, "registry", None))
+                                   standard_registry=getattr(standard_runtime, "registry", None),
+                                   standard_presentations=standard_presentations)
     if route is AppRoute.FACTORS:
         from .catalog_pages import ParameterFactorLibraryPage
 
         return ParameterFactorLibraryPage(
-            catalog_service or CatalogQueryService.empty(), navigate, parent
+            catalog_service or CatalogQueryService.empty(), navigate, parent,
+            preferred_source_id=preferred_reference_source_id,
         )
     if route is AppRoute.RECORDS:
         return RecordLibraryPage(
             record_repository, parent, project_service=project_service, navigate=navigate,
             standard_registry=getattr(standard_runtime, "registry", None),
-        )
-    if route is AppRoute.NEW_ACCOUNTING:
-        from .standard_editors import create_standard_editor
-        catalog = catalog_service or CatalogQueryService.empty()
-        runtime = standard_runtime or StandardRuntime(catalog, record_repository, calculation_use_case)
-        return create_standard_editor(
-            runtime, standard_id or runtime.registry.default_standard_id,
-            standard_version=standard_version,
-            catalog_service=catalog, record_repository=record_repository,
-            project_service=project_service, parent=parent,
+            standard_presentations=standard_presentations,
         )
     if route is AppRoute.SETTINGS:
         return SettingsPage(view_model, parent)

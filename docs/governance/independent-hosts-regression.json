@@ -1,0 +1,131 @@
+{
+  "execution": "local Windows x64 / Python 3.12.14 / Qt 6.11.2 offscreen",
+  "baseline_commit": "ea024c2121f1124f96992640014f6a5d09ed3b28",
+  "source_scope": "candidate working-tree regression before final-head review",
+  "locked_central_commit": "ee5feb0cc34dbd99790500fadd0c4c932e202a20",
+  "test_runs": {
+    "directory_and_workspace": {
+      "command": "python -m unittest -v tests.test_regional_enterprise_delivery tests.test_g02_canonical tests.test_offline_standard_dispatch",
+      "seconds": 359.553,
+      "passed": 79,
+      "failed": 0,
+      "skipped": 0,
+      "exit_code": 0
+    },
+    "carbon_ten_source_chain": {
+      "command": "python docs/rs04/acceptance_g08.py -v",
+      "seconds": 70.732,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0,
+      "exit_code": 0
+    }
+  },
+  "catalog_validation": {
+    "command": "python scripts/validate_canonical.py",
+    "exit_code": 0,
+    "standards": 53,
+    "sources": 56,
+    "parameters": 102,
+    "factors": 138
+  },
+  "common_standard": {
+    "standard_id": "gbt_32150_2025",
+    "coverage": "catalog and shared-rule layer",
+    "status": "PASS"
+  },
+  "carbon_material": {
+    "standard_id": "gbt_32151_34_2024",
+    "expectation_source": "conformance/carbon_accounting/rs04_golden_candidates.json",
+    "case_id": "G01",
+    "expected_and_verified": {
+      "fuel": "3.7378",
+      "calcination": "22.48125",
+      "baking": "13.8875",
+      "graphitization": "11.9625",
+      "fume": "0.1888656",
+      "fgd": "42.62",
+      "purchased_power": "55",
+      "exported_power": "5.5",
+      "purchased_heat": "0.388",
+      "exported_heat": "0.0616",
+      "direct": "94.8779156",
+      "indirect": "49.8264",
+      "total": "144.7043156"
+    },
+    "business_status": "COMPLETED_WITH_WARNINGS",
+    "records_after_preview": 0,
+    "records_after_success": 3,
+    "frozen_word_replay": "PASS",
+    "source_semantic_parity": "PASS"
+  },
+  "annual_industries": {
+    "expectation_source": "conformance/regional/*_enterprise_forms.json",
+    "verified": 51,
+    "verified_paths": [
+      "manual_entry",
+      "excel_import",
+      "project_restart",
+      "two_frozen_records",
+      "frozen_word_replay"
+    ],
+    "expected_and_verified_totals": {
+      "gbt_32151_1_2015": "155.092",
+      "gbt_32151_2_2015": "105.6",
+      "gbt_32151_3_2015": "14.7",
+      "gbt_32151_4_2026": "419.688",
+      "gbt_32151_5_2026": "214.9",
+      "gbt_32151_6_2015": "42",
+      "gbt_32151_7_2023": "37",
+      "gbt_32151_8_2023": "472.8",
+      "gbt_32151_9_2023": "16.5",
+      "gbt_32151_10_2023": "1004.5",
+      "gbt_32151_11_2026": "391.234",
+      "gbt_32151_12_2018": "37.8",
+      "gbt_32151_13_2023": "69.3224",
+      "gbt_32151_14_2023": "1.8",
+      "gbt_32151_15_2023": "120.554",
+      "gbt_32151_16_2023": "134.408",
+      "gbt_32151_17_2023": "2501.1",
+      "gbt_32151_18_2024": "4.7",
+      "gbt_32151_19_2024": "4.4",
+      "gbt_32151_20_2024": "8.4",
+      "gbt_32151_21_2024": "9.06",
+      "gbt_32151_22_2024": "28.64745",
+      "gbt_32151_23_2024": "383.46",
+      "gbt_32151_24_2024": "54",
+      "gbt_32151_25_2024": "3.036",
+      "gbt_32151_27_2024": "39.825",
+      "gbt_32151_28_2024": "2.64",
+      "gbt_32151_29_2024": "0.44",
+      "gbt_32151_30_2024": "39",
+      "gbt_32151_31_2024": "3.15",
+      "gbt_32151_32_2024": "0.7",
+      "gbt_32151_33_2025": "136.5",
+      "gbt_32151_35_2025": "2.64",
+      "gbt_32151_36_2024": "11",
+      "gbt_32151_37_2024": "33",
+      "gbt_32151_38_2024": "4.5",
+      "gbt_32151_39_2025": "5.25",
+      "gbt_32151_40_2025": "3.6",
+      "gbt_32151_41_2024": "32.05",
+      "gbt_32151_42_2024": "4.4",
+      "gbt_32151_43_2024": "5.6",
+      "gbt_32151_44_2024": "11",
+      "gbt_32151_45_2024": "3.4",
+      "gbt_32151_46_2024": "2.2",
+      "gbt_32151_47_2024": "3.52",
+      "gbt_32151_48_2026": "15.7914",
+      "gbt_32151_49_2026": "201.6",
+      "gbt_32151_50_2025": "10.6",
+      "gbt_32151_51_2025": "4.9",
+      "gbt_32151_52_2025": "22",
+      "gbt_32151_54_2025": "10"
+    }
+  },
+  "local_draft_capability_counts": {
+    "carbon-material": 1,
+    "building-gypsum": 1,
+    "full": 52
+  }
+}

@@ -14,10 +14,11 @@ from packages.application.standard_registry import StandardImplementation, Stand
 from packages.application.catalog_queries import CatalogQueryService
 from packages.application.project_workspaces import ProjectWorkspaceService
 from packages.application.reporting.model import build_report_model
-from packages.ui.standard_editors import STANDARD_EDITORS
+from packages.ui.standard_presentation import StandardPresentation
 from packages.ui.shell import AppShell
 from packages.ui.view_models import AppRoute
-from apps.carbon_accounting_desktop.product import carbon_accounting_view_model
+from apps.carbon_accounting_desktop.config import AppConfig
+from apps.carbon_accounting_desktop.product import carbon_accounting_view_model, create_shell
 
 
 class StandardDispatchTest(unittest.TestCase):
@@ -28,6 +29,10 @@ class StandardDispatchTest(unittest.TestCase):
     def fake(self, identifier="test_only"):
         return StandardImplementation(identifier, "test", "测试专用标准", identifier,
             Mock(return_value=SimpleNamespace(calculate=Mock())), Mock(), report_factory=Mock(return_value="test report"))
+
+    def presentations(self, *implementations, editor=None):
+        factory = editor or (lambda *_args, **kwargs: QWidget(kwargs["parent"]))
+        return {item.identity: StandardPresentation(factory, excel_page=factory) for item in implementations}
 
     def test_unknown_standard_and_version_never_fall_back(self):
         registry = default_standard_registry()
@@ -53,24 +58,33 @@ class StandardDispatchTest(unittest.TestCase):
 
     def test_fake_standard_editor_routes_without_carbon_construction(self):
         fake = self.fake()
-        runtime = StandardRuntime(CatalogQueryService.empty(), registry=StandardRegistry((fake,)))
+        absent = self.fake("without_presentation")
+        catalog = CatalogQueryService.empty()
+        runtime = StandardRuntime(catalog, registry=StandardRegistry((fake, absent)))
         editor = Mock(side_effect=lambda *_args, **_kwargs: QWidget())
-        with patch.dict(STANDARD_EDITORS, {fake.editor_key: editor}):
-            shell = AppShell(carbon_accounting_view_model(), Path("absent-logo"), Path("absent-icons"), standard_runtime=runtime)
-            try:
-                self.assertEqual(set(shell._pages), {AppRoute.HOME})
-                fake.calculator_factory.assert_not_called()
-                shell._request_standard_accounting(fake.standard_id)
-                editor.assert_called_once()
+        shell = create_shell(
+            AppConfig(), catalog_service=catalog, standard_runtime=runtime,
+            standard_presentations=self.presentations(fake, editor=editor), default_standard_identity=fake.identity,
+        )
+        try:
+            self.assertEqual(set(shell._pages), {AppRoute.HOME})
+            fake.calculator_factory.assert_not_called()
+            shell.navigation_buttons[AppRoute.NEW_ACCOUNTING].click()
+            editor.assert_called_once()
+            self.assertEqual(shell.current_route, AppRoute.NEW_ACCOUNTING)
+            self.assertEqual(shell.selected_standard_id, fake.standard_id)
+            for unavailable in ("missing", absent.standard_id):
+                shell._request_standard_accounting(unavailable)
                 self.assertEqual(shell.current_route, AppRoute.NEW_ACCOUNTING)
                 self.assertEqual(shell.selected_standard_id, fake.standard_id)
-                shell._request_standard_accounting("missing")
-                self.assertEqual(shell.current_route, AppRoute.NEW_ACCOUNTING)
-                editor.assert_called_once()
-                self.assertEqual(shell.selected_standard_id, fake.standard_id)
-            finally:
-                shell.deleteLater()
-                self.app.processEvents()
+            absent.calculator_factory.assert_not_called()
+            shell.navigate(AppRoute.EXCEL_IMPORT)
+            self.assertEqual(shell.current_route, AppRoute.EXCEL_IMPORT)
+            self.assertIs(shell.pages[AppRoute.EXCEL_IMPORT], shell.pages[AppRoute.NEW_ACCOUNTING])
+            editor.assert_called_once()
+        finally:
+            shell.deleteLater()
+            self.app.processEvents()
 
     def test_editor_keeps_its_style_context_when_inserted_and_reused(self):
         fake = self.fake()
@@ -96,7 +110,8 @@ class StandardDispatchTest(unittest.TestCase):
         def editor(*_args, **kwargs):
             return Editor(kwargs["parent"])
 
-        with patch.dict(STANDARD_EDITORS, {fake.editor_key: editor}):
+        with patch("packages.ui.desktop_standard_presentations.desktop_standard_presentations",
+                   return_value=self.presentations(fake, editor=editor)):
             shell = AppShell(carbon_accounting_view_model(), Path("absent-logo"), Path("absent-icons"), standard_runtime=runtime)
             shell.setStyleSheet("QLineEdit { color: #213A4F; }")
             try:
@@ -130,7 +145,8 @@ class StandardDispatchTest(unittest.TestCase):
             widget = QWidget()
             widget.draft = ""
             return widget
-        with patch.dict(STANDARD_EDITORS, {first.editor_key: editor, second.editor_key: editor}):
+        with patch("packages.ui.desktop_standard_presentations.desktop_standard_presentations",
+                   return_value=self.presentations(first, second, editor=editor)):
             shell = AppShell(carbon_accounting_view_model(), Path("absent-logo"), Path("absent-icons"), standard_runtime=runtime)
             try:
                 shell._request_standard_accounting(first.standard_id)
@@ -156,7 +172,7 @@ class StandardDispatchTest(unittest.TestCase):
         second = replace(self.fake("second"), title="乙行业")
         runtime = StandardRuntime(CatalogQueryService.empty(), registry=StandardRegistry((first, second)))
         shell = AppShell(carbon_accounting_view_model(), Path("absent-logo"), Path("absent-icons"),
-                         standard_runtime=runtime)
+                         standard_runtime=runtime, standard_presentations=self.presentations(first, second))
         try:
             for route in (AppRoute.NEW_ACCOUNTING, AppRoute.EXCEL_IMPORT):
                 with patch("packages.ui.shell.QInputDialog.getItem", return_value=("", False)):
@@ -164,9 +180,7 @@ class StandardDispatchTest(unittest.TestCase):
                 self.assertIs(shell.current_route, AppRoute.HOME)
                 self.assertFalse(shell.navigation_buttons[route].isChecked())
                 self.assertIsNone(shell.selected_standard_id)
-            with patch("packages.ui.shell.QInputDialog.getItem", return_value=("乙行业 · test", True)), patch.dict(
-                STANDARD_EDITORS, {second.editor_key: lambda *args, **kwargs: QWidget(kwargs["parent"])}
-            ):
+            with patch("packages.ui.shell.QInputDialog.getItem", return_value=("乙行业 · test", True)):
                 shell.navigate(AppRoute.NEW_ACCOUNTING)
             self.assertEqual(shell.selected_standard_id, second.standard_id)
             self.assertIs(shell.page_stack.currentWidget(), shell.pages[AppRoute.NEW_ACCOUNTING])
@@ -196,7 +210,7 @@ class StandardDispatchTest(unittest.TestCase):
             return widget
 
         try:
-            with patch.dict(STANDARD_EDITORS, {first.editor_key: editor}):
+            with patch.dict(shell.standard_presentations, self.presentations(first, second, editor=editor)):
                 for item in (second, first):
                     shell._request_home_project("saved")
                     self.assertEqual(shell.selected_standard_version, item.version)
@@ -237,7 +251,7 @@ class StandardDispatchTest(unittest.TestCase):
         home = shell.pages[AppRoute.HOME]
         action = next(button for button in home.findChildren(QPushButton, "homeCardAction") if "全部项目" in button.text())
         try:
-            with patch.dict(STANDARD_EDITORS, {first.editor_key: editor}):
+            with patch.dict(shell.standard_presentations, self.presentations(first, second, editor=editor)):
                 with patch("packages.ui.shell.InputDialog.getItem", return_value=("", False)) as picker:
                     action.click()
                 picker.assert_called_once()

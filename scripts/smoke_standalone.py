@@ -24,6 +24,10 @@ def smoke(artifact: str | Path, *, starts: int = 2, wait_seconds: float = 90.0) 
     if not executable.is_file():
         raise FileNotFoundError(executable)
 
+    manifest = json.loads((root / "build-manifest.json").read_text(encoding="utf-8"))
+    profile = manifest.get("standard_profile", "full")
+    if profile not in {"full", "carbon-material", "building-gypsum"}:
+        raise RuntimeError(f"unknown packaged standard profile: {profile}")
     with tempfile.TemporaryDirectory(prefix="qz-g08-smoke-") as data_root:
         environment = os.environ.copy()
         environment["LOCALAPPDATA"] = data_root
@@ -53,31 +57,33 @@ def smoke(artifact: str | Path, *, starts: int = 2, wait_seconds: float = 90.0) 
         if not chinese.get("loaded") or chinese.get("safe_cancel") != "取消" or chinese.get("qt_cancel") != "取消":
             raise RuntimeError("standalone Chinese resource proof is invalid")
         print("standalone-chinese: PASS (actual packaged translation and safe buttons)")
-        accounting_probe = Path(data_root) / "accounting.json"
-        subprocess.run([str(executable), "--probe-accounting", str(accounting_probe)],
-                       cwd=root, env=environment, check=True, timeout=120)
-        accounting = json.loads(accounting_probe.read_text(encoding="utf-8"))
-        # IAPWS IF97 Table 15, 0.0035 MPa / 300 K. Transform the reference's
-        # last-place uncertainty through 1 t of steam and the adopted 0.11 tCO2/GJ.
-        expected = Decimal("2549.91145") * Decimal("0.00011")
-        tolerance = Decimal("0.000005") * Decimal("0.00011")
-        if (accounting["standard_id"] != "gbt_32151_34_2024" or accounting["catalog_count"] != 53
-                or not accounting["word_has_if97"] or accounting["unit"] != "tCO2"
-                or abs(Decimal(accounting["total"]) - expected) > tolerance):
-            raise RuntimeError(f"standalone accounting verification failed: {accounting!r}")
-        print(f"standalone-accounting: PASS (Excel -> Project -> IF97 -> Record -> Word, {accounting['total']} tCO2)")
-        industry_probe = Path(data_root) / "industry-results.json"
-        cases = Path(__file__).resolve().parents[1] / "conformance" / "regional"
-        subprocess.run([str(executable), "--probe-industries", str(industry_probe), "--industry-cases", str(cases)],
-                       cwd=root, env=environment, check=True, timeout=120)
-        industries = json.loads(industry_probe.read_text(encoding="utf-8"))
-        if len(industries["results"]) != 51 or len(industries["assets"]) != 3:
-            raise RuntimeError("standalone annual industry calculation or bundled parameter coverage is incomplete")
-        parameter_root = Path(__file__).resolve().parents[1] / "packages" / "standards"
-        for name, evidence in industries["assets"].items():
-            if hashlib.sha256((parameter_root / name).read_bytes()).hexdigest() != evidence["sha256"]:
-                raise RuntimeError(f"standalone parameter resource differs from the source release: {name}")
-        print("standalone-industries: PASS (51 exact annual totals; 3 byte-verified parameter assets)")
+        if profile != "building-gypsum":
+            accounting_probe = Path(data_root) / "accounting.json"
+            subprocess.run([str(executable), "--probe-accounting", str(accounting_probe)],
+                           cwd=root, env=environment, check=True, timeout=120)
+            accounting = json.loads(accounting_probe.read_text(encoding="utf-8"))
+            # IAPWS IF97 Table 15, 0.0035 MPa / 300 K. Transform the reference's
+            # last-place uncertainty through 1 t of steam and the adopted 0.11 tCO2/GJ.
+            expected = Decimal("2549.91145") * Decimal("0.00011")
+            tolerance = Decimal("0.000005") * Decimal("0.00011")
+            if (accounting["standard_id"] != "gbt_32151_34_2024" or accounting["catalog_count"] != 53
+                    or not accounting["word_has_if97"] or accounting["unit"] != "tCO2"
+                    or abs(Decimal(accounting["total"]) - expected) > tolerance):
+                raise RuntimeError(f"standalone accounting verification failed: {accounting!r}")
+            print(f"standalone-accounting: PASS (Excel -> Project -> IF97 -> Record -> Word, {accounting['total']} tCO2)")
+        if profile == "full":
+            industry_probe = Path(data_root) / "industry-results.json"
+            cases = Path(__file__).resolve().parents[1] / "conformance" / "regional"
+            subprocess.run([str(executable), "--probe-industries", str(industry_probe), "--industry-cases", str(cases)],
+                           cwd=root, env=environment, check=True, timeout=120)
+            industries = json.loads(industry_probe.read_text(encoding="utf-8"))
+            if len(industries["results"]) != 51 or len(industries["assets"]) != 3:
+                raise RuntimeError("standalone annual industry calculation or bundled parameter coverage is incomplete")
+            parameter_root = Path(__file__).resolve().parents[1] / "packages" / "standards"
+            for name, evidence in industries["assets"].items():
+                if hashlib.sha256((parameter_root / name).read_bytes()).hexdigest() != evidence["sha256"]:
+                    raise RuntimeError(f"standalone parameter resource differs from the source release: {name}")
+            print("standalone-industries: PASS (51 exact annual totals; 3 byte-verified parameter assets)")
         for attempt in range(1, starts + 1):
             user_root = Path(data_root) / f"startup-{attempt}"
             user_root.mkdir()

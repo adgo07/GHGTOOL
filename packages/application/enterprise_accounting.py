@@ -5,44 +5,41 @@ import json
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from decimal import DecimalException
-from importlib import import_module
+from functools import partial
 from uuid import uuid4
 import re
 
 from packages.standards.industry_formula import NUMERIC_CONTRACT_VERSION, NUMERIC_PROFILE_ID
-from packages.standards.remaining_industries import REMAINING_TITLES
 from packages.core.errors import IssueLevel, ValidationProblem
 from packages.core.models import (AccountingInput, AccountingPeriod, AccountingRecord, CalculationLine,
     CalculationResult, ParameterSelectionMethod, ParameterSnapshot, PeriodType)
 from .canonical_input_errors import CanonicalInputCodecError
 from .reporting.industry_display import display_amount
 from .reporting.types import ReportCell, ReportModel, ReportRow, ReportSection, ReportTable
-from .standard_registry import StandardImplementation
-
-INDUSTRIES = {
-    "gbt_32151_11_2026": ("煤炭生产企业","industry_coal_enterprise","calculate_coal_enterprise"),
-    "gbt_32151_10_2023": ("化工生产企业","industry_chemical_enterprise","calculate_chemical_enterprise"),
-    "gbt_32151_15_2023": ("石油化工企业","industry_refinery_enterprise","calculate_refinery_enterprise"),
-    "gbt_32151_16_2023": ("石油天然气生产企业","industry_upstream_enterprise","calculate_upstream_enterprise"),
-    "gbt_32151_2_2015": ("电网企业", "grid_enterprise", "calculate_grid_enterprise"),
-    "gbt_32151_1_2015": ("发电企业", "industry_power_enterprise", "calculate_power_enterprise"),
-    "gbt_32151_27_2024": ("陆上交通运输企业", "industry_transport_enterprise", "calculate_transport_enterprise"),
-}
-for part, title in ((21,"铸造企业"),(22,"畜禽养殖企业"),(23,"种植业机构"),(25,"食品、烟草及酒、饮料和精制茶企业")):
-    INDUSTRIES[f"gbt_32151_{part}_2024"]=(title,"industry_primary_enterprises","calculate_enterprise")
-for part, year, title in ((4,2026,"铝冶炼企业"),(5,2026,"钢铁生产企业"),(13,2023,"独立焦化企业"),(41,2024,"工业硅生产企业"),(7,2023,"平板玻璃生产企业"),(8,2023,"水泥生产企业")):
-    INDUSTRIES[f"gbt_32151_{part}_{year}"]=(title,"industry_existing_enterprises","calculate_enterprise")
-
-INDUSTRIES.update({sid: (title, "remaining_enterprise", "calculate_enterprise")
-                   for sid, title in REMAINING_TITLES.items()})
+from .standard_profiles import BUILDING_GYPSUM_IDENTITY
+from .standard_registry import (
+    DESKTOP_PROJECT_CAPABILITIES,
+    OfflineEdition,
+    StandardImplementation,
+)
 
 COMMON_FIELDS = (("year","核算年度","年"),("enterprise_name","企业名称（选填）",""),
                  ("scope_confirmed","本年度边界及活动已核对，空表表示无该项活动","是/否"))
 
 
-def industry_module(standard):
-    module=import_module("packages.standards." + INDUSTRIES[standard][1])
-    return module.ENTERPRISES[standard] if hasattr(module,"ENTERPRISES") else module
+def __getattr__(name):
+    if name == "INDUSTRIES":
+        from .enterprise_registry import INDUSTRIES
+        return INDUSTRIES
+    raise AttributeError(name)
+
+
+def industry_module(standard_id):
+    if standard_id == BUILDING_GYPSUM_IDENTITY[0]:
+        from packages.standards.building_gypsum import ENTERPRISE
+        return ENTERPRISE
+    from .enterprise_registry import industry_module as load_full_product_industry
+    return load_full_product_industry(standard_id)
 
 
 def _json(value):
@@ -72,24 +69,26 @@ class EnterpriseInput:
 class EnterpriseCodec:
     CANONICAL_INPUT_CODEC_VERSION = 1
 
-    @staticmethod
-    def encode_canonical_input(value):
+    def __init__(self, standard_id, implementation):
+        self.standard_id = standard_id
+        self.implementation = implementation
+
+    def encode_canonical_input(self, value):
         return _json({"standard":value.standard_id,"id":value.input_id,"data":value.unpack()})
 
-    @staticmethod
-    def decode_canonical_input(text):
+    def decode_canonical_input(self, text):
         doc = json.loads(text)
         if not isinstance(doc, dict) or set(doc) != {"standard", "id", "data"}:
             raise CanonicalInputCodecError("行业项目数据格式错误。")
         standard = doc["standard"]
         identifier = doc["id"]
         data = doc["data"]
-        if (not isinstance(standard, str) or standard not in INDUSTRIES
+        if (standard != self.standard_id
                 or not isinstance(identifier, str) or not identifier.strip()
                 or not isinstance(data, dict) or set(data) != {"header", "tables"}):
             raise CanonicalInputCodecError("行业项目身份或数据格式错误。")
         try:
-            validate_form(industry_module(standard).FORM_SPEC, data["header"], data["tables"])
+            validate_form(self.implementation().FORM_SPEC, data["header"], data["tables"])
         except ValueError as exc:
             raise CanonicalInputCodecError(str(exc)) from exc
         return EnterpriseInput.make(standard, identifier, data["header"], data["tables"])
@@ -143,20 +142,32 @@ def validate_form(spec, header, tables):
 
 
 class EnterpriseCalculator:
-    def __init__(self, standard_id, implementation_date=None):
+    def __init__(self, standard_id, implementation_date=None, *,
+                 implementation=None, method="calculate_enterprise", title=None):
+        if implementation is None:
+            if standard_id == BUILDING_GYPSUM_IDENTITY[0]:
+                from packages.standards.building_gypsum import BUILDING_GYPSUM_TITLE
+                title = BUILDING_GYPSUM_TITLE
+            else:
+                from .enterprise_registry import INDUSTRIES
+                title, _, method = INDUSTRIES[standard_id]
+            implementation = partial(industry_module, standard_id)
         self.standard_id = standard_id
         self.implementation_date = implementation_date
+        self.implementation = implementation
+        self.method = method
+        self.title = title
 
     def calculate(self,value,*,calculated_at=None):
         if not isinstance(value,EnterpriseInput) or value.standard_id != self.standard_id:
             raise ValueError("输入与当前行业不匹配。")
         now = calculated_at or datetime.now(timezone.utc)
-        module = industry_module(self.standard_id)
+        module = self.implementation()
         data = value.unpack()
         try:
             validate_form(module.FORM_SPEC, data["header"], data["tables"])
             payload = module.prepare_enterprise(data["header"],data["tables"])
-            result = getattr(module,INDUSTRIES[self.standard_id][2])(payload)
+            result = getattr(module, self.method)(payload)
         except ValueError as exc:
             problem = ValidationProblem("IND-VAL-INPUT",IssueLevel.ERROR,str(exc))
             return EnterpriseOutcome(value,"", (problem,))
@@ -200,13 +211,16 @@ class EnterpriseCalculator:
         evidence=EnterpriseEvidence(core_input,result["standard_version"],tuple(result.get("rule_ids") or [version]),
             _json({"header":data["header"],"tables":data["tables"],"adopted_input":result["input_snapshot"]}),
             _json(trace),_json({"parameters":result["parameter_snapshots"]}),
-            _json({"standard_name":INDUSTRIES[self.standard_id][0],"year":year}),_json({"annual":True}))
+            _json({"standard_name":self.title,"year":year}),_json({"annual":True}))
         return EnterpriseOutcome(value,version,warnings,formal,tuple(snapshots),evidence)
 
 
-def enterprise_report(record,raw,trace,provenance,reporting,qualification,**kwargs):
-    std=record.standard_id
-    title=reporting.get("standard_name") or INDUSTRIES[std][0]
+def enterprise_report(record, raw, trace, provenance, reporting, qualification, *, title=None, **kwargs):
+    std = record.standard_id
+    title = reporting.get("standard_name") or title
+    if not title:
+        from .enterprise_registry import INDUSTRIES
+        title = INDUSTRIES[std][0]
     info=(("企业",record.input_snapshot.enterprise_name or "—"),("标准",f"GB/T 32151.{std.split('_')[2]}—{record.standard_version}"))
 
     def table(key,title,columns,entries):
@@ -275,27 +289,27 @@ def enterprise_report(record,raw,trace,provenance,reporting,qualification,**kwar
         tuple(sections),tuple(p.message for p in record.problems),layout_id="industry-annual-v1",compact_pagination=True)
 
 
-def enterprise_implementations():
-    def workbook(catalog, preview, *, standard_id):
+def create_enterprise_implementation(standard_id, title, implementation, method="calculate_enterprise"):
+    def workbook(catalog, preview):
         from .enterprise_workbook import EnterpriseWorkbookAdapter
+        return EnterpriseWorkbookAdapter(standard_id, preview, implementation=implementation)
 
-        return EnterpriseWorkbookAdapter(standard_id, preview)
+    def calculator(catalog):
+        lookup = getattr(catalog, "standard_implementation_date", None)
+        return EnterpriseCalculator(
+            standard_id, lookup(standard_id) if lookup else None,
+            implementation=implementation, method=method, title=title,
+        )
 
-    implementations = []
-    for standard_id, (title, _, _) in INDUSTRIES.items():
-        def calculator(catalog, sid=standard_id):
-            lookup = getattr(catalog, "standard_implementation_date", None)
-            return EnterpriseCalculator(sid, lookup(sid) if lookup else None)
-
-        implementations.append(StandardImplementation(
-            standard_id=standard_id,
-            version=standard_id.split("_")[-1],
-            title=title,
-            editor_key="industry_enterprise",
-            calculator_factory=calculator,
-            excel_factory=lambda catalog, preview, sid=standard_id: workbook(catalog, preview, standard_id=sid),
-            report_factory=enterprise_report,
-            accepts_input=lambda value, sid=standard_id: isinstance(value, EnterpriseInput) and value.standard_id == sid,
-            input_codec_factory=EnterpriseCodec,
-        ))
-    return tuple(implementations)
+    return StandardImplementation(
+        standard_id=standard_id,
+        version=standard_id.split("_")[-1],
+        title=title,
+        editor_key="industry_enterprise",
+        calculator_factory=calculator,
+        excel_factory=workbook,
+        report_factory=partial(enterprise_report, title=title),
+        accepts_input=lambda value: isinstance(value, EnterpriseInput) and value.standard_id == standard_id,
+        input_codec_factory=partial(EnterpriseCodec, standard_id, implementation),
+        offline_capabilities=((OfflineEdition.DESKTOP_FULL, DESKTOP_PROJECT_CAPABILITIES),),
+    )

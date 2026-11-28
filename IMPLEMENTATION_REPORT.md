@@ -1,4 +1,39 @@
-# 53 项全目录整合实施报告
+# 炭素材料与建筑石膏独立装配实施报告
+
+本工作包基于 `ea024c2121f1124f96992640014f6a5d09ed3b28`（PR #66 已合并）。Windows 默认装配 52 个行业版次，另可单独装配 GB/T 32151.34—2024 炭素材料和 GB/T 32151.39—2025 建筑石膏。通则保留目录与公共规则角色。目录范围和正式支持状态见[路线](REFERENCE_STANDARD_ROADMAP.md)及[逐项验收矩阵](docs/governance/GHG_53_INTEGRATION_VERIFICATION_MATRIX.md)。
+
+## 平台与 Contract 预检查
+
+| 检查项 | 本工作包依据与结论 |
+| --- | --- |
+| 业务仓与中央锁定 | 业务基线 `ea024c2121f1124f96992640014f6a5d09ed3b28` 与远端 `main` 一致，中央锁定 `ee5feb0cc34dbd99790500fadd0c4c932e202a20`。 |
+| Architecture V2.1 FROZEN | 依据 §§ 15、16、19、22，能力声明以适用端真实实现及 Conformance 为准，历史记录保留原核算版本及数据，桌面呈现状态和业务数据分开。按已有标准及版次分派，项目保存与正式 Record 仍分库。 |
+| Numeric Contract / Profiles v1 FROZEN | 保留声明的 Decimal40 / `ROUND_HALF_UP`，正式运算隔离调用方上下文并使用全值比较，展示修约只作用于展示。项目 Profile 属于 `ALLOWED PROJECT DIFFERENCE`。 |
+| 当前适用指南 | 中央 `main@829853a943c421e0b9864d84f3d94970d2ddf688` 的标准开发指南 v0.1、UI 设计指南 v0.2、产品家族规格及 UI 验收清单 v0.1。标准范围按既有决定，界面按标准版次使用已注册能力。 |
+| 冲突与中央变更 | 本工作包没有发现新增中央契约冲突，中央锁定与采用范围保持既定版本。Module / Capability、Workspace / Attempt / Record / Result 仍为 DRAFT。草稿声明属于本地 Windows 装配。 |
+
+既有相关问题包括建筑石膏输出电力和热力的报告位置（`GHG-STD-32151-39-001`）及炭素热力范围和蒸汽焓计算（台账 009、017）。本轮执行既有软件解释，没有新增原文问题或改变核算口径。
+
+## 实施范围
+
+- 业务注册按标准与版次加载各自 Calculator、输入编解码器、Excel 适配器、报告和参考资料。公共桌面页面通过标准对应的呈现注册加载核算编辑器、项目路由、Excel 预览和记录详情。
+- 三个 Windows 装配配置分别声明 `LOCAL_DRAFT`，炭素和石膏独立配置各覆盖 1 个版次，全量配置覆盖 52 个。炭素使用现有内部 `InputDraft` v1。51 个年度行业继续从已有 v1 输入封套恢复未完成值。未知的标准或载荷版次明确拒绝；移动和小程序注册没有开放能力。
+- 项目和记录使用原有数据库与兼容路径。正式 Calculator、Excel 输入和报告消费各标准的同一业务链。历史报告继续从原快照构建。
+
+## 本地验证
+
+Windows x64、Python 3.12.14、Qt 6.11.2。Qt 工作流用 `QT_QPA_PLATFORM=offscreen`。逐项结果及命令统计见[本轮机器可读回执](docs/governance/independent-hosts-regression.json)。
+
+| 命令 | 执行结果 |
+| --- | --- |
+| `python scripts/validate_canonical.py` | 退出码 0；53 项标准、56 项来源、102 项参数和 138 项因子。 |
+| `python -m unittest -v tests.test_regional_enterprise_delivery tests.test_g02_canonical tests.test_offline_standard_dispatch` | 79 项通过，0 项失败，0 项跳过。51 个年度行业逐项验证手工录入、Excel、移除原工作簿后的项目恢复、两次追加 Record 和冻结 Word。通则完成目录与规则层核对。全量、炭素和石膏配置的本机草稿能力分别为 52、1 和 1。 |
+| `python docs/rs04/acceptance_g08.py -v` | 1 项通过，0 项失败，0 项跳过。炭素 GUI 与 Excel 十源精确值及来源语义一致，合计 144.7043156 tCO₂，复验项目恢复、预览零记录、三条冻结记录及 Word。 |
+| `python -m unittest -v tests.test_independent_hosts` | 1 项通过。六个 `-S` 隔离子进程禁用网络，验证炭素及石膏各自的目录、草稿、正式记录与冻结报告，拦截对方标准实现及 GUI、Excel、Word 依赖。 |
+
+本轮源码工作树的离屏测试与历史原生 Windows、GitHub Actions 及成品证据分开记录。正式 Stage D、RS05 以及其他平台交付未纳入本工作包。
+
+## PR #66 全目录整合历史证据
 
 2026-11-29。业务候选源码为 `bd883cfd36e0bed68bfca8b07e7d0ce1e6320fab`，整合基线为 PR #65 合并提交 `724d4cb`，输入为本地 main 提交 `ccc2dd5`。本轮交付覆盖 53 项目录、52 个行业版次及相应核算工作流。逐项结果见 [53 项验收矩阵](docs/governance/GHG_53_INTEGRATION_VERIFICATION_MATRIX.md)。合并状态及提交对应的 GitHub Actions 结果见 [PR #66 检查](https://github.com/adgo07/GHGTOOL/pull/66/checks)。
 

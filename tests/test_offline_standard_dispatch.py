@@ -11,6 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from packages.application.enterprise_accounting import EnterpriseInput
 from packages.application.formal_accounting import RecordPersistenceError
 from packages.application.project_workspaces import (
     InputDraft,
@@ -18,12 +19,14 @@ from packages.application.project_workspaces import (
     ProjectWorkspaceRepositoryError,
     ProjectWorkspaceService,
 )
+from packages.application.standard_profiles import standard_registry_for_profile
 from packages.application.standard_registry import (
     OfflineCapability,
     OfflineEdition,
     StandardImplementation,
     StandardRegistry,
     StandardRuntime,
+    default_standard_registry,
 )
 from packages.core.models import AccountingInput, AccountingPeriod, CalculationResult, PeriodType
 from packages.persistence.projects_repository import SQLiteProjectWorkspaceRepository
@@ -230,6 +233,26 @@ class OfflineStandardDispatchTests(unittest.TestCase):
         with closing(sqlite3.connect(self.projects_path)) as connection:
             self.assertEqual(connection.execute("SELECT record_id FROM pending_record_links").fetchall(), [])
 
+    def test_unknown_business_draft_version_is_rejected_on_write_and_read(self):
+        draft = InputDraft(1, {"specimen": "样本甲", "reading": "3."})
+        workspace = self.workspace()
+        unit = replace(workspace.units[0], portable_draft=draft)
+        saved = self.projects.save(replace(workspace, units=(unit,)))
+        unsupported = replace(unit, portable_draft=replace(draft, version=2))
+        with self.assertRaises(ProjectWorkspaceRepositoryError):
+            self.projects.save(replace(saved, units=(unsupported,)))
+        self.assertEqual(self.open_projects().get(saved.project_id).units[0].portable_draft, draft)
+
+        with closing(sqlite3.connect(self.projects_path)) as connection, connection:
+            unsupported_payload = json.dumps({"version": 2, "payload": draft.payload})
+            connection.execute("UPDATE accounting_units SET portable_draft_json=?", (unsupported_payload,))
+        with self.assertRaises(ProjectWorkspaceRepositoryError):
+            self.open_projects().get(saved.project_id)
+        with closing(sqlite3.connect(self.projects_path)) as connection:
+            stored = connection.execute("SELECT portable_draft_json FROM accounting_units").fetchone()[0]
+        self.assertEqual(stored, unsupported_payload)
+        self.assertEqual(self.records.list_all(), ())
+
     def test_lite_capability_gates_native_adapters_and_draft_only_avoids_calculator(self):
         mobile = StandardRuntime(None, self.records, registry=self.registry, edition=OfflineEdition.MOBILE_LITE)
         self.assertTrue(mobile.services(*self.second.identity)[2].calculate(Measurement("甲", "1")).successful)
@@ -246,6 +269,63 @@ class OfflineStandardDispatchTests(unittest.TestCase):
         self.assertTrue(mini.supports(*registration.identity, OfflineCapability.DRAFT))
         self.assertFalse(mini.supports(*registration.identity, OfflineCapability.FORMAL))
         self.assertEqual(mini.services(*registration.identity), (None, None, None))
+
+
+class ProductionDraftCapabilitiesTests(unittest.TestCase):
+    def test_windows_capabilities_match_the_registered_draft_paths(self):
+        registry = default_standard_registry()
+        self.assertEqual(len(registry.implementations), 52)
+        for item in registry.implementations:
+            with self.subTest(standard=item.identity):
+                desktop = OfflineEdition.DESKTOP_FULL
+                self.assertTrue(item.supports(desktop, OfflineCapability.LOCAL_DRAFT))
+                carbon_material = item.identity == ("gbt_32151_34_2024", "2024")
+                self.assertEqual(item.supports(desktop, OfflineCapability.DRAFT), carbon_material)
+                self.assertEqual(item.draft_versions, (1,) if carbon_material else ())
+                for edition in (OfflineEdition.MOBILE_LITE, OfflineEdition.MINI_LITE):
+                    for capability in OfflineCapability:
+                        self.assertFalse(item.supports(edition, capability))
+        desktop_runtime = StandardRuntime(None, registry=registry)
+        self.assertFalse(desktop_runtime.supports("gbt_32151_39_2025", "2099", OfflineCapability.LOCAL_DRAFT))
+
+        for profile, expected in (("carbon-material", 1), ("building-gypsum", 1), ("full", 52)):
+            with self.subTest(profile=profile):
+                runtime = StandardRuntime(None, registry=standard_registry_for_profile(profile))
+                supported = sum(
+                    runtime.supports(*item.identity, OfflineCapability.LOCAL_DRAFT)
+                    for item in runtime.registry.implementations
+                )
+                self.assertEqual(supported, expected)
+
+    def test_annual_industry_legacy_codec_reopens_incomplete_business_values(self):
+        registry = default_standard_registry()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            projects_path = root / "projects.sqlite"
+            projects = SQLiteProjectWorkspaceRepository(projects_path, standard_registry=registry)
+            expected = {}
+            for item in registry.implementations:
+                if item.supports(OfflineEdition.DESKTOP_FULL, OfflineCapability.DRAFT):
+                    continue
+                project = ProjectWorkspaceService.new_workspace(
+                    "未完成年度草稿", standard_id=item.standard_id, standard_version=item.version,
+                )
+                header = {"enterprise_name": "未完成企业", "year": "20", "scope_confirmed": False}
+                value = EnterpriseInput.make(item.standard_id, project.units[0].unit_id, header, {})
+                unit = replace(project.units[0], canonical_input=value)
+                projects.save(replace(project, units=(unit,)))
+                expected[project.project_id] = item.identity, value
+
+            self.assertEqual(len(expected), 51)
+            reopened = SQLiteProjectWorkspaceRepository(projects_path, standard_registry=registry)
+            for project_id, (identity, value) in expected.items():
+                with self.subTest(standard=identity):
+                    saved = reopened.get(project_id)
+                    self.assertEqual(saved.standard_identity, identity)
+                    self.assertEqual(saved.units[0].canonical_input, value)
+                    self.assertIsNone(saved.units[0].portable_draft)
+                    self.assertEqual(saved.units[0].record_ids, ())
+            self.assertFalse((root / "records.sqlite").exists())
 
 
 if __name__ == "__main__":

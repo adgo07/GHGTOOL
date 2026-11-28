@@ -32,11 +32,10 @@ from PySide6.QtWidgets import (
 )
 
 from packages.application.catalog_queries import CatalogQueryService
-from packages.application.industry_review import formulas_for
 from packages.application.source_display import format_source_reference, strip_source_page_numbers
 from packages.core.models import ParameterType, ReviewStatus
 from packages.core.models import ValueType
-from packages.application.standard_registry import default_standard_registry
+from packages.application.standard_registry import OfflineCapability, OfflineEdition, default_standard_registry
 from packages.standards.catalog import (
     CatalogStandardType,
     CatalogStatus,
@@ -48,6 +47,7 @@ from packages.standards.catalog import (
 
 from .pages import BasePage, Navigate, _card
 from .business_page_style import ReadableTable
+from .standard_presentation import StandardPresentations
 from .design_tokens import BORDER, CARD_BACKGROUND, PRIMARY_BRAND, PRIMARY_TEXT, SECONDARY_TEXT, SURFACE_MUTED
 from .view_models import AppRoute
 
@@ -194,10 +194,16 @@ class StandardLibraryPage(BasePage):
         navigate: Navigate,
         parent: QWidget | None = None,
         standard_registry=None,
+        standard_presentations: StandardPresentations | None = None,
     ) -> None:
         super().__init__(AppRoute.STANDARDS, parent)
         self._service = service
         self._standard_registry = standard_registry or default_standard_registry()
+        if standard_presentations is None:
+            from .desktop_standard_presentations import desktop_standard_presentations
+
+            standard_presentations = desktop_standard_presentations(self._standard_registry)
+        self._standard_presentations = standard_presentations
         self.selected_standard_id: str | None = None
         self._standards_by_id: dict[str, StandardCatalogRecord] = {}
         self._saved_list_scroll: tuple[int | None, int, int] | None = None
@@ -308,18 +314,32 @@ class StandardLibraryPage(BasePage):
         self.standard_table.cellClicked.connect(self._open_detail_from_cell)
         self.standard_table.cellActivated.connect(self._open_detail_from_cell)
 
-    def _software_support_label(self, standard: StandardCatalogRecord) -> str:
+    def _standard_presentation(self, standard: StandardCatalogRecord):
+        return self._standard_presentations.get((standard.standard_id, standard.version))
+
+    def _can_account(self, standard: StandardCatalogRecord) -> bool:
         if (
-            self._standard_registry.supports(standard.standard_id, standard.version)
-            and standard.calculation_status == "IMPLEMENTED"
+            self._standard_presentation(standard) is None
+            or not self._standard_registry.supports(standard.standard_id, standard.version)
         ):
+            return False
+        return self._standard_registry.require(standard.standard_id, standard.version).supports(
+            OfflineEdition.DESKTOP_FULL, OfflineCapability.PREVIEW,
+        )
+
+    def _trial_formulas(self, standard: StandardCatalogRecord):
+        presentation = self._standard_presentation(standard)
+        return presentation.trial_formulas() if presentation is not None and presentation.trial_formulas else ()
+
+    def _software_support_label(self, standard: StandardCatalogRecord) -> str:
+        if self._can_account(standard) and standard.calculation_status == "IMPLEMENTED":
             return "已实现，待验收"
         if (
             standard.calculation_status == "COMMON_RULES_ONLY"
             and standard.standard_type is CatalogStandardType.COMMON_RULES
         ):
             return "—"
-        return "可分项试算" if formulas_for(standard.standard_id) else "未开放"
+        return "可分项试算" if self._trial_formulas(standard) else "未开放"
 
     def _refresh(self) -> None:
         from PySide6.QtGui import QFontMetrics
@@ -529,7 +549,7 @@ class StandardLibraryPage(BasePage):
         _replace_layout_contents(self.detail_layout)
         standard = detail.standard
         supported = (
-            self._standard_registry.supports(standard.standard_id, standard.version)
+            self._can_account(standard)
             and standard.calculation_status == "IMPLEMENTED"
         )
         if self.page_title is not None:
@@ -547,7 +567,7 @@ class StandardLibraryPage(BasePage):
         back_button.clicked.connect(self._return_to_list)
         actions_layout.addWidget(back_button)
         actions_layout.addStretch(1)
-        formulas = formulas_for(standard.standard_id)
+        formulas = self._trial_formulas(standard)
         if formulas:
             trial = QPushButton("分项试算", actions)
             trial.setObjectName("industryFormulaButton")
@@ -555,7 +575,7 @@ class StandardLibraryPage(BasePage):
             actions_layout.addWidget(trial)
         # Preserve the existing start-accounting gate, not a new UI policy.
         can_start = (
-            self._standard_registry.supports(standard.standard_id, standard.version)
+            self._can_account(standard)
             and detail.status is CatalogStatus.CURRENT
         )
         if can_start:
@@ -567,15 +587,15 @@ class StandardLibraryPage(BasePage):
         ):
             accounting_label = "配套通则，不单独核算"
             accounting_tooltip = "通则作为配套规则使用，不单独发起核算。"
-        elif standard.calculation_status == "IMPLEMENTED":
+        elif self._can_account(standard):
             accounting_label = "当前状态下不可新建核算"
             accounting_tooltip = "当前标准状态不满足新建核算条件。"
         elif formulas:
             accounting_label = "企业核算待验证"
             accounting_tooltip = "已核对的活动可使用分项试算。"
         else:
-            accounting_label = "核算模块待开发"
-            accounting_tooltip = "当前版本尚未开放该标准的核算模块。"
+            accounting_label = "当前配置未开放核算"
+            accounting_tooltip = "当前配置仅提供该标准的目录资料。"
         accounting_button = QPushButton(accounting_label, actions)
         accounting_button.setObjectName("startAccountingButton")
         accounting_button.setEnabled(can_start)
@@ -649,6 +669,7 @@ class StandardLibraryPage(BasePage):
         implementation_note.setObjectName("standardImplementationNote")
         implementation_note.setWordWrap(True)
         requirements_layout.addWidget(implementation_note)
+        contribution = self._standard_presentation(standard)
         requirement_text = (
             (
                 "配套通则，作为行业核算的通用规则依据。",
@@ -656,12 +677,8 @@ class StandardLibraryPage(BasePage):
                 "不单独发起核算；报告使用行业核算的已保存记录。",
             )
             if standard.standard_type is CatalogStandardType.COMMON_RULES
-            else (
-                "化石燃料、煅烧、焙烧／炭化、石墨化、烟气治理、购入／输出电力与热力。",
-                "按正式行业标准及现有输入模型，区分活动量、实测数据与标准缺省值。",
-                "使用已实现的行业核算流程，并由冻结记录生成标准专属报告。",
-            )
-            if supported and standard.standard_id == "gbt_32151_34_2024"
+            else contribution.requirements
+            if supported and contribution is not None and contribution.requirements
             else (
                 "按本行业的企业边界核算已覆盖的排放源。",
                 "可逐笔填写活动数据，或导入本行业企业输入模板。",
@@ -676,8 +693,7 @@ class StandardLibraryPage(BasePage):
             if formulas
             else (
                 "当前仅显示目录信息，不提供正式业务核算。",
-                "尚未建立该行业可执行输入与计算规则。",
-                "当前仅展示目录，不开放按此标准新建核算。",
+                "可查看标准信息、适用范围和官方原文链接。",
             )
         )
         grid = QGridLayout()
@@ -788,10 +804,13 @@ class ParameterFactorLibraryPage(BasePage):
         service: CatalogQueryService,
         navigate: Navigate,
         parent: QWidget | None = None,
+        *,
+        preferred_source_id: str | None = None,
     ) -> None:
         super().__init__(AppRoute.FACTORS, parent)
         self._service = service
         self._navigate = navigate
+        self._preferred_source_id = preferred_source_id
         self._search_results = ()
         self._build_page()
         self._refresh_sources()
@@ -1073,13 +1092,8 @@ class ParameterFactorLibraryPage(BasePage):
         self.search_source_list.setCurrentRow(0)
         self.search_source_list.blockSignals(False)
         self.search_source_list._fit_items()
-        preferred = next(
-            (index for index in range(self.source_filter.count())
-             if "32151.34" in self.source_filter.itemText(index)),
-            0,
-        )
         if self.source_filter.count():
-            self.source_filter.setCurrentIndex(preferred)
+            self.source_filter.setCurrentIndex(max(0, self.source_filter.findData(self._preferred_source_id)))
         if not source_by_id:
             self.browse_table_note.setText("当前没有可查看的标准资料。")
 

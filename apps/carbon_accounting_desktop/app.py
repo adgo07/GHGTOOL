@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from packages.ui.dialogs import MessageBox as QMessageBox
 
+import argparse
 import sys
 from collections.abc import Sequence
 
@@ -17,7 +18,8 @@ from packages.application import (
 )
 from packages.persistence.catalog_queries_factory import create_catalog_query_service
 from packages.application.formal_accounting import FormalCalculation
-from packages.application.standard_registry import StandardRegistry, StandardRuntime, default_standard_registry
+from packages.application.standard_profiles import standard_registry_for_profile
+from packages.application.standard_registry import StandardRegistry, StandardRuntime
 from packages.core.repositories import RecordRepository
 from packages.persistence import (
     MigrationError,
@@ -30,10 +32,11 @@ from packages.persistence import (
 )
 from .config import AppConfig
 from .logging_config import configure_logging
-from .product import create_shell
+from .product import DEFAULT_STANDARD_IDENTITIES, create_shell
 from packages.ui.design_tokens import application_stylesheet
 from packages.ui.window_geometry import WindowGeometry
 from packages.ui.export_location import ExportLocationService
+from packages.ui.standard_presentation import StandardPresentations
 from packages.ui.chinese import initialize_chinese, report_chinese_failure
 
 
@@ -63,6 +66,8 @@ def create_main_window(
     export_location_service: ExportLocationService | None = None,
     *,
     standard_registry: StandardRegistry | None = None,
+    standard_presentations: StandardPresentations | None = None,
+    default_standard_identity: tuple[str, str] | None = None,
 ) -> QMainWindow:
     """Create the desktop shell and compose its formal calculation workflow."""
 
@@ -71,9 +76,9 @@ def create_main_window(
         initialize_chinese(application)
     app_config = config or AppConfig()
     registry = standard_registry
-    if registry is None and project_service is not None:
+    if registry is None and project_service is not None and app_config.standard_profile == "full":
         registry = getattr(getattr(project_service, "repository", None), "standard_registry", None)
-    registry = registry or default_standard_registry()
+    registry = registry or standard_registry_for_profile(app_config.standard_profile)
     catalog = catalog_service or create_catalog_query_service(
         app_config.resolved_catalog_database(), standard_registry=registry
     )
@@ -102,17 +107,27 @@ def create_main_window(
         calculation_use_case=calculation_use_case,
         standard_runtime=runtime,
         export_location_service=shared_export_location,
+        standard_presentations=standard_presentations,
+        default_standard_identity=default_standard_identity,
     ))
     return window
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(argv: Sequence[str] | None = None, *, built_standard_profile: str | None = None) -> int:
     """Start the desktop application and return Qt's exit code."""
 
     qt_args = list(argv) if argv is not None else sys.argv
-    application = QApplication(qt_args)
+    parser = argparse.ArgumentParser(description="青舟温室气体排放核算软件")
+    parser.add_argument(
+        "--standard-profile",
+        choices=(built_standard_profile,) if built_standard_profile else tuple(DEFAULT_STANDARD_IDENTITIES),
+        default=built_standard_profile or "full",
+        help="选择已装配的核算标准组合",
+    )
+    args, forwarded = parser.parse_known_args(qt_args[1:])
+    application = QApplication([qt_args[0], *forwarded] if qt_args else forwarded)
     initialize_chinese(application)
-    config = AppConfig()
+    config = AppConfig(standard_profile=args.standard_profile)
     try:
         logger = configure_logging(config.resolved_log_directory(), config.app_version)
     except OSError:
@@ -124,7 +139,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         return 1
     report_chinese_failure(application, logger)
-    registry = default_standard_registry()
+    registry = standard_registry_for_profile(config.standard_profile)
     try:
         record_repository = SQLiteRecordRepository(
             config.resolved_records_database(),
