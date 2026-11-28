@@ -16,7 +16,6 @@ def _new_accounting(_workspace) -> AppRoute:
 class StandardPresentation:
     accounting_page: Callable
     excel_page: Callable | None = None
-    excel_preview: Callable | None = None
     record_view: Callable | None = None
     project_route: Callable = _new_accounting
     trial_formulas: Callable | None = None

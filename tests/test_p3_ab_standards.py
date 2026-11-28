@@ -23,6 +23,7 @@ from packages.persistence.in_memory_records import InMemoryRecordRepository
 from packages.reference_data import DEFAULT_SOURCE_PATH
 from packages.standards.catalog import CatalogStatus, StandardCatalogRecord
 from packages.ui.catalog_pages import StandardLibraryPage
+from tests.ui_tree_helpers import desktop_standard_context
 from packages.ui.shell import AppShell
 from packages.ui.view_models import AppRoute
 
@@ -358,7 +359,7 @@ class P3ABStandardsTests(unittest.TestCase):
         self.assertEqual(accounting_button.text(), "配套通则，不单独核算")
 
         historical_service = CatalogQueryService(self.repository, as_of=date(2025, 1, 1))
-        historical_page = StandardLibraryPage(historical_service, lambda _route: None)
+        historical_page = StandardLibraryPage(historical_service, lambda _route: None, **desktop_standard_context())
         historical_page.show()
         self._process_events()
         self._open_by_keyboard(historical_page, "gbt_32151_34_2024", 0)
@@ -383,7 +384,7 @@ class P3ABStandardsTests(unittest.TestCase):
             {"gbt_32151_34_2024": {"standard_name": long_name}},
         )
         service = CatalogQueryService(repository, as_of=date(2026, 9, 12))
-        page = StandardLibraryPage(service, lambda _route: None)
+        page = StandardLibraryPage(service, lambda _route: None, **desktop_standard_context())
         page.resize(780, 720)
         page.show()
         page.search_input.setText("32151.34")

@@ -23,7 +23,7 @@ Fuel、Electricity、Heat、Parameter Resolution、Report 与 Trace 的项目实
 
 应用层用标准 ID 与精确版次注册核算服务、输入编解码器、Excel 适配器、报告模型和参考资料。Windows 装配按相同身份选取编辑器和桌面入口。公共页面处理导航、项目选择及记录身份。行业字段、分项结果、输入升级与专属提示由对应标准入口解释。已有项目按保存的标准版次打开，未知版次视为不可用。
 
-Windows 程序默认以 `full` 配置启动。验证独立装配时，可用 `python -m apps.carbon_accounting_desktop --standard-profile carbon-material` 或 `python -m apps.carbon_accounting_desktop --standard-profile building-gypsum` 启动对应工作流。`StandardRegistry` 选择业务实现，桌面装配层通过 `StandardPresentation` 提供页面、已存项目路由、Excel 投影和记录呈现。
+Windows 源码及通用构建默认以 `full` 配置启动。验证独立装配时，可用 `python -m apps.carbon_accounting_desktop --standard-profile carbon-material` 或 `python -m apps.carbon_accounting_desktop --standard-profile building-gypsum` 启动对应工作流。专用构建在发布清单中固定其配置，并仅携带对应标准的行业实现。`StandardRegistry` 选择业务实现，桌面装配层通过 `StandardPresentation` 提供页面、已存项目路由、Excel 投影和记录呈现。
 
 其他主机从 `packages.application.standard_profiles.standard_registry_for_profile` 选择业务注册。同一注册注入 `StandardRuntime`、目录查询及 `SQLiteProjectWorkspaceRepository`，使核算、历史项目和冻结报告使用同一身份。可用 `python -m unittest -v tests.test_independent_hosts` 复跑隔离的 Application 整链。
 

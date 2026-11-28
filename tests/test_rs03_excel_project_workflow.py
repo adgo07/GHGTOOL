@@ -34,7 +34,7 @@ from packages.persistence import (
     build_catalog_database,
 )
 from packages.reference_data import DEFAULT_SOURCE_PATH
-from packages.ui.pages import ExcelImportPage
+from tests.ui_tree_helpers import desktop_excel_page
 from packages.ui.view_models import AppRoute
 
 
@@ -180,7 +180,7 @@ class Rs03ExcelProjectWorkflowTests(unittest.TestCase):
 
         self.workbook_path.unlink()
         restarted_projects = ProjectWorkspaceService(SQLiteProjectWorkspaceRepository(self.projects_path))
-        reopened = ExcelImportPage(
+        reopened = desktop_excel_page(
             catalog_service=self.shell.catalog_service,
             calculation_use_case=self.shell.calculation_use_case,
             project_service=restarted_projects,
@@ -302,7 +302,7 @@ class Rs03ExcelProjectWorkflowTests(unittest.TestCase):
         self.projects.save(replace(self.projects.get(project_id), units=(valid_unit,)))
         failing_store = _FailingRecordRepository()
         failing_use_case = CarbonAccountingUseCase(self.shell.calculation_use_case.calculator, failing_store)
-        failing_page = ExcelImportPage(
+        failing_page = desktop_excel_page(
             catalog_service=self.shell.catalog_service,
             calculation_use_case=failing_use_case,
             project_service=self.projects,
@@ -396,7 +396,7 @@ class Rs03ExcelProjectWorkflowTests(unittest.TestCase):
         self.assertEqual(self.records.list_all(), ())
 
     def test_formal_calculation_is_disabled_when_dependencies_are_missing(self) -> None:
-        unconfigured = ExcelImportPage()
+        unconfigured = desktop_excel_page()
         self.assertFalse(unconfigured.calculate_button.isEnabled())
         self.assertFalse(unconfigured.save_project_button.isEnabled())
         self.assertIn("正式核算尚未配置", unconfigured.status_label.text())

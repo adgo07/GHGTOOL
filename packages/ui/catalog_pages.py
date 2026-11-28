@@ -35,7 +35,7 @@ from packages.application.catalog_queries import CatalogQueryService
 from packages.application.source_display import format_source_reference, strip_source_page_numbers
 from packages.core.models import ParameterType, ReviewStatus
 from packages.core.models import ValueType
-from packages.application.standard_registry import OfflineCapability, OfflineEdition, default_standard_registry
+from packages.application.standard_registry import OfflineCapability, OfflineEdition, StandardRegistry
 from packages.standards.catalog import (
     CatalogStandardType,
     CatalogStatus,
@@ -198,12 +198,8 @@ class StandardLibraryPage(BasePage):
     ) -> None:
         super().__init__(AppRoute.STANDARDS, parent)
         self._service = service
-        self._standard_registry = standard_registry or default_standard_registry()
-        if standard_presentations is None:
-            from .desktop_standard_presentations import desktop_standard_presentations
-
-            standard_presentations = desktop_standard_presentations(self._standard_registry)
-        self._standard_presentations = standard_presentations
+        self._standard_registry = standard_registry if standard_registry is not None else StandardRegistry(())
+        self._standard_presentations = standard_presentations if standard_presentations is not None else {}
         self.selected_standard_id: str | None = None
         self._standards_by_id: dict[str, StandardCatalogRecord] = {}
         self._saved_list_scroll: tuple[int | None, int, int] | None = None

@@ -26,7 +26,7 @@ from packages.application.formal_accounting import FormalCalculation, resolve_fo
 from packages.application.catalog_queries import CatalogQueryService
 from packages.core.repositories import RecordRepository
 from packages.application.project_workspaces import ProjectWorkspaceService
-from packages.application.standard_registry import OfflineCapability, StandardRuntime
+from packages.application.standard_registry import OfflineCapability, StandardRegistry, StandardRuntime
 
 from .design_tokens import (
     BRAND_AREA_HEIGHT,
@@ -179,17 +179,8 @@ class AppShell(QWidget):
         self.record_repository = resolve_formal_record_repository(calculation_use_case, record_repository)
         self.project_service = project_service
         self._injected_calculation_use_case = calculation_use_case
-        self.standard_runtime = standard_runtime or StandardRuntime(self.catalog_service, self.record_repository, calculation_use_case)
-        if standard_presentations is None:
-            from .desktop_standard_presentations import desktop_standard_presentations, preferred_source_id
-
-            registry = self.standard_runtime.registry
-            standard_presentations = desktop_standard_presentations(registry)
-            if default_standard_identity is None:
-                default_standard_identity = registry.preferred_identity
-            if preferred_reference_source_id is None:
-                preferred_reference_source_id = preferred_source_id(default_standard_identity, standard_presentations)
-        self.standard_presentations = standard_presentations
+        self.standard_runtime = standard_runtime or StandardRuntime(self.catalog_service, registry=StandardRegistry(()))
+        self.standard_presentations = standard_presentations if standard_presentations is not None else {}
         self.default_standard_identity = default_standard_identity
         self.preferred_reference_source_id = preferred_reference_source_id
         self.export_location_service = export_location_service

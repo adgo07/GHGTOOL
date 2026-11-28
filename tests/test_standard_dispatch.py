@@ -1,4 +1,5 @@
 """Local standard isolation, lazy services and immutable report dispatch."""
+import ast
 import os
 import unittest
 from pathlib import Path
@@ -33,6 +34,23 @@ class StandardDispatchTest(unittest.TestCase):
     def presentations(self, *implementations, editor=None):
         factory = editor or (lambda *_args, **kwargs: QWidget(kwargs["parent"]))
         return {item.identity: StandardPresentation(factory, excel_page=factory) for item in implementations}
+
+    def test_shared_pages_do_not_import_desktop_composition_or_industry_editors(self):
+        shared_ui = Path(__file__).resolve().parents[1] / "packages" / "ui"
+        for name in ("shell.py", "pages.py", "catalog_pages.py", "record_presentation.py"):
+            with self.subTest(module=name):
+                tree = ast.parse((shared_ui / name).read_text(encoding="utf-8"))
+                for node in ast.walk(tree):
+                    references = ()
+                    if isinstance(node, ast.Import):
+                        references = tuple(item.name for item in node.names)
+                    elif isinstance(node, ast.ImportFrom):
+                        references = (node.module or "", *(item.name for item in node.names))
+                    self.assertFalse(any(
+                        part.startswith(("apps", "carbon_material", "enterprise_page", "standard_profiles"))
+                        or part in {"desktop_standard_presentations", "default_standard_registry"}
+                        for reference in references for part in reference.split(".")
+                    ), f"{name} mixes product assembly with the shared UI")
 
     def test_unknown_standard_and_version_never_fall_back(self):
         registry = default_standard_registry()
@@ -110,24 +128,25 @@ class StandardDispatchTest(unittest.TestCase):
         def editor(*_args, **kwargs):
             return Editor(kwargs["parent"])
 
-        with patch("packages.ui.desktop_standard_presentations.desktop_standard_presentations",
-                   return_value=self.presentations(fake, editor=editor)):
-            shell = AppShell(carbon_accounting_view_model(), Path("absent-logo"), Path("absent-icons"), standard_runtime=runtime)
-            shell.setStyleSheet("QLineEdit { color: #213A4F; }")
-            try:
-                shell._request_standard_accounting(fake.standard_id)
-                page = shell.pages[AppRoute.NEW_ACCOUNTING]
-                for _ in range(2):
-                    shell.navigate(AppRoute.HOME)
-                    shell.navigate(AppRoute.NEW_ACCOUNTING)
-                self.app.processEvents()
-                self.assertEqual(page.context_changes, [])
-                self.assertEqual(page.field.text(), "半填输入")
-                self.assertEqual(page.refreshes, 3)
-                self.assertIs(shell.page_stack.currentWidget(), page)
-            finally:
-                shell.deleteLater()
-                self.app.processEvents()
+        shell = AppShell(
+            carbon_accounting_view_model(), Path("absent-logo"), Path("absent-icons"),
+            standard_runtime=runtime, standard_presentations=self.presentations(fake, editor=editor),
+        )
+        shell.setStyleSheet("QLineEdit { color: #213A4F; }")
+        try:
+            shell._request_standard_accounting(fake.standard_id)
+            page = shell.pages[AppRoute.NEW_ACCOUNTING]
+            for _ in range(2):
+                shell.navigate(AppRoute.HOME)
+                shell.navigate(AppRoute.NEW_ACCOUNTING)
+            self.app.processEvents()
+            self.assertEqual(page.context_changes, [])
+            self.assertEqual(page.field.text(), "半填输入")
+            self.assertEqual(page.refreshes, 3)
+            self.assertIs(shell.page_stack.currentWidget(), page)
+        finally:
+            shell.deleteLater()
+            self.app.processEvents()
 
     def test_report_uses_recorded_standard_without_carbon_projection(self):
         fake = self.fake()
@@ -145,26 +164,27 @@ class StandardDispatchTest(unittest.TestCase):
             widget = QWidget()
             widget.draft = ""
             return widget
-        with patch("packages.ui.desktop_standard_presentations.desktop_standard_presentations",
-                   return_value=self.presentations(first, second, editor=editor)):
-            shell = AppShell(carbon_accounting_view_model(), Path("absent-logo"), Path("absent-icons"), standard_runtime=runtime)
-            try:
-                shell._request_standard_accounting(first.standard_id)
-                first_page = shell.pages[AppRoute.NEW_ACCOUNTING]
-                first_page.draft = "半填输入"
-                # An explicit change while already on the editor must also swap pages.
-                shell._request_standard_accounting(second.standard_id)
-                self.assertIsNot(shell.page_stack.currentWidget(), first_page)
-                shell._request_standard_accounting(first.standard_id)
-                self.assertIs(shell.page_stack.currentWidget(), first_page)
-                shell._request_standard_accounting(second.standard_id)
-                self.assertIsNot(shell.pages[AppRoute.NEW_ACCOUNTING], first_page)
-                shell._request_standard_accounting(first.standard_id)
-                self.assertIs(shell.pages[AppRoute.NEW_ACCOUNTING], first_page)
-                self.assertEqual(first_page.draft, "半填输入")
-            finally:
-                shell.deleteLater()
-                self.app.processEvents()
+        shell = AppShell(
+            carbon_accounting_view_model(), Path("absent-logo"), Path("absent-icons"),
+            standard_runtime=runtime, standard_presentations=self.presentations(first, second, editor=editor),
+        )
+        try:
+            shell._request_standard_accounting(first.standard_id)
+            first_page = shell.pages[AppRoute.NEW_ACCOUNTING]
+            first_page.draft = "半填输入"
+            # An explicit change while already on the editor must also swap pages.
+            shell._request_standard_accounting(second.standard_id)
+            self.assertIsNot(shell.page_stack.currentWidget(), first_page)
+            shell._request_standard_accounting(first.standard_id)
+            self.assertIs(shell.page_stack.currentWidget(), first_page)
+            shell._request_standard_accounting(second.standard_id)
+            self.assertIsNot(shell.pages[AppRoute.NEW_ACCOUNTING], first_page)
+            shell._request_standard_accounting(first.standard_id)
+            self.assertIs(shell.pages[AppRoute.NEW_ACCOUNTING], first_page)
+            self.assertEqual(first_page.draft, "半填输入")
+        finally:
+            shell.deleteLater()
+            self.app.processEvents()
 
     def test_direct_navigation_with_multiple_standards_honours_choice_and_cancel(self):
         from dataclasses import replace

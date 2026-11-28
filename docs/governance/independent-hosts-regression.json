@@ -19,6 +19,15 @@
       "failed": 0,
       "skipped": 0,
       "exit_code": 0
+    },
+    "related_regressions": {
+      "command": "python -m unittest -v tests.test_offline_standard_dispatch tests.test_independent_hosts tests.test_architecture_boundaries tests.test_canonical_project_inputs tests.test_project_workspaces tests.test_regional_catalog_integrity tests.test_g06_carbon_material tests.test_rs02_record_evidence tests.test_rs03_record_ingress_evidence",
+      "seconds": 319.618,
+      "passed": 77,
+      "failed": 0,
+      "skipped": 0,
+      "exit_code": 0,
+      "overlap_with_directory_and_workspace": 7
     }
   },
   "catalog_validation": {

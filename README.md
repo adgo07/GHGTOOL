@@ -47,6 +47,8 @@ python -m venv .venv
 
 发布包不得包含标准全文、`计算表/`、测试数据库、开发文件或密钥。
 
+`scripts/build_standalone.py` 可用 `--standard-profile carbon-material` 或 `--standard-profile building-gypsum` 构建固定标准的 Windows 包。指定 `--output-root dist` 后，单标准应用位于 `dist/<配置>/QingzhouCarbonAccounting`。用 `python scripts/smoke_standalone.py dist/<配置>/QingzhouCarbonAccounting` 按各自成品清单复核。
+
 ## 测试与校验
 
 全量热力测试及构建须在同一Python 3.12 x64环境安装固定CoolProp 8.0.0、NumPy 2.3.3（约束见requirements-build.txt）。普通源码安装也声明这两项；复建环境先执行下列安装/检查，不依赖其他电脑的既有venv。缺库时标准unittest discover会产生_FailedTest/ImportError并以FAILED和非零退出码结束；22个真实用例可能折为1个加载错误而少计21，不能只看测试数量或称为静默跳过。

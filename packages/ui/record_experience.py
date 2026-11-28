@@ -21,6 +21,7 @@ from packages.standards.carbon_material import (
     SOURCE_GRAPHITIZATION,
     SOURCE_PURCHASED_ELECTRICITY,
     SOURCE_PURCHASED_HEAT,
+    STANDARD_ID,
 )
 
 
@@ -88,9 +89,12 @@ from packages.ui.record_presentation import (
     format_amount,
     snapshot_state,
     snapshot_state_text,
-    standard_label,
     status_label,
 )
+
+
+def standard_label(standard_id: str) -> str:
+    return "GB/T 32151.34—2024" if standard_id == STANDARD_ID else "标准名称未记录"
 
 
 def period_label(record: AccountingRecord) -> str:

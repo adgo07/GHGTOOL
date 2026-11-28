@@ -61,7 +61,7 @@ from packages.application.formal_accounting import (
     RecordPersistenceError,
     resolve_formal_record_repository,
 )
-from packages.application.standard_registry import OfflineCapability, StandardRuntime, default_standard_registry
+from packages.application.standard_registry import OfflineCapability, StandardRegistry
 from packages.excel.ingress import WorkbookFatalError
 from .report_export import export_saved_record_report, report_supplementary_dialog
 from .export_location import (
@@ -1171,12 +1171,8 @@ class RecordLibraryPage(BasePage):
         self.record_repository = record_repository
         self.project_service = project_service
         self._navigate = navigate
-        self.standard_registry = standard_registry or default_standard_registry()
-        if standard_presentations is None:
-            from .desktop_standard_presentations import desktop_standard_presentations
-
-            standard_presentations = desktop_standard_presentations(self.standard_registry)
-        self.standard_presentations = standard_presentations
+        self.standard_registry = standard_registry if standard_registry is not None else StandardRegistry(())
+        self.standard_presentations = standard_presentations if standard_presentations is not None else {}
         self._records: tuple[RecordSummary, ...] = ()
         self._all_summaries: tuple[RecordSummary, ...] = ()
         self._summaries_dirty = True
@@ -1820,7 +1816,9 @@ class ExcelImportPage(BasePage):
         self.project_service = project_service
         self.record_repository = resolve_formal_record_repository(calculation_use_case, record_repository)
         self.catalog_service = catalog_service or CatalogQueryService.empty()
-        self.standard_runtime = standard_runtime or StandardRuntime(self.catalog_service, self.record_repository, calculation_use_case)
+        if standard_runtime is None:
+            raise ValueError("表格导入页面需要已装配的核算标准。")
+        self.standard_runtime = standard_runtime
         self.standard_id = standard_id or self.standard_runtime.registry.default_standard_id
         self.implementation = self.standard_runtime.registry.require(self.standard_id, standard_version)
         self.standard_version = self.implementation.version
@@ -1833,11 +1831,6 @@ class ExcelImportPage(BasePage):
         self._preview_workbook_warnings: tuple[object, ...] = ()
         self._workspace: ProjectWorkspace | None = None
         self._selected_unit_id: str | None = None
-        if excel_presentation_factory is None:
-            from .desktop_standard_presentations import desktop_standard_presentations
-
-            contribution = desktop_standard_presentations(self.standard_runtime.registry)[self.implementation.identity]
-            excel_presentation_factory = contribution.excel_preview
         self.excel_presentation = excel_presentation_factory(self.excel_adapter) if excel_presentation_factory else None
         self._preview_context_key: tuple[object, ...] | None = None
 
@@ -2934,12 +2927,10 @@ def create_page(
         )
     if route in (AppRoute.NEW_ACCOUNTING, AppRoute.EXCEL_IMPORT):
         catalog = catalog_service or CatalogQueryService.empty()
-        runtime = standard_runtime or StandardRuntime(catalog, record_repository, calculation_use_case)
+        if standard_runtime is None or standard_presentations is None:
+            raise ValueError("核算页面需要已装配的核算标准及界面。")
+        runtime = standard_runtime
         implementation = runtime.registry.require(standard_id or runtime.registry.default_standard_id, standard_version)
-        if standard_presentations is None:
-            from .desktop_standard_presentations import desktop_standard_presentations
-
-            standard_presentations = desktop_standard_presentations(runtime.registry)
         presentation = standard_presentations.get(implementation.identity)
         factory = presentation.page_factory(route) if presentation is not None else None
         capability = OfflineCapability.EXCEL if route is AppRoute.EXCEL_IMPORT else OfflineCapability.PREVIEW

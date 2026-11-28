@@ -18,7 +18,8 @@ from packages.core.models import SettingEntry, Settings
 from packages.persistence.in_memory_records import InMemoryRecordRepository
 from packages.ui import report_export
 from packages.ui.export_location import ExportLocationService
-from packages.ui.pages import ExcelImportPage, SettingsPage
+from packages.ui.pages import SettingsPage
+from tests.ui_tree_helpers import desktop_excel_page
 from packages.ui.view_models import AppRoute
 
 
@@ -101,7 +102,7 @@ class ExportDirectoryUiTests(unittest.TestCase):
                 documents_location_provider=lambda: root / "Documents",
             )
             service.set_preferred_directory(global_directory)
-            page = ExcelImportPage()
+            page = desktop_excel_page()
             page.export_location_service = service
             alternate_directory = root / "OneOff"
             alternate_directory.mkdir()

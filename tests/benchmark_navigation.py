@@ -15,7 +15,8 @@ from PySide6.QtCore import QEvent, QObject, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMainWindow
 
-from apps.carbon_accounting_desktop.product import carbon_accounting_view_model
+from apps.carbon_accounting_desktop.config import AppConfig
+from apps.carbon_accounting_desktop.product import create_shell
 from packages.application.project_workspaces import (
     AccountingUnitType,
     AccountingUnitWorkspace,
@@ -250,10 +251,8 @@ def main() -> None:
         pages_module.RecordLibraryPage._apply_filters = measured_apply_filters
 
         shell_started = time.perf_counter()
-        shell = AppShell(
-            carbon_accounting_view_model(),
-            Path("resources/logo.png"),
-            Path("resources/icons"),
+        shell = create_shell(
+            AppConfig(),
             record_repository=records,
             project_service=projects,
         )

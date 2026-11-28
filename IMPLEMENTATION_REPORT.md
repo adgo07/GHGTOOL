@@ -29,7 +29,7 @@ Windows x64、Python 3.12.14、Qt 6.11.2。Qt 工作流用 `QT_QPA_PLATFORM=offs
 | `python scripts/validate_canonical.py` | 退出码 0；53 项标准、56 项来源、102 项参数和 138 项因子。 |
 | `python -m unittest -v tests.test_regional_enterprise_delivery tests.test_g02_canonical tests.test_offline_standard_dispatch` | 79 项通过，0 项失败，0 项跳过。51 个年度行业逐项验证手工录入、Excel、移除原工作簿后的项目恢复、两次追加 Record 和冻结 Word。通则完成目录与规则层核对。全量、炭素和石膏配置的本机草稿能力分别为 52、1 和 1。 |
 | `python docs/rs04/acceptance_g08.py -v` | 1 项通过，0 项失败，0 项跳过。炭素 GUI 与 Excel 十源精确值及来源语义一致，合计 144.7043156 tCO₂，复验项目恢复、预览零记录、三条冻结记录及 Word。 |
-| `python -m unittest -v tests.test_independent_hosts` | 1 项通过。六个 `-S` 隔离子进程禁用网络，验证炭素及石膏各自的目录、草稿、正式记录与冻结报告，拦截对方标准实现及 GUI、Excel、Word 依赖。 |
+| 相关回归组合（完整命令见机器可读回执的 `related_regressions`） | 77 项通过，0 项失败，0 项跳过，其中 7 项与上表草稿用例重合。覆盖架构分层、旧版输入与关联恢复、炭素数值和冻结记录。`tests.test_independent_hosts` 的 1 项使用六个 `-S` 隔离子进程禁用网络，验证炭素及石膏各自的离线链，拦截对方标准实现及 GUI、Excel、Word 依赖。 |
 
 本轮源码工作树的离屏测试与历史原生 Windows、GitHub Actions 及成品证据分开记录。正式 Stage D、RS05 以及其他平台交付未纳入本工作包。
 

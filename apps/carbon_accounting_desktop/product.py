@@ -19,7 +19,7 @@ from packages.core.repositories import RecordRepository
 
 from .config import AppConfig
 from packages.ui.shell import AppShell
-from packages.ui.desktop_standard_presentations import desktop_standard_presentations, preferred_source_id
+from .standard_presentations import desktop_standard_presentations, preferred_source_id
 from packages.ui.export_location import ExportLocationService
 from packages.ui.standard_presentation import StandardPresentations
 from packages.ui.view_models import AppRoute, NavigationItemViewModel, ShellViewModel
