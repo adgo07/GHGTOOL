@@ -32,3 +32,5 @@
 - Qt 本地工作树回归中，炭素项目界面最初 22 项中 15 项通过。修复业务草稿恢复、结果指纹及桌面展示恢复后，将 7 个失败场景与新增未完成输入场景分两组重跑，8 项通过。本组由实施者使用本机 Python 3.13 Qt 执行。标准计算回归使用项目 Python 3.12。
 - python scripts/validate_canonical.py 通过，覆盖 9 项标准目录、12 项来源、102 项参数、138 项因子；python -m compileall -q apps packages scripts tests 通过。
 - Computer Use 在 Windows 会话以独立数据目录启动测试进程，未枚举到可操作的产品窗口，原生点击未验证。新用户点击核算后重新打开记录的真实 Qt 离屏用例通过。完整门禁以 [PR 65](https://github.com/adgo07/GHGTOOL/pull/65) 对应提交的 CI 检查为准。
+
+首轮 GitHub Windows 全量回执（c2f61a6）运行 1169 项，1164 项通过、5 项失败。项目详情展开状态、启动提示、恢复标记文案和关联错误提示均在本地复验覆盖。数值测试另暴露测试顺序依赖：Decimal 的 Inexact 状态在测试开始前可能已存在。回归现在分别从已置位和未置位启动，逐项比较正式计算前后的全部 flags，同时校验结果及证据相同。python -m unittest tests.test_numeric_contract_v1_adoption -q 本地 9/9 通过。[首轮 CI](https://github.com/adgo07/GHGTOOL/actions/runs/46099578459)
