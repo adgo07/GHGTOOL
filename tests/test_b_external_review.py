@@ -19,7 +19,7 @@ from PySide6.QtWidgets import QApplication, QTreeWidget
 from apps.carbon_accounting_desktop.app import create_main_window
 from apps.carbon_accounting_desktop.config import AppConfig
 from packages.application import ProjectWorkspaceService
-from packages.application.reporting.model import build_report_model
+from packages.application.reporting import build_report_model, build_saved_record_report
 from packages.infrastructure.reporting import render_report_docx
 from packages.persistence import SQLiteProjectWorkspaceRepository, SQLiteRecordRepository, build_catalog_database
 from packages.reference_data import DEFAULT_SOURCE_PATH
@@ -81,6 +81,7 @@ class ExternalReviewTests(unittest.TestCase):
                     self.assertIn('上次成功结果', gui.unit_result_summary.text())
                     rid = proof['record_id']
                     model = build_report_model(records.get(rid), raw_input_snapshot=records.get_raw_input_snapshot(rid), trace_snapshot=records.get_trace_snapshot(rid), provenance_snapshot=records.get_provenance_snapshot(rid), reporting_snapshot=records.get_reporting_snapshot(rid), report_qualification=records.get_report_qualification(rid), today=date(2026,10,20))
+                    self.assertFalse(build_saved_record_report(records, records.get(rid)).compact_pagination)
                     self.assertEqual(sha256(repr(model).encode()).hexdigest(), proof['report_model_sha256'])
                     with ZipFile(BytesIO(render_report_docx(model))) as archive:
                         self.assertEqual(sha256(archive.read('word/document.xml')).hexdigest(), proof['word_document_xml_sha256'])

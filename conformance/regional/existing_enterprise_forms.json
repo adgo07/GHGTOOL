@@ -1,0 +1,509 @@
+{
+  "gbt_32151_41_2024": {
+    "header": {
+      "year": "2026",
+      "scope_confirmed": true,
+      "enterprise_name": "合成复核企业"
+    },
+    "tables": {
+      "bought_power": [
+        {
+          "quantity": "7",
+          "factor": ".4"
+        }
+      ],
+      "sold_power": [
+        {
+          "quantity": "2",
+          "factor": ".4"
+        }
+      ],
+      "fuel_solid": [
+        {
+          "quantity": "10",
+          "ncv": "12",
+          "carbon_per_gj": ".025",
+          "oxidation_pct": "100",
+          "lot": "焦甲",
+          "lot_used": "13"
+        }
+      ],
+      "reductant_measured": [
+        {
+          "quantity": "3",
+          "carbon_pct": "60",
+          "lot": "焦甲",
+          "lot_used": "13"
+        }
+      ],
+      "electrode": [
+        {
+          "quantity": "2",
+          "factor": "3.2"
+        }
+      ],
+      "carbonate": [
+        {
+          "quantity": "12",
+          "purity_pct": "80",
+          "factor": ".5"
+        }
+      ],
+      "urea": [
+        {
+          "quantity": "3",
+          "purity_pct": "50",
+          "factor": ".7"
+        }
+      ],
+      "bought_steam_known": [
+        {
+          "quantity": "2",
+          "enthalpy": "2583.74",
+          "factor": ".1"
+        }
+      ],
+      "sold_heat": [
+        {
+          "quantity": "3",
+          "factor": ".1"
+        }
+      ]
+    },
+    "expected": "32.05"
+  },
+  "gbt_32151_7_2023": {
+    "header": {
+      "year": "2026",
+      "scope_confirmed": true,
+      "enterprise_name": "合成复核企业",
+      "purchased_green_mwh": "2",
+      "production_scope_confirmed": true
+    },
+    "tables": {
+      "bought_power": [
+        {
+          "quantity": "7",
+          "factor": ".4"
+        }
+      ],
+      "sold_power": [
+        {
+          "quantity": "2",
+          "factor": ".4"
+        }
+      ],
+      "fuel_solid": [
+        {
+          "quantity": "10",
+          "ncv": "12",
+          "carbon_per_gj": ".025",
+          "oxidation_pct": "100",
+          "production_line": "一线"
+        }
+      ],
+      "carbon_powder": [
+        {
+          "production_line": "一线",
+          "quantity": "5",
+          "carbon_pct": "90"
+        }
+      ],
+      "carbonate_component": [
+        {
+          "production_line": "一线",
+          "ore_t": "25",
+          "component_pct": "80",
+          "factor": ".42",
+          "calcined_pct": "75"
+        }
+      ],
+      "bought_heat": [
+        {
+          "quantity": "10",
+          "factor": ".2"
+        }
+      ],
+      "sold_heat": [
+        {
+          "quantity": "4",
+          "factor": ".2"
+        }
+      ],
+      "production_power": [
+        {
+          "production_line": "一线",
+          "consumed": "100",
+          "supplied_waste_heat": "20",
+          "direct_renewable": "10",
+          "factor": ".4"
+        }
+      ]
+    },
+    "expected": "37"
+  },
+  "gbt_32151_8_2023": {
+    "header": {
+      "year": "2026",
+      "scope_confirmed": true,
+      "enterprise_name": "合成复核企业",
+      "production_scope_confirmed": true
+    },
+    "tables": {
+      "bought_power": [
+        {
+          "quantity": "7",
+          "factor": ".4"
+        }
+      ],
+      "sold_power": [
+        {
+          "quantity": "2",
+          "factor": ".4"
+        }
+      ],
+      "fuel_solid": [
+        {
+          "quantity": "10",
+          "ncv": "12",
+          "carbon_per_gj": ".025",
+          "oxidation_pct": "100",
+          "production_line": "一线"
+        }
+      ],
+      "clinker": [
+        {
+          "id": "k",
+          "production_line": "一线",
+          "clinker_t": "1000",
+          "cao_pct": "60",
+          "mgo_pct": "2"
+        }
+      ],
+      "alternative": [
+        {
+          "clinker_id": "k",
+          "quantity": "100",
+          "cao_pct": "40",
+          "mgo_pct": "2"
+        }
+      ],
+      "production_power": [
+        {
+          "production_line": "一线",
+          "consumed": "100",
+          "generated_waste_heat": "25",
+          "direct_renewable": "10",
+          "factor": ".4"
+        }
+      ]
+    },
+    "expected": "472.8"
+  },
+  "gbt_32151_13_2023": {
+    "header": {
+      "year": "2026",
+      "scope_confirmed": true,
+      "enterprise_name": "合成复核企业"
+    },
+    "tables": {
+      "regular_feed": [
+        {
+          "oven": "常",
+          "quantity": "100",
+          "carbon_per_unit": ".6"
+        }
+      ],
+      "recovery_feed": [
+        {
+          "oven": "热",
+          "quantity": "100",
+          "carbon_per_unit": ".6"
+        }
+      ],
+      "coke_output": [
+        {
+          "oven": "常",
+          "quantity": "80",
+          "carbon_per_unit": ".6"
+        },
+        {
+          "oven": "热",
+          "quantity": "80",
+          "carbon_per_unit": ".6"
+        }
+      ],
+      "recovered_oven_gas": [
+        {
+          "oven": "常",
+          "quantity": "4",
+          "carbon_per_unit": "1.5"
+        }
+      ],
+      "byproduct": [
+        {
+          "oven": "常",
+          "quantity": "10",
+          "carbon_per_unit": ".3"
+        }
+      ],
+      "oven_gas": [
+        {
+          "quantity": "2",
+          "carbon_per_unit": "1.5",
+          "oxidation_pct": "80",
+          "from_oven": "常"
+        }
+      ],
+      "bought_heat": [
+        {
+          "quantity": "20",
+          "factor": ".2"
+        }
+      ],
+      "sold_heat": [
+        {
+          "quantity": "5",
+          "factor": ".2"
+        }
+      ],
+      "desulfurization": [
+        {
+          "quantity": "12",
+          "purity_pct": "80",
+          "factor": ".45",
+          "conversion_pct": "95"
+        }
+      ],
+      "recovered_gas": [
+        {
+          "quantity": ".1",
+          "purity_pct": "80"
+        }
+      ]
+    },
+    "expected": "69.3224"
+  },
+  "gbt_32151_4_2026": {
+    "header": {
+      "year": "2026",
+      "scope_confirmed": true,
+      "enterprise_name": "合成复核企业",
+      "ccus": "无"
+    },
+    "tables": {
+      "bought_power": [
+        {
+          "quantity": "7",
+          "factor": ".4"
+        }
+      ],
+      "sold_power": [
+        {
+          "quantity": "2",
+          "factor": ".4"
+        }
+      ],
+      "fuel_solid": [
+        {
+          "quantity": "10",
+          "ncv": "12",
+          "carbon_per_gj": ".025",
+          "oxidation_pct": "100"
+        }
+      ],
+      "electrolysis_slope": [
+        {
+          "aluminium_t": "100",
+          "anode_per_t": ".42",
+          "sulfur_pct": "2",
+          "ash_pct": "3",
+          "aem": "2.5",
+          "cf4_gwp": "6000",
+          "c2f6_gwp": "9000"
+        }
+      ],
+      "carbonate": [
+        {
+          "quantity": "5",
+          "factor": ".4"
+        }
+      ],
+      "urea": [
+        {
+          "quantity": "3",
+          "purity_pct": "50",
+          "factor": ".7"
+        }
+      ],
+      "baking_balance": [
+        {
+          "batch": "甲",
+          "green_t": "100",
+          "green_carbon_pct": "90",
+          "packing_t": "10",
+          "packing_carbon_pct": "80",
+          "baked_t": "80",
+          "baked_carbon_pct": "90",
+          "residue_t": "2"
+        }
+      ]
+    },
+    "expected": "419.688"
+  },
+  "gbt_32151_5_2026": {
+    "header": {
+      "year": "2026",
+      "scope_confirmed": true,
+      "enterprise_name": "合成复核企业",
+      "electrode_overlap": "无"
+    },
+    "tables": {
+      "bought_power": [
+        {
+          "quantity": "7",
+          "factor": ".4"
+        }
+      ],
+      "sold_power": [
+        {
+          "quantity": "2",
+          "factor": ".4"
+        }
+      ],
+      "fuel_stock_solid": [
+        {
+          "purchased": "100",
+          "opening": "15",
+          "closing": "10",
+          "other": "3",
+          "sold": "5",
+          "ncv": "20",
+          "carbon_per_gj": ".03",
+          "oxidation_pct": "100"
+        }
+      ],
+      "flux_stock": [
+        {
+          "purchased": "10",
+          "opening": "0",
+          "closing": "0",
+          "other": "0",
+          "sold": "0",
+          "purity_pct": "90",
+          "factor": ".4"
+        }
+      ],
+      "purchased_carbon_material": [
+        {
+          "material_kind": "废钢",
+          "quantity": "5",
+          "factor": ".7"
+        }
+      ],
+      "stored_product": [
+        {
+          "sold": "100",
+          "opening": "15",
+          "closing": "10",
+          "factor": ".08"
+        }
+      ]
+    },
+    "expected": "214.9"
+  },
+  "gbt_32151_1_2015": {
+    "header": {
+      "year": 2025,
+      "enterprise_name": "合成发电企业",
+      "scope_confirmed": true,
+      "sold_power_mwh": "300",
+      "other_activity_note": "另有边界外兼营产品"
+    },
+    "tables": {
+      "purchased_power": [
+        {
+          "id": "grid-a",
+          "label": "购电点甲",
+          "quantity": "30",
+          "factor": "0.4",
+          "region": "西北"
+        },
+        {
+          "id": "grid-b",
+          "label": "购电点乙",
+          "quantity": "20",
+          "factor": "0.4",
+          "region": "西北"
+        }
+      ],
+      "desulfurization": [
+        {
+          "id": "ca",
+          "label": "一月钙质脱硫剂",
+          "quantity": "12",
+          "purity_pct": "80",
+          "factor": "0.45",
+          "conversion_pct": "95"
+        },
+        {
+          "id": "mg",
+          "label": "二月镁质脱硫剂",
+          "quantity": "3",
+          "purity_pct": "90",
+          "factor": "0.55",
+          "conversion_pct": "80"
+        }
+      ],
+      "measured_coal": [
+        {
+          "id": "coal-a",
+          "label": "一号锅炉",
+          "slag_t": "2",
+          "slag_pct": "15",
+          "fly_ash_t": "3",
+          "fly_ash_pct": "9",
+          "collection_pct": "90"
+        }
+      ],
+      "annual_solid": [
+        {
+          "id": "oil-b",
+          "label": "辅助燃油及厂内车用油",
+          "quantity": "10",
+          "ncv": "12",
+          "carbon_per_gj": "0.025",
+          "oxidation_pct": "100"
+        }
+      ],
+      "annual_gas": [
+        {
+          "id": "gas-c",
+          "label": "混烧单元的化石气组分",
+          "quantity": "2",
+          "ncv": "360",
+          "carbon_per_gj": "0.0125",
+          "oxidation_pct": "100",
+          "source_note": "仅化石部分"
+        }
+      ],
+      "coal_months": [
+        {
+          "month": 1,
+          "quantity": "20",
+          "ncv": "20",
+          "element_pct": "60",
+          "fuel_id": "coal-a"
+        },
+        {
+          "month": 2,
+          "quantity": "20",
+          "ncv": "30",
+          "element_pct": "60",
+          "fuel_id": "coal-a"
+        }
+      ]
+    },
+    "expected": "155.092"
+  }
+}

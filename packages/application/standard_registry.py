@@ -61,12 +61,20 @@ class StandardImplementation:
 
 
 class StandardRegistry:
-    def __init__(self, implementations: Iterable[StandardImplementation]):
+    def __init__(
+        self,
+        implementations: Iterable[StandardImplementation],
+        *,
+        preferred_identity: tuple[str, str] | None = None,
+    ):
         self._items: dict[tuple[str, str], StandardImplementation] = {}
         for item in implementations:
             if not item.standard_id or not item.version or item.identity in self._items:
                 raise ValueError("标准与版本不能为空，且不得重复登记。")
             self._items[item.identity] = item
+        if preferred_identity is not None and preferred_identity not in self._items:
+            raise ValueError("默认核算标准及版本必须已登记。")
+        self.preferred_identity = preferred_identity
 
     def require(self, standard_id: str, version: str | None = None) -> StandardImplementation:
         if type(standard_id) is not str or (version is not None and type(version) is not str):
@@ -94,6 +102,8 @@ class StandardRegistry:
 
     @property
     def default_implementation(self) -> StandardImplementation:
+        if self.preferred_identity is not None:
+            return self._items[self.preferred_identity]
         if len(self._items) != 1:
             raise ValueError("请明确选择核算标准及版本。")
         return next(iter(self._items.values()))
@@ -117,7 +127,12 @@ class StandardRegistry:
 def default_standard_registry() -> StandardRegistry:
     from .carbon_material_implementation import CARBON_MATERIAL_IMPLEMENTATION
 
-    return StandardRegistry((CARBON_MATERIAL_IMPLEMENTATION,))
+    from .enterprise_accounting import enterprise_implementations
+
+    return StandardRegistry(
+        (CARBON_MATERIAL_IMPLEMENTATION, *enterprise_implementations()),
+        preferred_identity=CARBON_MATERIAL_IMPLEMENTATION.identity,
+    )
 
 
 class StandardRuntime:

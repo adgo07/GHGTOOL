@@ -78,14 +78,14 @@ class PersistenceTests(unittest.TestCase):
             self.assertNotIn("audit_log", projects_tables)
 
             self.assertEqual(_metadata(paths["catalog"])["schema_version"], "003")
-            self.assertEqual(_metadata(paths["catalog"])["data_version"], "2026.10.08-electricity2023.1")
+            self.assertEqual(_metadata(paths["catalog"])["data_version"], "2026.11.25-series.1")
             self.assertEqual(_metadata(paths["user"])["data_version"], "not_applicable")
             self.assertEqual(_metadata(paths["records"])["data_version"], "not_applicable")
             self.assertEqual(_metadata(paths["projects"])["data_version"], "not_applicable")
             connection = sqlite3.connect(paths["catalog"])
             try:
-                self.assertEqual(connection.execute("SELECT COUNT(*) FROM standard_catalog").fetchone()[0], 9)
-                self.assertEqual(connection.execute("SELECT COUNT(*) FROM source_documents").fetchone()[0], 12)
+                self.assertEqual(connection.execute("SELECT COUNT(*) FROM standard_catalog").fetchone()[0], 53)
+                self.assertEqual(connection.execute("SELECT COUNT(*) FROM source_documents").fetchone()[0], 56)
                 self.assertEqual(connection.execute("SELECT COUNT(*) FROM parameter_definitions").fetchone()[0], 102)
                 self.assertEqual(connection.execute("SELECT COUNT(*) FROM factor_values").fetchone()[0], 138)
                 self.assertEqual(connection.execute("SELECT COUNT(*) FROM conversion_rules").fetchone()[0], 13)

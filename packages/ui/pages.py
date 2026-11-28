@@ -1712,7 +1712,7 @@ class RecordLibraryPage(BasePage):
             self.input_basis_view.set_sections((), notices=(report_notice,) if report_notice else (),
                                                business_sections=(*fallback_inputs, *sections))
         else:
-            summary_ids = presentation.summary_sections if presentation is not None else frozenset()
+            summary_ids = presentation.summary_sections if presentation is not None else frozenset({"enterprise"})
             summary_sections = tuple(section for section in model.sections if section.section_id in summary_ids)
             detail_sections = tuple(section for section in model.sections if section.section_id not in summary_ids)
             detail_notices = [report_notice] if report_notice else []
@@ -2328,6 +2328,12 @@ class ExcelImportPage(BasePage):
             f"{invalid_count} 个无效单元未保存。尚未生成正式核算记录。"
         )
 
+    def _supports_project_units(self, canonical_units) -> bool:
+        accepts_input = self.implementation.accepts_input
+        return bool(canonical_units) and accepts_input is not None and all(
+            accepts_input(unit.canonical_input) for unit in canonical_units
+        )
+
     def _refresh_saved_projects(self, selected_project_id: str | None = None) -> None:
         blocker = QSignalBlocker(self.saved_projects)
         previous = selected_project_id or self.saved_projects.currentData()
@@ -2340,7 +2346,9 @@ class ExcelImportPage(BasePage):
                 _LOGGER.exception("Unable to list workbook projects")
                 self.status_label.setText("无法读取已保存项目。请检查本地项目数据后重试。")
         for workspace in workspaces:
-            if self._workspace_matches(workspace) and any(unit.canonical_input is not None for unit in workspace.units):
+            if self._workspace_matches(workspace) and self._supports_project_units(
+                [unit for unit in workspace.units if unit.canonical_input is not None]
+            ):
                 self.saved_projects.addItem(workspace.name, workspace.project_id)
         index = self.saved_projects.findData(previous)
         if index >= 0:
@@ -2376,6 +2384,9 @@ class ExcelImportPage(BasePage):
         canonical_units = [unit for unit in workspace.units if unit.canonical_input is not None]
         if not canonical_units:
             self.status_label.setText("所选项目没有可打开的 Excel 核算单元。")
+            return False
+        if not self._supports_project_units(canonical_units):
+            self.status_label.setText("项目中的核算单元与当前标准不一致，请核对所选标准。")
             return False
 
         self._workspace = workspace
@@ -2901,6 +2912,15 @@ def create_page(
             icon_directory=icon_directory,
         )
     if route is AppRoute.EXCEL_IMPORT:
+        if standard_id is not None and standard_runtime is not None:
+            implementation = standard_runtime.registry.require(standard_id, standard_version)
+            if implementation.editor_key == "industry_enterprise":
+                from .standard_editors import create_standard_editor
+
+                return create_standard_editor(
+                    standard_runtime, standard_id, standard_version=standard_version,
+                    route=route, parent=parent, project_service=project_service,
+                )
         return ExcelImportPage(
             parent,
             catalog_service=catalog_service,

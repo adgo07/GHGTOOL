@@ -1,0 +1,34 @@
+{
+  "cases": {
+    "购入-blank": {
+      "source_boundary": "OUTSIDE_ENTERPRISE",
+      "fuel_emissions_accounted": null,
+      "can_calculate": true
+    },
+    "购入-explicit": {
+      "source_boundary": "OUTSIDE_ENTERPRISE",
+      "fuel_emissions_accounted": false,
+      "can_calculate": true
+    },
+    "输出-blank": {
+      "source_boundary": "UNCONFIRMED",
+      "fuel_emissions_accounted": null,
+      "can_calculate": true
+    },
+    "输出-explicit": {
+      "source_boundary": "OUTSIDE_ENTERPRISE",
+      "fuel_emissions_accounted": false,
+      "can_calculate": true
+    }
+  },
+  "template_validation": {
+    "J3:J4": "\"边界外,边界内,待核实\"",
+    "K3:K4": "\"已计入,未计入,待核实\""
+  },
+  "checks": "4/4 importer cases; current controlled template allows explicit declarations; blank K remains None; blank exported J remains UNCONFIRMED",
+  "command": "本仓Python3.12解释器 -B -c exec(compile(open(\"tmp/rs04-heat-declarations/verify.py\",encoding=\"utf-8-sig\").read(),\"tmp/rs04-heat-declarations/verify.py\",\"exec\"))",
+  "exit_code": 0,
+  "method": "当前受控v11母版，B.9已知焓2800、1t、缺省因子，购入/输出各比较K空白与明确未计入；输出空白J与边界外分列。真实AppendixBWorkbookImporter预览，未生成Record；不改生产或空白解析。",
+  "script_sha256": "7517085af8fdd955572c9794dbc4527e4f54e513a54e8169a438f4b274af393e",
+  "log_sha256": "2841f4bb4e5bed8880d012a7175899ffb74994d3280f38db3b75804c6be58df7"
+}

@@ -1,0 +1,301 @@
+"""Industry enterprise workspaces and projections for the shared formal-record service."""
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from datetime import date, datetime, timezone
+from decimal import DecimalException
+from importlib import import_module
+from uuid import uuid4
+import re
+
+from packages.standards.industry_formula import NUMERIC_CONTRACT_VERSION, NUMERIC_PROFILE_ID
+from packages.standards.remaining_industries import REMAINING_TITLES
+from packages.core.errors import IssueLevel, ValidationProblem
+from packages.core.models import (AccountingInput, AccountingPeriod, AccountingRecord, CalculationLine,
+    CalculationResult, ParameterSelectionMethod, ParameterSnapshot, PeriodType)
+from .canonical_input_errors import CanonicalInputCodecError
+from .reporting.industry_display import display_amount
+from .reporting.types import ReportCell, ReportModel, ReportRow, ReportSection, ReportTable
+from .standard_registry import StandardImplementation
+
+INDUSTRIES = {
+    "gbt_32151_11_2026": ("煤炭生产企业","industry_coal_enterprise","calculate_coal_enterprise"),
+    "gbt_32151_10_2023": ("化工生产企业","industry_chemical_enterprise","calculate_chemical_enterprise"),
+    "gbt_32151_15_2023": ("石油化工企业","industry_refinery_enterprise","calculate_refinery_enterprise"),
+    "gbt_32151_16_2023": ("石油天然气生产企业","industry_upstream_enterprise","calculate_upstream_enterprise"),
+    "gbt_32151_2_2015": ("电网企业", "grid_enterprise", "calculate_grid_enterprise"),
+    "gbt_32151_1_2015": ("发电企业", "industry_power_enterprise", "calculate_power_enterprise"),
+    "gbt_32151_27_2024": ("陆上交通运输企业", "industry_transport_enterprise", "calculate_transport_enterprise"),
+}
+for part, title in ((21,"铸造企业"),(22,"畜禽养殖企业"),(23,"种植业机构"),(25,"食品、烟草及酒、饮料和精制茶企业")):
+    INDUSTRIES[f"gbt_32151_{part}_2024"]=(title,"industry_primary_enterprises","calculate_enterprise")
+for part, year, title in ((4,2026,"铝冶炼企业"),(5,2026,"钢铁生产企业"),(13,2023,"独立焦化企业"),(41,2024,"工业硅生产企业"),(7,2023,"平板玻璃生产企业"),(8,2023,"水泥生产企业")):
+    INDUSTRIES[f"gbt_32151_{part}_{year}"]=(title,"industry_existing_enterprises","calculate_enterprise")
+
+INDUSTRIES.update({sid: (title, "remaining_enterprise", "calculate_enterprise")
+                   for sid, title in REMAINING_TITLES.items()})
+
+COMMON_FIELDS = (("year","核算年度","年"),("enterprise_name","企业名称（选填）",""),
+                 ("scope_confirmed","本年度边界及活动已核对，空表表示无该项活动","是/否"))
+
+
+def industry_module(standard):
+    module=import_module("packages.standards." + INDUSTRIES[standard][1])
+    return module.ENTERPRISES[standard] if hasattr(module,"ENTERPRISES") else module
+
+
+def _json(value):
+    return json.dumps(value,ensure_ascii=False,allow_nan=False,sort_keys=True,separators=(",",":"))
+
+
+@dataclass(frozen=True)
+class EnterpriseInput:
+    standard_id: str
+    input_id: str
+    data: str
+
+    @classmethod
+    def make(cls,standard_id,input_id,header,tables):
+        return cls(standard_id,input_id,_json({"header":header,"tables":tables}))
+
+    def unpack(self):
+        return json.loads(self.data)
+
+    @property
+    def enterprise_name(self) -> str | None:
+        """Expose the industry header's enterprise name for saved project history."""
+        name = self.unpack()["header"].get("enterprise_name")
+        return name if isinstance(name, str) else None
+
+
+class EnterpriseCodec:
+    CANONICAL_INPUT_CODEC_VERSION = 1
+
+    @staticmethod
+    def encode_canonical_input(value):
+        return _json({"standard":value.standard_id,"id":value.input_id,"data":value.unpack()})
+
+    @staticmethod
+    def decode_canonical_input(text):
+        doc = json.loads(text)
+        if not isinstance(doc, dict) or set(doc) != {"standard", "id", "data"}:
+            raise CanonicalInputCodecError("行业项目数据格式错误。")
+        standard = doc["standard"]
+        identifier = doc["id"]
+        data = doc["data"]
+        if (not isinstance(standard, str) or standard not in INDUSTRIES
+                or not isinstance(identifier, str) or not identifier.strip()
+                or not isinstance(data, dict) or set(data) != {"header", "tables"}):
+            raise CanonicalInputCodecError("行业项目身份或数据格式错误。")
+        try:
+            validate_form(industry_module(standard).FORM_SPEC, data["header"], data["tables"])
+        except ValueError as exc:
+            raise CanonicalInputCodecError(str(exc)) from exc
+        return EnterpriseInput.make(standard, identifier, data["header"], data["tables"])
+
+
+@dataclass(frozen=True)
+class EnterpriseEvidence:
+    input_snapshot: AccountingInput
+    standard_version: str
+    effective_rule_ids: tuple
+    raw_input_snapshot_json: str
+    trace_snapshot_json: str
+    provenance_snapshot_json: str
+    reporting_snapshot_json: str
+    report_qualification_json: str
+
+
+@dataclass(frozen=True)
+class EnterpriseOutcome:
+    input: EnterpriseInput
+    algorithm_version: str
+    problems: tuple
+    result: CalculationResult | None = None
+    parameter_snapshots: tuple = ()
+    evidence: EnterpriseEvidence | None = None
+    record: AccountingRecord | None = None
+
+    @property
+    def successful(self):
+        return self.result is not None
+
+    @property
+    def blocked(self):
+        return not self.successful
+
+
+def validate_form(spec, header, tables):
+    if not isinstance(header, dict) or not isinstance(tables, dict):
+        raise ValueError("企业信息和明细表格式有误。")
+    known_headers = {field[0] for field in (*COMMON_FIELDS, *spec["headers"])}
+    if header.keys() - known_headers or tables.keys() - spec["tables"].keys():
+        raise ValueError("输入含本版行业模板未定义的项目，请核对标准及版本。")
+    for key, rows in tables.items():
+        label, fields = spec["tables"][key]
+        allowed = {field[0] for field in fields}
+        if not isinstance(rows, list):
+            raise ValueError(f"{label}须按行提供。")
+        for index, row in enumerate(rows, 1):
+            if not isinstance(row, dict) or row.keys() - allowed:
+                raise ValueError(f"{label}第 {index} 行格式或字段有误。")
+
+
+class EnterpriseCalculator:
+    def __init__(self, standard_id, implementation_date=None):
+        self.standard_id = standard_id
+        self.implementation_date = implementation_date
+
+    def calculate(self,value,*,calculated_at=None):
+        if not isinstance(value,EnterpriseInput) or value.standard_id != self.standard_id:
+            raise ValueError("输入与当前行业不匹配。")
+        now = calculated_at or datetime.now(timezone.utc)
+        module = industry_module(self.standard_id)
+        data = value.unpack()
+        try:
+            validate_form(module.FORM_SPEC, data["header"], data["tables"])
+            payload = module.prepare_enterprise(data["header"],data["tables"])
+            result = getattr(module,INDUSTRIES[self.standard_id][2])(payload)
+        except ValueError as exc:
+            problem = ValidationProblem("IND-VAL-INPUT",IssueLevel.ERROR,str(exc))
+            return EnterpriseOutcome(value,"", (problem,))
+        except DecimalException:
+            problem = ValidationProblem("IND-VAL-NUMBER", IssueLevel.ERROR, "输入数值超出计算范围，请检查数量、单位及参数。")
+            return EnterpriseOutcome(value, "", (problem,))
+        year=int(result["year"])
+        period=AccountingPeriod(PeriodType.ANNUAL,date(year,1,1),date(year,12,31))
+        name=str(data["header"].get("enterprise_name") or "").strip() or None
+        core_input=AccountingInput(value.input_id,self.standard_id,period,name)
+        version=result["algorithm_version"]
+        warnings=tuple(ValidationProblem("IND-DATA-NOTE",IssueLevel.WARNING,str(msg)) for msg in result["warnings"])
+        if self.implementation_date and period.start < self.implementation_date:
+            warnings += (ValidationProblem(
+                "IND-STANDARD-PERIOD", IssueLevel.WARNING,
+                f"核算年度包含早于本版标准实施日 {self.implementation_date.isoformat()} 的日期，请核对所选版本。",
+            ),)
+        lines = tuple(
+            CalculationLine(line["line_key"], line["source_key"], line["gas_id"], line["amount"], line["unit"])
+            for line in result["lines"]
+        )
+        formal=CalculationResult(f"result.{uuid4().hex}",self.standard_id,version,lines,result["total_tco2e"],result.get("total_unit","tCO₂e"),now,warnings)
+        snapshots=[]
+        for i,item in enumerate(result["parameter_snapshots"],1):
+            declared=item.get("selection_method")
+            method=ParameterSelectionMethod(declared) if declared in {m.value for m in ParameterSelectionMethod} else (
+                ParameterSelectionMethod.STANDARD_REQUIRED if item.get("official_url") else ParameterSelectionMethod.MANUAL_OVERRIDE)
+            official=method in (ParameterSelectionMethod.SYSTEM_RECOMMENDED,ParameterSelectionMethod.STANDARD_REQUIRED)
+            source_id=item.get("source_id") or (self.standard_id if official else None)
+            version_id=item.get("version") or None
+            if version_id and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}",version_id):
+                version_id=None
+            key=item["key"]
+            parameter_id=key if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}",key) else f"parameter.{i}"
+            snapshots.append(ParameterSnapshot(f"parameter.{i}",parameter_id,None,item["value"],item["unit"],
+                source_id,version_id,
+                method,
+                {ParameterSelectionMethod.STANDARD_REQUIRED: "标准指定", ParameterSelectionMethod.SYSTEM_RECOMMENDED: "采用参考值"}.get(method, "本项目采用值"),self.standard_id,now,source_location=item.get("location") or item.get("clause") or None))
+        trace = {key: value for key, value in result.items() if key not in ("input_snapshot", "parameter_snapshots")}
+        trace.update(numeric_contract_version=NUMERIC_CONTRACT_VERSION, numeric_profile_id=NUMERIC_PROFILE_ID)
+        evidence=EnterpriseEvidence(core_input,result["standard_version"],tuple(result.get("rule_ids") or [version]),
+            _json({"header":data["header"],"tables":data["tables"],"adopted_input":result["input_snapshot"]}),
+            _json(trace),_json({"parameters":result["parameter_snapshots"]}),
+            _json({"standard_name":INDUSTRIES[self.standard_id][0],"year":year}),_json({"annual":True}))
+        return EnterpriseOutcome(value,version,warnings,formal,tuple(snapshots),evidence)
+
+
+def enterprise_report(record,raw,trace,provenance,reporting,qualification,**kwargs):
+    std=record.standard_id
+    title=reporting.get("standard_name") or INDUSTRIES[std][0]
+    info=(("企业",record.input_snapshot.enterprise_name or "—"),("标准",f"GB/T 32151.{std.split('_')[2]}—{record.standard_version}"))
+
+    def table(key,title,columns,entries):
+        return ReportTable(key,title,columns,tuple(ReportRow(tuple(ReportCell(str(v)) for v in row)) for row in entries))
+
+    balance=[(line["label"],display_amount(line["amount"]),line["unit"]) for line in trace["lines"]]
+    balance.append(("企业合计",display_amount(record.calculation_result.total_amount),record.calculation_result.total_unit))
+    totals=table("results","年度排放量",("项目","数值","单位"),balance)
+    summary=[totals]
+    secondary=[(row["label"],display_amount(row["amount"]),row["unit"]) for row in trace.get("secondary_results",())]
+    if secondary:
+        summary.append(table("production","生产或工序口径（单列）",("对象","数值","单位"),secondary))
+    separate=[(row.get("label",""),row.get("value",""),row.get("unit","")) for row in trace.get("separate_information",())]
+    captions={"purchased_green_mwh":("外购绿电","MWh"),"alternative_fuel_note":("替代燃料",""),
+              "waste_note":("废弃物处置",""),"other_ccus_note":("其他碳捕集利用与封存","")}
+    for key,value in trace.get("separate_items",{}).items():
+        label,unit=captions.get(key,("其他单报信息",""))
+        if value not in (None,""):
+            separate.append((label,value,unit))
+    unit_totals = trace.get("unit_totals", {})
+    if unit_totals and (len(unit_totals) > 1 or "企业" not in unit_totals):
+        summary.append(table("units","核算单元排放量",("核算单元","数值","单位"),
+                             ((label, display_amount(value), record.calculation_result.total_unit) for label, value in unit_totals.items())))
+
+    # Keep non-additive amounts separate. The trace already carries the adopted
+    # physical quantities, including datasets frozen before these report rows existed.
+    details = trace.get("trace")
+    if isinstance(details, dict) and std == "gbt_32151_2_2015":
+        for key,label,unit in (("supply_mwh","省网供电量","MWh"),("loss_mwh","输配电损失电量","MWh"),
+                               ("released_sf6_kg","设备检修与退役释放 SF₆","kg")):
+            if key in details:
+                separate.append((label,details[key],unit))
+    elif isinstance(details,list):
+        for item in details:
+            method = item.get("method")
+            label = None
+            if method == "green_power":
+                label = "外购绿电" if item.get("source") == "外购" else "自产自用绿电"
+            elif method == "postmining_factor" and std == "gbt_32151_11_2026":
+                label = item["activity"]+" · 矿后甲烷"
+            elif item.get("route") and item.get("clause") == "6.2.6 及附录D.1":
+                label = item["activity"]+" · "+item["route"]+("（已计入总量）" if item["included"] else "（仅单列）")
+                if "purchased_mwh" in item:
+                    separate.append((item["activity"]+" · 非化石购电量",item["purchased_mwh"],"MWh"))
+            if label is not None:
+                separate.append((label,item["physical_amount"],item["unit"]))
+    if separate:
+        summary.append(table("separate","单独报告事项",("事项","数值或说明","单位"),separate))
+    params = []
+    activity_sources = {line["activity_id"]:line.get("source") for line in trace.get("lines",()) if "activity_id" in line}
+    for item in provenance["parameters"]:
+        source = item.get("source_note") or item.get("reference")
+        if not source and item.get("source") != activity_sources.get(item.get("activity_id")):
+            source = item.get("source")
+        location = item.get("location") or item.get("clause") or item.get("formula_clause")
+        references = [str(value) for value in (source,location) if value]
+        label = item["label"]
+        if item.get("activity_id"):
+            label = f"{item['activity_id']} · {label}"
+        params.append((label,item["value"],item["unit"],"；".join(dict.fromkeys(references)) or "—"))
+    sections=[ReportSection("enterprise","年度核算",tuple(summary),tuple(f"{k}：{v}" for k,v in info))]
+    if params:
+        sections.append(ReportSection("parameters","核算依据",(table("adopted","采用的活动数据及参数",("项目","采用值","单位","来源或条款"),params),)))
+    return ReportModel("1",record.record_id,title+"年度核算简表",record.standard_version,
+        str(record.input_snapshot.period.start.year)+" 年",record.created_at.date().isoformat(),info,
+        tuple(sections),tuple(p.message for p in record.problems),layout_id="industry-annual-v1",compact_pagination=True)
+
+
+def enterprise_implementations():
+    def workbook(catalog, preview, *, standard_id):
+        from .enterprise_workbook import EnterpriseWorkbookAdapter
+
+        return EnterpriseWorkbookAdapter(standard_id, preview)
+
+    implementations = []
+    for standard_id, (title, _, _) in INDUSTRIES.items():
+        def calculator(catalog, sid=standard_id):
+            lookup = getattr(catalog, "standard_implementation_date", None)
+            return EnterpriseCalculator(sid, lookup(sid) if lookup else None)
+
+        implementations.append(StandardImplementation(
+            standard_id=standard_id,
+            version=standard_id.split("_")[-1],
+            title=title,
+            editor_key="industry_enterprise",
+            calculator_factory=calculator,
+            excel_factory=lambda catalog, preview, sid=standard_id: workbook(catalog, preview, standard_id=sid),
+            report_factory=enterprise_report,
+            accepts_input=lambda value, sid=standard_id: isinstance(value, EnterpriseInput) and value.standard_id == sid,
+            input_codec_factory=EnterpriseCodec,
+        ))
+    return tuple(implementations)

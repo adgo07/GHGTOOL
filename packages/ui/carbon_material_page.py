@@ -850,7 +850,8 @@ class CarbonMaterialAccountingPage(BasePage):
         if layout is not None:
             layout.invalidate()
             layout.activate()
-        self.adjustSize()
+        # The page stack owns our size. Resizing the page independently
+        # briefly reflows the editor at an intermediate width.
         self.updateGeometry()
         central = getattr(self.window(), "centralWidget", None)
         shell = central() if callable(central) else None
@@ -6439,13 +6440,13 @@ class CarbonMaterialAccountingPage(BasePage):
             get_field_spec(f"{prefix}.conversion_evidence"),
             f"{prefix}{suffix}_conversionEvidenceCheckBox",
         )
-        conversion_evidence.setText("换算依据已提供")
+        conversion_evidence.setText("录入数值已换算为收到基")
         conversion_evidence.setObjectName(f"{prefix}{suffix}_conversionEvidenceCheckBox")
         evidence_reference = create_typed_input(
             basis_editor,
             get_field_spec(f"{prefix}.evidence_reference"),
             f"{prefix}{suffix}_basisEvidenceReferenceInput",
-            "报告/台账编号或来源说明（非收到基必填）",
+            "报告/台账编号或来源说明（选填）",
         )
         basis_editor.setVisible(False)
         basis_warning = QLabel("", basis_editor)
@@ -6453,7 +6454,7 @@ class CarbonMaterialAccountingPage(BasePage):
         basis_warning.setWordWrap(True)
         basis_editor_layout.addRow("提示", basis_warning)
         basis_editor_layout.addRow("数据来源", moisture_evidence)
-        basis_editor_layout.addRow("换算依据", conversion_evidence)
+        basis_editor_layout.addRow("换算状态", conversion_evidence)
         basis_editor_layout.addRow("报告/台账编号或来源说明", evidence_reference)
 
         professional_details = QLabel("", metadata)
@@ -6584,24 +6585,13 @@ class CarbonMaterialAccountingPage(BasePage):
         if mass is not composition:
             warning = (
                 f"数据基准不一致：质量数据使用“{mass_label}”，成分含量使用“{composition_label}”。"
-                "两者不能直接计算；请提供统一口径的换算依据和报告/台账编号或来源说明。"
+                "请统一两者的计量基准，或在物料明细中填写换算所需的水分。"
             )
         elif mass is not MaterialBasis.RECEIVED:
-            missing: list[str] = []
-            if not controls["moisture_evidence"].isChecked():  # type: ignore[union-attr]
-                missing.append("数据来源记录")
             if not controls["conversion_evidence"].isChecked():  # type: ignore[union-attr]
-                missing.append("换算依据")
-            if not _value(controls["evidence_reference"]):  # type: ignore[arg-type]
-                missing.append("报告/台账编号或来源说明")
-            warning = (
-                f"当前数据为“{mass_label}”，标准计算需要统一到收到基，不能静默换算。"
-                "请提供数据来源记录、换算依据和报告/台账编号或来源说明。"
-            )
-            if missing:
-                warning += f" 当前还缺少：{'、'.join(missing)}。"
+                warning = "请核对录入值已换算为收到基，再确认换算状态。"
         elif editor.isVisible():
-            warning = "默认按收到基处理；如使用其他基准，请填写对应的来源和换算信息。"
+            warning = "默认按收到基计算。"
         controls["basis_warning"].setText(warning)  # type: ignore[union-attr]
 
         field_names = {
@@ -8156,6 +8146,17 @@ class CarbonMaterialAccountingPage(BasePage):
         assert isinstance(widgets, dict)
         values = {field: _ui_value(f"{prefix}.{field}", widgets[field]) for field in field_names}
 
+        if prefix == "fume" and values["fch"] is not None:
+            # P04A has no adopted default binding or source selector. A number
+            # entered here is not evidence of a C.1 fuel reference identity.
+            values["fch"] = ParameterValue(
+                parameter_id="CAR-PAR-P04A-FCH", value=values["fch"], unit="tC/GJ",
+                source_kind=ParameterSourceKind.USER_DEFINED,
+                source_id=None, source_version=None,
+                source_location="烟气监测段单位热值含碳量填写值。",
+                selection_reason="采用用户填写的烟气参数；未核验来源，不标为标准缺省或实测。",
+            )
+
         if prefix in _PROCESS_DEFAULT_PARAMETERS:
             default_parameter_id = _PROCESS_DEFAULT_PARAMETERS[prefix][0]
             factor = self._canonical_default_factor(default_parameter_id)
@@ -8188,7 +8189,6 @@ class CarbonMaterialAccountingPage(BasePage):
                 **({"instance_name":row["instance_name"].text().strip() or None} if isinstance(row.get("instance_name"),QLineEdit) else {}),
                 **({"material_rows": material_lines} if has_material_input else {}),
             )
-        evidence_reference = _value(controls["evidence_reference"])
         mass_basis = self._material_basis_value(controls, "mass_basis", MaterialBasis.RECEIVED)
         composition_basis = self._material_basis_value(controls, "composition_basis", MaterialBasis.RECEIVED)
         normalized_basis = self._material_basis_value(controls, "normalized_basis", MaterialBasis.RECEIVED)
@@ -8221,8 +8221,8 @@ class CarbonMaterialAccountingPage(BasePage):
             normalized_basis=_enum(normalized_basis, MaterialBasis),
             fixed_carbon_component_kind=_enum(fixed_kind, MaterialComponentKind),
             volatile_matter_component_kind=_enum(volatile_kind, MaterialComponentKind),
-            moisture_evidence=controls["moisture_evidence"].isChecked() and evidence_reference is not None,
-            conversion_evidence=controls["conversion_evidence"].isChecked() and evidence_reference is not None,
+            moisture_evidence=controls["moisture_evidence"].isChecked(),
+            conversion_evidence=controls["conversion_evidence"].isChecked(),
             **optional_flags,
         )
 
@@ -8644,6 +8644,9 @@ class CarbonMaterialAccountingPage(BasePage):
 
     def _install_dirty_tracking(self) -> None:
         for widget in self.findChildren(QWidget):
+            if widget is self.saved_projects:
+                # Choosing a destination project does not edit the current draft.
+                continue
             if widget.objectName() in {"showProfessionalDetailsCheckBox", "accountingSourceNavigation", "compactSourceDirectory"}:
                 continue
             self._wire_dirty_tracking(widget)
@@ -8848,7 +8851,7 @@ class CarbonMaterialAccountingPage(BasePage):
                 return "自动蒸汽焓计算组件不可用或版本不匹配，请检查软件安装；也可提供有依据的独立已知焓。"
             return self._sanitize_business_message(message)
         fixed_messages = {
-            "CAR-VAL-MATERIAL-BASIS-CONVERSION": "材料数据的口径或换算资料不完整，当前不能直接计算。请补充数据来源、换算依据和报告/台账编号或来源说明。",
+            "CAR-VAL-MATERIAL-BASIS-CONVERSION": "请核对物料的计量基准、换算方法和水分。使用已换算的数值时，请确认换算状态。",
             "CAR-VAL-MATERIAL-BASIS-CONSISTENCY": "质量数据和成分含量的数据口径不一致，当前不能直接计算。请统一两项口径并提供换算依据。",
             "CAR-VAL-MATERIAL-COMPONENT-KIND": "固定碳或挥发分字段性质与标准要求不一致，请检查对应字段。",
             "CAR-VAL-BOUNDARY-UNCONFIRMED": "核算边界尚未确认，请确认本次核算边界。",

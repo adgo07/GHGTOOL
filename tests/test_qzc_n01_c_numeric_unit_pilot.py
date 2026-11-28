@@ -501,7 +501,12 @@ class N01CUnitQuantitySemanticsTests(unittest.TestCase):
         production_hits = []
         test_hits = []
         audit = {key: set() for key in ("is_close", "tolerance", "abs", "approximate", "interpol")}
-        for path in ROOT.rglob("*.py"):
+        # Audit the repository's source directories. A wheel build leaves a
+        # second copy of packages/core in build/lib, which is not a call site.
+        paths = list(ROOT.glob("*.py"))
+        for folder in ("apps", "docs", "packages", "resources", "scripts", "tests"):
+            paths.extend((ROOT / folder).rglob("*.py"))
+        for path in paths:
             text = path.read_text(encoding="utf-8")
             rel = path.relative_to(ROOT).as_posix()
             lowered = text.lower()

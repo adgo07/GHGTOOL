@@ -4,17 +4,19 @@ from __future__ import annotations
 
 import argparse
 import json
+import hashlib
 import os
 import subprocess
 import tempfile
 import time
+from decimal import Decimal
 from pathlib import Path
 
 
 APP_NAME = "QingzhouCarbonAccounting.exe"
 
 
-def smoke(artifact: str | Path, *, starts: int = 2, wait_seconds: float = 8.0) -> None:
+def smoke(artifact: str | Path, *, starts: int = 2, wait_seconds: float = 90.0) -> None:
     if os.name != "nt":
         raise RuntimeError("standalone smoke test must run on Windows")
     root = Path(artifact).resolve()
@@ -25,6 +27,10 @@ def smoke(artifact: str | Path, *, starts: int = 2, wait_seconds: float = 8.0) -
     with tempfile.TemporaryDirectory(prefix="qz-g08-smoke-") as data_root:
         environment = os.environ.copy()
         environment["LOCALAPPDATA"] = data_root
+        # Diagnostics create temporary projects. Keep every database outside
+        # the release directory, including on machines with restricted TEMP.
+        for name in ("TEMP", "TMP", "TMPDIR"):
+            environment[name] = data_root
         environment["QT_QPA_PLATFORM"] = "offscreen"
         environment.pop("QZ_G08_IMAGE_PROBE_PATH", None)
         image_probe = Path(data_root) / "image-resources.json"
@@ -47,47 +53,57 @@ def smoke(artifact: str | Path, *, starts: int = 2, wait_seconds: float = 8.0) -
         if not chinese.get("loaded") or chinese.get("safe_cancel") != "取消" or chinese.get("qt_cancel") != "取消":
             raise RuntimeError("standalone Chinese resource proof is invalid")
         print("standalone-chinese: PASS (actual packaged translation and safe buttons)")
+        accounting_probe = Path(data_root) / "accounting.json"
+        subprocess.run([str(executable), "--probe-accounting", str(accounting_probe)],
+                       cwd=root, env=environment, check=True, timeout=120)
+        accounting = json.loads(accounting_probe.read_text(encoding="utf-8"))
+        # IAPWS IF97 Table 15, 0.0035 MPa / 300 K. Transform the reference's
+        # last-place uncertainty through 1 t of steam and the adopted 0.11 tCO2/GJ.
+        expected = Decimal("2549.91145") * Decimal("0.00011")
+        tolerance = Decimal("0.000005") * Decimal("0.00011")
+        if (accounting["standard_id"] != "gbt_32151_34_2024" or accounting["catalog_count"] != 53
+                or not accounting["word_has_if97"] or accounting["unit"] != "tCO2"
+                or abs(Decimal(accounting["total"]) - expected) > tolerance):
+            raise RuntimeError(f"standalone accounting verification failed: {accounting!r}")
+        print(f"standalone-accounting: PASS (Excel -> Project -> IF97 -> Record -> Word, {accounting['total']} tCO2)")
+        industry_probe = Path(data_root) / "industry-results.json"
+        cases = Path(__file__).resolve().parents[1] / "conformance" / "regional"
+        subprocess.run([str(executable), "--probe-industries", str(industry_probe), "--industry-cases", str(cases)],
+                       cwd=root, env=environment, check=True, timeout=120)
+        industries = json.loads(industry_probe.read_text(encoding="utf-8"))
+        if len(industries["results"]) != 51 or len(industries["assets"]) != 3:
+            raise RuntimeError("standalone annual industry calculation or bundled parameter coverage is incomplete")
+        parameter_root = Path(__file__).resolve().parents[1] / "packages" / "standards"
+        for name, evidence in industries["assets"].items():
+            if hashlib.sha256((parameter_root / name).read_bytes()).hexdigest() != evidence["sha256"]:
+                raise RuntimeError(f"standalone parameter resource differs from the source release: {name}")
+        print("standalone-industries: PASS (51 exact annual totals; 3 byte-verified parameter assets)")
         for attempt in range(1, starts + 1):
+            user_root = Path(data_root) / f"startup-{attempt}"
+            user_root.mkdir()
+            app_data = user_root / "QingzhouEnergySuite" / "carbon_accounting"
+            records = app_data / "data" / "records.sqlite"
+            projects = app_data / "data" / "projects.sqlite"
+            logs = app_data / "logs" / "application.jsonl"
+            start = time.monotonic()
             process = subprocess.Popen(
                 [str(executable)],
                 cwd=root,
-                env=environment,
+                env=dict(environment, LOCALAPPDATA=str(user_root)),
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
             )
             try:
-                time.sleep(wait_seconds)
-                if process.poll() is not None:
-                    raise RuntimeError(
-                        f"standalone startup {attempt} exited with code {process.returncode}"
-                    )
-                records = (
-                    Path(data_root)
-                    / "QingzhouEnergySuite"
-                    / "carbon_accounting"
-                    / "data"
-                    / "records.sqlite"
-                )
-                projects = (
-                    Path(data_root)
-                    / "QingzhouEnergySuite"
-                    / "carbon_accounting"
-                    / "data"
-                    / "projects.sqlite"
-                )
-                logs = (
-                    Path(data_root)
-                    / "QingzhouEnergySuite"
-                    / "carbon_accounting"
-                    / "logs"
-                    / "application.jsonl"
-                )
-                if not records.is_file():
-                    raise RuntimeError(f"records database missing after startup {attempt}")
-                if not projects.is_file():
-                    raise RuntimeError(f"projects database missing after startup {attempt}")
-                if not logs.is_file():
-                    raise RuntimeError(f"structured log missing after startup {attempt}")
+                while True:
+                    if process.poll() is not None:
+                        raise RuntimeError(f"standalone startup {attempt} exited with code {process.returncode}")
+                    if (records.is_file() and projects.is_file() and logs.is_file()
+                            and "application_started" in logs.read_text(encoding="utf-8")):
+                        print(f"standalone startup {attempt}: {time.monotonic() - start:.1f}s to window and databases")
+                        break
+                    if time.monotonic() - start >= wait_seconds:
+                        raise RuntimeError(f"standalone startup {attempt}: window and databases not ready in {wait_seconds}s")
+                    time.sleep(0.2)
             finally:
                 if process.poll() is None:
                     process.terminate()

@@ -78,8 +78,7 @@ def list_enterprise_name_candidates(
             project_id = getattr(project, "project_id", None)
             used_at = project_timestamps.get(project_id) if isinstance(project_id, str) else None
             for unit in project.units:
-                canonical = unit.canonical_input
-                canonical_name = canonical.enterprise_name if canonical is not None else None
+                canonical_name = getattr(unit.canonical_input, "enterprise_name", None)
                 if isinstance(canonical_name, str) and canonical_name.strip():
                     name = canonical_name
                 else:

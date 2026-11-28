@@ -140,6 +140,27 @@ class AccountingProjectUiTests(unittest.TestCase):
         self.assertEqual(reopened.reporting_fields["boundary_description"].text(), "草稿边界")
         self.assertEqual(self.records.list_all(), ())
 
+    def test_saved_project_selection_preserves_only_real_edit_confirmation(self) -> None:
+        older = self.project_service.save(self.project_service.new_workspace("较早手工草稿"))
+        newer = self.project_service.save(self.project_service.new_workspace("较新手工草稿"))
+        self.page._refresh_saved_projects()
+        self.page.saved_projects.setCurrentIndex(self.page.saved_projects.findData(newer.project_id))
+        self.assertFalse(self.page._project_dirty)
+
+        with patch("packages.ui.carbon_material_page.QMessageBox.question", return_value=QMessageBox.StandardButton.Cancel) as confirm:
+            self.assertTrue(self.page.open_project_from_home(older.project_id))
+            confirm.assert_not_called()
+            self.assertEqual(self.page._workspace.project_id, older.project_id)
+            self.assertFalse(self.page._project_dirty)
+
+            self.page.project_name.setText("真正修改的项目名称")
+            self.assertTrue(self.page._project_dirty)
+            self.page.open_project_from_home(newer.project_id)
+            confirm.assert_called_once()
+            self.assertEqual(self.page._workspace.project_id, older.project_id)
+            self.assertEqual(self.page.project_name.text(), "真正修改的项目名称")
+            self.assertTrue(self.page._project_dirty)
+
     def test_project_unit_controls_expand_and_expose_save_and_unit_management(self) -> None:
         toggle = self.page.findChild(QPushButton, "projectUnitControlsToggle")
         card = self.page.findChild(QWidget, "projectUnitControlsCard")

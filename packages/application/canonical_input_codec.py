@@ -39,7 +39,7 @@ def registered_input_implementation(value, registry=None):
 
 
 def _require_implementation(registry, standard_id, version):
-    if not isinstance(standard_id, str) or not isinstance(version, str):
+    if not all(isinstance(part, str) and part.strip() for part in (standard_id, version)):
         raise CanonicalInputCodecError("项目标准及版本标识无效。")
     try:
         implementation = registry.require(standard_id, version)

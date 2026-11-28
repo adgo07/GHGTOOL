@@ -142,7 +142,7 @@ class P3ABStandardsTests(unittest.TestCase):
         self.assertIsNone(page.findChild(type(page.status_filter), "standardIndustryFilter"))
         self.assertIsNone(page.findChild(type(page.status_filter), "standardYearFilter"))
         self.assertEqual(page.status_filter.count(), 5)
-        self.assertEqual(table.rowCount(), 9)
+        self.assertEqual(table.rowCount(), 53)
         # Compact views keep a readable name and scroll locally; the separate
         # narrow/wide regression verifies Stretch returns when space permits.
         self.assertGreaterEqual(table.columnWidth(1), 240)
@@ -243,7 +243,7 @@ class P3ABStandardsTests(unittest.TestCase):
             for label in page.detail_host.findChildren(QLabel)
             if label.isVisible()
         )
-        self.assertIn("当前目录尚未录入可核验的适用范围信息。", detail_text)
+        self.assertIn("编制工业企业或组织的温室气体排放核算与报告标准", detail_text)
 
     def test_list_state_and_both_scroll_positions_return_after_detail(self) -> None:
         page = self.page

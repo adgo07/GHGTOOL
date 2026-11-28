@@ -9,6 +9,8 @@ from decimal import Decimal
 from enum import Enum
 import hashlib
 import json
+import re
+import unicodedata
 
 from .standard_registry import StandardRegistry, default_standard_registry
 from packages.core.models import OfficialStatus, ParameterType, ReviewStatus, SourceType, ValueType
@@ -88,6 +90,18 @@ VALUE_CATEGORY_LABELS = {
 
 def _normalized_text(value: object) -> str:
     return "".join(str(value).casefold().split())
+
+
+def _standard_number_key(text: str) -> str:
+    text = _normalized_text(unicodedata.normalize("NFKC", text))
+    text = text.replace("gb/t", "gbt").replace("gb_t", "gbt").replace("gbt+", "gbt").translate(
+        str.maketrans("—–‐‑−", "-----")
+    )
+    if text.endswith(".pdf"):
+        number = re.search(r"gbt[0-9]+(?:\.[0-9]+)?-[0-9]{4}(?![0-9])", text)
+        if number:
+            return number.group()
+    return text
 
 
 def _matches(query: str, values: Iterable[object]) -> bool:
@@ -297,6 +311,7 @@ class CatalogQueryService:
         if industry != "全部":
             return ()
 
+        number_query = _standard_number_key(query)
         results: list[tuple[StandardCatalogRecord, CatalogStatus, str]] = []
         for standard in self._repository.list_standards():
             current_status = self.standard_status(standard)
@@ -305,7 +320,9 @@ class CatalogQueryService:
                 standard.standard_name,
                 standard.notes,
             )
-            if not _matches(query, source_text):
+            if (not _matches(query, source_text)
+                    and not _matches(query.replace("碳素", "炭素"), (standard.standard_name,))
+                    and number_query not in _standard_number_key(standard.standard_number)):
                 continue
             if status is not CatalogStatus.ALL and current_status is not status:
                 continue

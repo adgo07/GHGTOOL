@@ -13,7 +13,11 @@ def _carbon_material_editor(runtime, standard_id, *, standard_version, **kwargs)
         **kwargs,
     )
 
-STANDARD_EDITORS = {"carbon_material": _carbon_material_editor}
+def _enterprise_editor(runtime, standard_id, **kwargs):
+    from .enterprise_page import EnterpriseAccountingPage
+    return EnterpriseAccountingPage(runtime, standard_id, **kwargs)
+
+STANDARD_EDITORS = {"carbon_material": _carbon_material_editor, "industry_enterprise": _enterprise_editor}
 
 
 def _carbon_material_excel(adapter):

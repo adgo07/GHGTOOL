@@ -1,0 +1,784 @@
+{
+  "gbt_32151_3_2015": {
+    "header": {
+      "year": "2026",
+      "enterprise_name": "镁冶炼企业合成样例",
+      "scope_confirmed": true
+    },
+    "tables": {
+      "own_ferrosilicon": [
+        {
+          "label": "自产还原用硅铁",
+          "quantity": "12",
+          "factor": "1.2"
+        }
+      ],
+      "bought_heat": [
+        {
+          "label": "厂界购热",
+          "quantity": "6",
+          "factor": "0.05"
+        }
+      ]
+    },
+    "expected": "14.7",
+    "calculation_note": "自产硅铁 12×1.2，加购入热力 6×0.05。"
+  },
+  "gbt_32151_6_2015": {
+    "header": {
+      "year": "2026",
+      "enterprise_name": "民用航空企业合成样例",
+      "scope_confirmed": true
+    },
+    "tables": {
+      "blended_flight": [
+        {
+          "label": "运输飞行混合航油",
+          "quantity": "20",
+          "ncv": "40",
+          "biomass": "25",
+          "factor": "0.07"
+        }
+      ]
+    },
+    "expected": "42",
+    "calculation_note": "混合航油仅计化石部分 20×40×(1−25%)×0.07。"
+  },
+  "gbt_32151_9_2023": {
+    "header": {
+      "year": "2026",
+      "enterprise_name": "陶瓷生产企业合成样例",
+      "scope_confirmed": true
+    },
+    "tables": {
+      "ceramic_carbonates": [
+        {
+          "label": "坯体干料",
+          "dry_mass": "100",
+          "use": "50",
+          "cao": "28",
+          "mgo": "10"
+        }
+      ]
+    },
+    "expected": "16.5",
+    "calculation_note": "100 t 干料中钙、镁氧化物各对应 22 和 11 t CO₂，按利用率 50% 计入。"
+  },
+  "gbt_32151_12_2018": {
+    "header": {
+      "year": "2026",
+      "enterprise_name": "纺织服装企业合成样例",
+      "scope_confirmed": true
+    },
+    "tables": {
+      "wastewater_removed_cod": [
+        {
+          "label": "印染废水厌氧系统",
+          "cod": "10",
+          "factor": "0.2",
+          "recovered": "0.2"
+        }
+      ]
+    },
+    "expected": "37.8",
+    "calculation_note": "去除 10 t COD 产生 2 t 甲烷，扣除回收 0.2 t 后乘 21。"
+  },
+  "gbt_32151_14_2023": {
+    "header": {
+      "year": "2026",
+      "enterprise_name": "其他有色金属冶炼和压延加工企业合成样例",
+      "scope_confirmed": true
+    },
+    "tables": {
+      "oxalic_purity": [
+        {
+          "label": "工业草酸",
+          "quantity": "5",
+          "fraction": "90",
+          "factor": "0.4"
+        }
+      ]
+    },
+    "expected": "1.8",
+    "calculation_note": "草酸 5 t 按 90% 纯度和 0.4 tCO₂/t 计算。"
+  },
+  "gbt_32151_17_2023": {
+    "header": {
+      "year": "2026",
+      "enterprise_name": "氟化工企业合成样例",
+      "scope_confirmed": true
+    },
+    "tables": {
+      "hfc23_process": [
+        {
+          "label": "HCFC-22装置副产气",
+          "generated": "5",
+          "recovered": "3",
+          "destroyed": "1.75",
+          "gwp": "10000"
+        }
+      ]
+    },
+    "expected": "2501.1",
+    "calculation_note": "逸出 (5−3−1.75)×10000，另加销毁产生的 CO₂ 1.75×44/70。"
+  },
+  "gbt_32151_18_2024": {
+    "header": {
+      "year": "2026",
+      "enterprise_name": "锻造企业合成样例",
+      "scope_confirmed": true
+    },
+    "tables": {
+      "bought_power": [
+        {
+          "label": "锻造压力机用电",
+          "quantity": "8",
+          "factor": "0.55"
+        }
+      ],
+      "bought_heat": [
+        {
+          "label": "购热计量",
+          "quantity": "6",
+          "factor": "0.05"
+        }
+      ]
+    },
+    "expected": "4.7",
+    "calculation_note": "锻造车间购电 8 MWh×0.55，购热 6 GJ×0.05。"
+  },
+  "gbt_32151_19_2024": {
+    "header": {
+      "year": "2026",
+      "enterprise_name": "热处理企业合成样例",
+      "scope_confirmed": true
+    },
+    "tables": {
+      "main_process_material": [
+        {
+          "label": "热处理过程材料",
+          "quantity": "20",
+          "fraction": "50",
+          "factor": "0.4"
+        }
+      ],
+      "auxiliary_bought_heat": [
+        {
+          "label": "辅助系统购热",
+          "quantity": "8",
+          "factor": "0.05"
+        }
+      ]
+    },
+    "expected": "4.4",
+    "calculation_note": "主要生产过程原料 20×50%×0.4，辅助生产购热 8×0.05。"
+  },
+  "gbt_32151_20_2024": {
+    "header": {
+      "year": "2026",
+      "enterprise_name": "家具生产企业合成样例",
+      "scope_confirmed": true
+    },
+    "tables": {
+      "wastewater_removed_cod": [
+        {
+          "label": "家具车间厌氧废水",
+          "cod": "2",
+          "factor": "0.2"
+        }
+      ]
+    },
+    "expected": "8.4",
+    "calculation_note": "去除 2 t COD×0.2 tCH₄/tCOD×21。"
+  },
+  "gbt_32151_24_2024": {
+    "header": {
+      "year": "2026",
+      "enterprise_name": "电子设备制造企业合成样例",
+      "scope_confirmed": true
+    },
+    "tables": {
+      "process_gas": [
+        {
+          "label": "刻蚀用原料气",
+          "used": "2.5",
+          "residual": "4",
+          "utilization": "50",
+          "collection": "75",
+          "removal": "80",
+          "gwp": "100"
+        }
+      ],
+      "process_byproduct": [
+        {
+          "label": "同批原料副产气",
+          "used": "2.5",
+          "residual": "4",
+          "yield": "0.125",
+          "collection": "75",
+          "removal": "80",
+          "gwp": "50"
+        }
+      ]
+    },
+    "expected": "54",
+    "calculation_note": "2.4 t 实际投料中，原料气排放 2.4×0.5×0.4×100，副产气排放 2.4×0.125×0.4×50。"
+  },
+  "gbt_32151_28_2024": {
+    "header": {
+      "year": "2026",
+      "enterprise_name": "矿山企业合成样例",
+      "scope_confirmed": true
+    },
+    "tables": {
+      "carbonate_decomposition": [
+        {
+          "label": "碳酸盐分解用料",
+          "quantity": "20",
+          "purity": "80",
+          "co2_fraction": "0.44",
+          "decomposition": "50"
+        }
+      ],
+      "carbonation": [
+        {
+          "label": "碳酸化产物",
+          "quantity": "2.5",
+          "purity": "80",
+          "co2_fraction": "0.44"
+        }
+      ]
+    },
+    "expected": "2.64",
+    "calculation_note": "分解排放 20×0.8×0.44×0.5，扣矿物碳酸化吸收 2.5×0.8×0.44。"
+  },
+  "gbt_32151_29_2024": {
+    "header": {
+      "year": "2026",
+      "enterprise_name": "机械设备制造企业合成样例",
+      "scope_confirmed": true
+    },
+    "tables": {
+      "welding_co2": [
+        {
+          "label": "焊接保护气",
+          "mass": "4.1",
+          "volume_pct": "10",
+          "molar_mass": "41"
+        }
+      ]
+    },
+    "expected": "0.44",
+    "calculation_note": "保护气 4.1 t 中 CO₂ 体积分数 10%，质量为 4.1×0.1×44/41。"
+  },
+  "gbt_32151_30_2024": {
+    "header": {
+      "year": "2026",
+      "enterprise_name": "水运企业合成样例",
+      "scope_confirmed": true
+    },
+    "tables": {
+      "ship_fuel": [
+        {
+          "label": "春季航次",
+          "amount": "10",
+          "factor": "3"
+        },
+        {
+          "label": "秋季航次",
+          "amount": "3",
+          "factor": "3"
+        }
+      ]
+    },
+    "expected": "39",
+    "calculation_note": "船用燃料两次消耗 (10+3) t，各乘 3 tCO₂/t。"
+  },
+  "gbt_32151_31_2024": {
+    "header": {
+      "year": "2026",
+      "enterprise_name": "木材加工企业合成样例",
+      "scope_confirmed": true
+    },
+    "tables": {
+      "wastewater_cod": [
+        {
+          "label": "厌氧系统年度去除量",
+          "removed": "1000",
+          "sludge": "100",
+          "ef": "0.2",
+          "recovered": "30"
+        }
+      ]
+    },
+    "expected": "3.15",
+    "calculation_note": "(1000−100) kg COD×0.2，扣回收 30 kg CH₄ 后折为 0.15 t，再乘 21。"
+  },
+  "gbt_32151_32_2024": {
+    "header": {
+      "year": "2026",
+      "enterprise_name": "涂料生产企业合成样例",
+      "shared_recovery_unallocated": "否",
+      "scope_confirmed": true
+    },
+    "tables": {
+      "waste_gas": [
+        {
+          "label": "有机废气处理",
+          "volume": "2000000",
+          "thc": "250",
+          "oxidation": "80"
+        }
+      ],
+      "co2_liquid": [
+        {
+          "label": "液体二氧化碳原料",
+          "mass": "0.5",
+          "purity": "80"
+        }
+      ]
+    },
+    "expected": "0.7",
+    "calculation_note": "200万 m³×250 mg/m³=0.5 t 总烃；氧化排放 0.5×80%×44/16，再扣原料液态 CO₂ 0.5×80%。"
+  },
+  "gbt_32151_33_2025": {
+    "header": {
+      "year": "2026",
+      "enterprise_name": "颜料生产企业合成样例",
+      "scope_confirmed": true
+    },
+    "tables": {
+      "nitrous_oxide": [
+        {
+          "label": "废气中的氧化亚氮",
+          "volume": "2000000",
+          "concentration": "250"
+        }
+      ]
+    },
+    "expected": "136.5",
+    "calculation_note": "实测 N₂O 200万 m³×250 mg/m³=0.5 t，乘 273。"
+  },
+  "gbt_32151_35_2025": {
+    "header": {
+      "year": "2026",
+      "enterprise_name": "玻璃纤维产品生产企业合成样例",
+      "scope_confirmed": true
+    },
+    "tables": {
+      "carbonate": [
+        {
+          "label": "配合料中碳酸盐",
+          "mass": "20",
+          "fraction": "50",
+          "factor": "0.44",
+          "decomposed": "60"
+        }
+      ]
+    },
+    "expected": "2.64",
+    "calculation_note": "配合料 20 t×碳酸盐质量份额 50%×0.44×分解率 60%。"
+  },
+  "gbt_32151_36_2024": {
+    "header": {
+      "year": "2026",
+      "enterprise_name": "绝热材料生产企业合成样例",
+      "scope_confirmed": true
+    },
+    "tables": {
+      "carbon_oxidation": [
+        {
+          "label": "石墨电极氧化",
+          "mass": "4",
+          "carbon": "75"
+        }
+      ]
+    },
+    "expected": "11",
+    "calculation_note": "石墨碳量 4×75%=3 tC，按 44/12 得 11 tCO₂。"
+  },
+  "gbt_32151_37_2024": {
+    "header": {
+      "year": "2026",
+      "enterprise_name": "烧结类墙体屋面及道路用建筑材料生产企业合成样例",
+      "scope_confirmed": true
+    },
+    "tables": {
+      "brick_carbonate": [
+        {
+          "label": "干基制砖原料",
+          "mass": "100",
+          "cao": "28",
+          "mgo": "10"
+        }
+      ]
+    },
+    "expected": "33",
+    "calculation_note": "100 t 干料中 28 t CaO、10 t MgO，分别对应 22 和 11 t CO₂。"
+  },
+  "gbt_32151_38_2024": {
+    "header": {
+      "year": "2026",
+      "enterprise_name": "水泥制品生产企业合成样例",
+      "scope_confirmed": true
+    },
+    "tables": {
+      "power_in": [
+        {
+          "label": "厂界购电",
+          "amount": "8.75",
+          "factor": "0.6"
+        }
+      ],
+      "power_out": [
+        {
+          "label": "厂界输出电",
+          "amount": "1.25",
+          "factor": "0.6"
+        }
+      ]
+    },
+    "expected": "4.5",
+    "calculation_note": "购电 8.75 MWh 与输出 1.25 MWh 均取本例因子 0.6，按方向净计。"
+  },
+  "gbt_32151_39_2025": {
+    "header": {
+      "year": "2026",
+      "enterprise_name": "建筑石膏生产企业合成样例",
+      "scope_confirmed": true
+    },
+    "tables": {
+      "power_in": [
+        {
+          "label": "石膏线购电",
+          "amount": "8.75",
+          "factor": "0.6"
+        }
+      ],
+      "reported_exports": [
+        {
+          "label": "厂界输出电",
+          "electricity": "1.25"
+        }
+      ]
+    },
+    "expected": "5.25",
+    "calculation_note": "购电 8.75 MWh×0.6；输出的 1.25 MWh 单列披露。"
+  },
+  "gbt_32151_40_2025": {
+    "header": {
+      "year": "2026",
+      "enterprise_name": "建筑防水材料生产企业合成样例",
+      "scope_confirmed": true
+    },
+    "tables": {
+      "heat_in": [
+        {
+          "label": "生产线购热",
+          "amount": "80",
+          "factor": "0.05"
+        }
+      ],
+      "heat_out": [
+        {
+          "label": "厂界输出热",
+          "amount": "10",
+          "factor": "0.04"
+        }
+      ]
+    },
+    "expected": "3.6",
+    "calculation_note": "生产线购热 80 GJ×0.05，扣输出热 10 GJ×0.04。"
+  },
+  "gbt_32151_42_2024": {
+    "header": {
+      "year": "2026",
+      "enterprise_name": "铜冶炼企业合成样例",
+      "scope_confirmed": true
+    },
+    "tables": {
+      "material_mass": [
+        {
+          "label": "含碳过程物料",
+          "amount": "10",
+          "factor": "0.4"
+        }
+      ],
+      "carbonate": [
+        {
+          "label": "熔剂碳酸盐",
+          "mass": "2",
+          "purity": "50",
+          "factor": "0.4"
+        }
+      ]
+    },
+    "expected": "4.4",
+    "calculation_note": "铜冶炼固体过程物料 10×0.4 加碳酸盐 2×50%×0.4。"
+  },
+  "gbt_32151_43_2024": {
+    "header": {
+      "year": "2026",
+      "enterprise_name": "铅冶炼企业合成样例",
+      "scope_confirmed": true
+    },
+    "tables": {
+      "material_gas": [
+        {
+          "label": "气体过程物料",
+          "amount": "1.5",
+          "factor": "4"
+        }
+      ],
+      "power_out": [
+        {
+          "label": "输出电",
+          "amount": "1",
+          "factor": "0.4"
+        }
+      ]
+    },
+    "expected": "5.6",
+    "calculation_note": "气体物料 1.5 万 Nm³×4，扣厂界输出电 1 MWh×0.4。"
+  },
+  "gbt_32151_44_2024": {
+    "header": {
+      "year": "2026",
+      "enterprise_name": "锌冶炼企业合成样例",
+      "scope_confirmed": true
+    },
+    "tables": {
+      "material_mass": [
+        {
+          "label": "含碳物料",
+          "amount": "20",
+          "factor": "1.1"
+        }
+      ],
+      "slag_carbon": [
+        {
+          "label": "炉渣带出碳",
+          "mass": "100",
+          "carbon": "3"
+        }
+      ]
+    },
+    "expected": "11",
+    "calculation_note": "过程物料 20×1.1，扣 100 t 炉渣带出的 3% 碳所对应的 11 t CO₂。"
+  },
+  "gbt_32151_45_2024": {
+    "header": {
+      "year": "2026",
+      "enterprise_name": "磷酸及磷酸盐企业合成样例",
+      "scope_confirmed": true
+    },
+    "tables": {
+      "ore": [
+        {
+          "label": "工艺用磷矿石",
+          "amount": "50",
+          "factor": "0.06"
+        }
+      ],
+      "carbonate": [
+        {
+          "label": "另用碳酸盐",
+          "mass": "2",
+          "purity": "50",
+          "factor": "0.4"
+        }
+      ]
+    },
+    "expected": "3.4",
+    "calculation_note": "磷矿石 50×0.06，另用碳酸盐 2×50%×0.4。"
+  },
+  "gbt_32151_46_2024": {
+    "header": {
+      "year": "2026",
+      "enterprise_name": "废弃电池处理处置企业合成样例",
+      "scope_confirmed": true
+    },
+    "tables": {
+      "pyrolysis": [
+        {
+          "label": "废电池热解物料",
+          "amount": "2",
+          "factor": "1.2"
+        }
+      ],
+      "heat_out": [
+        {
+          "label": "厂界供热",
+          "amount": "5",
+          "factor": "0.04"
+        }
+      ]
+    },
+    "expected": "2.2",
+    "calculation_note": "热解排放 2×1.2，扣除输出热 5×0.04。"
+  },
+  "gbt_32151_47_2024": {
+    "header": {
+      "year": "2026",
+      "enterprise_name": "化纤生产企业合成样例",
+      "scope_confirmed": true
+    },
+    "tables": {
+      "carbonate_molar": [
+        {
+          "label": "碳酸盐分解投料",
+          "mass": "10",
+          "purity": "80",
+          "molar_mass": "100"
+        }
+      ]
+    },
+    "expected": "3.52",
+    "calculation_note": "10 t 投料×纯度 80%×44/100。"
+  },
+  "gbt_32151_48_2026": {
+    "header": {
+      "year": "2026",
+      "enterprise_name": "城镇燃气供应企业合成样例",
+      "scope_confirmed": true
+    },
+    "tables": {
+      "event_vent": [
+        {
+          "label": "管网事件放空",
+          "amount": "100",
+          "factor": "0.02",
+          "gwp": "27.9"
+        }
+      ],
+      "recovery": [
+        {
+          "label": "天然气回收",
+          "volume": "0.25",
+          "ch4": "80",
+          "gwp": "27.9"
+        }
+      ]
+    },
+    "expected": "15.7914",
+    "calculation_note": "事件放空 100×0.02=2 tCH₄；回收 0.25×80%×7.17=1.434 tCH₄，净量乘 27.9。"
+  },
+  "gbt_32151_49_2026": {
+    "header": {
+      "year": "2026",
+      "enterprise_name": "废弃物填埋处理企业合成样例",
+      "scope_confirmed": true
+    },
+    "tables": {
+      "landfill_methane": [
+        {
+          "label": "填埋场年度甲烷平衡",
+          "generated": "12",
+            "generation_basis": "合成算例年度甲烷量核对单 LF-01（含历年填埋贡献）",
+          "flared": "1",
+          "power": "2",
+          "heat": "1",
+          "purified": "0",
+          "oxidation": "0.1",
+          "gwp": "28"
+        }
+      ]
+    },
+    "expected": "201.6",
+    "calculation_note": "产生 12 tCH₄，火炬、发电、供热分别消耗 1、2、1 t，经 10% 氧化后剩余 7.2 t，乘 28。"
+  },
+  "gbt_32151_50_2025": {
+    "header": {
+      "year": "2026",
+      "enterprise_name": "冷库运营企业合成样例",
+      "scope_confirmed": true
+    },
+    "tables": {
+      "refrigerant": [
+        {
+          "label": "制冷系统补充和回收",
+          "added": "0.6",
+          "recovered": "0.1",
+          "gwp": "20"
+        }
+      ],
+      "power_in": [
+        {
+          "label": "冷库购电",
+          "amount": "1",
+          "factor": "0.6"
+        }
+      ]
+    },
+    "expected": "10.6",
+    "calculation_note": "制冷剂净补充 (0.6−0.1) t×20，加库内购电 1 MWh×0.6。"
+  },
+  "gbt_32151_51_2025": {
+    "header": {
+      "year": "2026",
+      "enterprise_name": "冲压企业合成样例",
+      "scope_confirmed": true
+    },
+    "tables": {
+      "power_in": [
+        {
+          "label": "冲压线购电",
+          "amount": "10",
+          "factor": "0.45"
+        }
+      ],
+      "heat_in": [
+        {
+          "label": "生产购热",
+          "amount": "8",
+          "factor": "0.05"
+        }
+      ]
+    },
+    "expected": "4.9",
+    "calculation_note": "冲压生产购电 10 MWh×0.45，购热 8 GJ×0.05。"
+  },
+  "gbt_32151_52_2025": {
+    "header": {
+      "year": "2026",
+      "enterprise_name": "日用陶瓷企业合成样例",
+      "scope_confirmed": true
+    },
+    "tables": {
+      "kiln_carbonate": [
+        {
+          "label": "坯体与装饰材料",
+          "mass": "100",
+          "carbonate": "30"
+        }
+      ]
+    },
+    "expected": "22",
+    "calculation_note": "入窑 100 t 物料中碳酸根占 30%，按 44/60 折 CO₂。"
+  },
+  "gbt_32151_54_2025": {
+    "header": {
+      "year": "2026",
+      "enterprise_name": "工业硫酸企业合成样例",
+      "scope_confirmed": true
+    },
+    "tables": {
+      "carbon_feed": [
+        {
+          "label": "含碳原辅料",
+          "mass": "12",
+          "carbon": "0.25"
+        }
+      ],
+      "waste_net": [
+        {
+          "label": "处理与输出污泥",
+          "carbonate": "1.2",
+          "sludge": "2.2"
+        }
+      ]
+    },
+    "expected": "10",
+    "calculation_note": "含碳原辅料 12×0.25×44/12=11 tCO₂，加废物处置净额 1.2−2.2。"
+  }
+}

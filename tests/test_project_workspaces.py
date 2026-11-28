@@ -27,6 +27,58 @@ from packages.persistence import (
 
 
 class ProjectWorkspacePersistenceTests(unittest.TestCase):
+    def test_pre_identity_industry_project_and_pending_record_link_recover(self) -> None:
+        import json
+        from shutil import copyfile
+
+        from packages.application.canonical_input_codec import encode_canonical_input
+        from packages.application.enterprise_accounting import EnterpriseInput
+        from packages.persistence.sqlite import MigrationRunner, initialize_database
+
+        standard_id, version = "gbt_32151_2_2015", "2015"
+        canonical = EnterpriseInput.make(standard_id, "unit.legacy", {}, {})
+        envelope = encode_canonical_input(canonical)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            legacy_migrations = root / "migrations" / "projects"
+            legacy_migrations.mkdir(parents=True)
+            repository_migrations = Path(__file__).resolve().parents[1] / "migrations" / "projects"
+            for migration in repository_migrations.glob("00[1-3]_*.sql"):
+                copyfile(migration, legacy_migrations / migration.name)
+            database = initialize_database(
+                root / "projects.sqlite", "projects", app_version="1.1.0", data_version="not_applicable",
+                deterministic=False, runner=MigrationRunner(legacy_migrations.parent),
+            )
+            with closing(sqlite3.connect(database)) as connection, connection:
+                connection.execute(
+                    "INSERT INTO projects(project_id,name,active_unit_id,created_at,updated_at) VALUES(?,?,?,?,?)",
+                    ("project.legacy", "旧行业项目", "unit.legacy", "2026", "2026"),
+                )
+                connection.execute(
+                    "INSERT INTO accounting_units(unit_id,project_id,unit_name,unit_type,position,"
+                    "form_state_json,record_ids_json,canonical_input_json) VALUES(?,?,?,?,?,?,?,?)",
+                    ("unit.legacy", "project.legacy", "全厂", AccountingUnitType.WHOLE_SITE.value, 0, "{}", "[]", envelope),
+                )
+                pending = {
+                    "project_id": "project.legacy", "name": "旧行业项目", "active_unit_id": "unit.legacy",
+                    "units": [{
+                        "unit_id": "unit.legacy", "name": "全厂", "unit_type": AccountingUnitType.WHOLE_SITE.value,
+                        "position": 0, "form_state": {}, "canonical_input": envelope,
+                        "record_ids": ["record.legacy"],
+                    }],
+                }
+                connection.execute(
+                    "INSERT INTO pending_record_links(record_id,project_id,unit_id,workspace_json,created_at)"
+                    " VALUES(?,?,?,?,?)",
+                    ("record.legacy", "project.legacy", "unit.legacy", json.dumps(pending), "2026"),
+                )
+            repository = SQLiteProjectWorkspaceRepository(database)
+            project = repository.get("project.legacy")
+            self.assertEqual(project.standard_identity, (standard_id, version))
+            self.assertEqual(project.units[0].canonical_input, canonical)
+            self.assertEqual(project.units[0].record_ids, ("record.legacy",))
+            self.assertEqual(repository.save(replace(project, name="更新旧项目")).revision, project.revision + 1)
+
     def test_stale_project_save_cannot_remove_new_record_association(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "projects.sqlite"

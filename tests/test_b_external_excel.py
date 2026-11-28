@@ -32,7 +32,7 @@ class ExternalExcelTests(unittest.TestCase):
             heat.HeatQtTests.prepare(gui)
             page=shell.pages[AppRoute.EXCEL_IMPORT]
             context=page.excel_adapter.context(period=gui._period(),boundary_confirmed=True,enterprise_name='外部补充整链')
-            for include,amount,status,valid in [('不纳入','NaN','NOT_INCLUDED',True),('纳入',None,'PENDING',True),('纳入',0,'COMPLETED_ZERO',True),('纳入',20,'COMPLETED_POSITIVE',True),('纳入',-1,None,False),('纳入','20',None,False),('纳入',1234567890123456,None,False),('不纳入','=1+1',None,False),('纳入','NaN',None,False)]:
+            for include,amount,status,valid in [('不纳入','NaN','NOT_INCLUDED',True),('纳入',None,'PENDING',True),('纳入',0,'COMPLETED_ZERO',True),('纳入',20,'COMPLETED_POSITIVE',True),('纳入',-1,None,False),('纳入','20',None,False),('纳入',1234567890123456,None,False),('不纳入','=1+1',None,False),('纳入','=1+1',None,False),('纳入','NaN',None,False)]:
                 with self.subTest(include=include,amount=amount):
                     wb=load_workbook(BytesIO(ExcelTemplateService.default().read_bytes()))
                     for c,v in {'B3':'饱和蒸汽','C3':1,'F3':2800,'H3':'已知焓','I3':'缺省值','J3':'边界外'}.items():wb['B.9'][c]=v
@@ -41,6 +41,8 @@ class ExternalExcelTests(unittest.TestCase):
                     preview=page.excel_adapter.import_preview(path,context)
                     self.assertEqual(len(records.list_all()),0)
                     self.assertEqual(preview.units[0].can_calculate,valid,preview.units[0].errors)
+                    if amount == "=1+1" or amount == -1:
+                        self.assertEqual([error.location for error in preview.units[0].errors], ["软件补充!B5"])
                     if not valid:continue
                     value=preview.units[0].input_value
                     self.assertEqual(value.external_co2.amount_lexeme,None if amount is None else str(amount))

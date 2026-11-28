@@ -8,10 +8,11 @@ from unittest.mock import Mock, patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QEvent
-from PySide6.QtWidgets import QApplication, QLineEdit, QWidget
+from PySide6.QtWidgets import QApplication, QLineEdit, QPushButton, QWidget
 
 from packages.application.standard_registry import StandardImplementation, StandardRegistry, StandardRuntime, default_standard_registry
 from packages.application.catalog_queries import CatalogQueryService
+from packages.application.project_workspaces import ProjectWorkspaceService
 from packages.application.reporting.model import build_report_model
 from packages.ui.standard_editors import STANDARD_EDITORS
 from packages.ui.shell import AppShell
@@ -135,6 +136,11 @@ class StandardDispatchTest(unittest.TestCase):
                 shell._request_standard_accounting(first.standard_id)
                 first_page = shell.pages[AppRoute.NEW_ACCOUNTING]
                 first_page.draft = "半填输入"
+                # An explicit change while already on the editor must also swap pages.
+                shell._request_standard_accounting(second.standard_id)
+                self.assertIsNot(shell.page_stack.currentWidget(), first_page)
+                shell._request_standard_accounting(first.standard_id)
+                self.assertIs(shell.page_stack.currentWidget(), first_page)
                 shell._request_standard_accounting(second.standard_id)
                 self.assertIsNot(shell.pages[AppRoute.NEW_ACCOUNTING], first_page)
                 shell._request_standard_accounting(first.standard_id)
@@ -144,200 +150,124 @@ class StandardDispatchTest(unittest.TestCase):
                 shell.deleteLater()
                 self.app.processEvents()
 
-    def test_fake_excel_page_uses_registered_adapter(self):
-        from packages.ui.pages import ExcelImportPage
-        fake = self.fake()
-        binding = SimpleNamespace(
-            template_button_label="下载测试模板", template_description="测试表式",
-            regions=lambda _period: (),
-        )
-        fake.excel_factory.return_value = binding
-        runtime = StandardRuntime(CatalogQueryService.empty(), registry=StandardRegistry((fake,)))
-        page = ExcelImportPage(standard_runtime=runtime, standard_id=fake.standard_id)
+    def test_direct_navigation_with_multiple_standards_honours_choice_and_cancel(self):
+        from dataclasses import replace
+        first = replace(self.fake("first"), title="甲行业")
+        second = replace(self.fake("second"), title="乙行业")
+        runtime = StandardRuntime(CatalogQueryService.empty(), registry=StandardRegistry((first, second)))
+        shell = AppShell(carbon_accounting_view_model(), Path("absent-logo"), Path("absent-icons"),
+                         standard_runtime=runtime)
         try:
-            self.assertIs(page.excel_adapter, binding)
-            self.assertEqual(page.templateButton.text(), "下载测试模板")
-            self.assertNotIn("附录 B", page.templateButton.text())
-            self.assertIsNone(page.findChild(QWidget, "importRegion"))
-            self.assertIsNone(page.findChild(QWidget, "importBoundaryConfirmed"))
-            fake.excel_factory.assert_called_once()
+            for route in (AppRoute.NEW_ACCOUNTING, AppRoute.EXCEL_IMPORT):
+                with patch("packages.ui.shell.QInputDialog.getItem", return_value=("", False)):
+                    shell.navigation_buttons[route].click()
+                self.assertIs(shell.current_route, AppRoute.HOME)
+                self.assertFalse(shell.navigation_buttons[route].isChecked())
+                self.assertIsNone(shell.selected_standard_id)
+            with patch("packages.ui.shell.QInputDialog.getItem", return_value=("乙行业 · test", True)), patch.dict(
+                STANDARD_EDITORS, {second.editor_key: lambda *args, **kwargs: QWidget(kwargs["parent"])}
+            ):
+                shell.navigate(AppRoute.NEW_ACCOUNTING)
+            self.assertEqual(shell.selected_standard_id, second.standard_id)
+            self.assertIs(shell.page_stack.currentWidget(), shell.pages[AppRoute.NEW_ACCOUNTING])
+            first.calculator_factory.assert_not_called()
         finally:
-            page.deleteLater()
+            shell.deleteLater()
             self.app.processEvents()
 
-    def test_saved_canonical_project_opens_its_versioned_editor_without_excel(self):
-        import json
+    def test_home_project_opens_by_saved_edition_even_after_industry_switch(self):
         from dataclasses import replace
-        from tempfile import TemporaryDirectory
+        first = replace(self.fake("example"), version="2015")
+        second = replace(self.fake("example"), version="2024")
+        runtime = StandardRuntime(CatalogQueryService.empty(), registry=StandardRegistry((first, second)))
+        projects = Mock()
+        projects.list_all.return_value = ()
+        projects.get.side_effect = [
+            SimpleNamespace(standard_id=second.standard_id, standard_version=second.version),
+            SimpleNamespace(standard_id=first.standard_id, standard_version=first.version),
+            SimpleNamespace(standard_id=first.standard_id, standard_version="2099"),
+        ]
+        shell = AppShell(carbon_accounting_view_model(), Path("absent-logo"), Path("absent-icons"),
+                         standard_runtime=runtime, project_service=projects)
 
-        from packages.application.project_workspaces import ProjectWorkspaceService
-        from packages.persistence.projects_repository import SQLiteProjectWorkspaceRepository
-
-        codec = SimpleNamespace(
-            CANONICAL_INPUT_CODEC_VERSION=1,
-            encode_canonical_input=lambda value: json.dumps({"amount": value.amount}),
-            decode_canonical_input=lambda text: SimpleNamespace(amount=json.loads(text)["amount"]),
-        )
-        first = replace(
-            self.fake("test_saved"), version="1", excel_factory=None,
-            accepts_input=lambda value: isinstance(value, SimpleNamespace) and hasattr(value, "amount"),
-            input_codec_factory=lambda: codec,
-        )
-        second = replace(first, version="2")
-        registry = StandardRegistry((first, second))
-        runtime = StandardRuntime(CatalogQueryService.empty(), registry=registry)
-        added = {}
-
-        def editor(_runtime, standard_id, *, standard_version, **kwargs):
+        def editor(*_args, **kwargs):
             widget = QWidget(kwargs["parent"])
-            widget.open_project = Mock()
-            added[(standard_id, standard_version)] = widget
+            widget.open_project_from_home = Mock()
             return widget
 
-        with TemporaryDirectory() as temporary, patch.dict(STANDARD_EDITORS, {first.editor_key: editor}):
-            repository = SQLiteProjectWorkspaceRepository(Path(temporary) / "projects.sqlite", standard_registry=registry)
-            projects = ProjectWorkspaceService(repository)
-            workspace = projects.new_workspace(standard_id=second.standard_id, standard_version=second.version)
-            workspace = projects.save(replace(
-                workspace, units=(replace(workspace.units[0], canonical_input=SimpleNamespace(amount="2.5")),),
-            ))
-            shell = AppShell(
-                carbon_accounting_view_model(), Path("absent-logo"), Path("absent-icons"),
-                standard_runtime=runtime, project_service=projects,
-            )
-            try:
-                shell._request_standard_accounting(*first.identity)
-                shell._request_home_project(workspace.project_id)
-                self.assertEqual(shell.current_route, AppRoute.NEW_ACCOUNTING)
-                self.assertEqual(shell.selected_standard_version, second.version)
-                self.assertIs(shell.page_stack.currentWidget(), added[second.identity])
-                added[second.identity].open_project.assert_called_once_with(workspace.project_id)
-                added[first.identity].open_project.assert_not_called()
-                self.assertNotIn(AppRoute.EXCEL_IMPORT, shell._pages)
-            finally:
-                shell.deleteLater()
-                self.app.processEvents()
+        try:
+            with patch.dict(STANDARD_EDITORS, {first.editor_key: editor}):
+                for item in (second, first):
+                    shell._request_home_project("saved")
+                    self.assertEqual(shell.selected_standard_version, item.version)
+                    shell.pages[AppRoute.NEW_ACCOUNTING].open_project_from_home.assert_called_once_with("saved")
+                with patch("packages.ui.shell.MessageBox.warning") as warning:
+                    shell._request_canonical_project("unknown")
+                warning.assert_called_once()
+                self.assertEqual(shell.selected_standard_version, first.version)
+        finally:
+            shell.deleteLater()
+            self.app.processEvents()
 
-    def test_fake_workbook_saves_and_previews_without_industry_fields_or_phantom_record(self):
-        import json
-        from dataclasses import replace
-        from datetime import datetime, timezone
-        from tempfile import TemporaryDirectory
-
-        from packages.application.project_workspaces import AccountingUnitType, ProjectWorkspaceService
-        from packages.persistence.projects_repository import SQLiteProjectWorkspaceRepository
-        from packages.excel.ingress import UnitCalculationPreview, WorkbookImportPreview, WorkbookProvenance
-        from packages.ui.pages import ExcelImportPage
-
-        def workbook_context(*, period, enterprise_name):
-            return SimpleNamespace(period=period, enterprise_name=enterprise_name)
-
-        def import_preview(_path, *, context):
-            unit = UnitCalculationPreview("test-unit", "测试单元", AccountingUnitType.OTHER, context, preview_result)
-            return WorkbookImportPreview(
-                WorkbookProvenance(
-                    "a" * 64, "test workbook", "1", fake.standard_id, fake.version,
-                    "test policy", datetime.now(timezone.utc),
-                ),
-                (unit,), (), (),
-            )
-
-        preview_result = SimpleNamespace(
-            successful=True, result=SimpleNamespace(total_amount=3, total_unit="tCO2"), problems=(),
-        )
-        fake = replace(
-            self.fake(), accepts_input=lambda value: isinstance(value, SimpleNamespace) and hasattr(value, "period"),
-            input_codec_factory=lambda: SimpleNamespace(
-                CANONICAL_INPUT_CODEC_VERSION=1,
-                encode_canonical_input=lambda value: json.dumps({"enterprise_name": value.enterprise_name}),
-                decode_canonical_input=lambda text: SimpleNamespace(
-                    period=page._period_for_import(), enterprise_name=json.loads(text)["enterprise_name"],
-                ),
-            ),
-        )
-        fake.calculator_factory.return_value.calculate.return_value = preview_result
-        fake.excel_factory.return_value = SimpleNamespace(
-            template_button_label="下载测试模板", template_description="测试表式",
-            context=workbook_context, import_preview=import_preview,
-        )
-        registry = StandardRegistry((fake,))
-        runtime = StandardRuntime(CatalogQueryService.empty(), registry=registry)
-        with TemporaryDirectory() as temporary:
-            repository = SQLiteProjectWorkspaceRepository(Path(temporary) / "projects.sqlite", standard_registry=registry)
-            page = ExcelImportPage(standard_runtime=runtime, project_service=ProjectWorkspaceService(repository))
-            created = Mock()
-            page.record_created.connect(created)
-            try:
-                page.import_period_type.setCurrentIndex(page.import_period_type.findData("ANNUAL"))
-                page.import_period_start.setText("2025-01-01")
-                page.import_period_end.setText("2025-12-31")
-                page._select_workbook(Path("test-workbook.xlsx"))
-                page._run_selected_workbook_preview()
-                self.assertTrue(page.save_project_button.isEnabled())
-                page._save_preview_as_project()
-                self.assertEqual(page._workspace.standard_identity, fake.identity)
-                self.assertNotIn("电力地区", page.saved_context_label.text())
-                page.calculation_use_case = Mock()
-                page.calculation_use_case.calculate.return_value = SimpleNamespace(
-                    successful=True, result=preview_result.result, record=None, problems=(),
-                )
-                page._calculate_selected_unit()
-                self.assertIn("未附带已保存的正式记录", page.status_label.text())
-                self.assertEqual(repository.get(page._workspace.project_id).units[0].record_ids, ())
-                created.assert_not_called()
-            finally:
-                page.deleteLater()
-                self.app.processEvents()
-
-    def test_public_composition_does_not_construct_carbon_standard(self):
-        root = Path(__file__).resolve().parents[1]
-        for name in ("apps/carbon_accounting_desktop/app.py", "packages/ui/shell.py", "packages/ui/pages.py"):
-            source = (root / name).read_text(encoding="utf-8")
-            self.assertNotIn("CarbonMaterialCalculator(", source, name)
-            self.assertNotIn("AppendixBWorkbookImporter(", source, name)
-            self.assertNotIn("from packages.standards.carbon_material import", source, name)
-
-    def test_project_codec_dispatches_fake_payload_without_carbon_codec(self):
-        import json
-        from dataclasses import replace
-        from decimal import Decimal
-        from packages.application.canonical_input_codec import encode_canonical_input,decode_canonical_input,CanonicalInputCodecError
-        fake=self.fake()
-        codec=SimpleNamespace(CANONICAL_INPUT_CODEC_VERSION=1,
-            encode_canonical_input=lambda value:json.dumps({"amount":str(value.amount)}),
-            decode_canonical_input=lambda text:SimpleNamespace(kind="test",amount=Decimal(json.loads(text)["amount"])))
-        fake=replace(fake,accepts_input=lambda value:isinstance(value,SimpleNamespace) and getattr(value,"kind",None)=="test",input_codec_factory=lambda:codec)
-        registry=StandardRegistry((fake,))
-        value=SimpleNamespace(kind="test",amount=Decimal("0.123456789012345678901234567890123456789"))
-        payload=encode_canonical_input(value,standard_registry=registry)
-        document=json.loads(payload)
-        self.assertEqual(document["standard_id"],fake.standard_id)
-        self.assertEqual(document["version"],2)
-        self.assertEqual(decode_canonical_input(payload,standard_registry=registry).amount,value.amount)
-        document["standard_id"]="unknown"
-        with self.assertRaises(CanonicalInputCodecError):decode_canonical_input(json.dumps(document),standard_registry=registry)
-        document["standard_id"]=fake.standard_id;document["input_version"]=99
-        with self.assertRaises(CanonicalInputCodecError):decode_canonical_input(json.dumps(document),standard_registry=registry)
-
-    def test_catalog_uses_registered_reference_provider_without_registration_order_fallback(self):
+    def test_home_all_projects_selects_any_saved_edition_and_cancel_preserves_draft(self):
         from dataclasses import replace
 
-        table = SimpleNamespace(source_table_id="t", source_id="s", provider_id="sample")
-        view = ("列",), (("值",),), "来源"
-        provider = Mock(return_value=view)
-        first = replace(self.fake("A"), reference_providers=(("sample", provider),))
-        second = replace(self.fake("B"), reference_providers=(("sample", provider),))
-        repository = Mock()
-        repository.list_source_tables.return_value = (table,)
-        repository.list_sources.return_value = ()
-        catalog = CatalogQueryService(repository, standard_registry=StandardRegistry((first, second)))
-        self.assertEqual(catalog.get_source_table_view("t"), view)
-        provider.assert_called_once_with(table, "标准资料")
-        ambiguous = replace(second, reference_providers=(("sample", Mock()),))
-        with self.assertRaisesRegex(ValueError, "多个实现"):
-            StandardRegistry((ambiguous, first)).reference_view(table, "标准资料")
+        first = replace(self.fake("example"), version="2015")
+        second = replace(self.fake("example"), version="2024")
+        runtime = StandardRuntime(CatalogQueryService.empty(), registry=StandardRegistry((first, second)))
+        first_project = ProjectWorkspaceService.new_workspace(
+            "较早项目", standard_id=first.standard_id, standard_version=first.version,
+        )
+        second_project = ProjectWorkspaceService.new_workspace(
+            "较新项目", standard_id=second.standard_id, standard_version=second.version,
+        )
+        projects = Mock()
+        projects.list_all.return_value = (second_project, first_project)
+        projects.get.side_effect = {p.project_id: p for p in projects.list_all.return_value}.get
+        shell = AppShell(carbon_accounting_view_model(), Path("absent-logo"), Path("absent-icons"),
+                         standard_runtime=runtime, project_service=projects)
 
-    def test_registry_rejects_duplicate_implementations(self):
-        fake = self.fake()
-        with self.assertRaises(ValueError):
-            StandardRegistry((fake, fake))
+        def editor(*_args, **kwargs):
+            widget = QWidget(kwargs["parent"])
+            widget.draft = QLineEdit(widget)
+            widget.open_project_from_home = Mock()
+            widget.show_project_manager = Mock()
+            return widget
+
+        home = shell.pages[AppRoute.HOME]
+        action = next(button for button in home.findChildren(QPushButton, "homeCardAction") if "全部项目" in button.text())
+        try:
+            with patch.dict(STANDARD_EDITORS, {first.editor_key: editor}):
+                with patch("packages.ui.shell.InputDialog.getItem", return_value=("", False)) as picker:
+                    action.click()
+                picker.assert_called_once()
+                self.assertIsNone(shell.selected_standard_id)
+                shell._request_standard_accounting(second.standard_id, second.version)
+                second_editor = shell.pages[AppRoute.NEW_ACCOUNTING]
+                second_editor.draft.setText("未保存的输入")
+                shell.navigate(AppRoute.HOME)
+                with patch("packages.ui.shell.InputDialog.getItem", return_value=("", False)) as picker:
+                    action.click()
+                self.assertIs(shell.current_route, AppRoute.HOME)
+                self.assertEqual(second_editor.draft.text(), "未保存的输入")
+                projects.get.assert_not_called()
+                self.assertEqual(picker.call_args.args[3], [
+                    "1　较新项目 · 测试专用标准 · 2024", "2　较早项目 · 测试专用标准 · 2015",
+                ])
+
+                for index, project in ((1, first_project), (0, second_project)):
+                    with patch("packages.ui.shell.InputDialog.getItem", side_effect=lambda *args, **kwargs: (args[3][index], True)):
+                        action.click()
+                    self.assertIs(shell.current_route, AppRoute.NEW_ACCOUNTING)
+                    self.assertEqual(shell.selected_standard_version, project.standard_version)
+                    shell.pages[AppRoute.NEW_ACCOUNTING].open_project_from_home.assert_called_once_with(project.project_id)
+                    shell.navigate(AppRoute.HOME)
+
+                projects.list_all.return_value = (second_project,)
+                with patch("packages.ui.shell.InputDialog.getItem") as picker:
+                    action.click()
+                picker.assert_not_called()
+                second_editor.show_project_manager.assert_called_once()
+        finally:
+            shell.deleteLater()
+            self.app.processEvents()

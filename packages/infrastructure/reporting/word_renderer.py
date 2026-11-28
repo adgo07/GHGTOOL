@@ -194,7 +194,13 @@ def render_report_docx(model: ReportModel, destination: str | Path | None = None
     for report_section in model.sections:
         renderable_tables = tuple(table for table in report_section.tables if table.rows)
         first_orientation = renderable_tables[0].landscape if renderable_tables else current_landscape
-        page_before = report_section.section_id.startswith("b") and report_section.section_id != "basic" and first_orientation == current_landscape
+        # Start the summary after the cover. Same-orientation detail tables flow
+        # together; Word repeats their headers when the available space runs out.
+        if model.compact_pagination:
+            break_at_heading = report_section.section_id == "b1"
+        else:
+            break_at_heading = report_section.section_id.startswith("b") and report_section.section_id != "basic"
+        page_before = break_at_heading and first_orientation == current_landscape
         if renderable_tables and first_orientation != current_landscape:
             section = document.add_section()
             _format_section(section, first_orientation)
@@ -222,9 +228,11 @@ def render_report_docx(model: ReportModel, destination: str | Path | None = None
                 _set_run_font(run, size=9, color="657080")
 
     if model.notices:
-        if current_landscape:
-            _format_section(document.add_section(),False)
+        if current_landscape and not model.compact_pagination:
+            _format_section(document.add_section(), False)
         heading = document.add_paragraph()
+        if model.compact_pagination:
+            heading.paragraph_format.keep_with_next = True
         run = heading.add_run("核算提醒")
         _set_run_font(run, size=13, bold=True, color="000000")
         for notice in model.notices:

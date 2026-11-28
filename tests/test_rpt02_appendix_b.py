@@ -211,7 +211,9 @@ class RPT02AppendixBTests(unittest.TestCase):
         self.assertEqual(model.layout_id, "gbt-32151-34-2024-appendix-b")
 
     def test_native_word_tables_are_editable_merged_and_repeat_headers(self):
-        document = Document(BytesIO(render_report_docx(build_acceptance_model("GUI"))))
+        from dataclasses import replace
+        model = replace(build_acceptance_model("GUI"), compact_pagination=True)
+        document = Document(BytesIO(render_report_docx(model)))
         self.assertEqual(len(document.tables), 11)
         b1, b2 = document.tables[1], document.tables[2]
         self.assertEqual(len(b1.rows), 14)
@@ -229,6 +231,11 @@ class RPT02AppendixBTests(unittest.TestCase):
         self.assertNotIn("因子年度：",text)
         b1_heading = next(p for p in document.paragraphs if p.text == "B.1 温室气体排放量汇总")
         self.assertTrue(b1_heading.paragraph_format.page_break_before)
+        detail_headings = [p for p in document.paragraphs if p.text.startswith(("B.3 ", "B.4 ", "B.5 "))]
+        self.assertEqual(len(detail_headings), 3)
+        for heading in detail_headings:
+            self.assertFalse(heading.paragraph_format.page_break_before)
+            self.assertTrue(heading.paragraph_format.keep_with_next)
 
     def test_energy_snapshot_bare_id_and_same_id_different_units(self):
         record, *_ = build_acceptance_case("GUI")

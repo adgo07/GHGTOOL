@@ -217,7 +217,8 @@ def _scenario_c(application: QApplication, catalog_service: CatalogQueryService,
         messages = _validation_text(page)
         assert page.result_card.isHidden(), messages
         assert page.quality_card.isVisible(), messages
-        assert "换算依据" in messages, messages
+        assert "原料煅烧" in messages, messages
+        assert "换算方法和水分" in messages and "请确认换算状态" in messages, messages
         assert len(repository.list_all()) == 0
         return "场景C PASS：旧DRY物料及归一口径原值保留；缺少换算证据时按规则阻断且不生成记录。"
     finally:

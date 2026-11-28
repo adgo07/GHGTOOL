@@ -1,0 +1,457 @@
+"""Annual enterprise inputs, saved canonical projects and append-only calculation."""
+from uuid import uuid4
+from pathlib import Path
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QHBoxLayout,
+    QLabel, QLineEdit, QMenu, QPushButton, QSizePolicy, QStyledItemDelegate, QTableWidget, QTableWidgetItem, QToolButton, QWidget)
+
+from packages.application.enterprise_accounting import COMMON_FIELDS, EnterpriseInput, industry_module
+from packages.application.project_workspaces import AccountingUnitType, AccountingUnitWorkspace, ProjectWorkspace
+from .project_feedback import project_association_notice, workspace_revision_merged
+from .dialogs import InputDialog, MessageBox
+from .pages import BasePage
+from .view_models import AppRoute
+from .industry_review import display_amount
+
+
+class _ActivityChoiceDelegate(QStyledItemDelegate):
+    """Use the form's choices when editing a categorical activity column."""
+
+    def createEditor(self, parent, option, index):
+        choices = index.model().headerData(index.column(), Qt.Orientation.Horizontal, Qt.ItemDataRole.UserRole)
+        if not choices:
+            return super().createEditor(parent, option, index)
+        editor = QComboBox(parent)
+        editor.setAccessibleName(index.model().headerData(index.column(), Qt.Orientation.Horizontal))
+        editor.addItems(["", *choices])
+        return editor
+
+    def setEditorData(self, editor, index):
+        if isinstance(editor, QComboBox):
+            editor.setCurrentText(index.data(Qt.ItemDataRole.EditRole) or "")
+        else:
+            super().setEditorData(editor, index)
+
+    def setModelData(self, editor, model, index):
+        if isinstance(editor, QComboBox):
+            model.setData(index, editor.currentText(), Qt.ItemDataRole.EditRole)
+        else:
+            super().setModelData(editor, model, index)
+
+
+class _MultiChoiceMenu(QMenu):
+    """Keep a checkable menu open while the user chooses several sources."""
+
+    def mouseReleaseEvent(self,event):
+        action=self.actionAt(event.position().toPoint())
+        if event.button()==Qt.MouseButton.LeftButton and action and action.isCheckable():
+            action.trigger()
+            return
+        super().mouseReleaseEvent(event)
+
+    def keyPressEvent(self,event):
+        action=self.activeAction()
+        if event.key()==Qt.Key.Key_Space and action and action.isCheckable():
+            action.trigger()
+            return
+        super().keyPressEvent(event)
+
+
+class EnterpriseAccountingPage(BasePage):
+    record_created = Signal(str)
+    record_requested = Signal(str)
+
+    def __init__(self,runtime,standard_id,*,standard_version=None,project_service=None,parent=None,route=AppRoute.NEW_ACCOUNTING,**kwargs):
+        super().__init__(route,parent)
+        self.standard_id=standard_id
+        self.standard_version=runtime.registry.require(standard_id, standard_version).version
+        self.projects=project_service
+        self.revision=None
+        self.calculator,self.formal,_=runtime.services(standard_id, self.standard_version)
+        module=industry_module(standard_id)
+        self.workbook = runtime.excel(standard_id, self.standard_version)
+        self.spec = self.workbook.spec
+        self.project_id=f"project.{uuid4().hex}"
+        self.unit_id=f"unit.{uuid4().hex}"
+        self.links=()
+        self.saved=None
+        self.current_table=None
+        self.rows={}
+        self.fields={}
+        self.add_header(self.spec["title"])
+        self.body_layout.setSpacing(12)
+        self._attach_subcalculations(runtime)
+        form=QFormLayout()
+        form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        self.body_layout.addLayout(form)
+        for key,label,unit in (*COMMON_FIELDS,*self.spec["headers"]):
+            if key=="scope_confirmed":
+                self.confirm=QCheckBox("已核对年度边界和全部活动",self)
+                self.confirm.setToolTip(label)
+                self.confirm.setAccessibleDescription(label)
+                self.confirm.toggled.connect(self._clear_result)
+                continue
+            edit,control,caption=self._header_input(key,label,unit,module)
+            edit.setAccessibleName(caption)
+            edit.textChanged.connect(self._clear_result)
+            self.fields[key]=edit
+            field_label=QLabel(caption,self)
+            field_label.setWordWrap(True)
+            field_label.setMaximumWidth(225)
+            field_label.setBuddy(edit)
+            form.addRow(field_label,control)
+        tools=QHBoxLayout()
+        self.selector=QComboBox(self)
+        self.selector.setAccessibleName("活动明细类型")
+        self.selector.setMinimumContentsLength(8)
+        self.selector.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.selector.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Fixed)
+        for key,(name,_) in self.spec["tables"].items():
+            self.selector.addItem(name,key)
+            self.selector.setItemData(self.selector.count()-1,name,Qt.ItemDataRole.ToolTipRole)
+        tools.addWidget(QLabel("活动明细",self))
+        tools.addWidget(self.selector,1)
+        self._button(tools,"增加一行",self._add)
+        self._button(tools,"删除选中行",self._remove)
+        self.body_layout.addLayout(tools)
+        self.table=QTableWidget(self)
+        self.table.setAccessibleName("活动明细")
+        if self.spec.get("field_choices"):
+            self.table.setItemDelegate(_ActivityChoiceDelegate(self.table))
+        self.table.itemChanged.connect(self._clear_result)
+        self.table.setMinimumHeight(165)
+        self.body_layout.addWidget(self.table)
+        self.selector.currentIndexChanged.connect(self._switch)
+        self.body_layout.addWidget(self.confirm)
+        files=QHBoxLayout()
+        self._button(files,"新建项目",self.new_project)
+        self._button(files,"打开项目",self.show_project_manager)
+        self._button(files,"保存项目",self.save_project)
+        self.body_layout.addLayout(files)
+        imports=QHBoxLayout()
+        self._button(imports,"下载企业模板",self._template)
+        self._button(imports,"导入企业模板",self._import)
+        self.body_layout.addLayout(imports)
+        actions=QHBoxLayout()
+        self._button(actions,"预览结果",self.preview)
+        self._button(actions,"计算排放量并保存记录",self.calculate)
+        self.view_record=self._button(actions,"查看记录",self._view_record)
+        self.view_record.hide()
+        self.body_layout.addLayout(actions)
+        self.feedback=QLabel(self)
+        self.feedback.setWordWrap(True)
+        self.feedback.setTextFormat(Qt.TextFormat.PlainText)
+        self.body_layout.addWidget(self.feedback)
+        self._switch()
+        self.initial=self.canonical()
+
+    def _attach_subcalculations(self,runtime):
+        from packages.application.industry_review import formulas_for
+        standard=next((row[0] for row in runtime.catalog.search_standards() if row[0].standard_id==self.standard_id),None)
+        if standard is None:
+            return
+        formulas=formulas_for(self.standard_id)
+        if formulas:
+            from .industry_review import IndustryReviewDialog
+            def review():
+                dialog=IndustryReviewDialog(standard,formulas,self)
+                dialog.exec()
+                dialog.deleteLater()
+            self._button(self.header_actions,"分项试算",review)
+
+    def _header_input(self,key,label,unit,module):
+        choices=()
+        if unit=="是/否" or "是或否" in label or "是、否" in label:
+            choices=("是","否")
+        elif "有或无" in label or key=="other_sector_sources":
+            choices=("有","无")
+        if choices:
+            combo=QComboBox(self)
+            combo.setEditable(True)
+            combo.addItems(("",*choices))
+            combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+            caption=label.split("（")[0] if "（" in label else label
+            if "选填" in label:
+                caption+="（选填）"
+            combo.setAccessibleName(caption)
+            return combo.lineEdit(),combo,caption
+        edit=QLineEdit(self)
+        if key not in ("absent_sources","transport_modes"):
+            return edit,edit,label+(f"（{unit}）" if unit else "")
+        if key=="transport_modes":
+            labels=tuple(module.MODE_LABELS.values())
+            caption="运输业务"
+        else:
+            sources=module.sources if hasattr(module,"sources") else module.SOURCE_LABELS
+            labels=("无",*sources.values())
+            caption="已确认不涉及的排放源"
+        control=QWidget(self)
+        layout=QHBoxLayout(control)
+        layout.setContentsMargins(0,0,0,0)
+        layout.addWidget(edit,1)
+        button=QToolButton(control)
+        button.setText("选择")
+        button.setAccessibleName("选择"+caption)
+        button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        menu=_MultiChoiceMenu(button)
+        actions={}
+        def synchronize():
+            selected=set(edit.text().replace("，","、").replace(",","、").split("、"))
+            for name,action in actions.items():
+                action.setChecked(name in selected)
+        def apply(name):
+            if name=="无" and actions[name].isChecked():
+                edit.setText("无")
+                return
+            if name!="无" and actions[name].isChecked() and "无" in actions:
+                actions["无"].setChecked(False)
+            edit.setText("、".join(k for k,a in actions.items() if a.isChecked()))
+        for name in labels:
+            action=menu.addAction(name)
+            action.setCheckable(True)
+            action.triggered.connect(lambda checked=False,name=name:apply(name))
+            actions[name]=action
+        menu.aboutToShow.connect(synchronize)
+        edit.textChanged.connect(synchronize)
+        button.setMenu(menu)
+        layout.addWidget(button)
+        edit.setPlaceholderText("可多选，也可用顿号分隔填写")
+        edit.setToolTip(label)
+        return edit,control,caption
+
+    def _button(self,layout,title,callback):
+        button=QPushButton(title,self)
+        button.clicked.connect(callback)
+        layout.addWidget(button)
+        return button
+
+    def _clear_result(self,*args):
+        if hasattr(self,"feedback"):
+            self.feedback.clear()
+            self.view_record.hide()
+
+    def _capture(self):
+        if self.current_table is None:
+            return
+        fields=self.spec["tables"][self.current_table][1]
+        self.rows[self.current_table]=[
+            {key:(item.text().strip() if (item:=self.table.item(r,c)) else "")
+             for c,(key,_,_) in enumerate(fields)}
+            for r in range(self.table.rowCount())
+        ]
+
+    def _switch(self,*args):
+        self._capture()
+        self.current_table=self.selector.currentData()
+        fields=self.spec["tables"][self.current_table][1]
+        self.selector.setToolTip(self.selector.currentText())
+        self.table.blockSignals(True)
+        try:
+            self.table.clearContents()
+            self.table.setColumnCount(len(fields))
+            self.table.setHorizontalHeaderLabels([label+(f"（{unit}）" if unit else "") for _,label,unit in fields])
+            rows=self.rows.get(self.current_table,[])
+            self.table.setRowCount(len(rows))
+            for r,row in enumerate(rows):
+                for c,(key,_,_) in enumerate(fields):
+                    self.table.setItem(r,c,QTableWidgetItem(str(row.get(key,""))))
+            self.table.resizeColumnsToContents()
+            for c in range(len(fields)):
+                item=self.table.horizontalHeaderItem(c)
+                choices = self.spec.get("field_choices", {}).get(fields[c][0])
+                item.setData(Qt.ItemDataRole.UserRole, choices)
+                item.setToolTip(item.text())
+                self.table.setColumnWidth(c,min(340,max(100,self.table.columnWidth(c))))
+        finally:
+            self.table.blockSignals(False)
+
+    def _add(self):
+        r=self.table.rowCount()
+        self.table.insertRow(r)
+        self.table.setCurrentCell(r,0)
+        self.table.edit(self.table.model().index(r,0))
+        self._clear_result()
+
+    def _remove(self):
+        if self.table.currentRow()>=0:
+            self.table.removeRow(self.table.currentRow())
+            self._clear_result()
+
+    def canonical(self):
+        self._capture()
+        header={key:e.text().strip() for key,e in self.fields.items()}
+        header["scope_confirmed"]=self.confirm.isChecked()
+        # Untouched tables have the same meaning before and after a visit.
+        tables={key: self.rows.get(key,[]) for key in self.spec["tables"]}
+        return EnterpriseInput.make(self.standard_id,self.unit_id,header,tables)
+
+    def _load(self,value):
+        data=value.unpack()
+        for key,e in self.fields.items():
+            value_text = data["header"].get(key)
+            if isinstance(value_text,bool):
+                value_text="是" if value_text else "否"
+            e.setText("" if value_text is None else str(value_text))
+        self.confirm.setChecked(data["header"].get("scope_confirmed") is True)
+        self.current_table=None
+        self.rows=data["tables"]
+        self._switch()
+        self._clear_result()
+
+    def _workspace(self,value):
+        name=self.fields["enterprise_name"].text().strip() or self.spec["title"]
+        unit=AccountingUnitWorkspace(self.unit_id,name,AccountingUnitType.WHOLE_SITE,0,{},
+            record_ids=self.links,canonical_input=value)
+        return ProjectWorkspace(self.project_id,name,self.unit_id,(unit,), self.standard_id, self.standard_version, self.revision)
+
+    def save_project(self):
+        if self.projects is None:
+            self.feedback.setText("本次会话未配置项目存储。")
+            return False
+        value=self.canonical()
+        try:
+            saved_project = self.projects.save(self._workspace(value))
+            self.revision = saved_project.revision
+        except Exception as exc:
+            self.feedback.setText(f"项目保存失败：{exc}")
+            return False
+        self.saved=value
+        self.feedback.setText("项目已保存。")
+        return True
+
+    def new_project(self):
+        if not self.confirm_project_close():
+            return
+        self.project_id=f"project.{uuid4().hex}"
+        self.unit_id=f"unit.{uuid4().hex}"
+        self.links=()
+        self.saved=None
+        self.revision=None
+        self._load(EnterpriseInput.make(self.standard_id,self.unit_id,{},{}))
+        self.initial=self.canonical()
+
+    def show_project_manager(self):
+        if not self.projects:
+            return
+        try:
+            projects = [
+                project for project in self.projects.list_all()
+                if project.standard_identity == (self.standard_id, self.standard_version)
+            ]
+        except Exception:
+            self.feedback.setText("无法读取已保存项目。请检查本地项目数据后重试。")
+            return
+        if not projects:
+            self.feedback.setText("此行业尚无已保存项目。")
+            return
+        labels=[f"{i}　{p.name}" for i,p in enumerate(projects,1)]
+        title,accepted=InputDialog.getItem(self,"打开项目","已保存的项目",labels,editable=False)
+        if accepted:
+            self.open_project(projects[labels.index(title)].project_id)
+
+    def open_project(self,project_id):
+        try:
+            project = self.projects.get(project_id) if self.projects else None
+        except Exception:
+            self.feedback.setText("无法读取所选项目。请检查本地项目数据后重试。")
+            return
+        if project is None:
+            self.feedback.setText("未找到项目。")
+            return
+        if project.standard_identity != (self.standard_id, self.standard_version) or len(project.units) != 1:
+            self.feedback.setText("项目与当前行业或核算边界不匹配。")
+            return
+        unit=project.units[0]
+        value=unit.canonical_input
+        if not isinstance(value,EnterpriseInput) or value.standard_id!=self.standard_id:
+            self.feedback.setText("项目与当前行业不匹配。")
+            return
+        if self.canonical() != (self.saved or self.initial) and not self.confirm_project_close():
+            return
+        self.project_id=project.project_id
+        self.unit_id=unit.unit_id
+        self.links=unit.record_ids
+        self.revision=project.revision
+        self._load(value)
+        self.saved=value
+        self.feedback.setText("已打开项目。")
+
+    open_project_from_home=open_project
+
+    def confirm_project_close(self):
+        if self.canonical()==(self.saved or self.initial):
+            return True
+        choice=MessageBox.question(self,"保存项目","是否保存本次输入？",
+            MessageBox.StandardButton.Save|MessageBox.StandardButton.Discard|MessageBox.StandardButton.Cancel,
+            MessageBox.StandardButton.Cancel)
+        if choice==MessageBox.StandardButton.Save:
+            return self.save_project()
+        return choice==MessageBox.StandardButton.Discard
+
+    def preview(self):
+        self._run(False)
+
+    def calculate(self):
+        self._run(True)
+
+    def _run(self,formal):
+        value=self.canonical()
+        if formal and (value!=self.saved or self.formal is None):
+            self.feedback.setText("请先保存项目，并确认本机正式记录存储已启用。")
+            return
+        try:
+            outcome=(self.formal if formal else self.calculator).calculate(value)
+        except (ValueError,RuntimeError) as exc:
+            self.feedback.setText(str(exc))
+            return
+        if not outcome.successful:
+            self.feedback.setText("\n".join(p.message for p in outcome.problems))
+            return
+        total=display_amount(outcome.result.total_amount)
+        text=("年度排放量" if formal else "预览 · 年度排放量")+f"　{total} {outcome.result.total_unit}"
+        if outcome.problems:
+            text+="\n"+"\n".join(p.message for p in outcome.problems)
+        if formal:
+            rec=outcome.record.record_id
+            self.links=(*self.links,rec)
+            workspace = self._workspace(value)
+            try:
+                linked_project = self.projects.save_after_record(workspace, rec)
+                if workspace_revision_merged(workspace, linked_project):
+                    text += "\n正式记录已关联。项目已在其他窗口更新，请重新打开项目后编辑。"
+                else:
+                    self.revision = linked_project.revision
+            except Exception as exc:
+                status, guidance = project_association_notice(exc, editor_can_save=True)
+                text += f"\n{status}\n{guidance}"
+            self.record_created.emit(rec)
+            self.view_record.show()
+        self.feedback.setText(text)
+
+    def _view_record(self):
+        if self.links:
+            self.record_requested.emit(self.links[-1])
+
+    def _template(self):
+        path,_=QFileDialog.getSaveFileName(self,"保存企业输入模板",self.spec["title"]+"年度输入.xlsx","Excel (*.xlsx)")
+        if path:
+            try:
+                self.workbook.write_template(Path(path))
+                self.feedback.setText("企业输入模板已保存。")
+            except (OSError,ValueError) as exc:
+                self.feedback.setText(str(exc))
+
+    def _import(self):
+        path,_=QFileDialog.getOpenFileName(self,"导入企业输入模板","","Excel (*.xlsx)")
+        if not path:
+            return
+        try:
+            value = self.workbook.read_input(Path(path), self.unit_id)
+            if self.canonical() != (self.saved or self.initial) and not self.confirm_project_close():
+                return
+            self._load(value)
+            self.preview()
+        except (OSError,ValueError) as exc:
+            self.feedback.setText(str(exc))
