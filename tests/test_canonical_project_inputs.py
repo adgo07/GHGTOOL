@@ -447,12 +447,13 @@ class CanonicalProjectInputTests(unittest.TestCase):
                 self.assertEqual(restored.units[0].form_state, {"legacy": "kept"})
                 self.assertIsNone(restored.units[0].canonical_input)
                 self.assertIsNone(restored.units[0].ingress_provenance)
+                self.assertEqual(restored.standard_identity, ("gbt_32151_34_2024", "2024"))
                 self.assertEqual(restored.revision, 0)
                 connection = sqlite3.connect(database)
                 try:
                     self.assertEqual(
                         connection.execute("SELECT version FROM schema_migrations ORDER BY version").fetchall(),
-                        [(1,), (2,), (3,), (4,), (5,)],
+                        [(1,), (2,), (3,), (4,), (5,), (6,)],
                     )
                     self.assertEqual(
                         connection.execute("SELECT COUNT(*) FROM pending_record_links").fetchone()[0],
