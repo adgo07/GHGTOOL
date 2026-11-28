@@ -8,10 +8,11 @@ from unittest.mock import Mock, patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QEvent
-from PySide6.QtWidgets import QApplication, QLineEdit, QWidget
+from PySide6.QtWidgets import QApplication, QLineEdit, QPushButton, QWidget
 
 from packages.application.standard_registry import StandardImplementation, StandardRegistry, StandardRuntime, default_standard_registry
 from packages.application.catalog_queries import CatalogQueryService
+from packages.application.project_workspaces import ProjectWorkspaceService
 from packages.application.reporting.model import build_report_model
 from packages.ui.standard_editors import STANDARD_EDITORS
 from packages.ui.shell import AppShell
@@ -204,6 +205,69 @@ class StandardDispatchTest(unittest.TestCase):
                     shell._request_canonical_project("unknown")
                 warning.assert_called_once()
                 self.assertEqual(shell.selected_standard_version, first.version)
+        finally:
+            shell.deleteLater()
+            self.app.processEvents()
+
+    def test_home_all_projects_selects_any_saved_edition_and_cancel_preserves_draft(self):
+        from dataclasses import replace
+
+        first = replace(self.fake("example"), version="2015")
+        second = replace(self.fake("example"), version="2024")
+        runtime = StandardRuntime(CatalogQueryService.empty(), registry=StandardRegistry((first, second)))
+        first_project = ProjectWorkspaceService.new_workspace(
+            "较早项目", standard_id=first.standard_id, standard_version=first.version,
+        )
+        second_project = ProjectWorkspaceService.new_workspace(
+            "较新项目", standard_id=second.standard_id, standard_version=second.version,
+        )
+        projects = Mock()
+        projects.list_all.return_value = (second_project, first_project)
+        projects.get.side_effect = {p.project_id: p for p in projects.list_all.return_value}.get
+        shell = AppShell(carbon_accounting_view_model(), Path("absent-logo"), Path("absent-icons"),
+                         standard_runtime=runtime, project_service=projects)
+
+        def editor(*_args, **kwargs):
+            widget = QWidget(kwargs["parent"])
+            widget.draft = QLineEdit(widget)
+            widget.open_project_from_home = Mock()
+            widget.show_project_manager = Mock()
+            return widget
+
+        home = shell.pages[AppRoute.HOME]
+        action = next(button for button in home.findChildren(QPushButton, "homeCardAction") if "全部项目" in button.text())
+        try:
+            with patch.dict(STANDARD_EDITORS, {first.editor_key: editor}):
+                with patch("packages.ui.shell.InputDialog.getItem", return_value=("", False)) as picker:
+                    action.click()
+                picker.assert_called_once()
+                self.assertIsNone(shell.selected_standard_id)
+                shell._request_standard_accounting(second.standard_id, second.version)
+                second_editor = shell.pages[AppRoute.NEW_ACCOUNTING]
+                second_editor.draft.setText("未保存的输入")
+                shell.navigate(AppRoute.HOME)
+                with patch("packages.ui.shell.InputDialog.getItem", return_value=("", False)) as picker:
+                    action.click()
+                self.assertIs(shell.current_route, AppRoute.HOME)
+                self.assertEqual(second_editor.draft.text(), "未保存的输入")
+                projects.get.assert_not_called()
+                self.assertEqual(picker.call_args.args[3], [
+                    "1　较新项目 · 测试专用标准 · 2024", "2　较早项目 · 测试专用标准 · 2015",
+                ])
+
+                for index, project in ((1, first_project), (0, second_project)):
+                    with patch("packages.ui.shell.InputDialog.getItem", side_effect=lambda *args, **kwargs: (args[3][index], True)):
+                        action.click()
+                    self.assertIs(shell.current_route, AppRoute.NEW_ACCOUNTING)
+                    self.assertEqual(shell.selected_standard_version, project.standard_version)
+                    shell.pages[AppRoute.NEW_ACCOUNTING].open_project_from_home.assert_called_once_with(project.project_id)
+                    shell.navigate(AppRoute.HOME)
+
+                projects.list_all.return_value = (second_project,)
+                with patch("packages.ui.shell.InputDialog.getItem") as picker:
+                    action.click()
+                picker.assert_not_called()
+                second_editor.show_project_manager.assert_called_once()
         finally:
             shell.deleteLater()
             self.app.processEvents()

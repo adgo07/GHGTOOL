@@ -44,7 +44,7 @@ from .design_tokens import (
 from .icons import load_tinted_icon
 from .branding import BrandLogo
 from .wheel_guard import protect_wheel_inputs
-from .dialogs import MessageBox
+from .dialogs import InputDialog, MessageBox
 from .pages import create_page
 from .export_location import ExportLocationService
 from .routing import PageRouter
@@ -408,6 +408,37 @@ class AppShell(QWidget):
             open_project(project_id)
 
     def _request_home_project_manager(self) -> None:
+        projects = ()
+        if self.project_service is not None:
+            try:
+                projects = self.project_service.list_all()
+            except Exception:
+                _LOGGER.exception("Unable to list saved projects")
+                MessageBox.warning(self, "项目列表无法打开", "无法读取本地项目。请检查项目数据后重试。")
+                return
+        registry = self.standard_runtime.registry
+        selected = registry.preferred_identity
+        if self.selected_standard_id is not None:
+            selected = (self.selected_standard_id, self.selected_standard_version)
+        elif selected is None and len(registry.implementations) == 1:
+            selected = registry.implementations[0].identity
+        identities = {project.standard_identity for project in projects}
+        if identities and identities != {selected}:
+            labels = []
+            for index, project in enumerate(projects, 1):
+                if registry.supports(*project.standard_identity):
+                    implementation = registry.require(*project.standard_identity)
+                    standard = f"{implementation.title} · {implementation.version}"
+                else:
+                    standard = f"{project.standard_version} 版（当前不可打开）"
+                labels.append(f"{index}　{project.name} · {standard}")
+            label, accepted = InputDialog.getItem(
+                self, "全部项目", "选择要打开的项目", labels, editable=False, confirm_text="打开",
+            )
+            if accepted:
+                self._request_home_project(projects[labels.index(label)].project_id)
+            return
+
         self.navigate(AppRoute.NEW_ACCOUNTING)
         if self.current_route is not AppRoute.NEW_ACCOUNTING:
             return
