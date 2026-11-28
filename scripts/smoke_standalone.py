@@ -65,7 +65,7 @@ def smoke(artifact: str | Path, *, starts: int = 2, wait_seconds: float = 90.0) 
                 or not accounting["word_has_if97"] or accounting["unit"] != "tCO2"
                 or abs(Decimal(accounting["total"]) - expected) > tolerance):
             raise RuntimeError(f"standalone accounting verification failed: {accounting!r}")
-        print(f"standalone-accounting: PASS (Excel → Project → IF97 → Record → Word, {accounting['total']} tCO2)")
+        print(f"standalone-accounting: PASS (Excel -> Project -> IF97 -> Record -> Word, {accounting['total']} tCO2)")
         industry_probe = Path(data_root) / "industry-results.json"
         cases = Path(__file__).resolve().parents[1] / "conformance" / "regional"
         subprocess.run([str(executable), "--probe-industries", str(industry_probe), "--industry-cases", str(cases)],
