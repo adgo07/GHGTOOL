@@ -153,7 +153,7 @@ class Pr35PendingMarkerFailureTests(unittest.TestCase):
         )
         self.assertEqual(self.page._workspace.revision, persisted_workspace.revision)
         self.page.project_name.setText("标记清理失败后仍可保存")
-        with patch.object(QMessageBox, "warning") as warning:
+        with patch("packages.ui.carbon_material_page.QMessageBox.warning") as warning:
             self.assertTrue(self.page._save_project())
         warning.assert_not_called()
         self.assertEqual(self.projects.get(self.workspace.project_id).name, "标记清理失败后仍可保存")

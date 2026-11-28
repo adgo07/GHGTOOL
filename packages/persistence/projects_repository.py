@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from contextlib import closing
 from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
@@ -485,9 +486,8 @@ class SQLiteProjectWorkspaceRepository:
         return saved
 
     def _clear_pending_link(self, record_id: str) -> None:
-        connection = sqlite3.connect(self.path)
         try:
-            with connection:
+            with closing(sqlite3.connect(self.path)) as connection, connection:
                 connection.execute("DELETE FROM pending_record_links WHERE record_id=?", (record_id,))
         except sqlite3.Error as exc:
             raise ProjectRecordAssociationError(
@@ -496,8 +496,6 @@ class SQLiteProjectWorkspaceRepository:
                 recovery_pending=True,
                 association_saved=True,
             ) from exc
-        finally:
-            connection.close()
 
     def _recover_pending_links(self) -> None:
         connection = sqlite3.connect(self.path)
