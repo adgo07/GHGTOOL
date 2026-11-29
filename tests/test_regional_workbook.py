@@ -44,11 +44,14 @@ class IndustryWorkbookTests(unittest.TestCase):
             book.worksheets[0].append(["乙", 20, 0.25])
 
         self.edit(fill)
-        rewrite_worksheet_dimension(self.path, 1, "A1:B5")
+        rewrite_worksheet_dimension(self.path, 1, "A1:B5", reverse_row=6)
+        self.assertEqual([r.amount for r in self.read()], [Decimal("10"), Decimal("5")])
+
+        rewrite_worksheet_dimension(self.path, 1, "A1:XFD1048576")
         self.assertEqual([r.amount for r in self.read()], [Decimal("10"), Decimal("5")])
 
         self.edit(lambda book: setattr(book.worksheets[0]["D6"], "value", "未定义"))
-        rewrite_worksheet_dimension(self.path, 1, "A1:C6")
+        rewrite_worksheet_dimension(self.path, 1, "A1:C6", reverse_row=6)
         with self.assertRaisesRegex(ValueError, "输配电损失.*第 6 行"):
             self.read()
 

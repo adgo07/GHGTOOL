@@ -14,7 +14,7 @@ from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
 from openpyxl.utils.exceptions import InvalidFileException
 
-from packages.excel.ingress import load_streaming_input_workbook, read_worksheet_numeric_lexemes
+from packages.excel.ingress import load_input_workbook, read_worksheet_numeric_lexemes
 from packages.standards.industry_formula import Formula
 
 FORMAT = "ghgtool.industry.input.v1"
@@ -79,7 +79,7 @@ def read_industry_workbook(path: Path, standard_id: str, formulas: tuple[Formula
     try:
         source = Path(path).read_bytes()
         lexemes = read_worksheet_numeric_lexemes(source)
-        book = load_streaming_input_workbook(source)
+        book = load_input_workbook(source)
     except (BadZipFile, InvalidFileException, KeyError) as exc:
         raise ValueError("无法读取分项输入工作簿，请核对文件格式。") from exc
     try:

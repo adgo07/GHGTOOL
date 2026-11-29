@@ -56,7 +56,7 @@ class RegionalDeliveryTests(unittest.TestCase):
 
         def stale_dimensions(path):
             rewrite_worksheet_dimension(path, 1, "A1:A1")
-            rewrite_worksheet_dimension(path, power_sheet, "A1:B3")
+            rewrite_worksheet_dimension(path, power_sheet, "A1:B3", reverse_row=4)
 
         with tempfile.TemporaryDirectory() as directory:
             self.check_enterprise(sid, case, Path(directory), transform_workbook=stale_dimensions)

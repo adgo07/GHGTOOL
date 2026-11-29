@@ -23,14 +23,14 @@ class EnterpriseInputBoundaries(unittest.TestCase):
             path = Path(directory) / "模板.xlsx"
             spec = industry_module(GRID).FORM_SPEC
             write_enterprise_template(path, GRID, spec)
-            _, title, _, fields = next(template_tables(spec))
+            _, title, _, _ = next(template_tables(spec))
             book = load_workbook(path)
             try:
-                book[title].cell(3, len(fields) + 1, "无对应表头")
+                book[title].append(["设备甲", 50, 49, "无对应表头"])
                 book.save(path)
             finally:
                 book.close()
-            rewrite_worksheet_dimension(path, 2, "A1:A2")
+            rewrite_worksheet_dimension(path, 2, "A1:A2", reverse_row=3)
             with self.assertRaisesRegex(ValueError, "第 3 行含未知数据列"):
                 read_enterprise_template(path, GRID, spec)
 

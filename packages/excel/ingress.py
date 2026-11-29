@@ -141,14 +141,12 @@ def significant_digit_count(value: Decimal) -> int:
     return len(digits) if any(digits) else 1
 
 
-def load_streaming_input_workbook(source: bytes) -> Workbook:
-    """Stream actual worksheet cells even when the saved used range is stale."""
+def load_input_workbook(source: bytes) -> Workbook:
+    """Read cells by address, independently of the declared range and XML order."""
     from openpyxl import load_workbook
 
-    workbook = load_workbook(BytesIO(source), read_only=True, data_only=False, keep_links=False)
-    for sheet in workbook.worksheets:
-        sheet.reset_dimensions()
-    return workbook
+    with BytesIO(source) as workbook_bytes:
+        return load_workbook(workbook_bytes, data_only=False, keep_links=False)
 
 
 def read_worksheet_numeric_lexemes(source: bytes) -> dict[tuple[str, str], str]:
@@ -377,7 +375,7 @@ __all__ = [
     "WorkbookFatalError",
     "WorkbookImportPreview",
     "WorkbookProvenance",
-    "load_streaming_input_workbook",
+    "load_input_workbook",
     "read_worksheet_numeric_lexemes",
     "significant_digit_count",
 ]
