@@ -5,7 +5,7 @@ from .industry_enterprise_rows import (
     IndustryEnterprise, Table, activity, columns, common_tables, LINE_COLUMN, LOT_COLUMNS,
 )
 from .industry_existing import FORMULAS
-from .industry_power_enterprise import _number, _text
+from .industry_input_values import _number, _text
 
 
 def _rules(part, version):

@@ -39,3 +39,32 @@ def tree_items(tree: QTreeWidget) -> list[QTreeWidgetItem]:
 
 def tree_texts(tree: QTreeWidget) -> list[str]:
     return [item.text(0) for item in tree_items(tree)]
+
+
+def desktop_standard_context():
+    """Supply presentation dependencies to tests that exercise a standalone page."""
+    from apps.carbon_accounting_desktop.standard_presentations import desktop_standard_presentations
+    from packages.application.standard_profiles import default_standard_registry
+
+    registry = default_standard_registry()
+    return {"standard_registry": registry, "standard_presentations": desktop_standard_presentations(registry)}
+
+
+def desktop_excel_page(*, catalog_service=None, record_repository=None, calculation_use_case=None, **kwargs):
+    from packages.application.catalog_queries import CatalogQueryService
+    from packages.application.formal_accounting import resolve_formal_record_repository
+    from packages.application.standard_profiles import CARBON_MATERIAL_IDENTITY, standard_registry_for_profile
+    from packages.application.standard_registry import StandardRuntime
+    from apps.carbon_accounting_desktop.standard_presentations import desktop_standard_presentations
+    from packages.ui.view_models import AppRoute
+
+    catalog = catalog_service or CatalogQueryService.empty()
+    records = resolve_formal_record_repository(calculation_use_case, record_repository)
+    registry = standard_registry_for_profile("carbon-material")
+    runtime = StandardRuntime(catalog, records, calculation_use_case, registry=registry)
+    standard_id, version = CARBON_MATERIAL_IDENTITY
+    factory = desktop_standard_presentations(registry)[CARBON_MATERIAL_IDENTITY].excel_page
+    return factory(
+        runtime, standard_id, standard_version=version, route=AppRoute.EXCEL_IMPORT,
+        catalog_service=catalog, record_repository=records, calculation_use_case=calculation_use_case, **kwargs,
+    )

@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 
 from packages.persistence import SQLiteRecordRepository
 from packages.ui.pages import RecordLibraryPage
+from tests.ui_tree_helpers import desktop_standard_context
 from scripts.rpt02_acceptance_samples import build_acceptance_case
 from tests.test_g07_records import _record
 
@@ -61,7 +62,7 @@ class P3CRecordUiTests(unittest.TestCase):
         self.repo = SQLiteRecordRepository(Path(self.directory.name) / "records.sqlite")
         self.repo.create(_record("p3c.one"))
         self.repo.create(_record("p3c.two", warning=True))
-        self.page = RecordLibraryPage(self.repo)
+        self.page = RecordLibraryPage(self.repo, **desktop_standard_context())
         self.page.resize(1000, 760)
         self.page.show()
         self.app.processEvents()

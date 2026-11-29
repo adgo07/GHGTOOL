@@ -17,6 +17,8 @@ class OfflineEdition(str, Enum):
 
 
 class OfflineCapability(str, Enum):
+    LOCAL_DRAFT = "LOCAL_DRAFT"
+    # A versioned business payload in the local project format.
     DRAFT = "DRAFT"
     PREVIEW = "PREVIEW"
     FORMAL = "FORMAL"
@@ -24,7 +26,13 @@ class OfflineCapability(str, Enum):
     REPORT = "REPORT"
 
 
-_DESKTOP_CAPABILITIES = frozenset(OfflineCapability)
+_DESKTOP_CAPABILITIES = frozenset({
+    OfflineCapability.PREVIEW,
+    OfflineCapability.FORMAL,
+    OfflineCapability.EXCEL,
+    OfflineCapability.REPORT,
+})
+DESKTOP_PROJECT_CAPABILITIES = _DESKTOP_CAPABILITIES | {OfflineCapability.LOCAL_DRAFT}
 
 
 @dataclass(frozen=True)
@@ -125,14 +133,9 @@ class StandardRegistry:
 
 
 def default_standard_registry() -> StandardRegistry:
-    from .carbon_material_implementation import CARBON_MATERIAL_IMPLEMENTATION
-
-    from .enterprise_accounting import enterprise_implementations
-
-    return StandardRegistry(
-        (CARBON_MATERIAL_IMPLEMENTATION, *enterprise_implementations()),
-        preferred_identity=CARBON_MATERIAL_IMPLEMENTATION.identity,
-    )
+    """Compatibility entry point for callers of the longstanding default composition."""
+    from .standard_profiles import default_standard_registry as compose
+    return compose()
 
 
 class StandardRuntime:

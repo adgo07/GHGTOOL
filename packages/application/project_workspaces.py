@@ -45,7 +45,7 @@ class AccountingUnitType(str, Enum):
 
 @dataclass(frozen=True, slots=True)
 class InputDraft:
-    """Versioned, incomplete business data owned by the workspace standard."""
+    """Versioned, incomplete business data in the local project format."""
 
     version: int
     payload: dict[str, object]
@@ -69,7 +69,7 @@ class AccountingUnitWorkspace:
     input_fingerprint: str | None = None
     canonical_input: object | None = None
     ingress_provenance: dict[str, object] | None = None
-    portable_draft: InputDraft | None = None
+    portable_draft: InputDraft | None = None  # Existing local persistence field name.
 
     def __post_init__(self) -> None:
         if not self.unit_id.strip() or not self.name.strip():

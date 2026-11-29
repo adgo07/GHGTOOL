@@ -13,14 +13,14 @@ from docx import Document
 from PySide6.QtCore import QCoreApplication, QEvent
 from PySide6.QtWidgets import QApplication, QComboBox, QStyleOptionViewItem, QMainWindow, QPushButton, QTableWidgetItem
 
-from apps.carbon_accounting_desktop.product import carbon_accounting_view_model
+from apps.carbon_accounting_desktop.config import AppConfig
+from apps.carbon_accounting_desktop.product import create_shell
 from packages.application.catalog_queries import CatalogQueryService
 from packages.application.project_workspaces import ProjectWorkspaceService
 from packages.application.standard_registry import StandardRuntime
 from packages.persistence import SQLiteRecordRepository
 from packages.persistence.projects_repository import SQLiteProjectWorkspaceRepository
 from packages.ui.enterprise_page import EnterpriseAccountingPage
-from packages.ui.shell import AppShell
 from packages.ui.view_models import AppRoute
 
 
@@ -39,9 +39,10 @@ class RemainingEnterpriseDesktopTests(unittest.TestCase):
         projects = ProjectWorkspaceService(SQLiteProjectWorkspaceRepository(directory / "projects.sqlite"))
         catalogue = CatalogQueryService.empty()
         runtime = StandardRuntime(catalogue, record_repository=records)
-        shell = AppShell(carbon_accounting_view_model(), directory / "logo", directory / "icons",
-                         catalog_service=catalogue, project_service=projects, record_repository=records,
-                         standard_runtime=runtime)
+        shell = create_shell(
+            AppConfig(), catalog_service=catalogue, project_service=projects, record_repository=records,
+            standard_runtime=runtime,
+        )
         window = QMainWindow()
         window.setCentralWidget(shell)
         try:

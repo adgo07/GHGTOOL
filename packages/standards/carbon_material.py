@@ -20,6 +20,7 @@ from packages.standards.carbon_material_input_policy import (
 )
 
 from dataclasses import dataclass, field, fields as dataclass_fields, is_dataclass, replace
+from .steam_if97 import SteamKind
 from ._numeric_authority import _declared_d as _d, _declared_mul as _mul, with_declared_numeric_profile
 from .carbon_material_external_co2 import ExternalCO2Input, evaluate_external_co2_supplement
 from datetime import date, datetime, timezone, timedelta
@@ -145,11 +146,6 @@ class MaterialComponentKind(str, Enum):
     VOLATILE_MATTER = "VOLATILE_MATTER"
     TOTAL_CARBON = "TOTAL_CARBON"
     UNKNOWN = "UNKNOWN"
-
-
-class SteamKind(str, Enum):
-    SATURATED = "SATURATED"
-    SUPERHEATED = "SUPERHEATED"
 
 
 class HeatFactorMode(str, Enum):

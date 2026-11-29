@@ -5,10 +5,10 @@
 | 项目 | 当前状态 |
 |---|---|
 | 当前 Reference Standard | `GB/T 32151.34—2024`（炭素材料生产企业），通用规则层 `GB/T 32150—2025` |
-| 当前主要实现标准 | 仅 `GB/T 32151.34—2024` 完整可计算；其余计划标准只有目录与状态信息 |
+| 当前标准范围 | 53 项目录，包括 1 项通则和 52 个已有核算入口的行业版次。填报与适用边界见[标准核算范围与填报清单](docs/USER_STANDARD_SUPPORT.md)，验证证据见[验收矩阵](docs/governance/GHG_53_INTEGRATION_VERIFICATION_MATRIX.md) |
 | 正式支持状态 | **尚未达到正式支持（`SUPPORTED`）状态**；当前处于参考标准产品成熟路线中，路线见 `REFERENCE_STANDARD_ROADMAP.md` |
 | Windows 交付 | 已具备 PyInstaller onedir 便携式交付基线与发布审计（尚无 MSI / 安装向导 / 代码签名 / 自动升级） |
-| Excel | 附录B九表输入模板、整工作簿预览、Canonical项目保存/恢复及明确正式核算；预览和项目保存不生成Record，核算结果Excel导出已取消 |
+| Excel | 炭素使用附录 B 模板，其他行业按标准版次提供年度模板。预览、保存项目与正式核算分步操作，Word 使用冻结记录 |
 | 当前工作与实施状态 | 见 [TASK_STATE.md](TASK_STATE.md)；未合并候选不等于已发布能力 |
 
 ## 环境要求
@@ -27,6 +27,13 @@ python -m venv .venv
 
 如果系统中存在多个 Python，请确认创建虚拟环境的解释器为 Python 3.12 x64。源码模式下 Catalog 由 `build\databases\catalog.sqlite` 提供；用户记录与日志写入 `%LOCALAPPDATA%\QingzhouEnergySuite\carbon_accounting`。
 
+默认启动全目录配置。验证单标准 Windows 装配时，使用以下启动参数。两种配置都按保存的标准及版次读取本地项目和记录。
+
+```powershell
+.\.venv\Scripts\python.exe -m apps.carbon_accounting_desktop --standard-profile carbon-material
+.\.venv\Scripts\python.exe -m apps.carbon_accounting_desktop --standard-profile building-gypsum
+```
+
 ## Windows 便携式交付
 
 构建依赖、启动、数据目录、卸载保留、限制与排障说明见 [docs/DELIVERY.md](docs/DELIVERY.md)。
@@ -39,6 +46,8 @@ python -m venv .venv
 ```
 
 发布包不得包含标准全文、`计算表/`、测试数据库、开发文件或密钥。
+
+`scripts/build_standalone.py` 可用 `--standard-profile carbon-material` 或 `--standard-profile building-gypsum` 构建固定标准的 Windows 包。指定 `--output-root dist` 后，单标准应用位于 `dist/<配置>/QingzhouCarbonAccounting`。用 `python scripts/smoke_standalone.py dist/<配置>/QingzhouCarbonAccounting` 按各自成品清单复核。
 
 ## 测试与校验
 
@@ -59,7 +68,7 @@ Windows CI 会安装构建依赖、执行全量测试、校验 Canonical、构�
 ## 范围边界
 
 - 项目保存与 `.qzproj` 是两个不同概念：当前仍不提供 `.qzproj` 可移植项目文件；已支持基于独立 `projects.sqlite` 的本地项目保存、打开和未完成输入恢复。项目/工作区可变状态不写入记录库。
-- Excel采用经批准的附录B九表输入模板，下载保留受控模板字节；一份工作簿预览整个核算。显式保存Canonical项目并正式核算成功后追加不可变记录，Word报告读取该记录的冻结快照。旧R2项目及记录证据保持可读；Excel结果导出已取消，Word附录B表式与分页已由RPT02/PR39实现，PR40联合验证。审批、云端服务不在当前范围。
+- 炭素 Excel 按批准的附录 B 模板输入，保留受控模板字节和旧 R2 项目及记录的读取能力。年度行业工作簿按注册标准及版次导入。正式核算成功后追加不可变记录，Word 报告读取该记录的冻结快照。
 - 其他行业活动须依适用标准，不猜算或套算；R8批准的软件外部CO₂补充与本标准ES/EI/ET分列，正式产品接入状态见TASK_STATE。
 - 不修改、删除或覆盖 `计算表/` 中的用户参考文件。
 

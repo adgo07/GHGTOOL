@@ -1,8 +1,7 @@
 """采用 20 ℃ 给水基准的行业热量换算，共用炭素已批准的 IF97 状态求值。"""
 from decimal import Decimal
 
-from packages.standards.carbon_material import SteamKind
-from packages.standards.carbon_material_steam_if97 import evaluate_if97_steam
+from .steam_if97 import SteamKind, evaluate_if97_steam
 from packages.standards.industry_formula import POLICY, Field, Formula
 
 

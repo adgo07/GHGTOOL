@@ -147,9 +147,9 @@ def read_enterprise_template(path,standard_id,spec):
 class EnterpriseWorkbookAdapter:
     """Registered workbook entry point for one exact industry edition."""
 
-    def __init__(self, standard_id, preview):
+    def __init__(self, standard_id, preview, *, implementation=None):
         self.standard_id = standard_id
-        self.spec = industry_module(standard_id).FORM_SPEC
+        self.spec = (implementation() if implementation else industry_module(standard_id)).FORM_SPEC
         self.preview = preview
 
     def write_template(self, path):

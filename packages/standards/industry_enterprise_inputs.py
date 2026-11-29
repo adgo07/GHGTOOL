@@ -3,8 +3,7 @@ from collections.abc import Mapping
 from decimal import Decimal
 import unicodedata
 import re
-from packages.standards.carbon_material import SteamKind
-from packages.standards.carbon_material_steam_if97 import evaluate_if97_steam
+from .steam_if97 import SteamKind, evaluate_if97_steam
 from packages.standards.industry_formula import Field, POLICY
 
 

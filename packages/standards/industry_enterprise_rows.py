@@ -6,8 +6,8 @@ from decimal import Context, Decimal, DecimalException, localcontext
 
 from .industry_formula import Formula, POLICY
 from .industry_thermal import steam_heat_with_state
-from .carbon_material import SteamKind
-from .industry_power_enterprise import _check_fields, _rows, _snapshot, _text, _whole_number
+from .steam_if97 import SteamKind
+from .industry_input_values import _check_fields, _rows, _snapshot, _text, _whole_number
 
 
 META_COLUMNS = (("id", "明细编号（选填）", ""), ("label", "明细名称（选填）", ""))

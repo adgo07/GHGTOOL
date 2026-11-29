@@ -156,3 +156,58 @@ jobs:
           include-hidden-files: false
           if-no-files-found: error
           retention-days: 7
+
+  windows-python-312-independent-hosts:
+    name: Windows / Python 3.12 / ${{ matrix.profile }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [carbon-material, building-gypsum]
+    env:
+      QZ_PR_HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+      QZ_TESTED_MERGE_SHA: ${{ github.sha }}
+      QZ_STANDARD_PROFILE: ${{ matrix.profile }}
+      QZ_ARTIFACT_PATH: dist/${{ matrix.profile }}/QingzhouCarbonAccounting
+
+    steps:
+      - name: Checkout PR head for exact-head build
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.QZ_PR_HEAD_SHA }}
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install constrained build dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-build.txt
+          python -m pip install --no-build-isolation -c requirements-build.txt -e ".[build]"
+          python -m pip check
+
+      - name: Build and audit the fixed-profile executable
+        run: python scripts/build_standalone.py --standard-profile $env:QZ_STANDARD_PROFILE --output-root dist
+
+      - name: Verify profile and exact-head provenance
+        run: |
+          $manifest = Get-Content "$env:QZ_ARTIFACT_PATH/build-manifest.json" | ConvertFrom-Json
+          if ($manifest.standard_profile -ne $env:QZ_STANDARD_PROFILE) { throw "standard_profile mismatch" }
+          if ($manifest.pr_head_sha -ne $env:QZ_PR_HEAD_SHA) { throw "pr_head_sha mismatch" }
+          if ($manifest.tested_merge_sha -ne $env:QZ_TESTED_MERGE_SHA) { throw "tested_merge_sha mismatch" }
+          if ($manifest.source_commit -ne $env:QZ_PR_HEAD_SHA) { throw "source_commit is not exact PR head" }
+
+      - name: Smoke-test the packaged accounting chain
+        run: python scripts/smoke_standalone.py $env:QZ_ARTIFACT_PATH
+
+      - name: Upload independent Windows candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: QingzhouCarbonAccounting-${{ matrix.profile }}-${{ env.QZ_PR_HEAD_SHA }}
+          path: ${{ env.QZ_ARTIFACT_PATH }}
+          include-hidden-files: false
+          if-no-files-found: error
+          retention-days: 7

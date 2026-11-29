@@ -26,7 +26,7 @@ from packages.application.formal_accounting import FormalCalculation, resolve_fo
 from packages.application.catalog_queries import CatalogQueryService
 from packages.core.repositories import RecordRepository
 from packages.application.project_workspaces import ProjectWorkspaceService
-from packages.application.standard_registry import OfflineCapability, StandardRuntime
+from packages.application.standard_registry import OfflineCapability, StandardRegistry, StandardRuntime
 
 from .design_tokens import (
     BRAND_AREA_HEIGHT,
@@ -48,7 +48,7 @@ from .dialogs import InputDialog, MessageBox
 from .pages import create_page
 from .export_location import ExportLocationService
 from .routing import PageRouter
-from .standard_editors import standard_project_route
+from .standard_presentation import StandardPresentations
 from .view_models import AppRoute, ShellViewModel
 
 
@@ -166,6 +166,9 @@ class AppShell(QWidget):
         calculation_use_case: FormalCalculation | None = None,
         standard_runtime=None,
         export_location_service: ExportLocationService | None = None,
+        standard_presentations: StandardPresentations | None = None,
+        default_standard_identity: tuple[str, str] | None = None,
+        preferred_reference_source_id: str | None = None,
     ) -> None:
         super().__init__(parent)
         self.setObjectName("appShell")
@@ -176,7 +179,10 @@ class AppShell(QWidget):
         self.record_repository = resolve_formal_record_repository(calculation_use_case, record_repository)
         self.project_service = project_service
         self._injected_calculation_use_case = calculation_use_case
-        self.standard_runtime = standard_runtime or StandardRuntime(self.catalog_service, self.record_repository, calculation_use_case)
+        self.standard_runtime = standard_runtime or StandardRuntime(self.catalog_service, registry=StandardRegistry(()))
+        self.standard_presentations = standard_presentations if standard_presentations is not None else {}
+        self.default_standard_identity = default_standard_identity
+        self.preferred_reference_source_id = preferred_reference_source_id
         self.export_location_service = export_location_service
         self.selected_standard_id: str | None = None
         self.selected_standard_version: str | None = None
@@ -213,13 +219,11 @@ class AppShell(QWidget):
         standard_key = None
         if self._custom_page_factory is None and route in _STANDARD_ROUTES:
             implementation = self._selected_implementation()
-            standard_key = (route, implementation.standard_id, implementation.version)
+            contribution = self.standard_presentations.get(implementation.identity)
+            if contribution is None or contribution.page_factory(route) is None:
+                raise ValueError("所选标准尚未配置此核算界面。")
+            standard_key = (contribution.page_cache_route(route), *implementation.identity)
             cached = self._standard_pages.get(standard_key)
-            if cached is None and implementation.editor_key == "industry_enterprise":
-                other = AppRoute.EXCEL_IMPORT if route is AppRoute.NEW_ACCOUNTING else AppRoute.NEW_ACCOUNTING
-                cached = self._standard_pages.get((other, *implementation.identity))
-                if cached is not None:
-                    self._standard_pages[standard_key] = cached
             if cached is not None:
                 self._pages[route] = cached
                 return cached
@@ -240,6 +244,8 @@ class AppShell(QWidget):
                 standard_runtime=self.standard_runtime,
                 standard_id=standard_key[1] if standard_key is not None else None,
                 standard_version=standard_key[2] if standard_key is not None else None,
+                standard_presentations=self.standard_presentations,
+                preferred_reference_source_id=self.preferred_reference_source_id,
             )
         else:
             page = self._page_factory(route, self.view_model, self.navigate, self)
@@ -316,14 +322,23 @@ class AppShell(QWidget):
     def _selected_implementation(self):
         registry = self.standard_runtime.registry
         if self.selected_standard_id is None:
+            if self.default_standard_identity is not None:
+                return registry.require(*self.default_standard_identity)
             return registry.default_implementation
         return registry.require(self.selected_standard_id, self.selected_standard_version)
 
-    def _standard_choices(self, route: AppRoute):
+    def _supports_standard_route(self, implementation, route: AppRoute) -> bool:
         capability = OfflineCapability.EXCEL if route is AppRoute.EXCEL_IMPORT else OfflineCapability.PREVIEW
+        presentation = self.standard_presentations.get(implementation.identity)
+        return (
+            presentation is not None and presentation.page_factory(route) is not None
+            and implementation.supports(self.standard_runtime.edition, capability)
+        )
+
+    def _standard_choices(self, route: AppRoute):
         return tuple(
             item for item in self.standard_runtime.registry.implementations
-            if item.supports(self.standard_runtime.edition, capability)
+            if self._supports_standard_route(item, route)
         )
 
     def _select_standard_for(self, route: AppRoute) -> bool:
@@ -337,8 +352,8 @@ class AppShell(QWidget):
             return True
         if len(choices) == 1:
             selected = choices[0]
-        elif self.selected_standard_id is None and registry.preferred_identity in {item.identity for item in choices}:
-            selected = registry.default_implementation
+        elif self.selected_standard_id is None and self.default_standard_identity in {item.identity for item in choices}:
+            selected = registry.require(*self.default_standard_identity)
         else:
             labels = tuple(f"{item.title} · {item.version}" for item in choices)
             label, accepted = QInputDialog.getItem(self, "选择核算标准", "核算标准", labels, editable=False)
@@ -395,9 +410,10 @@ class AppShell(QWidget):
             MessageBox.warning(self, "项目打开失败", "当前版本暂未开放该项目使用的核算标准或版本。")
             return
         implementation = registry.require(workspace.standard_id, workspace.standard_version)
-        route = standard_project_route(implementation, workspace)
-        if route is AppRoute.EXCEL_IMPORT and implementation.excel_factory is None:
-            MessageBox.warning(self, "项目打开失败", "当前版本暂未开放该项目使用的表格导入功能。")
+        presentation = self.standard_presentations.get(implementation.identity)
+        route = presentation.project_route(workspace) if presentation is not None else AppRoute.NEW_ACCOUNTING
+        if not self._supports_standard_route(implementation, route):
+            MessageBox.warning(self, "项目打开失败", "当前配置无法打开该项目使用的核算界面。")
             return
         self.selected_standard_id = implementation.standard_id
         self.selected_standard_version = implementation.version
@@ -417,7 +433,7 @@ class AppShell(QWidget):
                 MessageBox.warning(self, "项目列表无法打开", "无法读取本地项目。请检查项目数据后重试。")
                 return
         registry = self.standard_runtime.registry
-        selected = registry.preferred_identity
+        selected = self.default_standard_identity
         if self.selected_standard_id is not None:
             selected = (self.selected_standard_id, self.selected_standard_version)
         elif selected is None and len(registry.implementations) == 1:
@@ -463,6 +479,8 @@ class AppShell(QWidget):
         if not registry.supports(standard_id, standard_version):
             return
         implementation = registry.require(standard_id, standard_version)
+        if not self._supports_standard_route(implementation, AppRoute.NEW_ACCOUNTING):
+            return
         self.selected_standard_id = implementation.standard_id
         self.selected_standard_version = implementation.version
         self.navigate(AppRoute.NEW_ACCOUNTING)

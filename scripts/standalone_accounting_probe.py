@@ -12,21 +12,26 @@ from apps.carbon_accounting_desktop.config import AppConfig
 from packages.application.catalog_queries import CatalogQueryService
 from packages.application.project_workspaces import ProjectWorkspaceService
 from packages.application.reporting import build_saved_record_report
+from packages.application.standard_profiles import CARBON_MATERIAL_IDENTITY, standard_registry_for_profile
 from packages.application.standard_registry import StandardRuntime
 from packages.core.models import AccountingPeriod, PeriodType
 from packages.infrastructure.reporting import render_report_docx
 from packages.persistence import SQLiteCatalogRepository, SQLiteProjectWorkspaceRepository, SQLiteRecordRepository
 
 
-def verify_accounting() -> dict:
-    catalog = CatalogQueryService(SQLiteCatalogRepository(AppConfig().resolved_catalog_database()))
+def verify_accounting(profile: str = "full") -> dict:
+    registry = standard_registry_for_profile(profile)
+    catalog = CatalogQueryService(
+        SQLiteCatalogRepository(AppConfig().resolved_catalog_database()), standard_registry=registry,
+    )
     with TemporaryDirectory(prefix="青舟核算验证-") as directory:
         root = Path(directory)
         records = SQLiteRecordRepository(root / "records.sqlite")
-        projects = ProjectWorkspaceService(SQLiteProjectWorkspaceRepository(root / "projects.sqlite"))
-        runtime = StandardRuntime(catalog, records)
-        standard_id = "gbt_32151_34_2024"
-        adapter = runtime.excel(standard_id)
+        projects_path = root / "projects.sqlite"
+        projects = ProjectWorkspaceService(SQLiteProjectWorkspaceRepository(projects_path, standard_registry=registry))
+        runtime = StandardRuntime(catalog, records, registry=registry)
+        standard_id, version = CARBON_MATERIAL_IDENTITY
+        adapter = runtime.excel(standard_id, version)
         workbook = load_workbook(BytesIO(adapter.templates.read_bytes()))
         path = root / "蒸汽案例.xlsx"
         try:
@@ -42,17 +47,19 @@ def verify_accounting() -> dict:
         unit, = preview.units
         if not unit.can_calculate or records.list_all():
             raise RuntimeError(f"独立包 Excel 蒸汽预览失败：{unit.errors}")
-        project = projects.new_workspace("蒸汽验证项目")
+        project = projects.new_workspace("蒸汽验证项目", standard_id=standard_id, standard_version=version)
         projects.save(replace(project, units=(replace(project.units[0], canonical_input=unit.input_value),)))
         path.unlink()
-        saved = ProjectWorkspaceService(SQLiteProjectWorkspaceRepository(root / "projects.sqlite")).get(project.project_id)
-        _, formal, _ = runtime.services(standard_id)
+        saved = ProjectWorkspaceService(SQLiteProjectWorkspaceRepository(
+            projects_path, standard_registry=registry,
+        )).get(project.project_id)
+        _, formal, _ = runtime.services(standard_id, version)
         outcome = formal.calculate(saved.units[0].canonical_input)
         if not outcome.successful:
             raise RuntimeError(f"独立包正式核算失败：{outcome.problems}")
         reopened = SQLiteRecordRepository(root / "records.sqlite")
         record, = reopened.list_all()
-        report = render_report_docx(build_saved_record_report(reopened, record))
+        report = render_report_docx(build_saved_record_report(reopened, record, standard_registry=registry))
         with ZipFile(BytesIO(report)) as archive:
             xml = archive.read("word/document.xml").decode("utf-8")
         return {"standard_id": record.standard_id, "catalog_count": len(catalog.search_standards()),

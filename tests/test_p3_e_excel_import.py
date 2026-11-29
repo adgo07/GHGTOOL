@@ -21,7 +21,7 @@ from packages.excel.ingress import (
 )
 from packages.excel.templates import ExcelTemplateService
 from packages.standards.carbon_material import CarbonMaterialInput
-from packages.ui.pages import ExcelImportPage
+from tests.ui_tree_helpers import desktop_excel_page
 
 
 class P3EExcelImportPresentationTests(unittest.TestCase):
@@ -30,7 +30,7 @@ class P3EExcelImportPresentationTests(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
 
     def setUp(self) -> None:
-        self.page = ExcelImportPage()
+        self.page = desktop_excel_page()
 
     def tearDown(self) -> None:
         self.page.close()
