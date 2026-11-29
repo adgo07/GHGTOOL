@@ -77,6 +77,8 @@ def entry(*, built_standard_profile: str | None = None) -> int:
         with Path(output).open("x", encoding="utf-8") as stream:
             json.dump(result, stream)
         return 0
+    if built_standard_profile is None:
+        return main()
     return main(built_standard_profile=built_standard_profile)
 
 
