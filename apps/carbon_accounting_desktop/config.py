@@ -26,6 +26,7 @@ class AppConfig:
     projects_database: Path | None = None
     logo_resource: str = "branding/qingzhou_logo.png"
     user_database: Path | None = None
+    standard_profile: str = "full"
 
     def resolved_log_directory(self) -> Path:
         """Return the Windows per-user log directory without creating it."""

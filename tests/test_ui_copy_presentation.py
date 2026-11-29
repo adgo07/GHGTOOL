@@ -8,6 +8,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QPushButton, QLabel
 from packages.ui.business_page_style import InfoTip
 from packages.ui.pages import HomePage, RecordLibraryPage
+from tests.ui_tree_helpers import desktop_standard_context
 from packages.persistence.in_memory_records import InMemoryRecordRepository
 from packages.ui.view_models import AppRoute
 from tests.test_g07_records import _record
@@ -42,7 +43,7 @@ class CopyPresentationTests(unittest.TestCase):
 
     def test_first_empty_action_uses_existing_new_accounting_route(self):
         routes = []
-        page = RecordLibraryPage(InMemoryRecordRepository(), navigate=routes.append)
+        page = RecordLibraryPage(InMemoryRecordRepository(), navigate=routes.append, **desktop_standard_context())
         self.assertEqual(page.record_list.item(0, 0).text(), '暂无核算记录')
         self.assertEqual(page.empty_action.text(), '新建核算')
         page.empty_action.click()
@@ -53,7 +54,7 @@ class CopyPresentationTests(unittest.TestCase):
         repo = InMemoryRecordRepository()
         record = _record('copy.record')
         repo.create(record)
-        page = RecordLibraryPage(repo)
+        page = RecordLibraryPage(repo, **desktop_standard_context())
         page.search_input.setText('没有匹配的企业')
         self.assertEqual(page.record_list.item(0, 0).text(), '没有匹配的记录')
         self.assertEqual(page.empty_action.text(), '清除筛选')
@@ -68,7 +69,7 @@ class CopyPresentationTests(unittest.TestCase):
         repo.create(_record('copy.record'))
         with patch.object(repo, 'list_all', side_effect=OSError('isolated read failure')):
             with self.assertLogs('packages.ui.pages', level='ERROR'):
-                page = RecordLibraryPage(repo)
+                page = RecordLibraryPage(repo, **desktop_standard_context())
         self.assertEqual(page.record_list.item(0, 0).text(), '记录读取失败')
         self.assertEqual(page.empty_action.text(), '重试')
         self.assertEqual(page.result_count.text(), '记录数量暂不可用')

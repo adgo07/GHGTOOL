@@ -15,6 +15,7 @@ from PySide6.QtWidgets import QApplication
 from packages.core.models import PeriodType, RecordStatus
 from packages.persistence import SQLiteRecordRepository
 from packages.ui.pages import RecordLibraryPage
+from tests.ui_tree_helpers import desktop_standard_context
 from tests.test_g07_records import _record
 
 
@@ -102,7 +103,7 @@ class RecordSummaryRepositoryTests(unittest.TestCase):
                 return original_reader(limit)
 
             repository.list_summaries = measured_reader
-            page = RecordLibraryPage(repository)
+            page = RecordLibraryPage(repository, **desktop_standard_context())
             self.addCleanup(page.close)
             self.addCleanup(page.deleteLater)
             self.assertEqual(calls, 1)
@@ -134,7 +135,7 @@ class RecordSummaryRepositoryTests(unittest.TestCase):
                 return original_reader(limit)
 
             repository.list_summaries = measured_reader
-            page = RecordLibraryPage(repository)
+            page = RecordLibraryPage(repository, **desktop_standard_context())
             self.addCleanup(page.close)
             self.addCleanup(page.deleteLater)
             self.assertEqual(calls, 1)
@@ -170,7 +171,7 @@ class RecordSummaryRepositoryTests(unittest.TestCase):
             repository = SQLiteRecordRepository(Path(directory) / "records.sqlite")
             repository.create(_record("summary.project-cache"))
             projects = ProjectList()
-            page = RecordLibraryPage(repository, project_service=projects)
+            page = RecordLibraryPage(repository, project_service=projects, **desktop_standard_context())
             self.addCleanup(page.close)
             self.addCleanup(page.deleteLater)
 

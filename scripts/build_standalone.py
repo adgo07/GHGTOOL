@@ -18,7 +18,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from packages.application.enterprise_accounting import INDUSTRIES
+from packages.application.enterprise_registry import INDUSTRIES
 from packages.persistence import build_catalog_database
 from packages.persistence.sqlite import DATABASE_KINDS, MigrationRunner
 from packages.reference_data import DEFAULT_SOURCE_PATH
@@ -46,6 +46,60 @@ from scripts.project_heat_rules import verify_heat_projection
 
 APP_NAME = "QingzhouCarbonAccounting"
 ENTRY_POINT = PROJECT_ROOT / "scripts" / "standalone_entry.py"
+STANDARD_PROFILES = ("full", "carbon-material", "building-gypsum")
+
+
+def _module_names(package: str, pattern: str) -> set[str]:
+    directory = PROJECT_ROOT.joinpath(*package.split("."))
+    return {f"{package}.{file.stem}" for file in directory.glob(f"{pattern}.py")}
+
+
+def _excluded_standard_modules(profile: str) -> set[str]:
+    if profile == "full":
+        return set()
+    enterprise_modules = {
+        f"packages.standards.{module}" for _, module, _ in INDUSTRIES.values()
+        if module != "building_gypsum"
+    }
+    enterprise_modules.update(
+        _module_names("packages.standards", "industry_remaining_*")
+        | _module_names("packages.standards", "remaining_postings_*")
+        | {
+            "packages.application.enterprise_registry", "packages.standards.industry_energy",
+            "packages.standards.industry_existing", "packages.standards.industry_regional",
+            "packages.standards.remaining_industries", "scripts.standalone_industry_probe",
+        }
+    )
+    if profile == "carbon-material":
+        return enterprise_modules | {
+            "packages.application.building_gypsum_implementation", "packages.standards.building_gypsum",
+            "packages.ui.enterprise_page",
+        }
+    return enterprise_modules | (
+        _module_names("packages.standards", "carbon_material*")
+        | _module_names("packages.application", "carbon_material*")
+        | _module_names("packages.application.reporting", "carbon_material*")
+        | _module_names("packages.ui", "carbon_material*")
+        | _module_names("packages.excel", "appendix_b*")
+        | {"packages.ui.record_experience", "packages.excel.templates", "scripts.standalone_accounting_probe"}
+    )
+
+
+def _check_packaged_profile(executable: Path, profile: str, exclusions: set[str]) -> None:
+    from PyInstaller.archive.readers import CArchiveReader
+
+    archive = CArchiveReader(str(executable)).open_embedded_archive("PYZ.pyz")
+    packaged = set(archive.toc)
+    unexpected = sorted(packaged & exclusions)
+    if unexpected:
+        raise RuntimeError(f"{profile} archive includes excluded modules: {unexpected}")
+    expected = {
+        "full": {"packages.standards.carbon_material", "packages.standards.building_gypsum"},
+        "carbon-material": {"packages.standards.carbon_material", "packages.ui.carbon_material_page"},
+        "building-gypsum": {"packages.standards.building_gypsum", "packages.ui.enterprise_page"},
+    }[profile]
+    if missing := sorted(expected - packaged):
+        raise RuntimeError(f"{profile} archive is missing required modules: {missing}")
 
 
 def _project_version() -> str:
@@ -95,7 +149,9 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _write_manifest(artifact: Path, *, app_version: str, catalog_meta: dict[str, str]) -> None:
+def _write_manifest(
+    artifact: Path, *, app_version: str, catalog_meta: dict[str, str], standard_profile: str = "full",
+) -> None:
     environment = collect_build_environment()
     issues = validate_build_environment(environment)
     if issues:
@@ -122,6 +178,7 @@ def _write_manifest(artifact: Path, *, app_version: str, catalog_meta: dict[str,
         "manifest_version": 1,
         "build_environment": environment,
         "artifact_name": APP_NAME,
+        "standard_profile": standard_profile,
         "app_version": app_version,
         "catalog_schema_version": catalog_meta["schema_version"],
         "catalog_data_version": catalog_meta["data_version"],
@@ -264,11 +321,15 @@ def _validate_approved_template_inputs(project_root: Path = PROJECT_ROOT) -> Non
             raise RuntimeError(f"approved Excel template is missing or has an unexpected hash: {expected}")
 
 
-def build_standalone(output_root: str | Path = "dist", *, clean: bool = False) -> Path:
+def build_standalone(
+    output_root: str | Path = "dist", *, clean: bool = False, standard_profile: str = "full",
+) -> Path:
     """Build and audit an onedir Windows artifact."""
 
     if os.name != "nt":
         raise RuntimeError("G08 standalone build must run on Windows")
+    if standard_profile not in STANDARD_PROFILES:
+        raise ValueError(f"unknown standard profile: {standard_profile}")
     from packages.ui.chinese import translation_path, load_translator
     from PySide6.QtCore import QCoreApplication
     qt_application = QCoreApplication.instance() or QCoreApplication([])
@@ -285,6 +346,8 @@ def build_standalone(output_root: str | Path = "dist", *, clean: bool = False) -
     evaluate_if97_steam(steam_kind=SteamKind.SUPERHEATED,pressure_mpa=Decimal(".0035"),temperature_c=Decimal("26.85"),
         policy=DecimalPolicy(),numeric_profile_id="GHGTOOL_CARBON_DECIMAL40_CURRENT")
     output_directory = Path(output_root)
+    if standard_profile != "full":
+        output_directory /= standard_profile
     artifact = output_directory / APP_NAME
     if artifact.exists():
         if not clean:
@@ -301,6 +364,15 @@ def build_standalone(output_root: str | Path = "dist", *, clean: bool = False) -
         app_version = _project_version()
         catalog_meta = _catalog_manifest(DEFAULT_SOURCE_PATH)
         build_catalog_database(DEFAULT_SOURCE_PATH, catalog_path, app_version=app_version)
+        exclusions = _excluded_standard_modules(standard_profile)
+        entry_point = ENTRY_POINT
+        if standard_profile != "full":
+            entry_point = temp_root / ENTRY_POINT.name
+            entry_point.write_text(
+                "from scripts.standalone_entry import entry\n"
+                f"raise SystemExit(entry(built_standard_profile={standard_profile!r}))\n",
+                encoding="utf-8",
+            )
 
         pyinstaller_args = [
             sys.executable,
@@ -341,8 +413,9 @@ def build_standalone(output_root: str | Path = "dist", *, clean: bool = False) -
             "--add-data",
             f"{translation_path()}{os.pathsep}PySide6/translations",
             # The enterprise registry resolves these modules through import_module.
-            *(argument for module in sorted({item[1] for item in INDUSTRIES.values()})
+            *(argument for module in sorted({item[1] for item in INDUSTRIES.values()} if standard_profile == "full" else ())
               for argument in ("--hidden-import", "packages.standards." + module)),
+            *(argument for module in sorted(exclusions) for argument in ("--exclude-module", module)),
             "--hidden-import",
             "CoolProp.CoolProp",
             "--hidden-import",
@@ -351,18 +424,19 @@ def build_standalone(output_root: str | Path = "dist", *, clean: bool = False) -
             "PySide6.QtSvg",
             "--hidden-import",
             "resources",
-            str(ENTRY_POINT),
+            str(entry_point),
         ]
         subprocess.run(pyinstaller_args, cwd=PROJECT_ROOT, check=True)
         if not artifact.is_dir():
             raise RuntimeError(f"PyInstaller did not create {artifact}")
+        _check_packaged_profile(artifact / f"{APP_NAME}.exe", standard_profile, exclusions)
         _remove_incompatible_external_icu(artifact)
         _remove_hidden_release_placeholders(artifact)
         _remove_unpacked_docx_template(artifact)
         _remove_unused_virtual_keyboard(artifact)
         _remove_unused_pdf_image_plugin(artifact)
         _keep_chinese_translation_only(artifact)
-        _write_manifest(artifact, app_version=app_version, catalog_meta=catalog_meta)
+        _write_manifest(artifact, app_version=app_version, catalog_meta=catalog_meta, standard_profile=standard_profile)
         issues = inspect_release(artifact)
         if issues:
             raise RuntimeError("standalone audit failed: " + "; ".join(issues))
@@ -377,8 +451,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Build the Qingzhou Windows standalone directory")
     parser.add_argument("--output-root", type=Path, default=Path("dist"))
     parser.add_argument("--clean", action="store_true")
+    parser.add_argument("--standard-profile", choices=STANDARD_PROFILES, default="full")
     args = parser.parse_args()
-    build_standalone(args.output_root, clean=args.clean)
+    build_standalone(args.output_root, clean=args.clean, standard_profile=args.standard_profile)
     return 0
 
 

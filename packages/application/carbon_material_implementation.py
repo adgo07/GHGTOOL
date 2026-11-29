@@ -1,5 +1,10 @@
-"""The one currently implemented standard, adapted to local dispatch."""
-from .standard_registry import StandardImplementation
+"""Carbon-material services registered for local dispatch."""
+from .standard_registry import (
+    DESKTOP_PROJECT_CAPABILITIES,
+    OfflineCapability,
+    OfflineEdition,
+    StandardImplementation,
+)
 
 def create_calculator(catalog):
     from .carbon_accounting import create_g06_parameter_resolver
@@ -120,5 +125,6 @@ CARBON_MATERIAL_IMPLEMENTATION = StandardImplementation(
     standard_id="gbt_32151_34_2024", version="2024", title="GB/T 32151.34—2024", editor_key="carbon_material",
     calculator_factory=create_calculator, excel_factory=CarbonMaterialExcel, report_factory=create_report, accepts_input=accepts_input, input_codec_factory=input_codec,
     draft_versions=(1,),
+    offline_capabilities=((OfflineEdition.DESKTOP_FULL, DESKTOP_PROJECT_CAPABILITIES | {OfflineCapability.DRAFT}),),
     reference_providers=(("CARBON_MATERIAL_C4", steam_reference_view), ("CARBON_MATERIAL_C5", steam_reference_view)),
 )

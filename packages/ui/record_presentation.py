@@ -5,7 +5,6 @@ from collections.abc import Mapping
 from decimal import Decimal, InvalidOperation, localcontext
 from enum import Enum
 
-from packages.application.standard_registry import default_standard_registry
 from packages.core.decimal_policy import DecimalPolicy
 from packages.core.models import RecordStatus
 
@@ -31,7 +30,8 @@ SNAPSHOT_STATE_LABELS = {
 
 
 def standard_label(standard_id: str, version: str | None = None, registry=None) -> str:
-    registry = registry or default_standard_registry()
+    if registry is None:
+        return "标准名称未记录"
     try:
         return registry.require(standard_id, version).title
     except ValueError:

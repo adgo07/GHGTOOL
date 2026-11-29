@@ -4,6 +4,9 @@ Purchases, exports, incorporated CO₂ and recovered CO₂ are all positive
 quantities here. Each standard's subtotal alone applies deduction signs.
 """
 
+from .building_gypsum import BUILDING_GYPSUM_ID, POSTINGS as GYPSUM_POSTINGS
+
+
 _FUEL = {"fuel_mass": "fuel", "fuel_gas": "fuel"}
 _MEASURED_FUEL = {**_FUEL, "burn_mass": "fuel", "burn_gas": "fuel"}
 _PURCHASES = {"power_in": "power_in", "heat_in": "heat_in"}
@@ -34,7 +37,7 @@ POSTINGS = {
     },
     "gbt_32151_37_2024": {**_FUEL, "brick_carbonate": "process", "gangue": "gangue", **_ENERGY},
     "gbt_32151_38_2024": {**_FUEL, **_ENERGY},
-    "gbt_32151_39_2025": {**_FUEL, **_PURCHASES},
+    BUILDING_GYPSUM_ID: GYPSUM_POSTINGS,
     "gbt_32151_40_2025": {**_FUEL, **_ENERGY},
 }
 

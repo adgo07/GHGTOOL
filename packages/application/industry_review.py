@@ -3,6 +3,8 @@ from functools import lru_cache
 
 from packages.standards.industry_formula import Formula
 
+from .standard_profiles import BUILDING_GYPSUM_IDENTITY
+
 
 @lru_cache(maxsize=1)
 def _index() -> dict[str, tuple[Formula, ...]]:
@@ -27,4 +29,7 @@ def _index() -> dict[str, tuple[Formula, ...]]:
 
 
 def formulas_for(standard_id: str) -> tuple[Formula, ...]:
+    if standard_id == BUILDING_GYPSUM_IDENTITY[0]:
+        from packages.standards.building_gypsum import FORMULAS
+        return FORMULAS
     return _index().get(standard_id, ())
