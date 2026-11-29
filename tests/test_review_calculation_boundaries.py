@@ -136,6 +136,23 @@ class ReviewCalculationBoundaryTests(unittest.TestCase):
                 with self.subTest(via=via, case=index):
                     self.complete_accounting(CHEMICAL, header, {"power_in": rows}, via=via, **outcome)
 
+    def test_chemical_disclosures_can_coexist_with_unit_emissions(self):
+        header = HEADER | {"nitric_activity": "否"}
+        recovery = {"flow_id": "回收二氧化碳", "mass": "2", "purity_pct": "75"}
+        tables = {
+            "power_in": [{"unit_id": "甲车间", "amount": "10", "factor": "0.5"}],
+            "green_power": [{"kind": "外购", "amount": "3"}],
+            "feed_solid": [{"flow_id": "自用碳流", "direction": "单元内自用", "amount": "1", "carbon": "0.4"}],
+        }
+        for via in ("desktop", "excel"):
+            with self.subTest(via=via):
+                self.complete_accounting(CHEMICAL, header,
+                                         tables | {"recovered_co2_liquid": [recovery | {"use": "现场自用"}]},
+                                         via=via, expected="5")
+                self.complete_accounting(CHEMICAL, header,
+                                         tables | {"recovered_co2_liquid": [recovery | {"use": "外供"}]},
+                                         via=via, problem="填写具体核算单元")
+
     def test_copper_requires_company_boundary_and_freezes_used_stage_rule(self):
         stage = {"fuel": "10", "process": "2", "power_in": "3", "heat_out": "1"}
         net = {"fuel": "10", "process": "2", "power_in": "3", "heat_out": "15"}

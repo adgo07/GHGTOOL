@@ -455,8 +455,8 @@ Issue020整小时实现补漏：PR51真实入口发现Python datetime解析会�
 
 - 原文事实：第 4 章明确企业生产系统边界，第 6.2.1 节式（1）汇总各核算单元，定位见[化工生产企业标准映射](specs/carbon_accounting/GB_T_32151_10_2023_STAGE_A.md)第 11～12、16 页。
 - 技术判断：单元空白或泛称“企业”与真实车间并列时，软件无法识别企业合计是否已覆盖该车间。公共设施专属用量可有自己的单元。
-- 软件决定：已填写具体核算单元时，各有归属的活动都须填写具体单元。企业合计独立作为企业级口径，公共设施专属用量可按公共设施名称填报。气体组分沿用对应气体活动的归属。单一未命名单元仍可核算。
-- 实施与验证：`industry_chemical_enterprise.py` 和 `tests/test_review_calculation_boundaries.py`。确认程度为本次软件修复授权。
+- 软件决定：按具体核算单元填报时，参与式（1）加总或扣减的活动须填写具体单元。企业合计独立作为企业级口径，公共设施专属用量可按公共设施名称填报。绿电单列情况可按企业汇总披露，外购绿电量仍须包含在购入电量内。未进入合计的单元内自用碳流和现场自用回收二氧化碳可与分单元核算明细同时填报。气体组分沿用对应气体活动的归属。单一未命名单元仍可核算。
+- 实施与验证：`industry_chemical_enterprise.py`、`tests/test_review_calculation_boundaries.py` 和 `tests/test_energy_enterprise_word.py`。确认程度为本次软件修复授权。
 
 ### GHG-STD-32151-42-001 — 非零铜冶炼工序与空企业账（RESOLVED / IMPLEMENTATION）
 

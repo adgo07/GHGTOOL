@@ -31,10 +31,20 @@ def prepare_enterprise(header, tables):
     return prepare_form(STANDARD_ID, FORM_SPEC, header, tables)
 
 
+def _belongs_to_unit_total(key, row):
+    if key == "green_power":
+        return False
+    if key in _RECOVERY:
+        return row.get("use") != "现场自用"
+    if key in ("feed_solid", "feed_gas"):
+        return row.get("direction") != "单元内自用"
+    return True
+
+
 def _check_activity_units(tables):
     rows = [(label, index, row.get("unit_id"))
             for key, (label, columns) in FORM_SPEC["tables"].items() if UNIT in columns
-            for index, row in enumerate(tables[key], 1)]
+            for index, row in enumerate(tables[key], 1) if _belongs_to_unit_total(key, row)]
     if not any(unit and unit not in _ENTERPRISE_TOTAL_LABELS for _, _, unit in rows):
         return
     for label, index, unit in rows:
