@@ -7,6 +7,7 @@ from openpyxl import load_workbook
 
 from packages.application.industry_workbook import read_industry_workbook, write_industry_template
 from packages.standards.industry_formula import Field, Formula
+from tests.exb01_fixture_helper import rewrite_worksheet_dimension
 
 
 class IndustryWorkbookTests(unittest.TestCase):
@@ -36,6 +37,23 @@ class IndustryWorkbookTests(unittest.TestCase):
         self.edit(fill)
         result=self.read()
         self.assertEqual([(r.label,r.amount) for r in result],[("甲",Decimal("10")),("乙",Decimal("0"))])
+
+    def test_stale_dimensions_do_not_hide_late_rows_or_unknown_columns(self):
+        def fill(book):
+            book.worksheets[0].append(["甲", 40, 0.25])
+            book.worksheets[0].append(["乙", 20, 0.25])
+
+        self.edit(fill)
+        rewrite_worksheet_dimension(self.path, 1, "A1:B5", reverse_row=6)
+        self.assertEqual([r.amount for r in self.read()], [Decimal("10"), Decimal("5")])
+
+        rewrite_worksheet_dimension(self.path, 1, "A1:XFD1048576")
+        self.assertEqual([r.amount for r in self.read()], [Decimal("10"), Decimal("5")])
+
+        self.edit(lambda book: setattr(book.worksheets[0]["D6"], "value", "未定义"))
+        rewrite_worksheet_dimension(self.path, 1, "A1:C6", reverse_row=6)
+        with self.assertRaisesRegex(ValueError, "输配电损失.*第 6 行"):
+            self.read()
 
     def test_partial_row_formula_wrong_version_and_edited_unit_rejected(self):
         sheet_name = load_workbook(self.path,read_only=True)

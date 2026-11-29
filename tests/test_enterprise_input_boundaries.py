@@ -11,12 +11,29 @@ from zipfile import ZipFile
 from openpyxl import load_workbook
 
 from packages.application.enterprise_accounting import EnterpriseCalculator, EnterpriseInput, industry_module
-from packages.application.enterprise_workbook import read_enterprise_template, write_enterprise_template
+from packages.application.enterprise_workbook import read_enterprise_template, template_tables, write_enterprise_template
+from tests.exb01_fixture_helper import rewrite_worksheet_dimension
 
 GRID = "gbt_32151_2_2015"
 
 
 class EnterpriseInputBoundaries(unittest.TestCase):
+    def test_stale_dimensions_cannot_hide_undeclared_data_columns(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "模板.xlsx"
+            spec = industry_module(GRID).FORM_SPEC
+            write_enterprise_template(path, GRID, spec)
+            _, title, _, _ = next(template_tables(spec))
+            book = load_workbook(path)
+            try:
+                book[title].append(["设备甲", 50, 49, "无对应表头"])
+                book.save(path)
+            finally:
+                book.close()
+            rewrite_worksheet_dimension(path, 2, "A1:A2", reverse_row=3)
+            with self.assertRaisesRegex(ValueError, "第 3 行含未知数据列"):
+                read_enterprise_template(path, GRID, spec)
+
     def test_native_excel_numeric_lexeme_survives_form_input(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "模板.xlsx"

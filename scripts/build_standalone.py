@@ -20,6 +20,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from packages.application.enterprise_accounting import INDUSTRIES
 from packages.persistence import build_catalog_database
+from packages.persistence.sqlite import DATABASE_KINDS, MigrationRunner
 from packages.reference_data import DEFAULT_SOURCE_PATH
 from scripts.inspect_release import (
     ALLOWED_RESOURCE_FILES,
@@ -116,6 +117,7 @@ def _write_manifest(artifact: Path, *, app_version: str, catalog_meta: dict[str,
         )
 
     catalog_path = artifact / "databases" / "catalog.sqlite"
+    migrations = MigrationRunner(artifact / "migrations")
     manifest = {
         "manifest_version": 1,
         "build_environment": environment,
@@ -124,10 +126,7 @@ def _write_manifest(artifact: Path, *, app_version: str, catalog_meta: dict[str,
         "catalog_schema_version": catalog_meta["schema_version"],
         "catalog_data_version": catalog_meta["data_version"],
         "database_schema_versions": {
-            "catalog": "003",
-            "user": "001",
-            "records": "004",
-            "projects": "003",
+            kind: f"{migrations.discover(kind)[-1].version:03d}" for kind in sorted(DATABASE_KINDS)
         },
         **_release_provenance(),
         "steam_property_profile": {

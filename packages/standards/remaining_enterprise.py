@@ -42,6 +42,7 @@ HEAT_COLUMNS = (
 )
 HEAT_KEYS = frozenset(key for key, _, _ in HEAT_COLUMNS)
 COATINGS = "gbt_32151_32_2024"
+COPPER = "gbt_32151_42_2024"
 LANDFILL = "gbt_32151_49_2026"
 SHARED_RECOVERY = ("shared_recovery_unallocated", "本年度是否存在无法归属的共用甲烷回收量（是或否）", "")
 RECOVERY_FIELDS = (
@@ -99,7 +100,7 @@ class RemainingEnterprise(IndustryEnterprise):
             verified_fields += COATINGS_ADOPTED_PROCESS
         tables[VERIFIED] = Table("已核算的分项量（按需填写）", verified_fields)
         self.separate_rules = {}
-        if standard_id in {"gbt_32151_42_2024", "gbt_32151_43_2024", "gbt_32151_44_2024"}:
+        if standard_id in {COPPER, "gbt_32151_43_2024", "gbt_32151_44_2024"}:
             self.separate_rules = {key: rule for key, rule in rules.items() if key.startswith("stage_")}
             for key, rule in self.separate_rules.items():
                 tables[key] = Table("工序单报 · " + rule.title, columns(rule) + (UNIT_COLUMN,))
@@ -118,7 +119,7 @@ class RemainingEnterprise(IndustryEnterprise):
                 key: tuple(col for col in self.FORM_SPEC["tables"][key][1] if col[0] not in fields)
                 for key, fields in legacy_fields.items()
             }
-        if standard_id in (COATINGS, LANDFILL):
+        if standard_id in (COATINGS, COPPER, LANDFILL):
             self.algorithm_version = standard_id.upper().replace("_", "-") + "-ENTERPRISE-3"
         if standard_id == COATINGS:
             self.FORM_SPEC["legacy_omitted_headers"] = (SHARED_RECOVERY[0],)
@@ -293,10 +294,17 @@ class RemainingEnterprise(IndustryEnterprise):
                 "components": {key: str(value) for key, value in values.items()},
             })
 
+        company_wide = bool({"", "企业", "企业合计"}.intersection(quantities))
         for key, rule in self.separate_rules.items():
             for row in ctx.tables[key]:
                 unit = unit_of(row)
                 amount = ctx.run(row, rule)
+                if self.standard_id == COPPER and amount != 0:
+                    location = ctx.row_locations[row["id"]]
+                    if not quantities:
+                        raise ValueError(f"{location}：已填报非零工序排放，请核对并补充企业边界分项或活动明细。")
+                    if unit and unit not in quantities and not company_wide:
+                        raise ValueError(f"{location}：请补充核算单元“{unit}”的企业边界分项或活动明细，或者填报企业整体账。")
                 ctx.secondary_results.append({
                     "kind": "disclosure", "label": f"{unit} {rule.title}".strip(), "amount": str(amount),
                     "unit": rule.unit, "clause": rule.clause,
@@ -315,9 +323,18 @@ class RemainingEnterprise(IndustryEnterprise):
 
     def calculate_enterprise(self, payload):
         result = super().calculate_enterprise(payload)
+        boundaries = [row for row in result["secondary_results"] if row["kind"] == "boundary"]
         with localcontext(Context(prec=POLICY.precision, rounding=POLICY.rounding)):
-            result["total_tco2e"] = str(sum((Decimal(row["amount"]) for row in result["secondary_results"]
-                                              if row["kind"] == "boundary"), Decimal(0)))
+            result["total_tco2e"] = str(sum((Decimal(row["amount"]) for row in boundaries), Decimal(0)))
+        rule_ids = [self.algorithm_version]
+        if boundaries:
+            rule_ids.append(self.total_rule.key)
+        tables = payload["tables"]
+        rule_ids.extend(key for key in self.postings if tables[key])
+        used_heat_methods = {HEAT_METHODS[row["heat_method"]] for key in self.heat_terminals
+                             for row in tables[key] if "heat_method" in row}
+        rule_ids.extend(sorted(used_heat_methods))
+        rule_ids.extend(key for key in self.separate_rules if tables[key])
         if "output_value" in payload:
             rule = self.rules["production_value_intensity"]
             try:
@@ -325,16 +342,12 @@ class RemainingEnterprise(IndustryEnterprise):
             except ValueError as exc:
                 result["warnings"].append(f"万元产值排放强度未列示：{exc}")
             else:
+                rule_ids.append(rule.key)
                 result["secondary_results"].append({
                     "kind": "disclosure", "label": rule.title, "amount": str(amount),
                     "unit": rule.unit, "clause": rule.clause,
                 })
-        result["rule_ids"] = [self.algorithm_version, self.total_rule.key, *(
-            key for key in self.postings if payload["tables"][key]
-        )]
-        used_heat_methods = {HEAT_METHODS[row["heat_method"]] for key in self.heat_terminals
-                             for row in payload["tables"][key] if "heat_method" in row}
-        result["rule_ids"].extend(sorted(used_heat_methods))
+        result["rule_ids"] = rule_ids
         return result
 
 

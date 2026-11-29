@@ -104,4 +104,24 @@ def rewrite_numeric_lexeme(path: str | Path, sheet_name: str, cell_reference: st
     source.write_bytes(output.getvalue())
 
 
-__all__ = ["appendix_b_context", "rewrite_numeric_lexeme", "write_valid_appendix_b_workbook"]
+def rewrite_worksheet_dimension(
+    path: Path, sheet_position: int, reference: str, *, reverse_row: int | None = None,
+) -> None:
+    """Change the used-range hint and optionally reverse a row's serialized cells."""
+    output = BytesIO()
+    member = f"xl/worksheets/sheet{sheet_position}.xml"
+    with ZipFile(path) as original, ZipFile(output, "w", ZIP_DEFLATED) as rewritten:
+        for info in original.infolist():
+            data = original.read(info)
+            if info.filename == member:
+                root = ElementTree.fromstring(data)
+                root.find(f"{{{_MAIN_NS}}}dimension").set("ref", reference)
+                if reverse_row is not None:
+                    row = root.find(f".//{{{_MAIN_NS}}}row[@r='{reverse_row}']")
+                    row[:] = list(reversed(row))
+                data = ElementTree.tostring(root, encoding="utf-8", xml_declaration=True)
+            rewritten.writestr(info, data)
+    path.write_bytes(output.getvalue())
+
+
+__all__ = ["appendix_b_context", "rewrite_numeric_lexeme", "rewrite_worksheet_dimension", "write_valid_appendix_b_workbook"]

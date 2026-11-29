@@ -62,6 +62,7 @@ from packages.core.parameter_resolution import (
     ParameterResolver,
 )
 from packages.core.repositories import ParameterRepository
+from packages.core.xml_text import unsupported_xml_character
 from packages.standards.carbon_material_normalization import (
     MATERIAL_NORMALIZATION_VERSION,
     MaterialInputLine,
@@ -1038,6 +1039,43 @@ def _trace_variable(name: str, value: object) -> tuple[str, Decimal, str] | None
             return name, DecimalPolicy().parse(value), ""
         except ValueError:
             return None
+    return None
+
+
+_INPUT_TEXT_LABELS = {
+    "input_id": "核算输入编号", "enterprise_id": "企业编号", "enterprise_name": "企业名称",
+    "boundary_component_ids": "核算边界", "source_states": "排放源确认", "fuel_inputs": "化石燃料",
+    "calcination": "原料煅烧", "calcinations": "原料煅烧", "baking": "焙烧或炭化", "bakings": "焙烧或炭化",
+    "graphitization": "石墨化", "graphitizations": "石墨化", "fume_incineration": "烟气焚烧",
+    "fume_incinerations": "烟气焚烧", "fume_segments": "烟气监测分段", "fgd": "烟气脱硫", "fgd_units": "烟气脱硫",
+    "electricity_details": "用电明细", "exported_electricity": "输出电力", "purchased_heat": "购入热力",
+    "exported_heat": "输出热力", "reporting_data": "报告信息", "external_co2": "外部二氧化碳补充",
+    "material_rows": "物料明细", "fuel_label": "燃料名称", "source_reference": "来源说明", "source_note": "来源说明",
+    "factor_source_note": "因子来源说明", "organization_nature": "企业性质", "industry": "所属行业",
+    "social_credit_code": "统一社会信用代码", "legal_representative": "法定代表人", "preparer_name": "编制人",
+    "preparer_contact": "联系电话", "boundary_description": "核算边界", "products_and_process": "主要产品及工艺",
+    "emission_source_identification": "排放源识别说明", "other_report_information": "其他报告说明",
+    "activity_evidence": "活动数据证据", "measured_factor_evidence": "实测因子证据",
+    "applies_to": "适用业务", "note": "说明", "reason": "依据", "monitoring_location": "监测位置",
+    "monitoring_method": "监测方法", "instrument": "仪器", "accuracy": "准确度", "recording_frequency": "记录频次",
+    "acquisition_time": "采集时间", "sampling_method": "采样方法", "sampling_frequency": "采样频次",
+    "testing_method": "检测方法", "testing_frequency": "检测频次", "referenced_standard": "引用标准",
+}
+
+
+def _incompatible_input_text(value: object, location: str = "核算输入") -> tuple[str, str] | None:
+    if character := unsupported_xml_character(value):
+        return location, character
+    if is_dataclass(value):
+        for field in dataclass_fields(value):
+            label = _INPUT_TEXT_LABELS.get(field.name)
+            position = f"{location}／{label}" if label else location
+            if unsupported := _incompatible_input_text(getattr(value, field.name), position):
+                return unsupported
+    elif isinstance(value, (tuple, list)):
+        for index, item in enumerate(value, 1):
+            if unsupported := _incompatible_input_text(item, f"{location}第 {index} 项"):
+                return unsupported
     return None
 
 
@@ -2215,6 +2253,11 @@ class CarbonMaterialCalculator:
         self._effective_rule_ids = set()
         if snapshot_at.tzinfo is None:
             raise DomainValidationError("calculated_at must be timezone-aware")
+        if unsupported := _incompatible_input_text(input_value):
+            location, character = unsupported
+            problem = _problem("CAR-VAL-INPUT-TEXT", IssueLevel.ERROR,
+                               f"{location}含不支持的字符 {character}，请删除该字符后重试。")
+            return CarbonMaterialCalculationOutcome(input_value, None, (problem,), (), ())
         problems: list[ValidationProblem] = []
         implementation_period_warning = self._standard_implementation_period_warning(input_value.period)
         if implementation_period_warning is not None:

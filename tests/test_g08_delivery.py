@@ -5,6 +5,7 @@ import os
 from fnmatch import fnmatchcase
 import json
 from hashlib import sha256
+from shutil import copytree
 import sqlite3
 import subprocess
 import sys
@@ -26,6 +27,7 @@ from packages.persistence import (
     build_catalog_database,
     initialize_database,
 )
+from packages.persistence.sqlite import DATABASE_KINDS
 from packages.reference_data import DEFAULT_SOURCE_PATH
 from packages.ui.view_models import AppRoute
 from scripts.build_standalone import (
@@ -58,6 +60,8 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 def _copy_controlled_templates(root: Path) -> dict[Path, Path]:
     copied = {}
+    copytree(PROJECT_ROOT / "migrations", root / "migrations", dirs_exist_ok=True,
+             ignore=lambda _directory, names: {name for name in names if name.startswith(".")})
     from packages.ui.chinese import translation_path, TRANSLATION_RELATIVE
     target = root / TRANSLATION_RELATIVE
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -221,8 +225,6 @@ class G08DeliveryTests(unittest.TestCase):
         self.assertEqual(catalog["manifest"]["schema_version"], "1.1.0")
         self.assertEqual(catalog["manifest"]["data_version"], "2026.11.25-series.1")
         self.assertEqual(catalog["manifest"]["app_compatibility"], "1.x")
-        build_source = (PROJECT_ROOT / "scripts" / "build_standalone.py").read_text(encoding="utf-8")
-        self.assertIn('"projects": "003"', build_source)
 
     def test_frozen_runtime_resolves_bundled_catalog(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -517,11 +519,18 @@ class G08DeliveryTests(unittest.TestCase):
             self.assertEqual(manifest["source_commit"], "checkout-sha")
             self.assertEqual(manifest["pr_head_sha"], "pr-head-sha")
             self.assertEqual(manifest["tested_merge_sha"], "tested-merge-sha")
-            with closing(sqlite3.connect(catalog_path)) as connection:
-                catalog_schema_version = connection.execute(
-                    "SELECT value FROM database_metadata WHERE key='schema_version'"
-                ).fetchone()[0]
-            self.assertEqual(manifest["database_schema_versions"]["catalog"], catalog_schema_version)
+            self.assertEqual(set(manifest["database_schema_versions"]), DATABASE_KINDS)
+            with tempfile.TemporaryDirectory() as work_directory:
+                for kind in sorted(DATABASE_KINDS):
+                    database = catalog_path if kind == "catalog" else initialize_database(
+                        Path(work_directory) / f"{kind}.sqlite", kind,
+                    )
+                    with closing(sqlite3.connect(database)) as connection:
+                        actual_version = connection.execute(
+                            "SELECT value FROM database_metadata WHERE key='schema_version'"
+                        ).fetchone()[0]
+                    self.assertEqual(manifest["database_schema_versions"][kind], actual_version)
+            self.assertEqual(manifest["database_schema_versions"]["projects"], "006")
             self.assertGreater(verify_release_archive(artifact), 0)
             # Archive excludes repository placeholders; audit the same file set.
             (artifact / "migrations" / ".gitkeep").unlink()
@@ -549,12 +558,24 @@ class G08DeliveryTests(unittest.TestCase):
             (artifact / "build-manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
             self.assertTrue(any("build_environment Qt" in issue for issue in inspect_release(artifact)))
             manifest["build_environment"] = environment
-            manifest["database_schema_versions"]["catalog"] = "001"
+            for kind in sorted(DATABASE_KINDS):
+                with self.subTest(kind=kind):
+                    original = manifest["database_schema_versions"][kind]
+                    manifest["database_schema_versions"][kind] = "003" if kind == "projects" else "000"
+                    (artifact / "build-manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+                    self.assertIn(
+                        f"manifest {kind} database schema version does not match release migrations",
+                        inspect_release(artifact),
+                    )
+                    manifest["database_schema_versions"][kind] = original
+
             (artifact / "build-manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
-            self.assertIn(
-                "manifest catalog database schema version does not match packaged database",
-                inspect_release(artifact),
-            )
+            with closing(sqlite3.connect(catalog_path)) as connection, connection:
+                connection.execute("DELETE FROM schema_migrations WHERE version = 2")
+            self.assertIn("catalog database migration history does not match release migrations", inspect_release(artifact))
+            project_migration = artifact / "migrations/projects/006_legacy_industry_project_identity.sql"
+            project_migration.write_text("SELECT 1;", encoding="utf-8")
+            self.assertIn("packaged projects SQL migrations do not match the release source", inspect_release(artifact))
 
     def test_fresh_user_gui_calculate_and_reload_record_end_to_end(self) -> None:
         application = QApplication.instance() or QApplication([])

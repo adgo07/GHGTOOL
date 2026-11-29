@@ -2,11 +2,14 @@ from __future__ import annotations
 
 from contextlib import closing
 from dataclasses import replace
+import multiprocessing
 import sqlite3
 from datetime import datetime, timezone
+from shutil import copyfile
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from packages.application import (
     AccountingUnitType,
@@ -20,20 +23,88 @@ from packages.application.project_workspaces import (
 )
 from packages.persistence import (
     MigrationError,
+    MigrationRunner,
     ProjectWorkspaceRepositoryError,
     SQLiteProjectWorkspaceRepository,
     build_all_databases,
+    initialize_database,
 )
 
 
+def _open_shared_projects(database, ready, results):
+    connect = sqlite3.connect
+
+    def traced_connect(*args, **kwargs):
+        connection = connect(*args, **kwargs)
+
+        def trace(statement):
+            if statement.startswith("BEGIN"):
+                ready.set()
+
+        connection.set_trace_callback(trace)
+        return connection
+
+    try:
+        with patch.object(sqlite3, "connect", traced_connect):
+            projects = SQLiteProjectWorkspaceRepository(database).list_all()
+        results.put((True, tuple(project.name for project in projects)))
+    except Exception as exc:
+        results.put((False, str(exc)))
+
+
 class ProjectWorkspacePersistenceTests(unittest.TestCase):
+    def test_two_processes_open_first_run_and_legacy_database(self) -> None:
+        context = multiprocessing.get_context("spawn")
+        for upgrade in (False, True):
+            with self.subTest(upgrade=upgrade), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                database = root / "projects.sqlite"
+                if upgrade:
+                    legacy = root / "legacy" / "projects"
+                    legacy.mkdir(parents=True)
+                    for migration in MigrationRunner().discover("projects")[:3]:
+                        copyfile(migration.path, legacy / migration.path.name)
+                    initialize_database(database, "projects", runner=MigrationRunner(legacy.parent))
+                    with closing(sqlite3.connect(database)) as connection, connection:
+                        connection.execute("INSERT INTO projects VALUES ('p','旧项目','u','2026','2026')")
+                        connection.execute(
+                            "INSERT INTO accounting_units(unit_id,project_id,unit_name,unit_type,position,"
+                            "form_state_json,record_ids_json) VALUES ('u','p','全厂','WHOLE_SITE',0,'{}','[]')"
+                        )
+                ready_events = [context.Event(), context.Event()]
+                with closing(context.Queue()) as results:
+                    workers = []
+                    try:
+                        # Hold a write reservation until both processes start their
+                        # migration transaction, forcing them to contend for the same file.
+                        with closing(sqlite3.connect(database)) as lock, lock:
+                            lock.execute("BEGIN IMMEDIATE")
+                            for ready in ready_events:
+                                worker = context.Process(target=_open_shared_projects, args=(database, ready, results))
+                                worker.start()
+                                workers.append(worker)
+                            self.assertTrue(all(ready.wait(10) for ready in ready_events))
+                        expected_names = ("旧项目",) if upgrade else ()
+                        for _ in workers:
+                            self.assertEqual(results.get(timeout=15), (True, expected_names))
+                    finally:
+                        for worker in workers:
+                            worker.join(timeout=5)
+                            if worker.is_alive():
+                                worker.terminate()
+                                worker.join(timeout=5)
+                            worker.close()
+                with closing(sqlite3.connect(database)) as connection:
+                    self.assertEqual(connection.execute("SELECT version FROM schema_migrations ORDER BY version").fetchall(),
+                                     [(1,), (2,), (3,), (4,), (5,), (6,)])
+                    self.assertEqual(connection.execute("SELECT value FROM database_metadata WHERE key='schema_version'").fetchone(),
+                                     ("006",))
+
     def test_pre_identity_industry_project_and_pending_record_link_recover(self) -> None:
         import json
-        from shutil import copyfile
 
         from packages.application.canonical_input_codec import encode_canonical_input
         from packages.application.enterprise_accounting import EnterpriseInput
-        from packages.persistence.sqlite import MigrationRunner, initialize_database
 
         standard_id, version = "gbt_32151_2_2015", "2015"
         canonical = EnterpriseInput.make(standard_id, "unit.legacy", {}, {})

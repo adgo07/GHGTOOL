@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
 
 from .models import AccountingRecord, Factor, Parameter, Settings, Standard
@@ -59,6 +60,22 @@ class RecordLifecycleRepository(Protocol):
 
     def list_audit(self, record_id: str | None = None) -> Sequence[object]:
         """Return audit entries for one record or the whole record store."""
+
+
+class ReportRecordUnavailableError(LookupError):
+    """The selected record is no longer available for report export."""
+
+
+@dataclass(frozen=True, slots=True)
+class ReportRecordEvidence:
+    record: AccountingRecord
+    raw_input: object
+    trace: object
+    provenance: object
+    reporting: object
+    qualification: object
+    creation: object
+    schema_version: int
 
 
 @runtime_checkable

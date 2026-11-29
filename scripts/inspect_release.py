@@ -26,6 +26,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from scripts.build_environment import validate_build_environment
+from packages.persistence.sqlite import DATABASE_KINDS, MigrationError, MigrationRunner
 from packages.reference_data import DEFAULT_SOURCE_PATH
 from packages.qt_chinese_resource import TRANSLATION_RELATIVE, TRANSLATION_SHA256
 
@@ -161,14 +162,15 @@ def _relative_files(root: Path) -> tuple[Path, ...]:
     )
 
 
-def _check_catalog(path: Path, issues: list[str]) -> str | None:
+def _check_catalog(path: Path, issues: list[str], expected_history: dict[int, str] | None) -> str | None:
     if not path.is_file():
         issues.append("missing packaged databases/catalog.sqlite")
         return
     try:
-        uri = f"file:{path.as_posix()}?mode=ro"
+        uri = f"{path.resolve().as_uri()}?mode=ro"
         with closing(sqlite3.connect(uri, uri=True)) as connection:
             metadata = dict(connection.execute("SELECT key, value FROM database_metadata"))
+            history = dict(connection.execute("SELECT version, name FROM schema_migrations"))
             catalog_row = connection.execute(
                 "SELECT schema_version, data_version, app_compatibility "
                 "FROM catalog_manifest LIMIT 1"
@@ -195,8 +197,11 @@ def _check_catalog(path: Path, issues: list[str]) -> str | None:
         issues.append(f"catalog read-only validation failed: {exc}")
         return
 
-    if metadata.get("schema_version") != "003":
+    if (not history or any(not isinstance(version, int) for version in history)
+            or metadata.get("schema_version") != f"{max(history):03d}"):
         issues.append(f"unexpected catalog database schema version: {metadata.get('schema_version')!r}")
+    if expected_history is not None and history != expected_history:
+        issues.append("catalog database migration history does not match release migrations")
     if metadata.get("app_version") != "1.1.0":
         issues.append(f"unexpected catalog app version: {metadata.get('app_version')!r}")
     if catalog_metadata.get("schema_version") != "1.1.0":
@@ -218,6 +223,32 @@ def _check_catalog(path: Path, issues: list[str]) -> str | None:
     return metadata.get("schema_version")
 
 
+def _check_migrations(artifact: Path, issues: list[str]) -> dict[str, dict[int, str]]:
+    source = MigrationRunner(PROJECT_ROOT / "migrations")
+    packaged = MigrationRunner(artifact / "migrations")
+    histories: dict[str, dict[int, str]] = {}
+    for kind in sorted(DATABASE_KINDS):
+        try:
+            expected = source.discover(kind)
+            actual = packaged.discover(kind)
+            if ([(entry.path.name, entry.sql) for entry in actual]
+                    != [(entry.path.name, entry.sql) for entry in expected]):
+                issues.append(f"packaged {kind} SQL migrations do not match the release source")
+                continue
+            # Replay the trusted migrations in isolation to check the runtime schema
+            # without including writable user databases in the release.
+            with closing(sqlite3.connect(":memory:")) as connection:
+                source.apply(connection, kind)
+                history = dict(connection.execute("SELECT version, name FROM schema_migrations"))
+                if not history:
+                    issues.append(f"{kind} migrations did not produce a schema history")
+                    continue
+                histories[kind] = history
+        except (MigrationError, sqlite3.Error) as exc:
+            issues.append(f"{kind} migration validation failed: {exc}")
+    return histories
+
+
 def inspect_release(root: str | Path) -> tuple[str, ...]:
     """Return all release-audit findings; an empty tuple means PASS."""
 
@@ -236,7 +267,8 @@ def inspect_release(root: str | Path) -> tuple[str, ...]:
     if not executable.is_file():
         issues.append(f"missing {APP_EXECUTABLE}")
 
-    catalog_database_version = _check_catalog(artifact / ALLOWED_SQLITE, issues)
+    migration_histories = _check_migrations(artifact, issues)
+    catalog_database_version = _check_catalog(artifact / ALLOWED_SQLITE, issues, migration_histories.get("catalog"))
     if not (artifact / APPROVED_TEMPLATE_PATH).is_file():
         issues.append(f"missing approved Excel template: {APPROVED_TEMPLATE_PATH.as_posix()}")
     if not (artifact / V8_TEMPLATE_PATH).is_file():
@@ -337,8 +369,16 @@ def inspect_release(root: str | Path) -> tuple[str, ...]:
     database_versions = manifest.get("database_schema_versions")
     if not isinstance(database_versions, dict):
         issues.append("manifest missing database_schema_versions")
-    elif catalog_database_version is not None and database_versions.get("catalog") != catalog_database_version:
-        issues.append("manifest catalog database schema version does not match packaged database")
+    else:
+        for kind in sorted(DATABASE_KINDS - database_versions.keys()):
+            issues.append(f"manifest missing {kind} database schema version")
+        for kind in sorted(database_versions.keys() - DATABASE_KINDS):
+            issues.append(f"manifest contains unknown database kind: {kind}")
+        for kind, history in migration_histories.items():
+            if database_versions.get(kind) != f"{max(history):03d}":
+                issues.append(f"manifest {kind} database schema version does not match release migrations")
+        if catalog_database_version is not None and database_versions.get("catalog") != catalog_database_version:
+            issues.append("manifest catalog database schema version does not match packaged database")
     for provenance_field in ("source_commit", "pr_head_sha", "tested_merge_sha"):
         if not isinstance(manifest.get(provenance_field), str) or not manifest[provenance_field].strip():
             issues.append(f"manifest has empty provenance field: {provenance_field}")
@@ -382,7 +422,7 @@ def main() -> int:
             print(f"FAIL: {issue}")
         return 1
     files = len(_relative_files(args.artifact))
-    print(f"release-audit: PASS ({files} files; catalog, manifest, and scope checks passed)")
+    print(f"release-audit: PASS ({files} files; database, manifest, and scope checks passed)")
     return 0
 
 

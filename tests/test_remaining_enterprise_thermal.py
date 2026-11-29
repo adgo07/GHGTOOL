@@ -8,7 +8,7 @@ from pathlib import Path
 from openpyxl import load_workbook
 from packages.application.enterprise_accounting import EnterpriseCalculator, EnterpriseInput
 from packages.application.enterprise_workbook import read_enterprise_template, template_tables, write_enterprise_template
-from packages.standards.remaining_enterprise import COATINGS, ENTERPRISES, LANDFILL
+from packages.standards.remaining_enterprise import COATINGS, COPPER, ENTERPRISES, LANDFILL
 from tests.test_remaining_annual_boundaries import ZERO_LANDFILL
 
 
@@ -29,7 +29,7 @@ class RemainingEnterpriseThermalTests(unittest.TestCase):
         self.assertEqual({int(k.split("_")[2]) for k, v in ENTERPRISES.items() if v.heat_terminals}, expected_parts)
         checked = 0
         for sid, model in ENTERPRISES.items():
-            version = "-3" if sid in (COATINGS, LANDFILL) else "-2" if model.heat_terminals else "-1"
+            version = "-3" if sid in (COATINGS, COPPER, LANDFILL) else "-2" if model.heat_terminals else "-1"
             self.assertTrue(model.algorithm_version.endswith(version))
             if model.heat_terminals:
                 self.assertEqual(model.FORM_SPEC["field_choices"]["heat_method"],

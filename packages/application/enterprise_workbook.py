@@ -1,15 +1,15 @@
 """Enterprise input templates. The import result is canonical and remains a preview."""
 import re
 from pathlib import Path
-from io import BytesIO
-from packages.excel.ingress import read_worksheet_numeric_lexemes
 from zipfile import BadZipFile
 
-from openpyxl import Workbook, load_workbook
+from openpyxl import Workbook
 from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.styles import Font
 from openpyxl.utils import get_column_letter
 from openpyxl.utils.exceptions import InvalidFileException
+
+from packages.excel.ingress import load_input_workbook, read_worksheet_numeric_lexemes
 
 from .enterprise_accounting import COMMON_FIELDS, EnterpriseInput, industry_module
 from .industry_workbook import save_workbook
@@ -98,7 +98,7 @@ def read_enterprise_template(path,standard_id,spec):
     try:
         source=Path(path).read_bytes()
         lexemes=read_worksheet_numeric_lexemes(source)
-        book=load_workbook(BytesIO(source),read_only=True,data_only=False,keep_links=False)
+        book=load_input_workbook(source)
     except (BadZipFile,InvalidFileException,KeyError) as exc:
         raise ValueError("无法读取企业输入工作簿。") from exc
     try:

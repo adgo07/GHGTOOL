@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -14,6 +15,20 @@ DatabaseKind = Literal["catalog", "user", "records", "projects"]
 DATABASE_KINDS = frozenset({"catalog", "user", "records", "projects"})
 _MIGRATION_NAME = re.compile(r"^(?P<version>[0-9]+)_(?P<name>[a-z0-9][a-z0-9_.-]*)\.sql$")
 _DETERMINISTIC_TIMESTAMP = "1970-01-01T00:00:00+00:00"
+
+
+def _statements(sql: str) -> Iterator[str]:
+    """Split a migration at SQLite statement boundaries, including triggers."""
+    parts = sql.split(";")
+    statement = ""
+    for part in parts[:-1]:
+        statement += part + ";"
+        if sqlite3.complete_statement(statement):
+            yield statement
+            statement = ""
+    statement += parts[-1]
+    if statement.strip():
+        yield statement
 
 
 class MigrationError(RuntimeError):
@@ -65,20 +80,46 @@ class MigrationRunner:
         kind: DatabaseKind,
         *,
         deterministic: bool = True,
+        metadata: Mapping[str, str] | None = None,
     ) -> str:
-        self._check_kind(kind)
-        connection.execute("PRAGMA foreign_keys = ON")
         migrations = self.discover(kind)
+        schema_version = f"{migrations[-1].version:03d}"
         try:
-            applied = {
-                int(row[0]): str(row[1])
-                for row in connection.execute("SELECT version, name FROM schema_migrations")
-            }
-        except sqlite3.OperationalError as exc:
-            if "no such table" not in str(exc).lower():
-                raise MigrationError(f"cannot inspect migration history: {exc}") from exc
-            applied = {}
+            connection.execute("PRAGMA foreign_keys = ON")
+            # Obtain the write reservation before reading history. A second
+            # process sees the first process's committed schema and metadata.
+            connection.execute("BEGIN IMMEDIATE")
+            try:
+                self._apply_pending(connection, kind, migrations, deterministic)
+                if metadata is not None:
+                    connection.executemany(
+                        "INSERT INTO database_metadata(key, value) VALUES (?, ?) "
+                        "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                        {**metadata, "schema_version": schema_version}.items(),
+                    )
+                connection.execute("COMMIT")
+            except BaseException:
+                if connection.in_transaction:
+                    connection.execute("ROLLBACK")
+                raise
+        except sqlite3.Error as exc:
+            raise MigrationError(f"failed to migrate {kind}: {exc}") from exc
+        return schema_version
 
+    @staticmethod
+    def _apply_pending(
+        connection: sqlite3.Connection,
+        kind: DatabaseKind,
+        migrations: tuple[Migration, ...],
+        deterministic: bool,
+    ) -> None:
+        history_exists = connection.execute(
+            "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='schema_migrations'"
+        ).fetchone()
+        applied = (
+            dict(connection.execute("SELECT version, name FROM schema_migrations"))
+            if history_exists else {}
+        )
         known_migrations = {migration.version: migration.name for migration in migrations}
         unknown_versions = sorted(set(applied) - set(known_migrations))
         if unknown_versions:
@@ -100,19 +141,16 @@ class MigrationRunner:
             if not deterministic:
                 timestamp = datetime.now(timezone.utc).isoformat()
             try:
-                safe_name = migration.name.replace("'", "''")
-                safe_timestamp = timestamp.replace("'", "''")
-                connection.executescript(
-                    "BEGIN;\n"
-                    f"{migration.sql}\n"
-                    "INSERT INTO schema_migrations(version, name, applied_at) "
-                    f"VALUES ({migration.version}, '{safe_name}', '{safe_timestamp}');\n"
-                    "COMMIT;"
+                # executescript() on this connection would commit before running
+                # the script, releasing the lock used for the history check.
+                for statement in _statements(migration.sql):
+                    connection.execute(statement)
+                connection.execute(
+                    "INSERT INTO schema_migrations(version, name, applied_at) VALUES (?, ?, ?)",
+                    (migration.version, migration.name, timestamp),
                 )
             except sqlite3.Error as exc:
-                connection.rollback()
                 raise MigrationError(f"failed migration {migration.path}: {exc}") from exc
-        return f"{max(migration.version for migration in migrations):03d}"
 
     @staticmethod
     def _check_kind(kind: str) -> None:
@@ -135,24 +173,14 @@ def initialize_database(
     destination.parent.mkdir(parents=True, exist_ok=True)
     migration_runner = runner or MigrationRunner()
     try:
-        connection = sqlite3.connect(destination)
+        connection = sqlite3.connect(destination, timeout=30)
     except sqlite3.Error as exc:
         raise MigrationError(f"cannot open database {destination}: {exc}") from exc
     try:
-        schema_version = migration_runner.apply(connection, kind, deterministic=deterministic)
-        connection.executemany(
-            "INSERT INTO database_metadata(key, value) VALUES (?, ?) "
-            "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-            (
-                ("app_version", app_version),
-                ("schema_version", schema_version),
-                ("data_version", data_version),
-            ),
+        migration_runner.apply(
+            connection, kind, deterministic=deterministic,
+            metadata={"app_version": app_version, "data_version": data_version},
         )
-        connection.commit()
-    except sqlite3.Error as exc:
-        connection.rollback()
-        raise MigrationError(f"failed to initialize {destination}: {exc}") from exc
     finally:
         connection.close()
     return destination

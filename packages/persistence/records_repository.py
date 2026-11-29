@@ -9,7 +9,7 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 from enum import Enum
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any, Callable, Sequence
 from uuid import uuid4
 
 from packages.core.errors import DomainValidationError, IssueLevel, ValidationProblem
@@ -29,6 +29,7 @@ from packages.core.models import (
     RecordStatus,
 )
 from packages.core.record_summaries import RecordSummary
+from packages.core.repositories import ReportRecordEvidence, ReportRecordUnavailableError
 
 from .sqlite import initialize_database
 
@@ -369,6 +370,10 @@ class SQLiteRecordRepository:
             connection.close()
         if row is None:
             return None
+        return self._decode_record(record_id, row)
+
+    @staticmethod
+    def _decode_record(record_id: str, row: sqlite3.Row) -> AccountingRecord:
         input_payload = _load_json(row["input_snapshot_json"], "input_snapshot_json")
         calculation_payload = _load_json(row["calculation_snapshot_json"], "calculation_snapshot_json")
         problems = calculation_payload.pop("record_problems", [])
@@ -385,6 +390,34 @@ class SQLiteRecordRepository:
             "problems": problems,
         }
         return _record_from_payload(payload)
+
+    def get_report_evidence(self, record_id: str) -> ReportRecordEvidence:
+        """Read all immutable report evidence together from the same active row."""
+        connection = self._connection()
+        try:
+            row = connection.execute(
+                "SELECT accounting_records.*, "
+                "(SELECT details_json FROM audit_log WHERE audit_log.record_id = accounting_records.record_id "
+                "AND action = 'CREATE' ORDER BY rowid LIMIT 1) AS creation_details_json "
+                "FROM accounting_records WHERE record_id = ? AND deleted_at IS NULL",
+                (record_id,),
+            ).fetchone()
+        finally:
+            connection.close()
+        if row is None:
+            raise ReportRecordUnavailableError(record_id)
+
+        raw = _load_json(row["raw_input_snapshot_json"], "raw_input_snapshot_json")
+        return ReportRecordEvidence(
+            self._decode_record(record_id, row),
+            raw if isinstance(raw, dict) else {"value": raw},
+            _load_json(row["trace_snapshot_json"], "trace_snapshot_json") or {},
+            _load_json(row["provenance_snapshot_json"], "provenance_snapshot_json") or {},
+            _load_json(row["reporting_snapshot_json"], "reporting_snapshot_json") or {},
+            _load_json(row["report_qualification_json"], "report_qualification_json") or {},
+            _load_json(row["creation_details_json"], "audit.details_json") if row["creation_details_json"] is not None else {},
+            self._snapshot_schema_version(row),
+        )
 
     def list_summaries(self, limit: int | None = None) -> tuple[RecordSummary, ...]:
         """Read list fields in one SQLite query without decoding immutable snapshots."""
@@ -545,6 +578,7 @@ class SQLiteRecordRepository:
         document_sha256: str,
         supplementary_info: dict[str, object],
         actor: str = "current_user",
+        publish_document: Callable[[], None] | None = None,
     ) -> None:
         """Append report-export information separately from immutable record snapshots."""
 
@@ -559,16 +593,18 @@ class SQLiteRecordRepository:
         }
         if any(key not in allowed for key in supplementary_info):
             raise DomainValidationError("report export contains unsupported supplementary fields")
-        occurred_at = datetime.now(timezone.utc).isoformat()
         connection = self._connection()
         try:
             connection.execute("BEGIN IMMEDIATE")
             exists = connection.execute(
-                "SELECT 1 FROM accounting_records WHERE record_id = ?",
+                "SELECT 1 FROM accounting_records WHERE record_id = ? AND deleted_at IS NULL",
                 (record_id,),
             ).fetchone()
             if exists is None:
-                raise DomainValidationError(f"record does not exist: {record_id}")
+                raise ReportRecordUnavailableError(record_id)
+            if publish_document is not None:
+                publish_document()
+            occurred_at = datetime.now(timezone.utc).isoformat()
             connection.execute(
                 "INSERT INTO report_export_history "
                 "(export_id, record_id, exported_at, actor, format, template_version, document_filename, document_sha256, supplementary_json) "
@@ -592,6 +628,10 @@ class SQLiteRecordRepository:
             raise
         finally:
             connection.close()
+
+    def publish_report_export(self, record_id: str, publish_document: Callable[[], None], **event: Any) -> None:
+        """Publish prepared bytes and append audit while holding the deletion lock."""
+        self.record_report_export(record_id, publish_document=publish_document, **event)
 
     def get_creation_details(self, record_id: str) -> dict[str, object]:
         connection = self._connection()
@@ -620,6 +660,10 @@ class SQLiteRecordRepository:
             connection.close()
         if row is None:
             return 0
+        return self._snapshot_schema_version(row)
+
+    @staticmethod
+    def _snapshot_schema_version(row: sqlite3.Row) -> int:
         raw_input = row["raw_input_snapshot_json"]
         if raw_input not in (None, "", "{}"):
             try:
@@ -646,10 +690,10 @@ class SQLiteRecordRepository:
             raise DomainValidationError("delete actor is required")
         if not isinstance(reason, str) or not reason.strip():
             raise DomainValidationError("delete reason is required")
-        occurred_at = datetime.now(timezone.utc).isoformat()
         connection = self._connection()
         try:
             connection.execute("BEGIN IMMEDIATE")
+            occurred_at = datetime.now(timezone.utc).isoformat()
             row = connection.execute(
                 "SELECT status, standard_id FROM accounting_records "
                 "WHERE record_id = ? AND deleted_at IS NULL",

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from shutil import copyfile
 import sqlite3
 import tempfile
 import unittest
@@ -49,6 +50,32 @@ def _rows(path: Path, table: str, order_column: str) -> list[tuple[object, ...]]
 
 
 class PersistenceTests(unittest.TestCase):
+    def test_failed_upgrade_rolls_back_schema_and_metadata_and_can_be_retried(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            database = initialize_database(root / "user.sqlite", "user")
+            migrations = root / "migrations" / "user"
+            migrations.mkdir(parents=True)
+            initial, = MigrationRunner().discover("user")
+            copyfile(initial.path, migrations / initial.path.name)
+            (migrations / "002_valid.sql").write_text("CREATE TABLE new_settings (name TEXT);", encoding="utf-8")
+            next_migration = migrations / "003_next.sql"
+            next_migration.write_text("INSERT INTO missing_table VALUES (1);", encoding="utf-8")
+            runner = MigrationRunner(migrations.parent)
+
+            with self.assertRaisesRegex(MigrationError, "003_next.sql"):
+                initialize_database(database, "user", app_version="1.2.0", runner=runner)
+            self.assertNotIn("new_settings", _tables(database))
+            self.assertEqual(_metadata(database)["schema_version"], "001")
+            self.assertEqual(_metadata(database)["app_version"], "1.1.0")
+            self.assertEqual(len(_rows(database, "schema_migrations", "version")), 1)
+
+            next_migration.write_text("INSERT INTO new_settings VALUES ('a;b');", encoding="utf-8")
+            initialize_database(database, "user", app_version="1.2.0", runner=runner)
+            self.assertEqual(_rows(database, "new_settings", "name"), [("a;b",)])
+            self.assertEqual(_metadata(database)["schema_version"], "003")
+            self.assertEqual(_metadata(database)["app_version"], "1.2.0")
+
     def test_builds_four_physically_separate_databases(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             paths = build_all_databases(directory)

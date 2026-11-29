@@ -14,8 +14,10 @@ from packages.standards.remaining_industries import REMAINING_TITLES
 from packages.core.errors import IssueLevel, ValidationProblem
 from packages.core.models import (AccountingInput, AccountingPeriod, AccountingRecord, CalculationLine,
     CalculationResult, ParameterSelectionMethod, ParameterSnapshot, PeriodType)
+from packages.core.xml_text import unsupported_xml_character
 from .canonical_input_errors import CanonicalInputCodecError
 from .reporting.industry_display import display_amount
+from .reporting.supplementary import SUPPLEMENTARY_FIELDS, supplementary_defaults
 from .reporting.types import ReportCell, ReportModel, ReportRow, ReportSection, ReportTable
 from .standard_registry import StandardImplementation
 
@@ -142,6 +144,18 @@ def validate_form(spec, header, tables):
                 raise ValueError(f"{label}第 {index} 行格式或字段有误。")
 
 
+def _validate_reportable_input(spec, header, tables):
+    for key, label, _ in (*COMMON_FIELDS, *spec["headers"]):
+        if character := unsupported_xml_character(header.get(key)):
+            raise ValueError(f"企业信息中的{label}含不支持的字符 {character}，请删除该字符后重试。")
+    for key, rows in tables.items():
+        title, fields = spec["tables"][key]
+        for index, row in enumerate(rows, 1):
+            for field, label, _ in fields:
+                if character := unsupported_xml_character(row.get(field)):
+                    raise ValueError(f"{title}第 {index} 行的{label}含不支持的字符 {character}，请删除该字符后重试。")
+
+
 class EnterpriseCalculator:
     def __init__(self, standard_id, implementation_date=None):
         self.standard_id = standard_id
@@ -155,6 +169,7 @@ class EnterpriseCalculator:
         data = value.unpack()
         try:
             validate_form(module.FORM_SPEC, data["header"], data["tables"])
+            _validate_reportable_input(module.FORM_SPEC, data["header"], data["tables"])
             payload = module.prepare_enterprise(data["header"],data["tables"])
             result = getattr(module,INDUSTRIES[self.standard_id][2])(payload)
         except ValueError as exc:
@@ -204,10 +219,16 @@ class EnterpriseCalculator:
         return EnterpriseOutcome(value,version,warnings,formal,tuple(snapshots),evidence)
 
 
-def enterprise_report(record,raw,trace,provenance,reporting,qualification,**kwargs):
+def enterprise_report(record,raw,trace,provenance,reporting,qualification,*,supplementary_info=None,**kwargs):
     std=record.standard_id
     title=reporting.get("standard_name") or INDUSTRIES[std][0]
-    info=(("企业",record.input_snapshot.enterprise_name or "—"),("标准",f"GB/T 32151.{std.split('_')[2]}—{record.standard_version}"))
+    supplementary = supplementary_defaults(record, reporting, record.created_at.date().isoformat())
+    supplementary.update(supplementary_info or {})
+    info = (
+        ("企业", str(supplementary["enterprise_name"] or "—")),
+        ("标准", f"GB/T 32151.{std.split('_')[2]}—{record.standard_version}"),
+        *((label, str(supplementary[key])) for key, label in SUPPLEMENTARY_FIELDS[1:] if supplementary[key]),
+    )
 
     def table(key,title,columns,entries):
         return ReportTable(key,title,columns,tuple(ReportRow(tuple(ReportCell(str(v)) for v in row)) for row in entries))
@@ -234,6 +255,10 @@ def enterprise_report(record,raw,trace,provenance,reporting,qualification,**kwar
     # Keep non-additive amounts separate. The trace already carries the adopted
     # physical quantities, including datasets frozen before these report rows existed.
     details = trace.get("trace")
+    if std == "gbt_32151_1_2015":
+        sold_power_mwh = raw.get("adopted_input", {}).get("sold_power_mwh")
+        if sold_power_mwh not in (None, ""):
+            separate.append(("外售电量", sold_power_mwh, "MWh"))
     if isinstance(details, dict) and std == "gbt_32151_2_2015":
         for key,label,unit in (("supply_mwh","省网供电量","MWh"),("loss_mwh","输配电损失电量","MWh"),
                                ("released_sf6_kg","设备检修与退役释放 SF₆","kg")):
@@ -271,8 +296,10 @@ def enterprise_report(record,raw,trace,provenance,reporting,qualification,**kwar
     if params:
         sections.append(ReportSection("parameters","核算依据",(table("adopted","采用的活动数据及参数",("项目","采用值","单位","来源或条款"),params),)))
     return ReportModel("1",record.record_id,title+"年度核算简表",record.standard_version,
-        str(record.input_snapshot.period.start.year)+" 年",record.created_at.date().isoformat(),info,
-        tuple(sections),tuple(p.message for p in record.problems),layout_id="industry-annual-v1",compact_pagination=True)
+        str(record.input_snapshot.period.start.year)+" 年",str(supplementary["prepared_on"] or ""),info,
+        tuple(sections),tuple(p.message for p in record.problems),
+        supplementary_note=str(supplementary["supplementary_note"] or "") or None,
+        layout_id="industry-annual-v1",compact_pagination=True)
 
 
 def enterprise_implementations():
