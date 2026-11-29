@@ -19,7 +19,8 @@ class IndependentImports(MetaPathFinder):
     shared_application = {
         "standard_registry", "standard_profiles", "catalog_queries", "canonical_input_codec",
         "canonical_input_errors", "enterprise_history", "formal_accounting",
-        "project_workspaces", "reporting", "reporting.model", "reporting.service", "reporting.types",
+        "project_workspaces", "reporting", "reporting.model", "reporting.service",
+        "reporting.supplementary", "reporting.types",
     }
     shared_domain = {"catalog", "steam_if97"}
     selected_application = {

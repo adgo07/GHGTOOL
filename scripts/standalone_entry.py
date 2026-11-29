@@ -47,12 +47,15 @@ def verify_chinese_resources() -> dict:
 
 
 def entry(*, built_standard_profile: str | None = None) -> int:
-    if any(flag in sys.argv[1:] for flag in ("--probe-images", "--probe-chinese", "--probe-accounting", "--probe-industries")):
+    if any(flag in sys.argv[1:] for flag in (
+        "--probe-images", "--probe-chinese", "--probe-accounting", "--probe-gypsum", "--probe-industries",
+    )):
         parser = argparse.ArgumentParser(description="Isolated standalone diagnostics")
         group = parser.add_mutually_exclusive_group(required=True)
         group.add_argument("--probe-images", type=Path)
         group.add_argument("--probe-chinese", type=Path)
         group.add_argument("--probe-accounting", type=Path)
+        group.add_argument("--probe-gypsum", type=Path)
         group.add_argument("--probe-industries", type=Path)
         parser.add_argument("--industry-cases", type=Path)
         args = parser.parse_args()
@@ -62,10 +65,15 @@ def entry(*, built_standard_profile: str | None = None) -> int:
             parser.error("--probe-industries requires the full build")
         if args.probe_accounting and built_standard_profile == "building-gypsum":
             parser.error("--probe-accounting requires the carbon-material implementation")
-        output = args.probe_images or args.probe_chinese or args.probe_accounting or args.probe_industries
+        if args.probe_gypsum and built_standard_profile != "building-gypsum":
+            parser.error("--probe-gypsum requires the building-gypsum build")
+        output = args.probe_images or args.probe_chinese or args.probe_accounting or args.probe_gypsum or args.probe_industries
         if args.probe_industries:
             from scripts.standalone_industry_probe import verify_industries
             result = verify_industries(args.industry_cases)
+        elif args.probe_gypsum:
+            from scripts.standalone_gypsum_probe import verify_gypsum
+            result = verify_gypsum(output.with_suffix(".docx"))
         else:
             from PySide6.QtWidgets import QApplication
             application = QApplication.instance() or QApplication([])

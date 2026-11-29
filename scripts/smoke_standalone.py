@@ -71,6 +71,17 @@ def smoke(artifact: str | Path, *, starts: int = 2, wait_seconds: float = 90.0) 
                     or abs(Decimal(accounting["total"]) - expected) > tolerance):
                 raise RuntimeError(f"standalone accounting verification failed: {accounting!r}")
             print(f"standalone-accounting: PASS (Excel -> Project -> IF97 -> Record -> Word, {accounting['total']} tCO2)")
+        if profile == "building-gypsum":
+            gypsum_probe = Path(data_root) / "gypsum-accounting.json"
+            subprocess.run([str(executable), "--probe-gypsum", str(gypsum_probe)],
+                           cwd=root, env=environment, check=True, timeout=120)
+            gypsum = json.loads(gypsum_probe.read_text(encoding="utf-8"))
+            report = gypsum_probe.with_suffix(".docx")
+            if (gypsum["standard_id"] != "gbt_32151_39_2025" or gypsum["standard_version"] != "2025"
+                    or not gypsum["record_id"] or Decimal(gypsum["total"]) != Decimal("10.10")
+                    or gypsum["unit"] != "tCO₂" or gypsum["word"] != report.name or not report.is_file()):
+                raise RuntimeError(f"standalone gypsum verification failed: {gypsum!r}")
+            print(f"standalone-gypsum: PASS (Excel -> Project -> Record -> Word, {gypsum['total']} tCO2)")
         if profile == "full":
             industry_probe = Path(data_root) / "industry-results.json"
             cases = Path(__file__).resolve().parents[1] / "conformance" / "regional"

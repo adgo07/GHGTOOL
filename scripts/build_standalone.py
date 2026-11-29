@@ -55,8 +55,9 @@ def _module_names(package: str, pattern: str) -> set[str]:
 
 
 def _excluded_standard_modules(profile: str) -> set[str]:
+    gypsum_probe = {"scripts.standalone_gypsum_probe"}
     if profile == "full":
-        return set()
+        return gypsum_probe
     enterprise_modules = {
         f"packages.standards.{module}" for _, module, _ in INDUSTRIES.values()
         if module != "building_gypsum"
@@ -71,7 +72,7 @@ def _excluded_standard_modules(profile: str) -> set[str]:
         }
     )
     if profile == "carbon-material":
-        return enterprise_modules | {
+        return enterprise_modules | gypsum_probe | {
             "packages.application.building_gypsum_implementation", "packages.standards.building_gypsum",
             "packages.ui.enterprise_page",
         }
@@ -96,7 +97,9 @@ def _check_packaged_profile(executable: Path, profile: str, exclusions: set[str]
     expected = {
         "full": {"packages.standards.carbon_material", "packages.standards.building_gypsum"},
         "carbon-material": {"packages.standards.carbon_material", "packages.ui.carbon_material_page"},
-        "building-gypsum": {"packages.standards.building_gypsum", "packages.ui.enterprise_page"},
+        "building-gypsum": {
+            "packages.standards.building_gypsum", "packages.ui.enterprise_page", "scripts.standalone_gypsum_probe",
+        },
     }[profile]
     if missing := sorted(expected - packaged):
         raise RuntimeError(f"{profile} archive is missing required modules: {missing}")
