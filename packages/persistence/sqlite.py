@@ -86,10 +86,10 @@ class MigrationRunner:
         schema_version = f"{migrations[-1].version:03d}"
         try:
             connection.execute("PRAGMA foreign_keys = ON")
-            with connection:
-                # Obtain the write reservation before reading history. A second
-                # process sees the first process's committed schema and metadata.
-                connection.execute("BEGIN IMMEDIATE")
+            # Obtain the write reservation before reading history. A second
+            # process sees the first process's committed schema and metadata.
+            connection.execute("BEGIN IMMEDIATE")
+            try:
                 self._apply_pending(connection, kind, migrations, deterministic)
                 if metadata is not None:
                     connection.executemany(
@@ -97,6 +97,11 @@ class MigrationRunner:
                         "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                         {**metadata, "schema_version": schema_version}.items(),
                     )
+                connection.execute("COMMIT")
+            except BaseException:
+                if connection.in_transaction:
+                    connection.execute("ROLLBACK")
+                raise
         except sqlite3.Error as exc:
             raise MigrationError(f"failed to migrate {kind}: {exc}") from exc
         return schema_version

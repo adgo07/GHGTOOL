@@ -18,6 +18,8 @@
 
 本地锁定 Python 3.12 环境设置 `QT_QPA_PLATFORM=offscreen`。执行 `python -m unittest tests.test_review_calculation_boundaries`，4 项通过；执行 `python -m unittest tests.test_regional_enterprise_delivery tests.test_regional_catalog_integrity docs.rs04.acceptance_g08`，56 项通过。另用 8 份独立 Excel 工作簿复验前四项与发电售电。上期的 Windows 截图、记录与构建回执只对应上期候选。本轮精确提交、Windows 原生操作、全量 CI 与成品审计以本轮 PR 回执为准。
 
+新增报告测试连同企业核算、售电、冻结业务表、导出位置等 7 个模块在本地 Python 3.13.3 运行 40 项通过。迁移及项目持久化四模块 34 项通过。G08 成品审计测试 22 项通过。两个独立应用进程共用隔离数据目录，首次建库及将历史项目库从 003 升至 006 均正常退出，原项目保留。最终 Windows 检查回执见 [PR #68](https://github.com/adgo07/GHGTOOL/pull/68/checks)。
+
 ## 上期 53 项全目录整合实施报告
 
 2026-11-29。业务候选源码为 `bd883cfd36e0bed68bfca8b07e7d0ce1e6320fab`，整合基线为 PR #65 合并提交 `724d4cb`，输入为本地 main 提交 `ccc2dd5`。本轮交付覆盖 53 项目录、52 个行业版次及相应核算工作流。逐项结果见 [53 项验收矩阵](docs/governance/GHG_53_INTEGRATION_VERIFICATION_MATRIX.md)。合并状态及提交对应的 GitHub Actions 结果见 [PR #66 检查](https://github.com/adgo07/GHGTOOL/pull/66/checks)。
