@@ -14,6 +14,7 @@ from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
 
 from packages.application.reporting.model import ReportCell, ReportModel, ReportRow, ReportTable
+from packages.core.xml_text import xml_display_text
 
 
 def _set_run_font(run, *, size: float = 10.5, bold: bool = False, color: str | None = None) -> None:
@@ -31,7 +32,7 @@ def _cell_text(cell_value: ReportCell) -> str:
         value = f"{value} {cell_value.unit}".strip()
     if cell_value.source:
         value = f"{value}\n来源：{cell_value.source}" if value else f"来源：{cell_value.source}"
-    return value
+    return xml_display_text(value)
 
 
 def _shade(cell, fill: str) -> None:
@@ -85,7 +86,7 @@ def _merge_cells(table, merges, offset=0):
 
 def _add_table(document: Document, table_model: ReportTable, *, page_before: bool = False) -> None:
     if table_model.context_label:
-        context = document.add_paragraph(table_model.context_label)
+        context = document.add_paragraph(xml_display_text(table_model.context_label))
         context.paragraph_format.keep_with_next = True
         context.paragraph_format.page_break_before = page_before
         for run in context.runs:
@@ -93,7 +94,7 @@ def _add_table(document: Document, table_model: ReportTable, *, page_before: boo
     heading = document.add_paragraph()
     heading.paragraph_format.keep_with_next = True
     heading.paragraph_format.space_before = Pt(8)
-    run = heading.add_run(table_model.title)
+    run = heading.add_run(xml_display_text(table_model.title))
     _set_run_font(run, size=11, bold=True, color="000000")
     headers = table_model.header_rows or (ReportRow(tuple(ReportCell(c) for c in table_model.columns)),)
     table = document.add_table(rows=len(headers) + len(table_model.rows), cols=len(table_model.columns))
@@ -153,7 +154,7 @@ def _add_table(document: Document, table_model: ReportTable, *, page_before: boo
                     _set_run_font(run, size=9.5, bold=is_header, color="000000")
     notes = (*table_model.footnotes, *(row.note for row in table_model.rows if row.note))
     for note_index, note in enumerate(notes):
-        paragraph = document.add_paragraph(note)
+        paragraph = document.add_paragraph(xml_display_text(note))
         paragraph.paragraph_format.space_after = Pt(3)
         paragraph.paragraph_format.keep_with_next = False
         for run in paragraph.runs:
@@ -178,18 +179,18 @@ def render_report_docx(model: ReportModel, destination: str | Path | None = None
     title = document.add_paragraph(style="Title")
     title.alignment = WD_ALIGN_PARAGRAPH.CENTER
     title.paragraph_format.space_after = Pt(8)
-    run = title.add_run(model.standard_name)
+    run = title.add_run(xml_display_text(model.standard_name))
     _set_run_font(run, size=18, bold=True, color="000000")
     subtitle = document.add_paragraph()
     subtitle.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    run = subtitle.add_run(f"核算期间：{model.period_text}    编制日期：{model.prepared_on}")
+    run = subtitle.add_run(xml_display_text(f"核算期间：{model.period_text}    编制日期：{model.prepared_on}"))
     _set_run_font(run, size=10, color="000000")
     if model.standard_version and model.standard_version not in model.standard_name:
-        run = document.add_paragraph().add_run(f"适用版本：{model.standard_version}")
+        run = document.add_paragraph().add_run(xml_display_text(f"适用版本：{model.standard_version}"))
         _set_run_font(run,size=9,color="000000")
 
-    document.core_properties.version = model.schema_version
-    document.core_properties.comments = f"业务表式：{model.layout_id}（{model.schema_version}）；来源母版 SHA256：{model.template_sha256}；输入模板：{model.input_template_version or '未记录'} 母版 SHA256：{model.input_template_sha256 or '未记录'}"
+    document.core_properties.version = xml_display_text(model.schema_version)
+    document.core_properties.comments = xml_display_text(f"业务表式：{model.layout_id}（{model.schema_version}）；来源母版 SHA256：{model.template_sha256}；输入模板：{model.input_template_version or '未记录'} 母版 SHA256：{model.input_template_sha256 or '未记录'}")
     current_landscape = False
     for report_section in model.sections:
         renderable_tables = tuple(table for table in report_section.tables if table.rows)
@@ -209,7 +210,7 @@ def render_report_docx(model: ReportModel, destination: str | Path | None = None
         heading.paragraph_format.page_break_before = page_before
         heading.paragraph_format.keep_with_next = True
         heading.paragraph_format.space_before = Pt(13)
-        run = heading.add_run(report_section.title)
+        run = heading.add_run(xml_display_text(report_section.title))
         _set_run_font(run, size=14, bold=True, color="000000")
         for table_index, table_model in enumerate(report_section.tables):
             if not table_model.rows:
@@ -223,7 +224,7 @@ def render_report_docx(model: ReportModel, destination: str | Path | None = None
                 current_landscape = table_model.landscape
             _add_table(document, table_model, page_before=table_index > 0 and bool(table_model.context_label))
         for note in report_section.notes:
-            paragraph = document.add_paragraph(note)
+            paragraph = document.add_paragraph(xml_display_text(note))
             for run in paragraph.runs:
                 _set_run_font(run, size=9, color="657080")
 
@@ -237,11 +238,11 @@ def render_report_docx(model: ReportModel, destination: str | Path | None = None
         _set_run_font(run, size=13, bold=True, color="000000")
         for notice in model.notices:
             paragraph = document.add_paragraph(style="List Bullet")
-            run = paragraph.add_run(notice)
+            run = paragraph.add_run(xml_display_text(notice))
             _set_run_font(run, size=9)
     if model.supplementary_note:
         paragraph = document.add_paragraph()
-        run = paragraph.add_run("补充说明：" + model.supplementary_note)
+        run = paragraph.add_run(xml_display_text("补充说明：" + model.supplementary_note))
         _set_run_font(run, size=9)
     footer = document.sections[-1].footer.paragraphs[0]
     footer.text = "本报告由已保存的核算记录生成    "

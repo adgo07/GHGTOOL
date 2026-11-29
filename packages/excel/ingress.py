@@ -11,12 +11,15 @@ from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 import posixpath
-from typing import Mapping
+from typing import TYPE_CHECKING, Mapping
 from xml.etree import ElementTree
 from zipfile import BadZipFile, ZipFile
 from io import BytesIO
 
 from packages.application.project_workspaces import AccountingUnitType
+
+if TYPE_CHECKING:
+    from openpyxl import Workbook
 
 
 _NS_MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
@@ -136,6 +139,16 @@ def significant_digit_count(value: Decimal) -> int:
     while len(digits) > 1 and digits[0] == 0:
         digits.pop(0)
     return len(digits) if any(digits) else 1
+
+
+def load_streaming_input_workbook(source: bytes) -> Workbook:
+    """Stream actual worksheet cells even when the saved used range is stale."""
+    from openpyxl import load_workbook
+
+    workbook = load_workbook(BytesIO(source), read_only=True, data_only=False, keep_links=False)
+    for sheet in workbook.worksheets:
+        sheet.reset_dimensions()
+    return workbook
 
 
 def read_worksheet_numeric_lexemes(source: bytes) -> dict[tuple[str, str], str]:
@@ -364,6 +377,7 @@ __all__ = [
     "WorkbookFatalError",
     "WorkbookImportPreview",
     "WorkbookProvenance",
+    "load_streaming_input_workbook",
     "read_worksheet_numeric_lexemes",
     "significant_digit_count",
 ]

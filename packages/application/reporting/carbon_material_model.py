@@ -23,6 +23,7 @@ from packages.standards.carbon_material import (
     SOURCE_PURCHASED_HEAT,
 )
 
+from .supplementary import supplementary_defaults
 from .types import REPORT_SCHEMA_VERSION,ReportCell,ReportRow,ReportTable,ReportSection,ReportModel
 
 
@@ -246,8 +247,9 @@ def _build_carbon_material_report_model(
 ) -> ReportModel:
     """Build a report solely from the selected immutable record and its snapshots."""
 
-    supplementary = dict(supplementary_info or {})
     reporting = _mapping(reporting_snapshot)
+    supplementary = supplementary_defaults(record, reporting, (today or date.today()).isoformat())
+    supplementary.update(supplementary_info or {})
     raw = _mapping(raw_input_snapshot)
     trace = _mapping(trace_snapshot)
     parameter_snapshots: dict[str, Mapping[str, Any]] = {}
@@ -256,27 +258,29 @@ def _build_carbon_material_report_model(
             parameter_snapshots[item.detail_id] = {**_snapshot_mapping(item),"source_type":_mapping(trace.get("parameter_source_types")).get(item.detail_id+"|"+item.unit_used)}
     period = record.input_snapshot.period
     period_text = f"{period.start.isoformat()} 至 {period.end.isoformat()}"
-    chosen = lambda key, fallback=None: _text(supplementary[key]) if key in supplementary else _text(fallback)
-    enterprise_name = chosen("enterprise_name", record.input_snapshot.enterprise_name)
-    prepared_on = chosen("prepared_on", (today or date.today()).isoformat())
+    def chosen(key):
+        return _text(supplementary[key])
+
+    enterprise_name = chosen("enterprise_name")
+    prepared_on = chosen("prepared_on")
     basic_rows = (
         ("报告主体", enterprise_name),
         ("企业名称", enterprise_name),
-        ("统一社会信用代码", chosen("social_credit_code", reporting.get("social_credit_code"))),
-        ("地址", chosen("address", reporting.get("address"))),
+        ("统一社会信用代码", chosen("social_credit_code")),
+        ("地址", chosen("address")),
         ("企业性质", _text(reporting.get("organization_nature"))),
         ("所属行业", _text(reporting.get("industry"))),
-        ("法定代表人", chosen("legal_representative", reporting.get("legal_representative"))),
-        ("联系人", chosen("contact_person", reporting.get("contact_person"))),
-        ("编制人", chosen("preparer_name", reporting.get("preparer_name"))),
-        ("联系电话", chosen("phone", reporting.get("preparer_contact"))),
+        ("法定代表人", chosen("legal_representative")),
+        ("联系人", chosen("contact_person")),
+        ("编制人", chosen("preparer_name")),
+        ("联系电话", chosen("phone")),
         ("核算期间", period_text),
         ("核算边界", _text(reporting.get("boundary_description")) or "按本次核算记录保存的边界确认"),
-        ("主要产品及工艺", _text(reporting.get("products_and_process"))),
+        ("主要产品及工艺", chosen("products_and_process")),
         ("排放源识别说明", _text(reporting.get("emission_source_identification"))),
         ("核算依据", "GB/T 32151.34—2024"),
         ("编制日期", prepared_on),
-        ("其他说明", chosen("supplementary_note", reporting.get("other_report_information"))),
+        ("其他说明", chosen("supplementary_note")),
     )
 
     from .appendix_b import build_appendix_b_sections, APPROVED_TEMPLATE_SHA256, LAYOUT_ID, _LAYOUT
@@ -353,7 +357,7 @@ def _build_carbon_material_report_model(
         basic_information=basic_rows,
         sections=tuple(sections),
         notices=tuple(notices),
-        supplementary_note=_text(supplementary.get("supplementary_note")) or None,
+        supplementary_note=_text((supplementary_info or {}).get("supplementary_note")) or None,
         template_sha256=APPROVED_TEMPLATE_SHA256,
         input_template_sha256=input_template_sha256,
         input_template_version=input_template_version,

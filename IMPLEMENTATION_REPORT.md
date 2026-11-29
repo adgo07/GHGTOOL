@@ -1,4 +1,24 @@
-# 53 项全目录整合实施报告
+# 11 项复现缺陷修复实施报告
+
+业务基线 `ea024c2121f1124f96992640014f6a5d09ed3b28`。平台预检查核对了锁定的 Qingzhou-contracts@`ee5feb0cc34dbd99790500fadd0c4c932e202a20` Architecture V2.1 和 Numeric v1，以及中央当前桌面 UI 与标准开发指南。保留声明的 Decimal Profile、完整数值比较、正式 Record 不可变和各层依赖方向。本轮修复本地缺陷，无需修改中央 Contract。煤炭、化工、铜冶炼输入边界分别登记于 GHG-STD-32151-11-002、GHG-STD-32151-10-002、GHG-STD-32151-42-001，维持原公式与适用范围。
+
+| 项 | 复验条件 | 通过判据 |
+|---|---|---|
+| 1 煤矿监测 | 同矿多行缺少可区分的监测点；两个独立风井 | 前者阻断；后者为 193452.336 |
+| 2 化工归集 | 企业汇总混入车间；车间和公共设施分别计量 | 前者阻断；后者为 50 |
+| 3 Excel 范围 | 工作表声明的范围漏掉第二条购电 | 两行均入算，结果为 9 |
+| 4 铜冶炼 | 仅有非零工序；另填独立企业账 | 前者阻断；后者企业总量 20，工序单列 14 |
+| 5 规则快照 | 工序或强度计算成功；相关计算未启用 | 仅冻结实际使用的规则 |
+| 6 报告补充项 | 年度行业和炭素填写、修改、清空补充信息 | Word 与导出时填写一致，冻结记录保持原值 |
+| 7 删除与导出并发 | 在对话框或渲染期间删除；导出先完成 | 删除先完成时不覆盖文件、不写成功审计；导出先完成时留存审计 |
+| 8 发电售电 | 售电缺省、显式零、售电 50 MWh | 报告分别披露，购入电力核算量保持原口径 |
+| 9 非法 XML 字符 | 新录入含 U+000B；既有冻结记录含该字符 | 新输入可定位问题，历史 Word 标出原字符且快照不变 |
+| 10 并发迁移 | 多进程首次建库、升级、失败重试 | 无重复迁移，失败完整回滚，原项目保留 |
+| 11 成品清单 | 比对四库迁移、打包目录与发布清单 | 成品核验能识别错版，项目库为 006 |
+
+本地锁定 Python 3.12 环境设置 `QT_QPA_PLATFORM=offscreen`。执行 `python -m unittest tests.test_review_calculation_boundaries`，4 项通过；执行 `python -m unittest tests.test_regional_enterprise_delivery tests.test_regional_catalog_integrity docs.rs04.acceptance_g08`，56 项通过。另用 8 份独立 Excel 工作簿复验前四项与发电售电。上期的 Windows 截图、记录与构建回执只对应上期候选。本轮精确提交、Windows 原生操作、全量 CI 与成品审计以本轮 PR 回执为准。
+
+## 上期 53 项全目录整合实施报告
 
 2026-11-29。业务候选源码为 `bd883cfd36e0bed68bfca8b07e7d0ce1e6320fab`，整合基线为 PR #65 合并提交 `724d4cb`，输入为本地 main 提交 `ccc2dd5`。本轮交付覆盖 53 项目录、52 个行业版次及相应核算工作流。逐项结果见 [53 项验收矩阵](docs/governance/GHG_53_INTEGRATION_VERIFICATION_MATRIX.md)。合并状态及提交对应的 GitHub Actions 结果见 [PR #66 检查](https://github.com/adgo07/GHGTOOL/pull/66/checks)。
 

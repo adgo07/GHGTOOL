@@ -7,6 +7,7 @@ from dataclasses import replace
 
 from packages.application.standard_registry import StandardRegistry
 from packages.core.models import AccountingRecord
+from packages.core.repositories import ReportRecordEvidence
 
 from .model import ReportModel, build_report_model
 
@@ -20,6 +21,29 @@ def build_saved_record_report(
 ) -> ReportModel:
     """Read frozen record snapshots only; this function never invokes a calculator."""
 
+    evidence_reader = getattr(repository, "get_report_evidence", None)
+    if callable(evidence_reader):
+        evidence = evidence_reader(record.record_id)
+    else:
+        evidence = _read_legacy_evidence(repository, record)
+    model = build_report_model(
+        evidence.record,
+        evidence.raw_input,
+        evidence.trace,
+        evidence.provenance,
+        evidence.reporting,
+        evidence.qualification,
+        standard_registry=standard_registry,
+        supplementary_info=supplementary_info,
+        snapshot_schema_version=evidence.schema_version,
+    )
+    if isinstance(model, ReportModel) and isinstance(evidence.creation, Mapping) and evidence.creation.get("word_pagination") == "compact-v1":
+        return replace(model, compact_pagination=True)
+    return model
+
+
+def _read_legacy_evidence(repository: object, record: AccountingRecord) -> ReportRecordEvidence:
+
     def read(name: str, fallback: object = None) -> object:
         method = getattr(repository, name, None)
         if not callable(method):
@@ -29,21 +53,16 @@ def build_saved_record_report(
 
     schema = getattr(repository, "get_snapshot_schema_version", None)
     schema_version = int(schema(record.record_id)) if callable(schema) else 0
-    model = build_report_model(
+    return ReportRecordEvidence(
         record,
         read("get_raw_input_snapshot", {}),
         read("get_trace_snapshot", {}),
         read("get_provenance_snapshot", {}),
         read("get_reporting_snapshot", {}),
         read("get_report_qualification", {}),
-        standard_registry=standard_registry,
-        supplementary_info=supplementary_info,
-        snapshot_schema_version=schema_version,
+        read("get_creation_details", {}),
+        schema_version,
     )
-    creation = read("get_creation_details", {})
-    if isinstance(model, ReportModel) and isinstance(creation, Mapping) and creation.get("word_pagination") == "compact-v1":
-        return replace(model, compact_pagination=True)
-    return model
 
 
 __all__ = ["build_saved_record_report"]

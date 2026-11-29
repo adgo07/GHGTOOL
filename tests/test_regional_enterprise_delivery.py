@@ -23,6 +23,7 @@ from packages.infrastructure.reporting.word_renderer import render_report_docx
 from packages.persistence import SQLiteRecordRepository
 from packages.persistence.projects_repository import SQLiteProjectWorkspaceRepository
 from packages.ui.enterprise_page import EnterpriseAccountingPage
+from tests.exb01_fixture_helper import rewrite_worksheet_dimension
 
 CASES=Path(__file__).resolve().parents[1]/"conformance"/"regional"
 
@@ -45,7 +46,22 @@ class RegionalDeliveryTests(unittest.TestCase):
     def test_all_enabled_enterprises_have_an_independent_whole_year_example(self):
         self.assertEqual(set(INDUSTRIES),set(fixtures()))
 
-    def check_enterprise(self,sid,case,root):
+    def test_stale_dimensions_preserve_both_purchase_rows_through_saved_project(self):
+        sid = "gbt_32151_10_2023"
+        case = {"header": fixtures()[sid]["header"], "tables": {"power_in": [
+            {"amount": 10, "factor": 0.3}, {"amount": 20, "factor": 0.3},
+        ]}, "expected": "9.0"}
+        spec = industry_module(sid).FORM_SPEC
+        power_sheet = 2 + tuple(spec["tables"]).index("power_in")
+
+        def stale_dimensions(path):
+            rewrite_worksheet_dimension(path, 1, "A1:A1")
+            rewrite_worksheet_dimension(path, power_sheet, "A1:B3")
+
+        with tempfile.TemporaryDirectory() as directory:
+            self.check_enterprise(sid, case, Path(directory), transform_workbook=stale_dimensions)
+
+    def check_enterprise(self,sid,case,root,*,transform_workbook=None):
         spec=industry_module(sid).FORM_SPEC
         expected=Decimal(case["expected"])
         path=root/"业务人员输入.xlsx"
@@ -62,6 +78,8 @@ class RegionalDeliveryTests(unittest.TestCase):
                 book[title].append([row.get(field) for field,_,_ in fields])
         book.save(path)
         book.close()
+        if transform_workbook is not None:
+            transform_workbook(path)
         header,tables=read_enterprise_template(path,sid,spec)
         repo=SQLiteRecordRepository(root/"records.sqlite")
         projects=ProjectWorkspaceService(SQLiteProjectWorkspaceRepository(root/"projects.sqlite"))

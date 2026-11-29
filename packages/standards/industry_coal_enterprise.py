@@ -1,6 +1,6 @@
 """GB/T 32151.11—2026 coal mines and methane recovery by mine and route."""
 from calendar import isleap
-from collections import defaultdict
+from collections import Counter, defaultdict
 from decimal import Decimal
 
 from .industry_energy_annual import (
@@ -10,7 +10,7 @@ from .industry_energy_annual import (
 from .industry_formula import Field
 
 STANDARD_ID = "gbt_32151_11_2026"
-ALGORITHM_VERSION = "COAL-2026-1"
+ALGORITHM_VERSION = "COAL-2026-2"
 _RULES = methods(STANDARD_ID)
 MINE = ("mine_id", "所属煤矿", "")
 COMBUSTION = ("发电", "供热", "火炬", "无焰氧化")
@@ -74,14 +74,20 @@ def _mines(book):
         mines[mine] = volumes
     max_hours = 24*(365+isleap(book.payload["header"]["year"]))
     for key in ("ventilation","extraction"):
+        row_counts = Counter(row.get("mine_id") for row in book.payload["tables"][key])
         hours_by_meter = defaultdict(Decimal)
         seen = set()
         for aid,row in book.entries(key,named=True):
             mine = row.get("mine_id")
             if mine not in measured or (key == "extraction" and not measured[mine]):
                 raise ValueError("风排或抽采实测行需归入采用相应实测途径的井工矿。")
-            hours_by_meter[(mine,row.get("meter",aid))] += Field("hours","时段长度","h").parse(row.get("hours"))
-            if hours_by_meter[(mine,row.get("meter",aid))] > max_hours:
+            meter = row.get("meter")
+            if row_counts[mine] > 1 and meter is None:
+                label = book.spec["tables"][key][0]
+                raise ValueError(f"煤矿“{mine}”的{label}有多行，请为“{aid}”填写监测点名称。")
+            meter_key = (mine, meter)
+            hours_by_meter[meter_key] += Field("hours","时段长度","h").parse(row.get("hours"))
+            if hours_by_meter[meter_key] > max_hours:
                 raise ValueError("同一矿井监测点年度累计小时超过该公历年的总小时数。")
             seen.add(mine)
             mines[mine]["underground"] += book.evaluate(key,row,aid,row.get("source_note",""))

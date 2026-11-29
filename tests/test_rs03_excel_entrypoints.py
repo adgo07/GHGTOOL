@@ -415,11 +415,15 @@ class Rs03ExcelEntrypointTests(unittest.TestCase):
         before = self._frozen_state(record.record_id)
         page = self._record_page(record.record_id)
         destination = self.root / "saved-without-audit.docx"
+        with closing(sqlite3.connect(self.records_path)) as connection:
+            connection.execute(
+                "CREATE TRIGGER refuse_report_audit BEFORE INSERT ON audit_log "
+                "WHEN NEW.action = 'REPORT_EXPORT' BEGIN SELECT RAISE(ABORT, 'private audit detail'); END"
+            )
 
         with (
             patch.object(page, "_report_supplementary_dialog", return_value={"prepared_on": "2026-10-07"}),
             patch("packages.ui.report_export.choose_export_path", return_value=(str(destination), "")),
-            patch.object(self.repository, "record_report_export", side_effect=RuntimeError("private audit detail")),
             patch("packages.ui.report_export.QMessageBox.warning") as warning,
             patch("packages.ui.report_export.show_export_success") as success,
             patch("packages.ui.report_export.QMessageBox.critical") as failure,

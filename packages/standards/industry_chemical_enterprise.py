@@ -4,9 +4,10 @@ from .industry_energy_annual import (
 )
 
 STANDARD_ID = "gbt_32151_10_2023"
-ALGORITHM_VERSION = "CHEMICAL-2023-1"
+ALGORITHM_VERSION = "CHEMICAL-2023-2"
 _RULES = methods(STANDARD_ID)
 _RECOVERY = ("recovered_co2_gas", "recovered_co2_liquid")
+_ENTERPRISE_TOTAL_LABELS = {"企业", "企业合计"}
 FORM_SPEC = {
     "title": "化工生产企业年度碳排放核算",
     "headers": (SECTOR_CHECK, ("nitric_activity", "本年是否生产硝酸（是、否）", ""),),
@@ -30,7 +31,20 @@ def prepare_enterprise(header, tables):
     return prepare_form(STANDARD_ID, FORM_SPEC, header, tables)
 
 
+def _check_activity_units(tables):
+    rows = [(label, index, row.get("unit_id"))
+            for key, (label, columns) in FORM_SPEC["tables"].items() if UNIT in columns
+            for index, row in enumerate(tables[key], 1)]
+    if not any(unit and unit not in _ENTERPRISE_TOTAL_LABELS for _, _, unit in rows):
+        return
+    for label, index, unit in rows:
+        if unit is None or unit in _ENTERPRISE_TOTAL_LABELS:
+            raise ValueError(f"{label}第 {index} 行：分单元填报时，请填写具体核算单元。"
+                             "企业合计应单独填报，公共设施专属用量请填写设施对应的核算单元。")
+
+
 def _sources(book):
+    _check_activity_units(book.payload["tables"])
     if choice(book.payload["header"], "nitric_activity", "是否生产硝酸", ("是", "否")) == "是":
         raise ValueError("硝酸生产式（10）的设备使用率口径待确定，当前不能形成含硝酸生产的企业总量。")
     book.materials()
