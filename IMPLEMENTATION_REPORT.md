@@ -1,4 +1,26 @@
-# 11 项复现缺陷修复实施报告
+# Windows 导出位置与并发退出日志复核
+
+### 平台与 Contract 预检查
+
+基线 `b3c6ec524100c0d64b9c1cb0f4a35a74ed89e7b1`，锁定中央 `ee5feb0cc34dbd99790500fadd0c4c932e202a20`。已核对 Architecture V2.1 分层及当前桌面 UI 指南。运行日志由桌面宿主写入，报告路径沿用 Presentation 服务和独立设置库。此次处理本地缺陷，不涉及中央公共 Contract 调整、标准问题编号或标准解释变化。
+
+### Word 默认导出位置
+
+基线成品在无 `export.directory` 的历史设置副本上再次弹出提示。成品 stderr 将异常定位到系统文档目录下创建写入探针时的 PermissionError。Windows Known Folder 与 Qt DocumentsLocation 返回同一目录。相同执行环境的普通文件创建、Win32 CreateFileW 和真实导出临时文件写入也被拒绝；外层 PowerShell 对同一路径可写。该现象取决于运行进程的写权限。用户可在设置页持久指定可写的统一导出文件夹，也可在保存对话框中另存。
+
+本地导出路径、设置 UI 与设置持久化三模块 `python -m unittest tests.test_export_location tests.test_export_directory_ui tests.test_sqlite_settings_repository` 共 14 项通过。额外用冻结发电记录验证默认可写、受限后另存、取消和指定目录跨启动恢复。取消时无新增审计；实际文档、审计摘要及冻结记录核对通过。
+
+### 双实例运行日志
+
+使用空日志或接近 1 MiB 的合法历史日志，同时启动两个进程、正常关闭并检查当前文件和轮转备份。旧实现的普通并发写入在 30 对进程中有 9 对缺少退出事件；临近轮转时，两个窗口均接受关闭且进程均返回 0，仍出现归档重命名共享冲突及漏行。通过终止进程结束的启动烟测不作为正常退出证据。
+
+修复在独立锁文件上取得操作系统的进程间锁，持锁检查轮转、追加并关闭日志句柄。原有 JSON 行格式、启动写权限检查、1 MiB 阈值与三份备份保持兼容。回归用例对比两个独立进程产生的完整事件集合，同时检查历史归档内容、备份上限及日志不可写时的安全启动行为。
+
+53 项回归命令为 `python -m unittest tests.test_regional_enterprise_delivery tests.test_regional_catalog_integrity docs.rs04.acceptance_g08`。最终提交的本地回归、Windows 成品原生操作与 GitHub Actions 全量检查结果记录在本工作包 PR 验收回执中。
+
+本地 Windows/Python 3.12 重放结果：空日志 30 对、临近轮转 15 对的独立写入进程全部保留两份启动及退出事件。另有 22 对真实 Qt 进程分别接受窗口关闭，每对均有 2 次启动、2 次退出；当前及归档日志均可逐行解析。`python -m unittest tests.test_logging tests.test_startup_logging tests.test_g08_delivery` 共 31 项通过。
+
+## 上期 11 项复现缺陷修复实施报告
 
 业务基线 `ea024c2121f1124f96992640014f6a5d09ed3b28`。平台预检查核对了锁定的 Qingzhou-contracts@`ee5feb0cc34dbd99790500fadd0c4c932e202a20` Architecture V2.1 和 Numeric v1，以及中央当前桌面 UI 与标准开发指南。保留声明的 Decimal Profile、完整数值比较、正式 Record 不可变和各层依赖方向。本轮修复本地缺陷，无需修改中央 Contract。煤炭、化工、铜冶炼输入边界分别登记于 GHG-STD-32151-11-002、GHG-STD-32151-10-002、GHG-STD-32151-42-001，维持原公式与适用范围。
 

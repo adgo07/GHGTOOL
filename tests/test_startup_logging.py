@@ -46,7 +46,7 @@ class StartupLoggingTests(unittest.TestCase):
             critical = stack.enter_context(patch.object(desktop.QMessageBox, "critical"))
             if injected:
                 stack.enter_context(patch(
-                    "apps.carbon_accounting_desktop.logging_config.RotatingFileHandler",
+                    "apps.carbon_accounting_desktop.logging_config._SharedRotatingFileHandler",
                     side_effect=PermissionError("enterprise-secret must not appear"),
                 ))
             if standalone:
