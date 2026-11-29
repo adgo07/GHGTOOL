@@ -1,4 +1,19 @@
-# Windows 导出位置与并发退出日志复核
+# 用户支持清单与独立 Windows 装配验收
+
+本轮从主线 `d548bd47f307baacdba8c9b9a9843e7371352913` 整合 PR #67 的 `3a986ab`。双父提交 `98c7a92` 保留主线既有核算边界、冻结报告与日志轮转，以及独立版次装配。详见[标准支持清单](docs/USER_STANDARD_SUPPORT.md)和[架构说明](docs/architecture/STANDARD_CAPABILITY_ARCHITECTURE.md)。
+
+### 平台与 Contract 预检查
+
+中央锁定 `ee5feb0cc34dbd99790500fadd0c4c932e202a20`。依据 Architecture V2.1、Numeric Contract v1 及项目专属 Numeric Profile，三个宿主共享同版次的正式计算器、全精度比较、快照与冻结记录；装配限定注册项与打包模块，保留平台无关的 Domain。桌面显示与本地草稿继续由宿主处理。已核对中央当前标准开发及桌面 UI 指南。清单沿用现行标准问题台账的决定，未增加标准解释、升级中央 Contract 或变更标准的正式支持状态。
+
+### 验收判据
+
+- 目录的 1 项通则和 52 个行业版次逐行对账，用户可在同一行查到核算条件、待补资料和软件边界。年度核算、单列报告、分项试算、历史记录等角色分开说明。
+- 同一提交构建全量版、炭素独立版与建筑石膏独立版。两个独立版均校验成品归档中的计算模块，并在禁用网络接口的核心进程中验证版次隔离、草稿、预览、正式记录和报告模型。
+- Windows 原生操作使用各自的成品与隔离数据库，从项目与输入进入正式核算、查看记录及导出 Word。验收以实际文件中的标准版次、总量、单位和记录对应关系为准。
+- 全量逐标准回归运行 `tests.test_regional_enterprise_delivery`、`tests.test_regional_catalog_integrity` 与 `docs.rs04.acceptance_g08`；两个固定成品另按自身配置执行 `scripts/smoke_standalone.py`。精确提交、原生实测、GitHub 与本地结果分别记录在 [PR #67](https://github.com/adgo07/GHGTOOL/pull/67) 中。
+
+## 上期 Windows 导出位置与并发退出日志复核
 
 ### 平台与 Contract 预检查
 
