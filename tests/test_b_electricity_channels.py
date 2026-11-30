@@ -1,4 +1,5 @@
 """电力五表跨入口采用值、方向与来源的独立回归。仅使用离屏Qt。"""
+from dataclasses import replace
 from decimal import Decimal
 from io import BytesIO
 from pathlib import Path
@@ -62,7 +63,14 @@ class ElectricityChannelTests(unittest.TestCase):
             workbook.save(path)
         finally:
             workbook.close()
-        preview = self.importer.import_preview(path, context=AppendixBImportContext(period=PERIOD, boundary_confirmed=True, enterprise_name="电力跨入口验证", region=case[1]))
+        context = AppendixBImportContext(period=PERIOD, boundary_confirmed=True, enterprise_name="电力跨入口验证", region=case[1])
+        unconfirmed, = self.importer.import_preview(path, context=context).units
+        self.assertFalse(unconfirmed.can_calculate)
+        suggestion, = [error for error in unconfirmed.errors if error.code == "EXB01_ELECTRICITY_SOURCE_RECONFIRM"]
+        factor_index = POWER_CASES.index(case) + 1 + (len(POWER_CASES) if output else 0)
+        factor_id = f"test.factor.{factor_index}"
+        self.assertEqual(suggestion.suggested_factor_id, factor_id)
+        preview = self.importer.import_preview(path, context=replace(context, factor_library_confirmations={"B.8!D3": factor_id}))
         self.assertEqual(len(preview.units), 1)
         unit = preview.units[0]
         self.assertTrue(unit.can_calculate, unit.errors)

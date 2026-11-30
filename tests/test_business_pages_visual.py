@@ -19,7 +19,7 @@ from PySide6.QtGui import QFontMetrics, QFontDatabase
 from PySide6.QtWidgets import QApplication, QAbstractItemView, QLabel, QPushButton, QToolButton, QWidget
 from apps.carbon_accounting_desktop.app import create_main_window
 from apps.carbon_accounting_desktop.config import AppConfig
-from packages.application.catalog_queries import CatalogQueryService
+from packages.application.catalog_queries import CatalogQueryService, NATIONAL_REFERENCE_SOURCE_ID, NATIONAL_REFERENCE_SOURCE_LABEL
 from packages.application.project_workspaces import ProjectWorkspaceService
 from packages.persistence import (SQLiteCatalogRepository, SQLiteRecordRepository,
     SQLiteProjectWorkspaceRepository, SQLiteSettingsRepository, build_catalog_database)
@@ -416,12 +416,13 @@ class BusinessPageVisualTests(unittest.TestCase):
         self.flush()
         self.assertTrue(page.search_source_list.wordWrap())
         self.assertEqual(page.search_source_list.horizontalScrollBarPolicy(), Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        sources = {source.source_id: source for source in self.catalog.list_sources()}
+        names = {source.source_id: source.document_name for source in self.catalog.list_sources()}
+        names[NATIONAL_REFERENCE_SOURCE_ID] = NATIONAL_REFERENCE_SOURCE_LABEL
         for index in range(1, page.search_source_list.count()):
             item = page.search_source_list.item(index)
-            source = sources[item.data(Qt.ItemDataRole.UserRole)]
-            self.assertIn(source.document_name, item.text())
-            self.assertIn(source.document_name, item.toolTip())
+            name = names[item.data(Qt.ItemDataRole.UserRole)]
+            self.assertIn(name, item.text())
+            self.assertIn(name, item.toolTip())
         page.search_input.setText("没有对应的资料词条")
         self.flush()
         self.assertEqual(len(page._search_results), 0)

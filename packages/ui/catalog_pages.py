@@ -1091,10 +1091,13 @@ class ParameterFactorLibraryPage(BasePage):
                     f"{source.document_no} · {source.document_name} · {source.publisher}",
                     Qt.ItemDataRole.ToolTipRole,
                 )
-        self.source_filter.addItem(NATIONAL_REFERENCE_SOURCE_LABEL, NATIONAL_REFERENCE_SOURCE_ID)
-        self.search_source_filter.addItem(NATIONAL_REFERENCE_SOURCE_LABEL, NATIONAL_REFERENCE_SOURCE_ID)
+        for source_selector in (self.source_filter, self.search_source_filter):
+            index = source_selector.count()
+            source_selector.addItem(NATIONAL_REFERENCE_SOURCE_LABEL, NATIONAL_REFERENCE_SOURCE_ID)
+            source_selector.setItemData(index, NATIONAL_REFERENCE_SOURCE_LABEL, Qt.ItemDataRole.ToolTipRole)
         national_item = QListWidgetItem(NATIONAL_REFERENCE_SOURCE_LABEL)
         national_item.setData(Qt.ItemDataRole.UserRole, NATIONAL_REFERENCE_SOURCE_ID)
+        national_item.setToolTip(NATIONAL_REFERENCE_SOURCE_LABEL)
         self.search_source_list.addItem(national_item)
         has_bindings = any(bound for _, bound in self._service.national_reference_entries())
         self.national_notice.setText(
