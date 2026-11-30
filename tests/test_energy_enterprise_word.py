@@ -97,7 +97,7 @@ class FrozenIndustryBriefTests(unittest.TestCase):
                 self.assertTrue(any(item.value_used == 0 and item.unit_used == "tCO₂/MWh"
                                     for item in result.parameter_snapshots))
                 for mixed, message in (
-                    ([ordinary, qualified | {"factor": ".5"}], "使用零因子"),
+                    ([ordinary, qualified | {"factor": ".5"}], "零因子"),
                     ([ordinary | {"factor": "0"}], "常规网电"),
                     ([qualified | {"power_category": "自产自用"}], "自产自用电量无需作为购入"),
                 ):

@@ -4,6 +4,10 @@ import json
 from copy import deepcopy
 from unittest.mock import patch
 
+from packages.standards.industry_electricity_scope import (
+    GEOGRAPHIC_POWER, LEGACY_MARKET, MARKET_POWER, MARKET_SCOPE, PROOF_COLUMN, RESIDUAL_ONLY,
+    RESIDUAL_POWER, RESIDUAL_SUBJECT, SCOPE_COLUMN, scope_form_fields,
+)
 from packages.standards.industry_factor_policy import (
     ELECTRIC_UNITS, _applies, _direction, _is_heat_table, _is_prescribed_zero, _modes, factor_columns,
 )
@@ -14,6 +18,11 @@ def reviewed_test_input(sid, original, spec):
     """Give synthetic examples internally traceable sources in an isolated registry."""
     case = deepcopy(original)
     case["tables"] = {table: [dict(row) for row in rows] for table, rows in case["tables"].items()}
+    purchased_power = MARKET_SCOPE.get(sid, (None,))[0]
+    market_rows = [row for row in case["tables"].get(purchased_power, ()) if row.get("power_category") in LEGACY_MARKET]
+    for row in market_rows:
+        row[SCOPE_COLUMN[0]] = MARKET_POWER
+        row[PROOF_COLUMN[0]] = "合成合同｜合成结算凭证｜合成绿证"
     if sid == "gbt_32151_14_2023" and "oxalic_purity" in case["tables"] and case.get("expected") == "1.8":
         case["tables"]["oxalic_purity"][0]["factor"] = "0.698"
         case["expected"] = "3.141"  # 5 t × 90% × the standard's 0.698 tCO₂/t.
@@ -25,6 +34,8 @@ def reviewed_test_input(sid, original, spec):
         for index, row in enumerate(rows, 1):
             for field, _, unit in factor_columns(sid, table, fields):
                 if not _applies(sid, table, field, row) or _is_prescribed_zero(sid, table, field, row):
+                    continue
+                if field == "factor" and row.get(SCOPE_COLUMN[0]) == MARKET_POWER:
                     continue
                 if field not in row or row[field] == "":
                     continue
@@ -42,6 +53,11 @@ def reviewed_test_input(sid, original, spec):
                 region = direction = None
                 if unit in ELECTRIC_UNITS:
                     subject = "electricity"
+                    if scope_form_fields(sid, table):
+                        use_residual = sid in RESIDUAL_ONLY or (market_rows and table == purchased_power)
+                        row[SCOPE_COLUMN[0]] = RESIDUAL_POWER if use_residual else GEOGRAPHIC_POWER
+                        if use_residual:
+                            subject = RESIDUAL_SUBJECT
                     region = row.get("region") or f"合成测试区域{index}"
                     row["region" if "region" in row else "factor_region"] = region
                     direction = None if table == "header" else _direction(table, row)

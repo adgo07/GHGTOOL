@@ -11,6 +11,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.utils.exceptions import InvalidFileException
 
 from packages.excel.ingress import load_input_workbook, read_worksheet_numeric_lexemes
+from packages.standards.industry_electricity_scope import SCOPE_COLUMNS
 from packages.standards.industry_factor_policy import FACTOR_BASIS_HELP, FACTOR_BASIS_SUFFIX, annual_factor_form
 
 from .enterprise_accounting import COMMON_FIELDS, EnterpriseInput, industry_module
@@ -158,6 +159,8 @@ def read_enterprise_template(path,standard_id,spec):
             first=next(sheet,())
             headings=next(sheet,())
             legacy_fields = spec.get("legacy_table_fields", {}).get(key) if legacy else None
+            if source_aware:
+                legacy_fields = tuple(field for field in fields if field[0] not in SCOPE_COLUMNS)
             fields = _matching_fields(headings, fields, legacy_fields)
             if (not first or first[0].value != label or any(cell.value is not None for cell in first[1:])
                     or fields is None):

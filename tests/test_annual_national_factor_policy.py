@@ -1,7 +1,7 @@
 """Annual account source review at the desktop and Excel canonical entry points."""
 
 import json
-from datetime import date
+from datetime import date, datetime, timezone
 from decimal import Decimal, localcontext
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -12,11 +12,15 @@ from openpyxl import load_workbook
 
 from packages.application.enterprise_accounting import EnterpriseCalculator, EnterpriseCodec, EnterpriseInput, industry_module
 from packages.application.enterprise_workbook import (
-    EXTENDED_ENTERPRISE_TEMPLATE, LEGACY_ENTERPRISE_TEMPLATE, SOURCE_AWARE_ENTERPRISE_TEMPLATE, read_enterprise_template, template_tables,
-    write_enterprise_template,
+    EXTENDED_ENTERPRISE_TEMPLATE, LEGACY_ENTERPRISE_TEMPLATE, SOURCE_AWARE_ENTERPRISE_TEMPLATE,
+    EnterpriseWorkbookAdapter, read_enterprise_template, template_tables, write_enterprise_template,
 )
 from packages.application.industry_review import formulas_for
 from packages.application.industry_workbook import read_industry_workbook, write_industry_template
+from packages.standards.industry_electricity_scope import (
+    GEOGRAPHIC_POWER, MARKET_POWER, NATIONAL_FALLBACK_POWER, RESIDUAL_POWER, RESIDUAL_SUBJECT, SCOPE_COLUMNS,
+)
+from packages.standards.industry_factor_policy import annual_factor_form
 from packages.standards.national_default_factors import NationalDefaultFactor, _check_conversion, _load_asset
 
 
@@ -28,6 +32,185 @@ class NationalAnnualFactors(TestCase):
     def calculate(self, standard, table, row):
         value = EnterpriseInput.make(standard, "test.input", HEADER, {table: [row]})
         return EnterpriseCalculator(standard).calculate(value)
+
+    def test_production_power_factor_from_excel_freezes_publication_and_accounting_dates(self):
+        standard = "gbt_32151_52_2025"
+        form = industry_module(standard).FORM_SPEC
+        annual = annual_factor_form(standard, form)
+        calculator = EnterpriseCalculator(standard)
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "国家库购电.xlsx"
+            adapter = EnterpriseWorkbookAdapter(standard, calculator)
+            adapter.write_template(path)
+            book = load_workbook(path)
+            book["企业信息"]["B2"] = 2026
+            book["企业信息"]["B4"] = "是"
+            for table, sheet, _, fields in template_tables(annual):
+                if table == "power_in":
+                    entered = {"amount": 100, "factor_region": "全国", "factor_factor_basis": "国家库"}
+                    for index, (field, _, _) in enumerate(fields, 1):
+                        if field in entered:
+                            book[sheet].cell(3, index, entered[field])
+            book.save(path)
+            book.close()
+            canonical = adapter.read_input(path, "test.power.national")
+        outcome = calculator.calculate(canonical, calculated_at=datetime(2026, 11, 30, tzinfo=timezone.utc))
+        self.assertTrue(outcome.successful, outcome.problems)
+        self.assertEqual(outcome.result.total_amount, Decimal("53.06"))
+        self.assertEqual(outcome.evidence.input_snapshot.period.start.year, 2026)
+        entries = json.loads(outcome.evidence.provenance_snapshot_json)["parameters"]
+        source, = [entry for entry in entries if entry.get("verification_id")]
+        self.assertEqual(source["factor_year"], 2023)
+        self.assertEqual(source["source_edition_year"], 2026)
+        self.assertEqual(source["publication_date"], "2025-12-31")
+        self.assertEqual(source["source_available_from"], "2026-03-01")
+        self.assertEqual(source["selected_as_of"], "2026-11-30")
+        self.assertEqual(source["original_unit"], "kgCO₂/kWh")
+        self.assertIn("t20251231_1139517", source["publication_source_url"])
+
+    def test_production_power_factor_rejects_stale_ids_and_source_release_gap(self):
+        standard = "gbt_32151_52_2025"
+        calculator = EnterpriseCalculator(standard)
+        row = {"amount": "100", "factor_region": "全国", "factor_factor_basis": "国家库"}
+        def calculate(at, changes=None):
+            entered = row | (changes or {})
+            item = EnterpriseInput.make(standard, "test.power.release", HEADER, {"power_in": [entered]})
+            return calculator.calculate(item, calculated_at=datetime.fromisoformat(at))
+
+        last_snapshot = calculate("2025-12-30T12:00:00+08:00")
+        self.assertTrue(last_snapshot.successful, last_snapshot.problems)
+        self.assertEqual(last_snapshot.result.total_amount, Decimal("53.66"))
+        for at in ("2025-12-30T16:00:00+00:00", "2026-02-28T23:59:59+08:00"):
+            with self.subTest(at=at):
+                missing = calculate(at)
+                self.assertTrue(missing.blocked)
+                self.assertIn("国家库版本尚未收录", missing.problems[0].message)
+        current = calculate("2026-02-28T16:00:00+00:00")
+        self.assertTrue(current.successful, current.problems)
+        self.assertEqual(current.result.total_amount, Decimal("53.06"))
+        for changes in ({"factor_region": "宁夏"}, {"factor_region": "华北"},
+                        {"factor_factor_basis": "国家库：ncsc-2026-elec-2023-national-residual"},
+                        {"factor_factor_basis": "国家库：ncsc-2026-elec-2023-national-fossil"},
+                        {"factor_factor_basis": "国家库：ncsc-2025-elec-2022-national-average"}):
+            with self.subTest(changes=changes):
+                missing = calculate("2026-11-30T15:00:00+08:00", changes)
+                self.assertTrue(missing.blocked)
+                self.assertIn("未找到", missing.problems[0].message)
+
+    def test_production_power_bindings_respect_old_and_current_grid_boundaries(self):
+        old = "gbt_32151_3_2015"
+        current = "gbt_32151_45_2024"
+        row = {"quantity": "10", "factor_region": "西北", "factor_factor_basis": "国家库"}
+        older = self.calculate(old, "bought_power", row)
+        self.assertTrue(older.successful, older.problems)
+        self.assertEqual(older.result.total_amount, Decimal("5.543"))
+        for region in ("华中", "西南", "全国"):
+            with self.subTest(region=region):
+                self.assertTrue(self.calculate(old, "bought_power", row | {"factor_region": region}).blocked)
+        newer = self.calculate(current, "power_in", {
+            "amount": "10", "factor_region": "西南", "factor_factor_basis": "国家库",
+        })
+        self.assertTrue(newer.successful, newer.problems)
+        self.assertEqual(newer.result.total_amount, Decimal("2.472"))
+
+    def test_production_power_buy_and_export_are_independent_roles(self):
+        standard = "gbt_32151_29_2024"
+        row = {"amount": "10", "factor_region": "全国", "factor_factor_basis": "国家库"}
+        entered = EnterpriseInput.make(standard, "test.power.net", HEADER, {
+            "power_in": [row], "power_out": [row | {"amount": "4"}],
+        })
+        outcome = EnterpriseCalculator(standard).calculate(entered)
+        self.assertTrue(outcome.successful, outcome.problems)
+        self.assertEqual(outcome.result.total_amount, Decimal("3.1836"))
+        entries = json.loads(outcome.evidence.provenance_snapshot_json)["parameters"]
+        self.assertEqual({(item["role"], item["direction"]) for item in entries if item.get("verification_id")},
+                         {("power_in.factor", "purchase"), ("power_out.factor", "export")})
+
+    def test_production_requirements_for_market_and_geographic_electricity_remain_distinct(self):
+        standard = "gbt_32151_42_2024"
+        calculator = EnterpriseCalculator(standard)
+        regular = {"amount": "100", "factor_region": "全国", "factor_factor_basis": "国家库"}
+        green = {"amount": "40", "power_accounting_scope": MARKET_POWER,
+                 "power_scope_evidence": "合成合同｜合成结算单｜合成绿证"}
+        market = regular | {"amount": "60", "power_accounting_scope": RESIDUAL_POWER}
+        def run(purchases, exports=()):
+            value = EnterpriseInput.make(standard, "test.power.market", HEADER, {
+                "power_in": purchases, "power_out": list(exports),
+            })
+            return calculator.calculate(value, calculated_at=datetime(2026, 11, 30, tzinfo=timezone.utc))
+
+        self.assertTrue(run([regular]).blocked)
+        geographic = run([regular | {"power_accounting_scope": GEOGRAPHIC_POWER}])
+        self.assertTrue(geographic.successful, geographic.problems)
+        self.assertEqual(geographic.result.total_amount, Decimal("53.06"))
+        correct = run([market, green])
+        self.assertTrue(correct.successful, correct.problems)
+        self.assertEqual(correct.result.total_amount, Decimal("36.576"))
+        evidence = json.loads(correct.evidence.provenance_snapshot_json)["parameters"]
+        self.assertTrue(any(item.get("subject") == RESIDUAL_SUBJECT and item["value"] == "0.6096"
+                            for item in evidence))
+        self.assertTrue(any(item.get("factor_evidence") == green["power_scope_evidence"] for item in evidence))
+        for rows, exports in (
+            ([market], ()),
+            ([market, green | {"power_scope_evidence": "只填绿证"}], ()),
+            ([market | {"factor_factor_basis": "国家库：ncsc-2026-elec-2023-national-average"}, green], ()),
+            ([market | {"power_accounting_scope": GEOGRAPHIC_POWER}, green], ()),
+            ([market, green], [market]),
+        ):
+            with self.subTest(rows=rows, exports=exports):
+                self.assertTrue(run(rows, exports).blocked)
+
+    def test_residual_mandate_and_geographic_choice_use_actual_role_criteria(self):
+        row = {"amount": "100", "factor_region": "全国", "factor_factor_basis": "国家库"}
+        gypsum = self.calculate(GYPSUM, "power_in", row | {"power_accounting_scope": RESIDUAL_POWER})
+        self.assertTrue(gypsum.successful, gypsum.problems)
+        self.assertEqual(gypsum.result.total_amount, Decimal("60.96"))
+        self.assertTrue(self.calculate(GYPSUM, "power_in", row | {"power_accounting_scope": GEOGRAPHIC_POWER}).blocked)
+
+        aluminium = "gbt_32151_4_2026"
+        purchase = {"quantity": "100", "factor_region": "宁夏", "factor_factor_basis": "国家库",
+                    "power_accounting_scope": GEOGRAPHIC_POWER}
+        value = EnterpriseInput.make(aluminium, "test.aluminium.electricity", HEADER | {"ccus": "无"},
+                                     {"bought_power": [purchase]})
+        provincial = EnterpriseCalculator(aluminium).calculate(value)
+        self.assertTrue(provincial.successful, provincial.problems)
+        self.assertEqual(provincial.result.total_amount, Decimal("61.87"))
+
+        furniture = "gbt_32151_20_2024"
+        fallback = purchase | {"factor_region": "全国", "power_accounting_scope": NATIONAL_FALLBACK_POWER,
+                               "power_fallback_proof": "华中｜合成供电凭证显示重庆生产地"}
+        adopted = self.calculate(furniture, "bought_power", fallback)
+        self.assertTrue(adopted.successful, adopted.problems)
+        self.assertEqual(adopted.result.total_amount, Decimal("53.06"))
+        self.assertTrue(self.calculate(furniture, "bought_power", fallback | {"power_fallback_proof": "西北｜合成依据"}).blocked)
+
+    def test_source_aware_workbook_accepts_previous_columns_and_requires_market_scope_for_adoption(self):
+        standard = GYPSUM
+        formula = industry_module(standard).FORM_SPEC
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "原版国家库模板.xlsx"
+            write_enterprise_template(path, standard, formula)
+            book = load_workbook(path)
+            self.assertEqual(book["_template"]["A1"].value, SOURCE_AWARE_ENTERPRISE_TEMPLATE)
+            book["企业信息"]["B2"] = 2026
+            book["企业信息"]["B4"] = "是"
+            for table, name, _, fields in template_tables(annual_factor_form(standard, formula)):
+                sheet = book[name]
+                for index, (field, _, _) in reversed(tuple(enumerate(fields, 1))):
+                    if field in SCOPE_COLUMNS:
+                        sheet.delete_cols(index)
+                if table == "power_in":
+                    values = {"amount": 100, "factor_region": "全国", "factor_factor_basis": "国家库"}
+                    old_fields = [field for field, _, _ in fields if field not in SCOPE_COLUMNS]
+                    for index, field in enumerate(old_fields, 1):
+                        if field in values:
+                            sheet.cell(3, index, values[field])
+            book.save(path)
+            book.close()
+            adapter = EnterpriseWorkbookAdapter(standard, EnterpriseCalculator(standard))
+            imported = adapter.import_preview(path, "test.power.previous-columns")
+        self.assertTrue(imported.blocked)
+        self.assertIn("请填写电力核算口径", imported.problems[0].message)
 
     def test_legacy_default_cannot_pass_from_workbook_or_reopened_project(self):
         module = industry_module(GYPSUM)

@@ -14,6 +14,7 @@ from packages.standards.industry_factor_policy import annual_factor_form, resolv
 from packages.core.errors import IssueLevel, ValidationProblem
 from packages.core.models import (AccountingInput, AccountingPeriod, AccountingRecord, CalculationLine,
     CalculationResult, ParameterSelectionMethod, ParameterSnapshot, PeriodType)
+from packages.core.parameter_resolution import accounting_local_date
 from packages.core.xml_text import unsupported_xml_character
 from .canonical_input_errors import CanonicalInputCodecError
 from .reporting.industry_display import display_amount
@@ -186,6 +187,7 @@ class EnterpriseCalculator:
             _validate_reportable_input(spec, data["header"], data["tables"])
             header, tables, reviewed_factors = resolve_annual_factor_inputs(
                 self.standard_id, module.FORM_SPEC, data["header"], data["tables"],
+                as_of=accounting_local_date(now),
             )
             payload = module.prepare_enterprise(header, tables)
             result = getattr(module, self.method)(payload)
@@ -324,8 +326,13 @@ def enterprise_report(record, raw, trace, provenance, reporting, qualification, 
         if not source and item.get("source") != activity_sources.get(item.get("activity_id")):
             source = item.get("source")
         location = item.get("location") or item.get("clause") or item.get("formula_clause")
+        year = item.get("factor_year")
+        publication = item.get("publication_date")
         references = [str(value) for value in (
             source, location, item.get("factor_evidence"),
+            f"因子数据年 {year}" if publication and year else None,
+            f"公告发布日期 {publication}" if publication else None,
+            item.get("publication_source_url"),
             item.get("official_url") if item.get("verification_id") else None,
         ) if value]
         label = item["label"]

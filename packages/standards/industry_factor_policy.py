@@ -7,9 +7,14 @@ from urllib.parse import urlsplit
 
 from packages.core.models import AccountingPeriod, PeriodType
 
+from .industry_electricity_scope import (
+    DIRECT_NONFOSSIL_POWER, FALLBACK_PROOF_COLUMN, MARKET_POWER, NATIONAL_FALLBACK_POWER,
+    NATIONAL_FALLBACK_SUBJECT, REGION_FIRST, RESIDUAL_POWER, RESIDUAL_SUBJECT, SCOPE_CHOICES, SCOPE_COLUMN,
+    SUPPLY_PROOF_COLUMN, qualified_zero_inputs, scope_form_fields, validate_power_scope,
+)
 from .industry_formula import POLICY
 from .industry_input_values import _text
-from .national_default_factors import resolve_national_default
+from .national_default_factors import national_latest_unavailable, resolve_national_default
 
 
 GRID = "gbt_32151_2_2015"
@@ -125,7 +130,7 @@ def _form_fields(standard, table, fields):
     additions = tuple(field for field in source_fields if field[0] not in existing)
     if any(unit in ELECTRIC_UNITS for _, _, unit in columns) and not {"region", "factor_region"} & existing:
         additions += (("factor_region", "电力因子适用地域（按发布范围填写）", ""),)
-    return (*fields, *additions)
+    return (*fields, *additions, *scope_form_fields(standard, table))
 
 
 def annual_factor_form(standard, spec):
@@ -136,6 +141,9 @@ def annual_factor_form(standard, spec):
         "tables": {
             table: (label, _form_fields(standard, table, fields))
             for table, (label, fields) in spec["tables"].items()
+        },
+        "field_choices": dict(spec.get("field_choices", {})) | {
+            SCOPE_COLUMN[0]: (*SCOPE_CHOICES, NATIONAL_FALLBACK_POWER) if standard == REGION_FIRST else SCOPE_CHOICES,
         },
     }
 
@@ -208,12 +216,14 @@ def _direction(table, row):
     return "purchase"
 
 
-def _national(standard, table, field, unit, row, detail, period):
+def _national(standard, table, field, unit, row, detail, period, *, as_of):
     region = None
     direction = None
     subject = detail
     if unit in ELECTRIC_UNITS:
-        subject = "electricity"
+        subject = {
+            RESIDUAL_POWER: RESIDUAL_SUBJECT, NATIONAL_FALLBACK_POWER: NATIONAL_FALLBACK_SUBJECT,
+        }.get(row.get(SCOPE_COLUMN[0]), "electricity")
         region = _text(row.get("region") or row.get("factor_region"), "因子适用地域", required=True)
         direction = None if table == "header" else _direction(table, row)
     elif _is_heat_table(table):
@@ -225,11 +235,16 @@ def _national(standard, table, field, unit, row, detail, period):
             raise ValueError("国家库对象与本行申报的替代燃料或废弃物名称不一致。")
     if table in DIRECTIONAL_UTILITY_TABLES and direction is None:
         raise ValueError("请先选择电热活动方向。")
+    role = f"{table}.{field}"
     factor = resolve_national_default(
-        standard, f"{table}.{field}", subject, period, region=region, direction=direction,
-        verification_id=detail if subject != detail and detail else None,
+        standard, role, subject, period, region=region, direction=direction,
+        verification_id=detail if subject != detail and detail else None, as_of=as_of,
     )
     if factor is None or factor.unit != unit:
+        if unit in ELECTRIC_UNITS and national_latest_unavailable(
+            standard, role, subject, period, region=region, direction=direction, as_of=as_of,
+        ):
+            raise ValueError("最新同口径官方因子已公布，但核算时点可采用的国家库版本尚未收录，不能回退到旧值。")
         raise ValueError("未找到与本版标准、活动、期间、地域、方向及单位相符的已核验国家库条目。")
     if not _blank(row.get(field)) and POLICY.parse(row[field]) != factor.value:
         raise ValueError("已填数值与所选国家库条目不同，请清空旧值，或按该条目修正。")
@@ -239,14 +254,22 @@ def _national(standard, table, field, unit, row, detail, period):
         "selection_method": "USER_SELECTED_LIBRARY_VALUE",
         "source_id": factor.source_id, "factor_id": factor.factor_id, "version": factor.source_version,
         "factor_year": factor.factor_year, "verification_id": factor.verification_id,
+        "publication_date": factor.published_at.isoformat() if factor.published_at else None,
+        "source_edition_year": factor.edition_year,
+        "source_available_from": factor.available_from.isoformat() if factor.available_from else None,
+        "source_checked_at": factor.checked_at.isoformat() if factor.checked_at else None,
+        "selected_as_of": factor.verified_as_of.isoformat() if factor.verified_as_of else None,
+        "publication_source_url": factor.publication_source_url,
+        "database_release_source_url": factor.database_release_source_url,
         "official_url": factor.source_url, "location": factor.source_location,
         "original_value": str(factor.original_value), "original_unit": factor.original_unit,
         "applicability": factor.applicability, "applicability_evidence": factor.applicability_evidence,
+        "factor_evidence": row.get(SUPPLY_PROOF_COLUMN[0]) or row.get(FALLBACK_PROOF_COLUMN[0]),
         "subject": subject, "region": region, "direction": direction,
     }
 
 
-def _select(standard, table, field, unit, row, basis, period):
+def _select(standard, table, field, unit, row, basis, period, *, as_of):
     modes = _modes(standard, table, field, unit, row)
     source = _text(basis, "取值依据")
     mode, *details = re.split("[：:]", source, maxsplit=1)
@@ -262,7 +285,7 @@ def _select(standard, table, field, unit, row, basis, period):
             example = "请填写“核算报告：报告编号｜分项明细位置｜底层因子及出处”。"
         raise ValueError(f"请填写取值依据（{choices}）。{example}旧缺省值或来源不明的数字须重新核对。")
     if mode == "国家库":
-        return _national(standard, table, field, unit, row, detail, period)
+        return _national(standard, table, field, unit, row, detail, period, as_of=as_of)
     if _blank(row.get(field)):
         raise ValueError("请填写有据可核的采用值。")
     if mode == "核算报告":
@@ -297,7 +320,7 @@ def _select(standard, table, field, unit, row, basis, period):
     }
 
 
-def resolve_annual_factor_inputs(standard, spec, header, tables):
+def resolve_annual_factor_inputs(standard, spec, header, tables, *, as_of):
     """Project source-aware raw cells onto the existing versioned formula input."""
     adopted_header = {field: header[field] for field, _, _ in spec["headers"] if field in header}
     adopted_header.update({key: header[key] for key in ("year", "enterprise_name", "scope_confirmed") if key in header})
@@ -308,6 +331,8 @@ def resolve_annual_factor_inputs(standard, spec, header, tables):
         period = AccountingPeriod(PeriodType.ANNUAL, date(year, 1, 1), date(year, 12, 31))
     except ValueError:
         raise ValueError("请填写四位公历核算年度。") from None
+    qualified_zero_rows, market_purchase = qualified_zero_inputs(standard, tables)
+    validate_power_scope(standard, tables, market_purchase=market_purchase)
 
     def adopt(table, index, location, fields, original, row):
         for (edition, table_key, field), (fixed, clause) in FIXED_FIELDS.items():
@@ -325,6 +350,19 @@ def resolve_annual_factor_inputs(standard, spec, header, tables):
         for field, label, unit in columns:
             if not _applies(standard, table, field, row):
                 continue
+            if field == "factor" and (qualified := qualified_zero_rows.get((table, index))):
+                scope, proof, clause = qualified
+                row[field] = "0"
+                if "power_category" in {key for key, _, _ in fields} and not row.get("power_category"):
+                    row["power_category"] = (DIRECT_NONFOSSIL_POWER if scope != MARKET_POWER else
+                                             "符合条件的市场化非化石购电" if standard == "gbt_32151_51_2025"
+                                             else "已执行结算的市场化非化石电")
+                evidence.append({
+                    "key": field, "label": f"{location} · {label}", "unit": unit, "value": "0",
+                    "selection_method": "STANDARD_REQUIRED", "source": scope, "location": clause,
+                    "factor_evidence": proof, "role": f"{table}.{field}", "row_number": index,
+                })
+                continue
             if _is_prescribed_zero(standard, table, field, row):
                 if _blank(row.get(field)):
                     row[field] = "0"
@@ -340,9 +378,12 @@ def resolve_annual_factor_inputs(standard, spec, header, tables):
                 basis = original.get("factor_source")
             elif not basis and (len(columns) == 1 or table in REPORT_TOTAL_TABLES):
                 basis = original.get("source_note")
-            selector_row = row | {"factor_region": original.get("factor_region")}
+            selector_row = row | {"factor_region": original.get("factor_region"),
+                                  SCOPE_COLUMN[0]: original.get(SCOPE_COLUMN[0]),
+                                  SUPPLY_PROOF_COLUMN[0]: original.get(SUPPLY_PROOF_COLUMN[0]),
+                                  FALLBACK_PROOF_COLUMN[0]: original.get(FALLBACK_PROOF_COLUMN[0])}
             try:
-                snapshot = _select(standard, table, field, unit, selector_row, basis, period)
+                snapshot = _select(standard, table, field, unit, selector_row, basis, period, as_of=as_of)
             except ValueError as exc:
                 raise ValueError(f"{location}的{label}。{exc}") from exc
             row[field] = selector_row[field]
