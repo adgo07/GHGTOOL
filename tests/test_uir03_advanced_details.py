@@ -51,6 +51,9 @@ class UIR03AdvancedDetailsTests(unittest.TestCase):
         cls.temp_directory.cleanup()
 
     def setUp(self) -> None:
+        from tests.carbon_national_fixture import POWER_SCOPES, PROCESS_SCOPES, patch_carbon_factors
+
+        self.enterContext(patch_carbon_factors(POWER_SCOPES[0], PROCESS_SCOPES[0]))
         self.window = create_main_window(
             AppConfig(catalog_database=self.catalog_path),
             catalog_service=self.catalog_service,

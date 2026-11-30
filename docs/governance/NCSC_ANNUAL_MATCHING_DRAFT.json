@@ -2,7 +2,7 @@
   "status": "DRAFT_MATCHING_MATRIX",
   "scope": "51 个年度行业版次。仅列软件的候选取值位置，尚未证明某官网条目能采用。",
   "edition_count": 51,
-  "role_count": 625,
+  "role_count": 631,
   "editions": [
     {
       "standard_id": "gbt_32151_1_2015",
@@ -3666,11 +3666,28 @@
           "region_input": "factor_region"
         },
         {
+          "role": "power_metered.factor",
+          "table_label": "电力 · 计量",
+          "field_label": "该项适用的排放因子",
+          "subject_id": "electricity",
+          "direction": "export",
+          "unit": "tCO₂/MWh",
+          "region_input": "factor_region"
+        },
+        {
           "role": "heat_metered.factor",
           "table_label": "热力 · 计量热量",
           "field_label": "该项适用的排放因子",
           "subject_id": "heat",
           "direction": "purchase",
+          "unit": "tCO₂/GJ"
+        },
+        {
+          "role": "heat_metered.factor",
+          "table_label": "热力 · 计量热量",
+          "field_label": "该项适用的排放因子",
+          "subject_id": "heat",
+          "direction": "export",
           "unit": "tCO₂/GJ"
         },
         {
@@ -3682,11 +3699,27 @@
           "unit": "tCO₂/GJ"
         },
         {
+          "role": "heat_hot_water.factor",
+          "table_label": "热力 · 热水质量折热量（20 ℃ 基准）",
+          "field_label": "该项适用的排放因子",
+          "subject_id": "heat",
+          "direction": "export",
+          "unit": "tCO₂/GJ"
+        },
+        {
           "role": "heat_steam_known.factor",
           "table_label": "热力 · 已知蒸汽焓折热量",
           "field_label": "该项适用的排放因子",
           "subject_id": "heat",
           "direction": "purchase",
+          "unit": "tCO₂/GJ"
+        },
+        {
+          "role": "heat_steam_known.factor",
+          "table_label": "热力 · 已知蒸汽焓折热量",
+          "field_label": "该项适用的排放因子",
+          "subject_id": "heat",
+          "direction": "export",
           "unit": "tCO₂/GJ"
         },
         {
@@ -3698,11 +3731,27 @@
           "unit": "tCO₂/GJ"
         },
         {
+          "role": "heat_steam_saturated.factor",
+          "table_label": "热力 · 干饱和蒸汽折热量（IF97）",
+          "field_label": "该项适用的排放因子",
+          "subject_id": "heat",
+          "direction": "export",
+          "unit": "tCO₂/GJ"
+        },
+        {
           "role": "heat_steam_superheated.factor",
           "table_label": "热力 · 过热蒸汽折热量（IF97）",
           "field_label": "该项适用的排放因子",
           "subject_id": "heat",
           "direction": "purchase",
+          "unit": "tCO₂/GJ"
+        },
+        {
+          "role": "heat_steam_superheated.factor",
+          "table_label": "热力 · 过热蒸汽折热量（IF97）",
+          "field_label": "该项适用的排放因子",
+          "subject_id": "heat",
+          "direction": "export",
           "unit": "tCO₂/GJ"
         }
       ]

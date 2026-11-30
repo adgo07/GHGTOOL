@@ -54,11 +54,14 @@ class UIR04FinalizationTests(unittest.TestCase):
         cls.temp_directory.cleanup()
 
     def setUp(self) -> None:
+        from tests.carbon_national_fixture import POWER_SCOPES, patch_carbon_factors
+
         # The scale cases create isolated child processes. A parent accounting
         # window supplies no assertion and only repeats expensive Qt setup.
         self.window = None
         if self._testMethodName == "test_common_windows_scale_factors_keep_controls_visible":
             return
+        self.enterContext(patch_carbon_factors(POWER_SCOPES[0]))
         self.window = create_main_window(
             AppConfig(catalog_database=self.catalog_path),
             catalog_service=self.catalog_service,
@@ -242,6 +245,8 @@ class UIR04FinalizationTests(unittest.TestCase):
         fuel.activity.setText("10")
         fuel.carbon_basis.setCurrentIndex(fuel.carbon_basis.findData("DIRECT"))
         fuel.carbon_direct.setText("0.2")
+        fuel.oxidation_source.setCurrentIndex(fuel.oxidation_source.findData("MEASURED"))
+        fuel.oxidation.setText("98.1")
         fuel.source_reference.setText("燃料检测报告-1")
         self._involve(I01)
         row = self.page._energy_family_rows["electricity"][0]

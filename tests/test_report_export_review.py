@@ -24,7 +24,7 @@ from PySide6.QtWidgets import QApplication, QDialog, QFormLayout, QLineEdit, QWi
 
 from packages.application.catalog_queries import CatalogQueryService
 from packages.application.carbon_accounting import CarbonAccountingUseCase
-from packages.application.enterprise_accounting import EnterpriseInput
+from packages.application.enterprise_accounting import EnterpriseInput, industry_module
 from packages.application.reporting import build_saved_record_report
 from packages.application.standard_registry import StandardRuntime
 from packages.core.models import AccountingPeriod, PeriodType
@@ -32,6 +32,7 @@ from packages.infrastructure.reporting import render_report_docx
 from packages.persistence import SQLiteRecordRepository
 from packages.standards.carbon_material import CarbonMaterialCalculator, CarbonMaterialInput, CarbonReportingData
 from packages.ui import report_export
+from tests.annual_source_fixture import isolated_source_bindings, reviewed_test_input
 from tests.test_remaining_annual_boundaries import boundary_example, required_boundary_data
 
 
@@ -70,7 +71,12 @@ class ReportExportReviewTests(unittest.TestCase):
         else:
             header, tables = {"year": 2026, "nitric_activity": "否"}, {}
         header.update(enterprise_name=name, scope_confirmed=True, **header_overrides)
-        return repository, formal.calculate(EnterpriseInput.make(standard, "review.input", header, tables))
+        case, bindings = reviewed_test_input(
+            standard, {"header": header, "tables": tables}, industry_module(standard).FORM_SPEC,
+        )
+        with isolated_source_bindings(bindings):
+            outcome = formal.calculate(EnterpriseInput.make(standard, "review.input", case["header"], case["tables"]))
+        return repository, outcome
 
     def carbon(self):
         proof = json.loads((CARBON_FIXTURE / "proof.json").read_text(encoding="utf-8"))

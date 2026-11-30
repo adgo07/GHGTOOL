@@ -6,7 +6,7 @@ from importlib.resources import files
 import json
 from pathlib import Path
 
-from packages.application.enterprise_accounting import EnterpriseCalculator, EnterpriseInput, INDUSTRIES
+from packages.application.enterprise_accounting import EnterpriseCalculator, EnterpriseInput, INDUSTRIES, industry_module
 from packages.application.formal_accounting import FormalAccountingUseCase
 from packages.persistence import InMemoryRecordRepository
 
@@ -15,14 +15,18 @@ ASSETS = ("grid_2015_parameters.json", "energy_gwp_parameters.json", "regional_g
           "national_default_factors.json")
 
 
-def _fixture_input(case, review):
+def _fixture_input(standard, case, review):
     """Attach the external probe's declared evidence without supplying any library factor."""
     case = deepcopy(case)
     locations = {"header": [case["header"]], **case["tables"]}
+    spec = industry_module(standard).FORM_SPEC
+    source_tables = {"header": ("企业信息", spec["headers"]), **spec["tables"]}
     for table, row, field, mode in review["sources"]:
-        evidence = f"合成成品核验 {table} 第 {row} 行 {field}"
+        title, fields = source_tables[table]
+        label = next(label for key, label, _ in fields if key == field)
+        evidence = f"合成演示资料 · {title}第 {row} 行（{label}）"
         if mode == "核算报告":
-            evidence += f"｜{table} 第 {row} 行｜合成核算底表及方法"
+            evidence += f"｜{title}第 {row} 行｜合成核算底表及方法"
         locations[table][row - 1][field + "_factor_basis"] = f"{mode}：{evidence}"
     if "fixed_input" in review:
         table, row, field, amount = review["fixed_input"]
@@ -63,7 +67,7 @@ def verify_industries(case_directory: Path) -> dict:
     results = {}
     for sid, case in sorted(groups.items()):
         review = reviews[sid]
-        case = _fixture_input(case, review)
+        case = _fixture_input(sid, case, review)
         value = EnterpriseInput.make(sid, "probe.annual", case["header"], case["tables"])
         records = InMemoryRecordRepository()
         formal = FormalAccountingUseCase(EnterpriseCalculator(sid), records)

@@ -1,5 +1,6 @@
 """Explicit name confirmation, reset, typed drafts and source presentation."""
 import gc, os, tempfile, unittest
+from decimal import Decimal
 from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import QCoreApplication, QEvent, Qt
@@ -9,6 +10,7 @@ from packages.application.catalog_queries import CatalogQueryService
 from packages.persistence import build_catalog_database, SQLiteCatalogRepository, InMemoryRecordRepository
 from packages.ui.carbon_material_page import CarbonMaterialAccountingPage
 from packages.standards.carbon_material import FuelType, FuelPath
+from tests.carbon_national_fixture import GAS_SCOPES, POWER_SCOPES, PROJECT_SCOPES, patch_carbon_factors
 
 class FuelConfirmationTests(unittest.TestCase):
     @classmethod
@@ -20,6 +22,7 @@ class FuelConfirmationTests(unittest.TestCase):
     def tearDownClass(cls):
         gc.collect(); cls.temp.cleanup()
     def setUp(self):
+        self.enterContext(patch_carbon_factors(*GAS_SCOPES, *PROJECT_SCOPES[2:4], *POWER_SCOPES))
         self.page=CarbonMaterialAccountingPage(catalog_service=self.catalog,record_repository=InMemoryRecordRepository())
         self.row=self.page._fuel_rows[0]
     def tearDown(self):
@@ -53,7 +56,7 @@ class FuelConfirmationTests(unittest.TestCase):
         row.carbon_source.setCurrentIndex(row.carbon_source.findData("MEASURED"))
         self.assertEqual(row.carbon.text(), "0.01234567890123456789")
         row.carbon_source.setCurrentIndex(row.carbon_source.findData("STANDARD_DEFAULT"))
-        self.assertEqual(row.carbon.text(), "0.0153")
+        self.assertEqual(Decimal(row.carbon.text()), Decimal("0.0138"))
         # JSON project presentation-state round trip keeps non-current drafts.
         import json
         state = json.loads(json.dumps(self.page._capture_form_state()))
@@ -205,7 +208,7 @@ class FuelConfirmationTests(unittest.TestCase):
         self.assertEqual(option.table_number,"表1")
         queries=self.page._uat03_parameter_queries
         original=queries.electricity_catalog_options
-        with patch.object(queries,"electricity_catalog_options",side_effect=lambda *args: tuple(item for item in original(*args) if item.table_number!="表1")):
+        with patch.object(queries,"electricity_catalog_options",side_effect=lambda *args, **kwargs: tuple(item for item in original(*args, **kwargs) if item.table_number!="表1")):
             self.page._refresh_energy_factor_options(row)
             self.assertIsNone(row.factor_selector.currentData())
             row.amount.setText("1")

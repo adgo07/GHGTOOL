@@ -194,3 +194,32 @@ class NationalAnnualFactors(TestCase):
                 })
                 self.assertTrue(reviewed.successful, reviewed.problems)
                 self.assertEqual(reviewed.result.total_amount, Decimal(total))
+
+    def test_transport_combined_tables_resolve_the_actual_utility_direction(self):
+        edition = "gbt_32151_27_2024"
+        header = HEADER | {
+            "transport_modes": "道路货运",
+            "has_other_standard_emissions": "否",
+            "absent_sources": "移动源燃料、固定源燃料、道路车辆尿素、购入热力、输出热力",
+        }
+        rows = [
+            {"activity_id": "合成购电", "direction": "购入", "energy": "10", "factor_region": "合成区域",
+             "factor_factor_basis": "国家库"},
+            {"activity_id": "合成售电", "direction": "输出", "energy": "4", "factor_region": "合成区域",
+             "factor_factor_basis": "国家库"},
+        ]
+
+        def supply_factor(*args, **scope):
+            value = Decimal("0.5") if scope["direction"] == "purchase" else Decimal("0.3")
+            return NationalDefaultFactor(
+                "test.power", "factor.test.power", value, "tCO₂/MWh", value, "tCO₂/MWh",
+                "source.test", "test.version", "https://example.com/test", "合成测试数据", 2026,
+                date(2026, 1, 1), date(2026, 12, 31), "合成测试条件", "合成适用性依据",
+            )
+
+        value = EnterpriseInput.make(edition, "test.transport", header, {"power_metered": rows})
+        with patch("packages.standards.industry_factor_policy.resolve_national_default", side_effect=supply_factor) as select:
+            result = EnterpriseCalculator(edition).calculate(value)
+        self.assertTrue(result.successful, result.problems)
+        self.assertEqual(result.result.total_amount, Decimal("3.8"))
+        self.assertEqual([call.kwargs["direction"] for call in select.call_args_list], ["purchase", "export"])

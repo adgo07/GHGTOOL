@@ -727,7 +727,7 @@ class AppendixBWorkbookImporter:
                             carbon_parameter = None
                         elif default_carbon is None:
                             errors.append(ImportMessage(
-                                "EXB01_CATALOG_FCH_UNRESOLVED", "当前期间Resolver没有可用的目录FCh缺省值。",
+                                "EXB01_CATALOG_FCH_UNRESOLVED", "本期没有适用于该燃料的已核验国家因子库单位热值含碳量。",
                                 adopted_cell, "单位热值含碳量",
                             ))
                             carbon_parameter = None
@@ -740,7 +740,7 @@ class AppendixBWorkbookImporter:
                             carbon_parameter = None
                         else:
                             carbon_parameter = self._parameter_value(
-                                default_carbon, "采用当前期间Resolver核验的附录C.1单位热值含碳量。"
+                                default_carbon, "采用本期适用的已核验国家因子库单位热值含碳量。"
                             )
                     elif fch_source_label in {"计算值", "实测值"}:
                         if _has_value(sheet[f"{column('G')}{row}"]):
@@ -778,13 +778,13 @@ class AppendixBWorkbookImporter:
                             errors.append(ImportMessage("EXB01_FCH_SOURCE_VALUE_CONFLICT", "选择缺省值时请清空L列填写值。", alternate_cell, "单位热值含碳量"))
                             carbon_parameter = None
                         elif default_carbon is None:
-                            errors.append(ImportMessage("EXB01_CATALOG_FCH_UNRESOLVED", "当前期间 Resolver 没有可用的单位热值含碳量缺省值。", adopted_cell, "单位热值含碳量"))
+                            errors.append(ImportMessage("EXB01_CATALOG_FCH_UNRESOLVED", "本期没有适用于该燃料的已核验国家因子库单位热值含碳量。", adopted_cell, "单位热值含碳量"))
                             carbon_parameter = None
                         elif carbon_value is not None and carbon_value != _factor_value(default_carbon):
                             errors.append(ImportMessage("EXB01_DEFAULT_PARAMETER_MISMATCH", "选择缺省值时，H列必须留空或与当前期间 Resolver 核验值完全一致。", adopted_cell, "单位热值含碳量"))
                             carbon_parameter = None
                         else:
-                            carbon_parameter = self._parameter_value(default_carbon, "采用当前期间 Resolver 核验的单位热值含碳量。")
+                            carbon_parameter = self._parameter_value(default_carbon, "采用本期适用的已核验国家因子库单位热值含碳量。")
                     elif fch_source_label in {"计算值", "实测值"}:
                         if _has_value(sheet[f"{column('G')}{row}"]):
                             errors.append(ImportMessage("EXB01_FCH_SOURCE_VALUE_CONFLICT", "选择计算值或实测值时请清空H列，并在L列填写FCh。", adopted_cell, "单位热值含碳量"))
@@ -815,7 +815,7 @@ class AppendixBWorkbookImporter:
                     carbon_parameter = None
                 else:
                     carbon_parameter = self._parameter_value(
-                        default_carbon, "采用当前期间Resolver核验的附录C.1单位热值含碳量。"
+                        default_carbon, "采用本期适用的已核验国家因子库单位热值含碳量。"
                     ) if default_carbon else None
             else:
                 continue

@@ -9,6 +9,7 @@ from decimal import Decimal
 from PySide6.QtWidgets import QApplication
 from openpyxl import load_workbook
 from tests import test_b_material_draft_scope as draft_helpers
+from tests.carbon_national_fixture import PROCESS_SCOPES, patch_carbon_factors
 from packages.excel.templates import ExcelTemplateService,APPROVED_TEMPLATE_V6_RESOURCE,APPROVED_TEMPLATE_V6_SHA256
 from packages.ui.view_models import AppRoute
 from packages.standards.carbon_material_normalization import MaterialDataSource as Source
@@ -42,7 +43,7 @@ class MaterialSourceReviewTests(unittest.TestCase):
     self.assertEqual(sources,['"实测值,计算值"'])
   finally:w.close()
  def test_actual_import_calculated_missing_data_and_scoped_old_alias(self):
-  with self.page() as (gui,projects,root,shell,records):
+  with patch_carbon_factors(PROCESS_SCOPES[0]), self.page() as (gui,projects,root,shell,records):
    row=gui._process_rows['calcination'][0]['materials'][0];combo=row['fixed_carbon_source']
    self.assertEqual(combo.itemText(combo.findData(Source.CHEMICAL_CALCULATION)),'计算值')
    gui.period_year.setValue(2025);page=shell.pages[AppRoute.EXCEL_IMPORT]

@@ -11,13 +11,18 @@ from unittest.mock import patch
 from packages.application.carbon_accounting import CarbonAccountingUseCase
 from packages.persistence import SQLiteRecordRepository
 from packages.standards.carbon_material import CarbonMaterialCalculator, FuelPath, InputValue
-from tests.rs04_fixture_helper import ASSET, G01, canonical, fill_gui, workbook
+from tests.carbon_national_fixture import PROCESS_SCOPES, patch_carbon_factors
+from tests.rs04_fixture_helper import ASSET, G01, canonical
 from tests.test_g06_carbon_material import _input, _resolver, _custom_fuel, _external_heat, _explicit_factor
 
 
 class RS04GoldenTests(unittest.TestCase):
     def check_totals(self, result):
-        expected=G01['expected']
+        # With the synthetic K values, CH4 is 0.5×0.272, 3×0.268, and 1×0.286 t.
+        expected=G01['expected'] | {
+            'calcination':'22.374', 'baking':'13.211', 'graphitization':'11.7865',
+            'direct':'93.9181656', 'total':'143.7445656',
+        }
         lines={line.line_id:line.amount for line in result.lines}
         for suffix,key in [('DIRECT','direct'),('INDIRECT','indirect'),('TOTAL','total')]:
             self.assertEqual(lines[f'CAR-FLD-{suffix}-RESULT'],D(expected[key]))
@@ -39,17 +44,28 @@ class RS04GoldenTests(unittest.TestCase):
         from tests.rs04_fixture_helper import ROOT
         from packages.standards.carbon_material import ALGORITHM_VERSION
         calculator=CarbonMaterialCalculator(parameter_resolver=_resolver())
-        self.assertEqual(ALGORITHM_VERSION,ASSET['calculator_version'])
+        historical=canonical()
+        updated=replace(
+            historical, calcination=None, baking=None, graphitization=None,
+            calcinations=(replace(historical.calcination,k1=None),),
+            bakings=(replace(historical.baking,k2=None),),
+            graphitizations=(replace(historical.graphitization,k3=None),),
+        )
+        self.assertNotEqual(ALGORITHM_VERSION,ASSET['calculator_version'])
         self.assertEqual(calculator.numeric_profile_id,ASSET['numeric_profile'])
         identity=ASSET['mapping_identity']
         mapping=(ROOT/identity['path']).read_bytes().replace(b'\r\n',b'\n')
         self.assertEqual(hashlib.sha256(mapping).hexdigest(),identity['sha256_normalized_lf'])
-        with tempfile.TemporaryDirectory() as directory:
+        with tempfile.TemporaryDirectory() as directory, patch_carbon_factors(*PROCESS_SCOPES):
             records=SQLiteRecordRepository(Path(directory)/'records.sqlite')
+            use_case=CarbonAccountingUseCase(calculator,records)
+            outdated=use_case.calculate(historical)
+            self.assertTrue(outdated.blocked,outdated.problems)
+            self.assertEqual(records.list_all(),())
             for ambient in (6,17,60):
                 with localcontext() as context:
                     context.prec=ambient;context.rounding=ROUND_DOWN
-                    result=CarbonAccountingUseCase(calculator,records).calculate(canonical())
+                    result=use_case.calculate(updated)
                 self.assertTrue(result.successful,result.problems)
                 self.assertEqual(result.record.status.value,G01['expected_status'])
                 self.check_totals(result.record.calculation_result)
@@ -65,13 +81,17 @@ class RS04GoldenTests(unittest.TestCase):
         from tests.test_b_material_chain import MaterialChainTests
         from tests.test_b_material_normalization import rows,line,Role
         fixture=MaterialChainTests()
-        calculator=CarbonMaterialCalculator()
         inputs=(fixture.payload(),fixture.payload(rows(carbon=('80','80','80'))),
                 fixture.payload((line('feed',Role.CALCINATION_FEED,'10','90','0'),line('cc',Role.CALCINED_PRODUCT,'0'),line('ucc',Role.UNDERBURN_RECOVERED,'5','80'))))
-        for value,key in zip(inputs,('expected_distinct_roles','expected_equal_roles','expected_zero_cc')):
-            outcome=calculator.calculate(value)
-            self.assertTrue(outcome.successful,outcome.problems)
-            self.assertEqual(outcome.result.total_amount,D(ASSET['cases']['G02'][key]))
+        # The first two vectors have 9 t volatile matter. With the isolated 0.4
+        # factor, their methane contribution is 9×0.4×44/16 = 9.9 tCO₂.
+        expected=('228.0666666666666666666666666666666666667','163.9',ASSET['cases']['G02']['expected_zero_cc'])
+        with patch_carbon_factors(('process.k1','calcination','.4','ratio',None,None)):
+            calculator=CarbonMaterialCalculator(parameter_resolver=_resolver())
+            for value,total in zip(inputs,expected):
+                outcome=calculator.calculate(value)
+                self.assertTrue(outcome.successful,outcome.problems)
+                self.assertEqual(outcome.result.total_amount,D(total))
 
     def test_g03_batches_fixed_expected(self):
         value=canonical()

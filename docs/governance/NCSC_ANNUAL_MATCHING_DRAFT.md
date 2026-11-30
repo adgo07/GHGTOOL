@@ -19,6 +19,7 @@
 | `header.electricity_factor` | 无 | tCO₂e/MWh | `factor_region` | 2.2015 |
 | `main_bought_power.factor` | purchase | tCO₂/MWh | `factor_region` | 19.2024 |
 | `power_in.factor` | purchase | tCO₂/MWh | `factor_region` | 10.2023、11.2026、15.2023、16.2023、29.2024、30.2024、31.2024、32.2024、33.2025、35.2025、36.2024、37.2024、38.2024、39.2025、40.2025、42.2024、43.2024、44.2024、45.2024、46.2024、47.2024、48.2026、49.2026、50.2025、51.2025、52.2025、54.2025 |
+| `power_metered.factor` | export | tCO₂/MWh | `factor_region` | 27.2024 |
 | `power_metered.factor` | purchase | tCO₂/MWh | `factor_region` | 27.2024 |
 | `power_out.factor` | export | tCO₂/MWh | `factor_region` | 10.2023、11.2026、15.2023、16.2023、29.2024、30.2024、31.2024、32.2024、33.2025、35.2025、36.2024、37.2024、38.2024、40.2025、42.2024、43.2024、44.2024、45.2024、47.2024、48.2026、49.2026、50.2025 |
 | `production_power.factor` | 无 | tCO₂/MWh | `factor_region` | 7.2023、8.2023 |

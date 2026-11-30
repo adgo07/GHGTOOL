@@ -16,6 +16,10 @@ GRID = "gbt_32151_2_2015"
 COAL = "gbt_32151_11_2026"
 PHOSPHATE = "gbt_32151_45_2024"
 ELECTRIC_UNITS = {"tCO₂/MWh", "tCO₂e/MWh"}
+DIRECTIONAL_UTILITY_TABLES = {
+    "water_steam", "power_metered", "heat_metered", "heat_hot_water", "heat_steam_known",
+    "heat_steam_saturated", "heat_steam_superheated",
+}
 FACTOR_BASIS_SUFFIX = "_factor_basis"
 FACTOR_BASIS_HELP = (
     "国家库条目填写“国家库”。非电热因子还需填写“国家库：条目适用对象”。"
@@ -194,7 +198,7 @@ def _is_heat_table(table):
 
 
 def _direction(table, row):
-    if table == "water_steam":
+    if table in DIRECTIONAL_UTILITY_TABLES:
         return {"购入": "purchase", "输出": "export"}.get(row.get("direction"))
     if table.startswith(("sold_", "exported_")) or table.endswith("_out"):
         return "export"
@@ -214,8 +218,8 @@ def _national(standard, table, field, unit, row, detail, period):
     elif _is_heat_table(table):
         subject = "heat"
         direction = _direction(table, row)
-        if direction is None:
-            raise ValueError("请先选择供热活动方向。")
+    if table in DIRECTIONAL_UTILITY_TABLES and direction is None:
+        raise ValueError("请先选择电热活动方向。")
     factor = resolve_national_default(
         standard, f"{table}.{field}", subject, period, region=region, direction=direction,
         verification_id=detail if subject != detail and detail else None,

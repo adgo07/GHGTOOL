@@ -17,6 +17,7 @@ from packages.persistence import SQLiteRecordRepository, build_catalog_database
 from packages.reference_data import DEFAULT_SOURCE_PATH
 from packages.ui.view_models import AppRoute
 from packages.standards.carbon_material_normalization import MaterialRole
+from tests.carbon_national_fixture import POWER_SCOPES, PROCESS_SCOPES, patch_carbon_factors
 
 
 class UAT03FormalWorkflowTests(unittest.TestCase):
@@ -25,6 +26,7 @@ class UAT03FormalWorkflowTests(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
 
     def setUp(self):
+        self.enterContext(patch_carbon_factors(POWER_SCOPES[0], PROCESS_SCOPES[0]))
         self.directory = tempfile.TemporaryDirectory()
         root = Path(self.directory.name)
         catalog = build_catalog_database(DEFAULT_SOURCE_PATH, root / "catalog.sqlite")

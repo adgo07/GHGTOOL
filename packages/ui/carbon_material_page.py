@@ -6964,7 +6964,7 @@ class CarbonMaterialAccountingPage(BasePage):
         if prefix == "heat" and not first:
             measured_name = f"heatMeasuredFactor_{line_id}"
         measured.setObjectName(measured_name)
-        measured.setPlaceholderText("例如：0.11")
+        measured.setPlaceholderText("填写该热力来源的实测因子")
         factor_source = QLineEdit(container)
         factor_source_name = (
             "heatFactorSourceReferenceInput" if prefix == "heat" and first else
@@ -8493,7 +8493,7 @@ class CarbonMaterialAccountingPage(BasePage):
             if factor_mode is HeatFactorMode.MEASURED:
                 measured = row.measured_heat_factor.text().strip()
                 if not measured:
-                    raise DomainValidationError("请填写本条热力来源的实测排放因子，或选择标准缺省因子。")
+                    raise DomainValidationError("请填写本条热力来源的实测排放因子，或选择适用的国家因子库缺省值。")
                 factor = ParameterValue(
                     "heat_emission_factor_measured",
                     measured,
@@ -8865,11 +8865,7 @@ class CarbonMaterialAccountingPage(BasePage):
         if code == "CAR-VAL-FACTOR-SOURCE" and getattr(getattr(problem, "level", None), "value", "") == "WARNING":
             return "企业参数来源说明未提供；本次仍按已录入的数值计算，建议补充资料以便追溯。"
         if code == "CAR-VAL-HEAT-FACTOR-DEFAULT":
-            factor = self._canonical_default_factor("heat_emission_factor_default")
-            if factor is not None:
-                value = self.calculator.policy.format_for_display(factor.value, 2)
-                return f"当前无法读取热力参数服务；标准缺省值 {value} tCO₂/GJ 暂不可供本次计算使用，请检查参数服务后重试。"
-            return "当前无法取得适用的热力标准缺省值，请检查核算期间和标准参数目录，或提供有依据的实测因子。"
+            return "当前无法读取适用的国家因子库热力缺省值，请核对核算期间，或提供有依据的实测因子。"
         if code == "CAR-VAL-STEAM-STATE":
             message = str(getattr(problem,"message",""))
             if "版本" in message or "实现不可用" in message:
