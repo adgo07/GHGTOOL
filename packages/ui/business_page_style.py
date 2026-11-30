@@ -1,14 +1,15 @@
 """Opt-in, presentation-only styles for the reference/import/record/settings pages.
 
 Not an application theme. Styles are applied once; table reflow stays local.
-No business state, timers, assets, dependencies, locale, or business policy.
+No business state, assets, dependencies, locale, or business policy.
 """
 from __future__ import annotations
-from PySide6.QtCore import Qt, QPoint, QPointF, QRectF
-from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QTimer, Qt
+from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import (QApplication, QCheckBox, QFrame, QLabel, QStyle, QStyleOptionButton, QStyledItemDelegate,
     QStyleOptionViewItem, QTableWidget, QVBoxLayout, QWidget, QToolButton, QMenu, QWidgetAction, QPushButton)
-from .design_tokens import BORDER, CARD_BACKGROUND, PRIMARY_BRAND, PRIMARY_TEXT, SECONDARY_TEXT, SURFACE_MUTED
+from .design_tokens import (BORDER, CARD_BACKGROUND, PRIMARY_BRAND, PRIMARY_TEXT, SECONDARY_TEXT, SURFACE_MUTED,
+    TABLE_CELL_HORIZONTAL_PADDING, TABLE_CELL_VERTICAL_PADDING)
 
 
 class _CellWidgetDelegate(QStyledItemDelegate):
@@ -24,25 +25,33 @@ class _CellWidgetDelegate(QStyledItemDelegate):
 
 
 class ReadableTable(QTableWidget):
-    """Reflow wrapped rows when their actual column widths change, without timers."""
-    def __init__(self, parent=None, *, row_padding=0):
+    """Reflow wrapped rows after the header settles on actual column widths."""
+    def __init__(self, parent=None, *, row_padding=0, wrapped_text_column=None):
         super().__init__(parent)
         self._row_padding = row_padding
+        self._wrapped_text_column = wrapped_text_column
         self._fitting_rows = False
+        self._pending_row_fit = QTimer(self)
+        self._pending_row_fit.setSingleShot(True)
+        self._pending_row_fit.timeout.connect(self._fit_rows)
         self.verticalHeader().setMinimumSectionSize(44)
         self.verticalHeader().setDefaultSectionSize(48)
         self.setItemDelegate(_CellWidgetDelegate(self))
-        self.horizontalHeader().sectionResized.connect(
-            self._fit_rows, Qt.ConnectionType.QueuedConnection)
+        self.horizontalHeader().sectionResized.connect(self._schedule_row_fit)
+
+    def _schedule_row_fit(self, *_args):
+        if not self._pending_row_fit.isActive():
+            self._pending_row_fit.start(0)
 
     def resizeRowsToContents(self):
         self._fit_rows()
 
-    def _fit_rows(self, *_args):
+    def _fit_rows(self):
         if self._fitting_rows:
             return
         self._fitting_rows = True
         try:
+            self._pending_row_fit.stop()
             super().resizeRowsToContents()
             # Qt's wrapped-item hint can omit stylesheet paint insets.
             # Keep space for the last line instead of clipping at the grid edge.
@@ -50,17 +59,34 @@ class ReadableTable(QTableWidget):
                 # Stretch headers can settle during the native resize pass.
                 # Include the hint at the final width before adding paint space.
                 height = max(48, self.rowHeight(row), self.sizeHintForRow(row))
-                self.setRowHeight(row, height + self._row_padding)
+                self.setRowHeight(row, max(height + self._row_padding, self._wrapped_text_height(row)))
         finally:
             self._fitting_rows = False
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        self._fit_rows()
+        self._schedule_row_fit()
 
     def showEvent(self, event):
         super().showEvent(event)
         self._fit_rows()
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange):
+            self._schedule_row_fit()
+
+    def _wrapped_text_height(self, row):
+        column = self._wrapped_text_column
+        if column is None or not self.wordWrap() or self.isColumnHidden(column):
+            return 0
+        item = self.item(row, column)
+        if item is None:
+            return 0
+        width = max(1, self.columnWidth(column) - 2 * TABLE_CELL_HORIZONTAL_PADDING)
+        metrics = QFontMetrics(item.font().resolve(self.font()), self)
+        bounds = metrics.boundingRect(QRect(0, 0, width, 0), int(Qt.TextFlag.TextWordWrap), item.text())
+        return bounds.height() + 2 * TABLE_CELL_VERTICAL_PADDING + int(self.showGrid())
 
 
 def surface(title: str, parent: QWidget, name: str = "businessSurface") -> tuple[QFrame, QVBoxLayout]:

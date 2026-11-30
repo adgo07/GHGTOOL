@@ -969,7 +969,7 @@ class ParameterFactorLibraryPage(BasePage):
         self.search_results_splitter = QSplitter(Qt.Orientation.Vertical, self.search_results_panel)
         self.search_results_splitter.setObjectName("referenceLibraryResultsSplitter")
         self.search_results_splitter.setChildrenCollapsible(False)
-        self.search_result_table = ReadableTable(self.search_results_splitter, row_padding=12)
+        self.search_result_table = ReadableTable(self.search_results_splitter, row_padding=12, wrapped_text_column=0)
         _configure_table(
             self.search_result_table,
             ("参数名称", "数值", "单位", "类别"),
