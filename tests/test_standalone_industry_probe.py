@@ -68,12 +68,19 @@ class StandaloneIndustryProbeTests(unittest.TestCase):
 
         self.assertTrue(calculate("2025-01-09T23:59:59+08:00").blocked)
         self.assertEqual(calculate(as_of, year="2021").result.total_amount, Decimal("119.404"))
+        self.assertTrue(calculate("2026-02-28T23:59:59+08:00", year="2023").blocked)
+        release_2026 = "2026-03-01T00:00:00+08:00"
+        current = calculate(release_2026, year="2023")
+        self.assertTrue(current.successful, current.problems)
+        self.assertEqual(current.result.total_amount, Decimal("117.7720"))
+        self.assertEqual(calculate(release_2026).result.total_amount, Decimal("119.0280"))
         for change in (
             {"province": "宁夏", "factor_region": "东北"}, {"province": "四川", "factor_region": "西南"},
             {"province": "河南", "factor_region": "华中"}, {"province": "内蒙古"},
             {"year": "2024"}, {"electricity_factor": "0.25"},
             {"electricity_factor_factor_basis": "国家库：ncsc-2025-elec-2021-region-northwest"},
             {"electricity_factor_factor_basis": "国家库：ncsc-2025-elec-2022-national-average"},
+            {"electricity_factor_factor_basis": "国家库：ncsc-2025-elec-2022-province-ningxia"},
         ):
             with self.subTest(change=change):
                 self.assertTrue(calculate(as_of, **change).blocked)
