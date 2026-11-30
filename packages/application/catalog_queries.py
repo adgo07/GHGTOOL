@@ -15,8 +15,7 @@ import unicodedata
 from .standard_registry import StandardRegistry, default_standard_registry
 from packages.core.models import OfficialStatus, ParameterType, ReviewStatus, SourceType, ValueType
 from packages.core.parameter_resolution import OFFICIAL_ELECTRICITY_PARAMETER_IDS
-from packages.standards.carbon_material_national_defaults import PROCESS_DEFAULTS
-from packages.standards.national_default_factors import national_factor_reference_view
+from packages.standards.national_default_factors import CARBON_MATERIAL_PROCESS_DEFAULTS, national_factor_reference_view
 from packages.standards.catalog import (
     CatalogRepository,
     EmptyCatalogRepository,
@@ -98,7 +97,7 @@ def is_retired_default(parameter_id: str, value_type: ValueType) -> bool:
     if parameter_id in OFFICIAL_ELECTRICITY_PARAMETER_IDS:
         return value_type is ValueType.GOVERNMENT_PUBLISHED
     return value_type is ValueType.STANDARD_DEFAULT and (
-        parameter_id in {*PROCESS_DEFAULTS, "heat_emission_factor_default"}
+        parameter_id in CARBON_MATERIAL_PROCESS_DEFAULTS or parameter_id == "heat_emission_factor_default"
         or parameter_id.endswith(("_carbon_content", "_oxidation_rate"))
     )
 

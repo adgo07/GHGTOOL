@@ -5,15 +5,13 @@ from dataclasses import replace
 from packages.core.errors import IssueLevel, ValidationProblem
 from packages.core.models import ElectricityAttribute, ParameterType
 from packages.core.parameter_resolution import OFFICIAL_ELECTRICITY_PARAMETER_IDS, ParameterResolver, ReferenceBindingResolution
-from .national_default_factors import resolve_bound_national_factor, resolve_national_default
+from .national_default_factors import (
+    CARBON_MATERIAL_PROCESS_DEFAULTS as PROCESS_DEFAULTS,
+    resolve_bound_national_factor, resolve_national_default,
+)
 
 
 STANDARD_ID = "gbt_32151_34_2024"
-PROCESS_DEFAULTS = {
-    "car-par-k1": ("process.k1", "calcination"),
-    "car-par-k2": ("process.k2", "baking"),
-    "car-par-k3": ("process.k3", "graphitization"),
-}
 _FUEL_DEFAULTS = {
     ParameterType.CARBON_CONTENT_PER_HEAT: ("fuel.fch", "tC/GJ"),
     ParameterType.OXIDATION_RATE: ("fuel.oxidation", "ratio"),

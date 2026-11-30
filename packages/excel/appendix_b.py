@@ -1130,9 +1130,10 @@ class AppendixBWorkbookImporter:
             else:
                 self._warn_power_applicability(warnings, f"B.8!D{row}")
                 parameter = _user_parameter(
-                    factor_value, parameter_id, "tCO2/MWh", f"B.8!D{row}",
+                    factor_value, parameter_id, "tCO2/MWh",
+                    f"{factor_cell}（取值依据：{source_reference}）" if source_confirmed else factor_cell,
                     selection_reason=(
-                        (f"填报人已确认本行输出电力因子的其他来源。依据为{source_reference}" if source_confirmed
+                        ("填报人已确认本行输出电力因子的其他来源" if source_confirmed
                          else "附录B提供未核验来源的输出电力排放因子") + output_attribute_note + "。"
                     ),
                 )

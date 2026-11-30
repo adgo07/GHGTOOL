@@ -20,6 +20,11 @@ from packages.core.units import UnitError, UnitService
 
 
 ASSET_NAME = "national_default_factors.json"
+CARBON_MATERIAL_PROCESS_DEFAULTS = {
+    "car-par-k1": ("process.k1", "calcination"),
+    "car-par-k2": ("process.k2", "baking"),
+    "car-par-k3": ("process.k3", "graphitization"),
+}
 _TOKEN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}")
 _DECIMAL = re.compile(r"(?:\d+(?:\.\d*)?|\.\d+)(?:[Ee][+-]?\d+)?", re.ASCII)
 _PARAMETER_ID = "national.default.factor"
