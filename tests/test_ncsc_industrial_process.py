@@ -17,6 +17,8 @@ from packages.standards.industry_factor_policy import annual_factor_form
 
 
 CHEMICAL = "gbt_32151_10_2023"
+LIVESTOCK = "gbt_32151_22_2024"
+FOOD = "gbt_32151_25_2024"
 DATE = datetime(2026, 11, 30, tzinfo=timezone.utc)
 HEADER = {"year": "2026", "scope_confirmed": True, "nitric_activity": "否"}
 CARBONATE = {
@@ -29,6 +31,16 @@ ADIPIC = {
     "formation_factor_basis": "国家库", "removal_pct": "80",
     "removal_pct_factor_basis": "实测：验收情景检测报告 M-2", "use_pct": "50",
 }
+
+
+def sector_header(standard, table):
+    module = industry_module(standard)
+    active_source = table.split("__", 1)[0]
+    absent = "、".join(label for source, label in module.sources.items() if source != active_source)
+    result = {"year": "2026", "scope_confirmed": True, "has_other_standard_emissions": "否", "absent_sources": absent}
+    if standard == LIVESTOCK:
+        result["has_biogas_flare"] = "否"
+    return result
 
 
 class NationalIndustrialProcessTests(TestCase):
@@ -137,3 +149,76 @@ class NationalIndustrialProcessTests(TestCase):
         pre_release = datetime(2026, 2, 28, 15, 59, tzinfo=timezone.utc)
         self.assertTrue(self.calculate("carbonate", CARBONATE, calculated_at=pre_release).blocked)
         self.assertEqual(self.records.list_all(), ())
+
+    def test_livestock_uses_species_and_stage_for_both_stock_paths(self):
+        calculator = EnterpriseCalculator(LIVESTOCK)
+        row = {
+            "activity_id": "验收情景动物群组", "factor_factor_basis": "国家库", "animal_species": "奶牛",
+            "animal_stage": "当年生", "enteric_fallback_reason": "验收情景无测定结果且缺实际采食数据",
+        }
+        base = sector_header(LIVESTOCK, "enteric__annual_stock")
+        for table, quantity in (
+            ("enteric__annual_stock", {"stock": "10"}),
+            ("enteric__short_cycle", {"animals": "3650", "days": "1"}),
+        ):
+            with self.subTest(table=table):
+                canonical = EnterpriseInput.make(LIVESTOCK, "test.national-enteric", base, {table: [row | quantity]})
+                outcome = calculator.calculate(canonical, calculated_at=DATE)
+                self.assertTrue(outcome.successful, outcome.problems)
+                self.assertEqual(outcome.result.total_amount, Decimal("6.1101"))
+                adopted, = [item for item in json.loads(outcome.evidence.provenance_snapshot_json)["parameters"]
+                            if item.get("verification_id")]
+                self.assertEqual(adopted["subject"], "奶牛／当年生")
+                self.assertEqual(adopted["original_value"], "21.9")
+                self.assertEqual(adopted["original_unit"], "kgCH₄/(head·year)")
+        for change in ({"animal_stage": "未指定"}, {"enteric_fallback_reason": ""},
+                       {"factor_factor_basis": "国家库：猪／未指定"}):
+            canonical = EnterpriseInput.make(LIVESTOCK, "test.national-enteric", base,
+                                             {"enteric__annual_stock": [row | {"stock": "10"} | change]})
+            self.assertTrue(calculator.calculate(canonical, calculated_at=DATE).blocked)
+
+    def test_food_carbonate_uses_exact_approved_pure_species(self):
+        calculator = EnterpriseCalculator(FOOD)
+        base = sector_header(FOOD, "carbonates__carbonates")
+        row = {"activity_id": "验收情景碳酸盐", "carbonate_species": "CaCO3", "mass": "10",
+               "purity": "80", "factor_factor_basis": "国家库"}
+        def calculate(changes):
+            canonical = EnterpriseInput.make(FOOD, "test.national-food", base, {"carbonates__carbonates": [row | changes]})
+            return calculator.calculate(canonical, calculated_at=DATE)
+        outcome = calculate({})
+        self.assertTrue(outcome.successful, outcome.problems)
+        self.assertEqual(outcome.result.total_amount, Decimal("3.5200"))
+        lithium = calculate({"carbonate_species": "Li2CO3"})
+        self.assertTrue(lithium.successful, lithium.problems)
+        self.assertEqual(lithium.result.total_amount, Decimal("4.7600"))
+        self.assertTrue(calculate({"carbonate_species": "Li2CO3", "factor": "0.596"}).blocked)
+
+    def test_manure_uses_exact_province_group_and_n2o_source_only_for_direct(self):
+        calculator = EnterpriseCalculator(LIVESTOCK)
+        row = {"activity_id": "验收情景养殖地", "animal_species": "奶牛", "manure_region": "华东",
+               "manure_fallback_reason": "验收情景缺少本场管理分配数据", "stock": "10"}
+
+        def calculate(table, changes):
+            canonical = EnterpriseInput.make(
+                LIVESTOCK, "test.national-manure", sector_header(LIVESTOCK, table), {table: [row | changes]},
+            )
+            return calculator.calculate(canonical, calculated_at=DATE)
+
+        methane = {"factor_factor_basis": "国家库"}
+        outcome = calculate("manure_ch4__annual_stock", methane)
+        self.assertTrue(outcome.successful, outcome.problems)
+        self.assertEqual(outcome.result.total_amount, Decimal("2.32407"))
+        for invalid in ({"manure_region": "华南"}, {"animal_species": "水牛", "manure_region": "华北"},
+                        {"manure_fallback_reason": ""}):
+            self.assertTrue(calculate("manure_ch4__annual_stock", methane | invalid).blocked)
+        nitrous = {"direct_factor_basis": "国家库", "indirect": "0.100",
+                   "indirect_factor_basis": "计算：式（13）｜验收情景对应粪便管理资料"}
+        outcome = calculate("manure_n2o__annual_stock", nitrous)
+        self.assertTrue(outcome.successful, outcome.problems)
+        self.assertEqual(outcome.result.total_amount, Decimal("5.91045"))
+        entries = json.loads(outcome.evidence.provenance_snapshot_json)["parameters"]
+        factor, = [entry for entry in entries if entry.get("verification_id")]
+        self.assertEqual((factor["role"], factor["region"], factor["original_value"]),
+                         ("manure_n2o__annual_stock.direct", "华东", "2.065"))
+        reused = {"indirect_factor_basis": f"国家库：{factor['verification_id']}", "indirect": "2.065"}
+        self.assertTrue(calculate("manure_n2o__annual_stock", nitrous | reused).blocked)

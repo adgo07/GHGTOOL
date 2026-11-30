@@ -23,6 +23,24 @@ COAL = "gbt_32151_11_2026"
 PHOSPHATE = "gbt_32151_45_2024"
 CHEMICAL = "gbt_32151_10_2023"
 CHEMICAL_PROCESS_ROLES = {("carbonate", "factor"), ("adipic_n2o", "formation")}
+LIVESTOCK = "gbt_32151_22_2024"
+FOOD = "gbt_32151_25_2024"
+ENTERIC_TABLES = ("enteric__annual_stock", "enteric__short_cycle")
+MANURE_CH4_TABLES = ("manure_ch4__annual_stock", "manure_ch4__short_cycle")
+MANURE_N2O_TABLES = ("manure_n2o__annual_stock", "manure_n2o__short_cycle")
+MANURE_TABLES = (*MANURE_CH4_TABLES, *MANURE_N2O_TABLES)
+FOOD_CARBONATES = "carbonates__carbonates"
+ENTERIC_CONTEXT = (
+    ("animal_species", "采用国家库时的实际畜种", ""),
+    ("animal_stage", "采用国家库时的实际饲养阶段", ""),
+    ("enteric_fallback_reason", "无法直接测定及按实际饲料计算的说明", ""),
+)
+MANURE_CONTEXT = (
+    ("animal_species", "采用国家库时的实际畜种", ""),
+    ("manure_region", "采用国家库时的养殖地所属地区", ""),
+    ("manure_fallback_reason", "无法按本场粪便管理参数计算的说明", ""),
+)
+FOOD_CARBONATE_CONTEXT = (("carbonate_species", "采用国家库时的实际碳酸盐组分", ""),)
 ALTERNATIVE_FUEL_HEAT = "alternative_fuel_heat"
 ELECTRIC_UNITS = {"tCO₂/MWh", "tCO₂e/MWh"}
 DIRECTIONAL_UTILITY_TABLES = {
@@ -128,6 +146,16 @@ def _source_field(field, label):
     return field + FACTOR_BASIS_SUFFIX, label + "的取值依据", ""
 
 
+def _selection_columns(standard, table):
+    if standard == LIVESTOCK and table in ENTERIC_TABLES:
+        return ENTERIC_CONTEXT
+    if standard == LIVESTOCK and table in MANURE_TABLES:
+        return MANURE_CONTEXT
+    if standard == FOOD and table == FOOD_CARBONATES:
+        return FOOD_CARBONATE_CONTEXT
+    return ()
+
+
 def _form_fields(standard, table, fields):
     columns = factor_columns(standard, table, fields)
     existing = {field for field, _, _ in fields}
@@ -135,19 +163,31 @@ def _form_fields(standard, table, fields):
     additions = tuple(field for field in source_fields if field[0] not in existing)
     if any(unit in ELECTRIC_UNITS for _, _, unit in columns) and not {"region", "factor_region"} & existing:
         additions += (("factor_region", "电力因子适用地域（按发布范围填写）", ""),)
-    return (*fields, *additions, *scope_form_fields(standard, table))
+    return (*fields, *additions, *scope_form_fields(standard, table), *_selection_columns(standard, table))
 
 
 def annual_factor_form(standard, spec):
     """Keep the publisher's form intact and add evidence fields for the shared adapters."""
+    optional = dict(spec.get("legacy_optional_table_columns", {}))
+    choices = dict(spec.get("field_choices", {}))
+    if standard == LIVESTOCK:
+        choices.update(animal_species=("奶牛", "肉牛", "水牛", "绵羊", "山羊", "猪", "家禽"),
+                       animal_stage=("当年生", "其它成年", "繁殖母畜", "未指定"),
+                       manure_region=("华北", "东北", "华东", "中南", "西南", "西北"))
+        optional.update({table: tuple(key for key, _, _ in ENTERIC_CONTEXT) for table in ENTERIC_TABLES})
+        optional.update({table: tuple(key for key, _, _ in MANURE_CONTEXT) for table in MANURE_TABLES})
+    if standard == FOOD:
+        choices["carbonate_species"] = ("CaCO3", "MgCO3", "Na2CO3", "BaCO3", "Li2CO3", "K2CO3", "SrCO3", "NaHCO3", "FeCO3")
+        optional[FOOD_CARBONATES] = tuple(key for key, _, _ in FOOD_CARBONATE_CONTEXT)
     return {
         **spec,
+        "legacy_optional_table_columns": optional,
         "headers": _form_fields(standard, "header", spec["headers"]),
         "tables": {
             table: (label, _form_fields(standard, table, fields))
             for table, (label, fields) in spec["tables"].items()
         },
-        "field_choices": dict(spec.get("field_choices", {})) | {
+        "field_choices": choices | {
             SCOPE_COLUMN[0]: (*SCOPE_CHOICES, NATIONAL_FALLBACK_POWER) if standard == REGION_FIRST else SCOPE_CHOICES,
         },
     }
@@ -221,10 +261,18 @@ def _direction(table, row):
     return "purchase"
 
 
-def _chemical_process_factor(table, row, detail):
-    if table == "carbonate":
+def _process_factor_subject(table, row, detail):
+    if table in {"carbonate", FOOD_CARBONATES}:
         species = _text(row.get("carbonate_species"), "实际碳酸盐组分", required=True)
         subject = unicodedata.normalize("NFKC", species).casefold()
+    elif table in ENTERIC_TABLES:
+        species = _text(row.get("animal_species"), "实际畜种", required=True)
+        stage = _text(row.get("animal_stage"), "实际饲养阶段", required=True)
+        _text(row.get("enteric_fallback_reason"), "无法直接测定及按实际饲料计算的说明", required=True)
+        subject = f"{species}／{stage}"
+    elif table in MANURE_TABLES:
+        subject = _text(row.get("animal_species"), "实际畜种", required=True)
+        _text(row.get("manure_fallback_reason"), "无法按本场粪便管理参数计算的说明", required=True)
     else:
         if row.get("adipic_process") != "环己烷路线，硝酸氧化":
             raise ValueError("请核对实际工艺。国家库候选适用于环己烷路线的硝酸氧化制己二酸。")
@@ -233,9 +281,18 @@ def _chemical_process_factor(table, row, detail):
         _text(row.get("monitoring_evidence"), "无法实时监测的说明", required=True)
         subject = "环己烷路线，硝酸氧化"
     selected_id = detail if detail.startswith("ncsc-") else None
-    if detail and selected_id is None and unicodedata.normalize("NFKC", detail).casefold() != subject:
-        raise ValueError("国家库对象与本行申报的实际碳酸盐组分或己二酸工艺不一致。")
+    if (detail and selected_id is None
+            and unicodedata.normalize("NFKC", detail).casefold() != unicodedata.normalize("NFKC", subject).casefold()):
+        raise ValueError("国家库对象与本行申报的实际物料、畜种阶段或工艺不一致。")
     return subject, selected_id
+
+
+def _needs_process_subject(standard, table, field):
+    return (
+        standard == CHEMICAL and (table, field) in CHEMICAL_PROCESS_ROLES
+        or field == "factor" and bool(_selection_columns(standard, table))
+        or standard == LIVESTOCK and table in MANURE_N2O_TABLES and field == "direct"
+    )
 
 
 def _national(standard, table, field, unit, row, detail, period, *, as_of):
@@ -256,8 +313,10 @@ def _national(standard, table, field, unit, row, detail, period, *, as_of):
         if detail and detail != subject:
             raise ValueError("国家库对象与本行申报的替代燃料或废弃物名称不一致。")
     verification_id = detail if subject != detail and detail else None
-    if standard == CHEMICAL and (table, field) in CHEMICAL_PROCESS_ROLES:
-        subject, verification_id = _chemical_process_factor(table, row, detail)
+    if _needs_process_subject(standard, table, field):
+        subject, verification_id = _process_factor_subject(table, row, detail)
+        if table in MANURE_TABLES:
+            region = _text(row.get("manure_region"), "养殖地所属地区", required=True)
     if table in DIRECTIONAL_UTILITY_TABLES and direction is None:
         raise ValueError("请先选择电热活动方向。")
     role = f"{table}.{field}"
@@ -290,7 +349,7 @@ def _national(standard, table, field, unit, row, detail, period, *, as_of):
         "original_value": str(factor.original_value), "original_unit": factor.original_unit,
         "applicability": factor.applicability, "applicability_evidence": factor.applicability_evidence,
         "factor_evidence": row.get(SUPPLY_PROOF_COLUMN[0]) or row.get(FALLBACK_PROOF_COLUMN[0])
-        or row.get("monitoring_evidence"),
+        or row.get("monitoring_evidence") or row.get("enteric_fallback_reason") or row.get("manure_fallback_reason"),
         "subject": subject, "region": region, "direction": direction,
     }
 
@@ -300,10 +359,8 @@ def _select(standard, table, field, unit, row, basis, period, *, as_of):
     source = _text(basis, "取值依据")
     mode, *details = re.split("[：:]", source, maxsplit=1)
     mode, detail = mode.strip(), details[0].strip() if details else ""
-    can_infer_subject = (
-        unit in ELECTRIC_UNITS or _is_heat_table(table) or table == ALTERNATIVE_FUEL_HEAT
-        or standard == CHEMICAL and (table, field) in CHEMICAL_PROCESS_ROLES
-    )
+    can_infer_subject = (unit in ELECTRIC_UNITS or _is_heat_table(table) or table == ALTERNATIVE_FUEL_HEAT
+                         or _needs_process_subject(standard, table, field))
     if mode not in modes or (not detail and not (mode == "国家库" and can_infer_subject)):
         choices = "、".join(modes)
         if "实测" in modes:
@@ -411,6 +468,7 @@ def resolve_annual_factor_inputs(standard, spec, header, tables, *, as_of):
                                   SCOPE_COLUMN[0]: original.get(SCOPE_COLUMN[0]),
                                   SUPPLY_PROOF_COLUMN[0]: original.get(SUPPLY_PROOF_COLUMN[0]),
                                   FALLBACK_PROOF_COLUMN[0]: original.get(FALLBACK_PROOF_COLUMN[0])}
+            selector_row.update({key: original.get(key) for key, _, _ in _selection_columns(standard, table)})
             try:
                 snapshot = _select(standard, table, field, unit, selector_row, basis, period, as_of=as_of)
             except ValueError as exc:

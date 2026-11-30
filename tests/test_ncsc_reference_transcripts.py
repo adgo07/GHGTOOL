@@ -1,0 +1,84 @@
+"""Compare registered values with the original table transcriptions."""
+
+from datetime import date
+import json
+from pathlib import Path
+from unittest import TestCase
+
+from packages.standards.national_default_factors import _parse_asset, national_factor_reference_view
+
+
+GOVERNANCE = Path(__file__).resolve().parents[1] / "docs/governance"
+
+
+class NationalReferenceTranscriptTests(TestCase):
+    def test_reference_rows_preserve_original_units_and_exact_decimal_text(self):
+        entries = {entry.verification_id: entry for entry, _ in national_factor_reference_view()}
+        cases = (
+            ("NCSC_2026_COMBUSTION_FUGITIVE_WASTE_EVIDENCE.md", 114, 107),
+            ("NCSC_2026_AGRICULTURE_EVIDENCE.md", 28, 28),
+            ("NCSC_2026_LIVESTOCK_PARAMETERS_EVIDENCE.md", 135, 135),
+        )
+        for name, expected_rows, expected_entries in cases:
+            identifiers = set()
+            checked = 0
+            for line in (GOVERNANCE / name).read_text(encoding="utf-8").splitlines():
+                if "| `ncsc-2026-" not in line:
+                    continue
+                group, subject, amount, unit, variation, identifier = (cell.strip() for cell in line.strip("|").split("|"))
+                key = identifier.strip("`")
+                if not key.startswith("ncsc-2026-"):
+                    continue
+                with self.subTest(group=group, subject=subject, unit=unit):
+                    entry = entries[key]
+                    self.assertEqual((entry.value_text, entry.original_unit), (amount, unit))
+                    self.assertIn(f"／{subject}", entry.source_location)
+                    self.assertIn(f"变异系数（%）为 {variation}", entry.applicability)
+                    self.assertEqual(entry.available_from, date(2026, 3, 1))
+                    self.assertIsNone(entry.factor_year)
+                identifiers.add(key)
+                checked += 1
+            self.assertEqual(checked, expected_rows)
+            self.assertEqual(len(identifiers), expected_entries)
+        reused = entries["ncsc-2026-combustion-natural-gas-lower-heating-value"]
+        self.assertEqual(reused.source_location.count("／低位发热量"), 8)
+
+    def test_missing_manure_values_are_readable_and_cannot_become_zero(self):
+        missing = [(entry, bound) for entry, bound in national_factor_reference_view() if entry.value_text == "/"]
+        self.assertEqual(len(missing), 6)
+        for entry, bound in missing:
+            self.assertFalse(bound)
+            self.assertIn("原表该格为缺值标记", entry.applicability)
+            self.assertIn("水牛", entry.source_location)
+        entry = missing[0][0]
+        asset = {
+            "asset_version": "test-missing",
+            "entries": [{
+                "verification_id": entry.verification_id, "factor_id": entry.factor_id,
+                "value": "/", "unit": entry.original_unit, "source_id": entry.source_id,
+                "source_version": entry.source_version, "source_url": entry.source_url,
+                "source_location": entry.source_location, "factor_year": None,
+                "applicability": entry.applicability,
+            }],
+            "bindings": [{"verification_id": entry.verification_id, "value": "0"}],
+        }
+        with self.assertRaisesRegex(ValueError, "原表缺值只供查阅"):
+            _parse_asset(json.dumps(asset))
+
+    def test_power_compliance_original_values_are_available_for_reference_only(self):
+        entries = {entry.verification_id: (entry, bound) for entry, bound in national_factor_reference_view()
+                   if entry.verification_id.startswith("ncsc-2026-ets-")}
+        source = Path(__file__).resolve().parents[1] / "packages/standards/national_default_factors.json"
+        asset = json.loads(source.read_text(encoding="utf-8"))
+        self.assertEqual(len(entries), 52)
+        self.assertTrue(all(entry.reference_only and not bound for entry, bound in entries.values()))
+        discrepancy, = [entry for entry, _ in entries.values() if entry.original_unit == "%%"]
+        self.assertEqual(discrepancy.value_text, "98")
+        self.assertIn("原表单位为 %，详情单位为 %%", discrepancy.source_location)
+        guidance, = [entry for entry, _ in entries.values() if entry.value_text == "--"]
+        self.assertIn("其他非常规燃煤锅炉按循环流化床缺省值取值", guidance.source_location)
+        first, = [row for row in asset["entries"] if row["verification_id"] == discrepancy.verification_id]
+        hypothetical = {"asset_version": "test-ets", "entries": [first],
+                        "bindings": [{"verification_id": discrepancy.verification_id}]}
+        with self.assertRaisesRegex(ValueError, "只供指定场景查阅"):
+            _parse_asset(json.dumps(hypothetical))

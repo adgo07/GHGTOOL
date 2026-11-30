@@ -119,6 +119,7 @@ class P3DFFactorTests(unittest.TestCase):
                     label.split("／")[-2]: row
                     for row in range(page.factor_table.rowCount())
                     if "／煤炭／二氧化碳／" in (label := page.factor_table.item(row, 0).text())
+                    and page.factor_table.item(row, 1).text().endswith(" tCO₂/TJ")
                 }
                 self.assertEqual(set(coal_rows), set(expected))
                 for name, value in expected.items():
@@ -127,7 +128,8 @@ class P3DFFactorTests(unittest.TestCase):
                     self.assertIn("暂无适用绑定", page.factor_table.item(row, 2).text())
                 page.view_mode_filter.setCurrentIndex(page.view_mode_filter.findData("search"))
                 page.search_input.setText("电煤")
-                index = next(i for i, result in enumerate(page._search_results) if result.national_entry is not None)
+                index = next(i for i, result in enumerate(page._search_results)
+                             if result.national_entry is not None and result.national_entry.original_unit == "tCO₂/TJ")
                 page.search_result_table.selectRow(index)
                 labels = "\n".join(label.text() for label in page.factor_detail_host.findChildren(QLabel))
                 self.assertIn("火电企业实测数据", labels)

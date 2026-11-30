@@ -99,6 +99,7 @@ def _check_packaged_profile(executable: Path, profile: str, exclusions: set[str]
         "carbon-material": {"packages.standards.carbon_material", "packages.ui.carbon_material_page"},
         "building-gypsum": {
             "packages.standards.building_gypsum", "packages.ui.enterprise_page", "scripts.standalone_gypsum_probe",
+            "packages.standards.industry_electricity_scope",
         },
     }[profile]
     if missing := sorted(expected - packaged):

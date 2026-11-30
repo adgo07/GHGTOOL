@@ -29,6 +29,10 @@ _TOKEN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}")
 _DECIMAL = re.compile(r"(?:\d+(?:\.\d*)?|\.\d+)(?:[Ee][+-]?\d+)?", re.ASCII)
 _PARAMETER_ID = "national.default.factor"
 _LATEST_PUBLISHED = "latest_published"
+_ANIMAL_YEAR_UNITS = {
+    ("kgCH₄/(head·year)", "kgCH₄/(年·头或只)"),
+    ("kgN₂O/(head·year)", "kgN₂O/(年·头或只)"),
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,6 +53,7 @@ class VerifiedNationalFactorEntry:
     publication_source_url: str | None = None
     database_release_source_url: str | None = None
     checked_at: date | None = None
+    reference_only: bool = False
 
     @property
     def value_text(self) -> str:
@@ -79,6 +84,7 @@ class NationalDefaultFactor:
     publication_source_url: str | None = None
     database_release_source_url: str | None = None
     checked_at: date | None = None
+    reference_only: bool = False
     selection_policy: str = "exact"
 
 
@@ -125,6 +131,8 @@ def _decimal(value):
 
 def _reference_value(value):
     value = _text(value)
+    if value in {"/", "--"}:
+        return value
     lower, separator, upper = value.partition("~")
     if not separator:
         return _decimal(value)
@@ -169,7 +177,7 @@ def _check_conversion(original_value, original_unit, value, unit, *, denominator
             and old_numerator.translate(subscripts) == numerator.translate(subscripts)
             and original_value == value
         )
-    elif original_unit == unit:
+    elif original_unit == unit or (original_unit, unit) in _ANIMAL_YEAR_UNITS:
         valid = original_value == value
     else:
         def components(unit_text):
@@ -208,6 +216,9 @@ def _parse_asset(content):
         published_at = _date(row.get("published_at"))
         available_from = _date(row.get("available_from"))
         checked_at = _date(row.get("checked_at"))
+        reference_only = row.get("reference_only", False)
+        if type(reference_only) is not bool:
+            raise ValueError(f"国家因子库条目的用途标记无效：{verification_id}")
         if published_at is not None and available_from is not None and available_from < published_at:
             raise ValueError(f"国家因子库条目的可用日期早于发布日期：{verification_id}")
         if checked_at is not None and (available_from or published_at or date.min) > checked_at:
@@ -235,14 +246,18 @@ def _parse_asset(content):
                 if row.get("database_release_source_url") is not None else None
             ),
             "checked_at": checked_at,
+            "reference_only": reference_only,
         }
         factor_ids.add(factor_id)
 
     bindings = {}
     for row in asset["bindings"]:
         entry = entries[_token(row["verification_id"])]
+        if entry["reference_only"]:
+            raise ValueError(f"国家因子库条目只供指定场景查阅：{entry['verification_id']}")
         if not isinstance(entry["original_value"], Decimal):
-            raise ValueError(f"国家因子库区间只供查阅：{entry['verification_id']}")
+            value_kind = "原表缺值" if entry["original_value"] in {"/", "--"} else "区间"
+            raise ValueError(f"国家因子库{value_kind}只供查阅：{entry['verification_id']}")
         key = (
             _token(row["standard_id"]), _token(row["role"]), _text(row["subject_id"]),
             _text(row["region"]) if row["region"] is not None else None,

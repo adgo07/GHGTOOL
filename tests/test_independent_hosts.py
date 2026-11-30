@@ -35,6 +35,7 @@ class IndependentImports(MetaPathFinder):
         "building_gypsum", "industry_additive_enterprise", "industry_annual_energy",
         "industry_enterprise_rows", "industry_formula", "industry_input_values",
         "industry_output_identity", "industry_reported_items", "industry_thermal", "industry_factor_policy",
+        "industry_electricity_scope",
     }
 
     def __init__(self, profile):
