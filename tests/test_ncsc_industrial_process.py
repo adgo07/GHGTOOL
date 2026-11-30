@@ -176,6 +176,17 @@ class NationalIndustrialProcessTests(TestCase):
             canonical = EnterpriseInput.make(LIVESTOCK, "test.national-enteric", base,
                                              {"enteric__annual_stock": [row | {"stock": "10"} | change]})
             self.assertTrue(calculator.calculate(canonical, calculated_at=DATE).blocked)
+        early = EnterpriseInput.make(LIVESTOCK, "test.national-enteric-old", base | {"year": "2025"},
+                                     {"enteric__annual_stock": [row | {"stock": "10"}]})
+        outcome = calculator.calculate(early, calculated_at=datetime(2025, 12, 31, tzinfo=timezone.utc))
+        self.assertTrue(outcome.successful, outcome.problems)
+        self.assertEqual(outcome.result.total_amount, Decimal("6.1101"))
+        parameters = json.loads(outcome.evidence.provenance_snapshot_json)["parameters"]
+        old_factor, = [factor for factor in parameters if factor.get("verification_id")]
+        self.assertEqual(old_factor["verification_id"], "ncsc-2025-historical-agriculture-0f0d5bce48ac139b")
+        self.assertEqual(old_factor["original_unit"], "kgCH₄/ (年·头或只)")
+        self.assertEqual(old_factor["source_available_from"], "2025-01-10")
+        self.assertIsNone(old_factor["publication_date"])
 
     def test_food_carbonate_uses_exact_approved_pure_species(self):
         calculator = EnterpriseCalculator(FOOD)
@@ -338,3 +349,27 @@ class NationalIndustrialProcessTests(TestCase):
         computed = calculate({"slag_t": "2", "slag_pct": "10", "fly_ash_t": "3", "fly_ash_pct": "10",
                               "collection_pct": "100"})
         self.assertTrue(computed.successful, computed.problems)
+
+    def test_crops_adopt_volatilized_nitrogen_factor_without_using_it_for_leaching(self):
+        standard = "gbt_32151_23_2024"
+        table = "fertilizer__mineral"
+        header = sector_header(standard, table) | {"contracted_operations_reviewed": "是"}
+        verified = "国家库：氮挥发沉降"
+        row = {
+            "activity_id": "验收情景矿质肥料", "mass": "28", "nitrogen_pct": "100",
+            "direct_factor": "0.009", "direct_factor_factor_basis": "实测：验收情景氮转化测定",
+            "volatile_pct": "10", "volatile_factor_factor_basis": verified,
+            "leached_pct": "0", "leached_factor": "0.02", "leached_factor_factor_basis": "实测：验收情景径流测定",
+        }
+
+        def calculate(changes):
+            value = EnterpriseInput.make(standard, "test.crop-volatile-n", header, {table: [row | changes]})
+            return EnterpriseCalculator(standard).calculate(value, calculated_at=DATE)
+
+        outcome = calculate({})
+        self.assertTrue(outcome.successful, outcome.problems)
+        self.assertEqual(outcome.result.total_amount, Decimal("131.12"))
+        entries = json.loads(outcome.evidence.provenance_snapshot_json)["parameters"]
+        factor, = [entry for entry in entries if entry.get("verification_id")]
+        self.assertEqual(factor["original_unit"], "kgN₂O-N/(kgNH₃-N+NOx-N)")
+        self.assertTrue(calculate({"leached_factor_factor_basis": verified}).blocked)

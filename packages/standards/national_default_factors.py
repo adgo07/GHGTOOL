@@ -30,9 +30,12 @@ _DECIMAL = re.compile(r"(?:\d+(?:\.\d*)?|\.\d+)(?:[Ee][+-]?\d+)?", re.ASCII)
 _PARAMETER_ID = "national.default.factor"
 _LATEST_PUBLISHED = "latest_published"
 _LATEST_AVAILABLE_EDITION = "latest_available_edition"
-_ANIMAL_YEAR_UNITS = {
+_EQUIVALENT_UNITS = {
     ("kgCH₄/(head·year)", "kgCH₄/(年·头或只)"),
     ("kgN₂O/(head·year)", "kgN₂O/(年·头或只)"),
+    ("kgCH₄/(年·头或只)", "kgCH₄/(年·头或只)"),
+    ("kgN₂O/(年·头或只)", "kgN₂O/(年·头或只)"),
+    ("kgN₂O-N/(kgNH₃-N+NOx-N)", "tN₂O-N/tN"),
 }
 
 
@@ -180,7 +183,7 @@ def _check_conversion(original_value, original_unit, value, unit, *, denominator
             and old_numerator.replace(" ", "").translate(subscripts) == numerator.replace(" ", "").translate(subscripts)
             and original_value == value
         )
-    elif original_unit == unit or (original_unit, unit) in _ANIMAL_YEAR_UNITS:
+    elif original_unit == unit or ("".join(original_unit.split()), unit) in _EQUIVALENT_UNITS:
         valid = original_value == value
     else:
         def components(unit_text):

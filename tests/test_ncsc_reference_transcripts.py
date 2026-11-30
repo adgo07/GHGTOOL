@@ -90,10 +90,18 @@ class NationalReferenceTranscriptTests(TestCase):
         self.assertEqual(len(market), 70)
         self.assertTrue(all(entry.reference_only and not bound for entry, bound in market))
         self.assertEqual(sum(entry.value_text == "--" for entry, _ in market), 4)
-        self.assertEqual(sum(entry.published_at is not None for entry, _ in market), 54)
-        older = [entry for entry, _ in references if entry.edition_year == 2025 and entry.reference_only]
-        self.assertEqual(len(older), 87)
-        self.assertTrue(all(entry.available_from == date(2025, 1, 10) for entry in older))
+        self.assertEqual(sum(entry.published_at == date(2026, 6, 15) for entry, _ in market), 66)
+        for source, count in (("NCSC-2025-HISTORICAL-FUEL-FUGITIVE", 53),
+                              ("NCSC-2025-HISTORICAL-WASTE", 29), ("NCSC-2025-GWP-AR5", 17)):
+            older = [(entry, bound) for entry, bound in references if entry.source_version == source]
+            self.assertEqual(len(older), count)
+            self.assertTrue(all(entry.reference_only and not bound and entry.available_from == date(2025, 1, 10)
+                                for entry, bound in older))
+        agriculture = [(entry, bound) for entry, bound in references
+                       if entry.verification_id.startswith("ncsc-2025-historical-agriculture-")]
+        self.assertEqual(len(agriculture), 98)
+        self.assertEqual(sum(entry.value_text == "--" and not bound for entry, bound in agriculture), 6)
+        self.assertEqual(sum(bound for _, bound in agriculture), 92)
         qualified = [entry for entry, bound in references
                      if entry.verification_id.startswith("ncsc-2025-historical-process-") and bound]
         self.assertEqual(len(qualified), 23)

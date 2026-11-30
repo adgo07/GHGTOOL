@@ -16,12 +16,17 @@ ASSETS = ("grid_2015_parameters.json", "energy_gwp_parameters.json", "regional_g
 
 
 def _fixture_input(standard, case, review):
-    """Attach the external probe's declared evidence without supplying any library factor."""
+    """Attach the probe's declared evidence and use the packaged national library for selected rows."""
     case = deepcopy(case)
     locations = {"header": [case["header"]], **case["tables"]}
     spec = industry_module(standard).FORM_SPEC
     source_tables = {"header": ("企业信息", spec["headers"]), **spec["tables"]}
+    for table, row, context in review.get("factor_context", ()):
+        locations[table][row - 1].update(context)
     for table, row, field, mode in review["sources"]:
+        if mode == "国家库":
+            locations[table][row - 1][field + "_factor_basis"] = mode
+            continue
         title, fields = source_tables[table]
         label = next(label for key, label, _ in fields if key == field)
         evidence = f"合成演示资料 · {title}第 {row} 行（{label}）"
