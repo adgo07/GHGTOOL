@@ -93,11 +93,16 @@ class Electricity2023CatalogTests(unittest.TestCase):
         detail = replace(_detail('detail.library-regression', '20',
                                  ElectricityAcquisitionMode.PURCHASED, ElectricityAttribute.ORDINARY),
                          accounting_period=AccountingPeriod(PeriodType.ANNUAL, date(2026,1,1), date(2026,12,31)))
-        result = create_g06_parameter_resolver(self.repo).resolve_electricity_details((detail,), snapshot_at=SNAPSHOT_AT)[0].result
-        self.assertIsNotNone(result)
-        self.assertTrue(result.blocked)
-        self.assertIsNone(result.recommended)
-        self.assertEqual(result.alternatives, ())
+        resolver = create_g06_parameter_resolver(self.repo)
+        current = resolver.resolve_electricity_details((detail,), snapshot_at=SNAPSHOT_AT)[0].result
+        self.assertFalse(current.blocked)
+        self.assertEqual(current.recommended.factor.factor_id, 'ncsc-2026-elec-2023-national-average')
+        self.assertEqual(current.recommended.factor.value, Decimal('0.5306'))
+        obsolete = replace(detail, selected_factor_id='electricity_national_average_2023')
+        explicit = resolver.resolve_electricity_details((obsolete,), snapshot_at=SNAPSHOT_AT)[0].result
+        self.assertTrue(explicit.blocked)
+        self.assertIsNone(explicit.recommended)
+        self.assertEqual(explicit.alternatives, ())
 
     def test_page_browses_all_tables_and_shows_region_in_search_detail(self):
         page = ParameterFactorLibraryPage(self.service, lambda *_args: None)

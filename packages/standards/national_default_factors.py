@@ -35,7 +35,7 @@ _LATEST_PUBLISHED = "latest_published"
 class VerifiedNationalFactorEntry:
     verification_id: str
     factor_id: str
-    original_value: Decimal
+    original_value: Decimal | str
     original_unit: str
     source_id: str
     source_version: str
@@ -49,6 +49,10 @@ class VerifiedNationalFactorEntry:
     publication_source_url: str | None = None
     database_release_source_url: str | None = None
     checked_at: date | None = None
+
+    @property
+    def value_text(self) -> str:
+        return format(self.original_value, "f") if isinstance(self.original_value, Decimal) else self.original_value
 
 
 @dataclass(frozen=True, slots=True)
@@ -119,6 +123,16 @@ def _decimal(value):
     return Decimal(value)
 
 
+def _reference_value(value):
+    value = _text(value)
+    lower, separator, upper = value.partition("~")
+    if not separator:
+        return _decimal(value)
+    if _decimal(lower) > _decimal(upper):
+        raise ValueError(f"国家因子库资料区间端点倒置：{value}")
+    return value
+
+
 def _official_url(value, verification_id):
     url = urlsplit(_text(value))
     if url.scheme != "https" or not url.hostname or url.username or url.password:
@@ -141,10 +155,21 @@ def _year(value, field, verification_id):
     return value
 
 
-def _check_conversion(original_value, original_unit, value, unit):
+def _check_conversion(original_value, original_unit, value, unit, *, denominator_qualifier=None):
     """Verify scale conversions exactly, without changing the physical quantity."""
 
-    if original_unit == unit:
+    if denominator_qualifier is not None:
+        # The exact material basis remains in the source and its use-specific
+        # binding. The calculator expresses that material's tonnes as "t".
+        old_numerator, _, old_denominator = original_unit.partition("/")
+        numerator, _, denominator = unit.partition("/")
+        subscripts = str.maketrans("₀₁₂₃₄₅₆₇₈₉", "0123456789")
+        valid = (
+            old_denominator == f"t {denominator_qualifier}" and denominator == "t"
+            and old_numerator.translate(subscripts) == numerator.translate(subscripts)
+            and original_value == value
+        )
+    elif original_unit == unit:
         valid = original_value == value
     else:
         def components(unit_text):
@@ -190,7 +215,7 @@ def _parse_asset(content):
         entries[verification_id] = {
             "verification_id": verification_id,
             "factor_id": factor_id,
-            "original_value": _decimal(row["value"]),
+            "original_value": _reference_value(row["value"]),
             "original_unit": _text(row["unit"]),
             "source_id": _token(row["source_id"]),
             "source_version": _token(row["source_version"]),
@@ -216,6 +241,8 @@ def _parse_asset(content):
     bindings = {}
     for row in asset["bindings"]:
         entry = entries[_token(row["verification_id"])]
+        if not isinstance(entry["original_value"], Decimal):
+            raise ValueError(f"国家因子库区间只供查阅：{entry['verification_id']}")
         key = (
             _token(row["standard_id"]), _token(row["role"]), _text(row["subject_id"]),
             _text(row["region"]) if row["region"] is not None else None,
@@ -225,7 +252,11 @@ def _parse_asset(content):
         if valid_from and valid_to and valid_from > valid_to:
             raise ValueError(f"国家因子库条目的适用日期倒置：{entry['verification_id']}")
         value, unit = _decimal(row["value"]), _text(row["unit"])
-        _check_conversion(entry["original_value"], entry["original_unit"], value, unit)
+        qualifier = row.get("denominator_qualifier")
+        _check_conversion(
+            entry["original_value"], entry["original_unit"], value, unit,
+            denominator_qualifier=_text(qualifier) if qualifier is not None else None,
+        )
         selection_policy = row.get("selection_policy", "exact")
         if selection_policy not in {"exact", _LATEST_PUBLISHED}:
             raise ValueError(f"国家因子库条目的选择规则无效：{entry['verification_id']}")

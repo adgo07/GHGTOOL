@@ -4,6 +4,7 @@ import json
 import os
 import tempfile
 import unittest
+from decimal import Decimal
 from pathlib import Path
 from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -15,7 +16,7 @@ from apps.carbon_accounting_desktop.product import create_shell
 from packages.application.catalog_queries import CatalogQueryService, NATIONAL_REFERENCE_SOURCE_ID
 from packages.persistence import SQLiteCatalogRepository, build_catalog_database
 from packages.reference_data import DEFAULT_SOURCE_PATH
-from packages.standards.national_default_factors import _parse_asset
+from packages.standards.national_default_factors import _check_conversion, _parse_asset
 from packages.ui.catalog_pages import ParameterFactorLibraryPage
 from packages.ui.view_models import AppRoute
 
@@ -153,6 +154,45 @@ class P3DFFactorTests(unittest.TestCase):
             page.source_filter.setCurrentIndex(page.source_filter.findData(NATIONAL_REFERENCE_SOURCE_ID))
             self.assertIn("暂无已核验的适用绑定", page.national_notice.text())
             self.assertIn("还没有已核验的原始条目", page.browse_table_note.text())
+
+    def test_process_range_keeps_exact_text_and_is_rejected_as_a_binding(self):
+        page = self.page
+        page.source_filter.setCurrentIndex(page.source_filter.findData(NATIONAL_REFERENCE_SOURCE_ID))
+        page.search_input.setText("0.40~0.48")
+        self.app.processEvents()
+        result, = page._search_results
+        self.assertEqual(result.value_text, "0.40~0.48")
+        self.assertEqual(result.unit, "tCO₂/t carbonate")
+        self.assertFalse(result.national_entry_bound)
+        page.search_result_table.selectRow(0)
+        labels = "\n".join(label.text() for label in page.factor_detail_host.findChildren(QLabel))
+        self.assertIn("0.40~0.48 tCO₂/t carbonate", labels)
+        self.assertIn("分子式质量比值", labels)
+
+        asset = json.loads((Path(__file__).resolve().parents[1]
+                            / "packages/standards/national_default_factors.json").read_text(encoding="utf-8"))
+        entry, = [row for row in asset["entries"] if row["verification_id"] == result.national_entry.verification_id]
+        for single_value in ("0.40", "0.44", "0.48"):
+            binding = {
+                "verification_id": entry["verification_id"], "standard_id": "gbt_32151_10_2023",
+                "role": "carbonate_process_co2e.factor", "subject_id": "铁白云石",
+                "region": None, "direction": None, "valid_from": None, "valid_to": None,
+                "value": single_value, "unit": "tCO₂/t", "denominator_qualifier": "carbonate",
+                "applicability_evidence": "仅用于测试不可绑定的源区间",
+            }
+            with self.subTest(value=single_value), self.assertRaisesRegex(ValueError, "区间只供查阅"):
+                _parse_asset(json.dumps({"asset_version": "test-range", "entries": [entry], "bindings": [binding]}))
+
+    def test_process_units_keep_exact_gas_and_explicit_activity_material(self):
+        cases = (
+            ("0.440", "tCO₂/t carbonate", "tCO2/t", "carbonate"),
+            ("300", "kgN₂O/t Adipic Acid", "kgN₂O/t", "Adipic Acid"),
+        )
+        for value, original, canonical, qualifier in cases:
+            _check_conversion(Decimal(value), original, Decimal(value), canonical, denominator_qualifier=qualifier)
+            for unit, wrong_qualifier in ((canonical, "other"), ("tC/t", qualifier)):
+                with self.subTest(unit=unit, qualifier=wrong_qualifier), self.assertRaisesRegex(ValueError, "分母"):
+                    _check_conversion(Decimal(value), original, Decimal(value), unit, denominator_qualifier=wrong_qualifier)
 
     def test_registered_binding_status_tracks_the_offline_profile(self):
         fixture = _parse_asset(json.dumps({

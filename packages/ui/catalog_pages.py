@@ -1166,7 +1166,7 @@ class ParameterFactorLibraryPage(BasePage):
             entries = self._service.national_reference_entries()
             self._show_reference_rows(
                 ("原始条目", "原值及单位", "核算用途", "适用范围"),
-                ((entry.source_location.partition("。")[0], f"{format(entry.original_value, 'f')} {entry.original_unit}",
+                ((entry.source_location.partition("。")[0], f"{entry.value_text} {entry.original_unit}",
                   national_reference_status(bound), entry.applicability) for entry, bound in entries),
             )
             self.factor_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
@@ -1410,7 +1410,7 @@ class ParameterFactorLibraryPage(BasePage):
             rows = (
                 ("来源", NATIONAL_REFERENCE_SOURCE_LABEL),
                 ("核算用途", national_reference_status(result.national_entry_bound)),
-                ("原值", f"{format(entry.original_value, 'f')} {entry.original_unit}"),
+                ("原值", f"{entry.value_text} {entry.original_unit}"),
                 ("适用范围", entry.applicability),
                 ("原文定位", entry.source_location),
                 ("因子基准年度", str(entry.factor_year) if entry.factor_year is not None else "官方条目未标明"),

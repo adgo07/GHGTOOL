@@ -614,10 +614,10 @@ class CatalogQueryService:
             for entry, bound in self.national_reference_entries():
                 status = national_reference_status(bound)
                 if _matches(query, (NATIONAL_REFERENCE_SOURCE_LABEL, entry.source_location, entry.applicability,
-                                    status, entry.original_value, entry.original_unit)):
+                                    status, entry.value_text, entry.original_unit)):
                     results.append(ReferenceLibrarySearchResult(
                         "national_factor", entry.verification_id, entry.source_location.partition("。")[0],
-                        status, format(entry.original_value, "f"), entry.original_unit,
+                        status, entry.value_text, entry.original_unit,
                         national_entry=entry, national_entry_bound=bound,
                     ))
             if source_id == NATIONAL_REFERENCE_SOURCE_ID:
