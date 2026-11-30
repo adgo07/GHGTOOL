@@ -1,0 +1,3 @@
+"表","对象","值","单位","变异系数（%）","来源说明","因子提供方","数据发布年份","数据年","路径","官网"
+"产品碳排放强度-直接排放-钢铁","粗钢（转炉）","1.60","tCO₂/t","12.2","本土化数据，全国碳排放权交易市场企业实测","国家应对气候变化战略研究和国际合作中心","2026","","其他核算场景／行业企业排放因子／按排放源类别／产品碳排放强度／直接排放／钢铁","https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other"
+"产品碳排放强度-直接排放-铝","未锻轧铝(原铝)","1.69","tCO₂/t","8.9","本土化数据，全国碳排放权交易市场企业实测","国家应对气候变化战略研究和国际合作中心","2026","","其他核算场景／行业企业排放因子／按排放源类别／产品碳排放强度／直接排放／铝","https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other"
