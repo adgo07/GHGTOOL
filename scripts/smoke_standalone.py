@@ -104,14 +104,13 @@ def smoke(artifact: str | Path, *, starts: int = 2, wait_seconds: float = 90.0) 
             completed = statuses.count("COMPLETED")
             blocked = sum("source_guard" in item for item in industries["results"].values())
             pending = {sid for sid, item in industries["results"].items() if item["status"] == "AWAITING_VERIFIED_POSITIVE"}
-            if (completed, blocked, pending) != (50, 19, {"gbt_32151_2_2015"}):
+            if (completed, blocked, pending) != (51, 19, set()):
                 raise RuntimeError(f"standalone annual verification missing expected results: {(completed, blocked, pending)}")
             parameter_root = Path(__file__).resolve().parents[1] / "packages" / "standards"
             for name, evidence in industries["assets"].items():
                 if hashlib.sha256((parameter_root / name).read_bytes()).hexdigest() != evidence["sha256"]:
                     raise RuntimeError(f"standalone parameter resource differs from the source release: {name}")
             print(f"standalone-industries: {completed} exact annual totals; {blocked} confirmed source blocks; 4 byte-verified parameter assets")
-            print("standalone-industries: GB/T 32151.2—2015 positive case awaiting a verified annual regional supply factor")
         for attempt in range(1, starts + 1):
             user_root = Path(data_root) / f"startup-{attempt}"
             user_root.mkdir()

@@ -9,7 +9,7 @@
 - **按原文取得专门证据**包括必须计量、分批检测、核实公式系数或用鉴定资料的路径。带有实测、供应商或自行推导等提示的项目，按对应版次的条件走有效的备选方法，填依据并复核实际文书。
 - 正式出数前缺必需依据时，可保存草稿，补齐后重算。已保存的正式记录、采用数值和 Word 历史报告按冻结快照查看。新版源表中的缺值或区间可供查阅。
 
-年度 51 版以原 631 项国库候选为起点，并据当前表单补入核查位置。对账共 635 个位置及方向。国家库可用 127 个，国库有相关项，口径不同 269 个，国库缺同口径值 223 个，需原始方法说明 11 个，原文同类，接入待验 0 个，按原文取得专门证据 5 个。一个位置可有多个按年份、地域和对象拆分的绑定。通则、炭素专用核算见表首及第 34 部分。
+年度 51 版以原 631 项国库候选为起点，并据当前表单补入核查位置。对账共 635 个位置及方向。国家库可用 128 个，国库有相关项，口径不同 268 个，国库缺同口径值 223 个，需原始方法说明 11 个，原文同类，接入待验 0 个，按原文取得专门证据 5 个。一个位置可有多个按年份、地域和对象拆分的绑定。通则、炭素专用核算见表首及第 34 部分。
 
 ## 53 版概览
 
@@ -17,7 +17,7 @@
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | [GB/T 32150—2025](#通则) | 工业企业温室气体排放核算和报告通则 | 各行业按其标准采用 | — | — | — | — | 供电、供热实测优先等 |
 | [GB/T 32151.1—2015](#第1部分) | 发电企业 | 2 | 5 | 1 | 0 | 0 | 0 |
-| [GB/T 32151.2—2015](#第2部分) | 电网企业 | 0 | 1 | 0 | 0 | 0 | 0 |
+| [GB/T 32151.2—2015](#第2部分) | 电网企业 | 1 | 0 | 0 | 0 | 0 | 0 |
 | [GB/T 32151.3—2015](#第3部分) | 镁冶炼企业 | 2 | 6 | 3 | 0 | 0 | 0 |
 | [GB/T 32151.4—2026](#第4部分) | 铝冶炼企业 | 5 | 4 | 2 | 0 | 0 | 1 |
 | [GB/T 32151.5—2026](#第5部分) | 钢铁生产企业 | 3 | 12 | 13 | 0 | 0 | 0 |
@@ -76,7 +76,7 @@
 
 | 核算活动或取值 | 已查官方原表及分母 | 可用或排除的依据 |
 | --- | --- | --- |
-| 年度购电、输出及电网线损 | 电力消费全国、区域、省级、扣除市场化非化石和化石电力，均按用电量 MWh；另查 CCER 意义上的 OM/BM 按上网量及项目方法学 | 依原文选择实际地域、流向和相同统计边界。第 2 部分涉及线损 CO₂ 当量，国库消费因子是 CO₂。第 41 部分输出另设因子，须确认来源口径。 [电力原表](NCSC_ELECTRICITY_CONSUMPTION_EVIDENCE.md) · [CCER 原表](ncsc-source/market-ccer-2026.csv) |
+| 年度购电、输出及电网线损 | 电力消费全国、区域、省级、扣除市场化非化石和化石电力，均按用电量 MWh；另查 CCER 意义上的 OM/BM 按上网量及项目方法学 | 依原文选择实际地域、流向和相同统计边界。第 2 部分已核定供电企业行业视图明确列输配电用途，按同报告年及同边界五区采用；式（3）在按质量单位换算后应用 CO₂ GWP＝1。第 41 部分输出另设因子，须确认原始来源口径。 [电力原表](NCSC_ELECTRICITY_CONSUMPTION_EVIDENCE.md) · [CCER 原表](ncsc-source/market-ccer-2026.csv) |
 | 购入和输出热力 | 两版能源活动表有燃料燃烧和电力消费数据；无交付热力按 GJ 计的同口径因子，也无购／输专用组合 | 依行业版次使用实际供应商、计量或主管部门有效热力证据。 [通则和热力证据](NCSC_FACTOR_AUDIT_REFERENCE.md) |
 | 化石燃料、替代燃料和发电履约 | 按源查煤炭、石油、天然气及生物质固定／移动源的 CO₂、CH₄、N₂O 热量率；履约另查低位热值、单位热值含碳量、碳氧化率 | 热量总率仅对应完整反应口径。同名炉型、燃料、气体并不证明符合原文。年度没有同气体同热量分母的 CH₄、N₂O 燃烧公式角色。发电履约保留场景限制。 [燃烧适用性](NCSC_2026_COMBUSTION_APPLICABILITY.md) · [履约原表](NCSC_2026_POWER_COMPLIANCE_EVIDENCE.md) · [补充燃烧原表](ncsc-source/combustion-extra-2026.csv) |
 | 脱硫、煅烧、熟料、碳酸盐吸收和材料存碳 | 两版工业过程分碳酸盐使用、碳化吸收、熟料、电解铝、玻璃、硝酸、己二酸、含氟等原表。按吨真实纯物种、熟料产品、铝、酸或反应原料 | 按式中实际纯物种与分开的纯度/分解率采用同用途因子。厂级/产品率、整剂批次、工艺收集率、实测物性和固定系数各按原文。两版未见石墨电极、还原剂、工业草酸、受控原料使用或产品存碳的对应率。 [工业过程原表](ncsc-source/process-2026.csv) · [历史工业原表](ncsc-source/process-2025.csv) |
@@ -100,6 +100,7 @@
 
 | 项目 | 本次结论及补充依据 |
 | --- | --- |
+| 第 2 部分电网线损 | 供电企业行业四表与首版按源表的 78 格完全一致，只有区域平均的华北、东北、华东、西北、南方同时满足原版地理定义。2022 年宁夏正式演示采用西北 0.5857 kgCO₂/kWh，线损 40 MWh，得 23.4280 tCO₂e。两笔 SF₆ 明细另计 95.6 tCO₂e。报告年度、库版可用日和省域错配均检验。 [实际行业原表](ncsc-source/grid-transmission-2025.csv) · [适用方法](NCSC_ANNUAL_ELECTRICITY_APPLICABILITY.md) |
 | 第 4 部分阳极效应 | 6.2.3.5 按企业实测、斜率计算、协会推荐缺省依序。国家库所载 0.0200 kgCF₄/t 铝、0.0011 kgC₂F₆/t 铝来自经核查的电解铝企业数据，分别使用对应气体的 GWP。必须保存两种优先取值方法不可用的依据。阳极碳耗仍按原式、原料和实际工艺。 [第二版工业过程原表](ncsc-source/process-2026.csv) |
 | 第 25 部分碳酸锂 | 5.2.3.1、5.2.3.3 与表 C.2 区分实测／供应商／分子式推导及可参考的缺省值。原表 0.596，国家库 0.595 tCO₂/t 纯 Li₂CO₃。两者定义和计量口径相同，国家缺省按已核物种使用 0.595。化学分子式自行计算仍按实际组成。第 3 部分纯白云石公式的 0.478、第 14 部分工业草酸公式的 0.698 属各自正文规定系数。 [工业过程证据](NCSC_2026_INDUSTRIAL_PROCESS_EVIDENCE.md) |
 | 碳酸盐分解与碳化吸收 | 第 28 部分 5.2.3、5.2.4 分别使用投入原料和所产碳化物，各按实际碳酸盐组成计量。两套国家库来源即使相同数值亦须各自匹配。第 45 部分单独按 GB/T 1876 取得整批磷矿的实测值。 [过程原表](NCSC_2026_INDUSTRIAL_PROCESS_EVIDENCE.md) |
@@ -148,7 +149,7 @@ GB/T 32151.2—2015 电网企业。[版次条款](../../specs/carbon_accounting/
 
 | 输入分项 | 取值位置 | 单位 | 国家库结论 | 适用条件、缺项和合法其他来源 |
 | --- | --- | --- | --- | --- |
-| 企业信息 | 所在区域年平均供电排放因子 | tCO₂e/MWh | 国库有相关项，口径不同 | 原槽为输配电损失所对应的发电量，需按原文六区和供电口径；CO₂ 的 GWP 为 1，仍须证明国库终端消费数据覆盖的是所需损失边界。保留合法适用主管部门原始证据。 [电力规则](NCSC_ANNUAL_ELECTRICITY_APPLICABILITY.md) |
+| 企业信息 | 所在区域年平均供电排放因子 | tCO₂e/MWh | 国家库可用 | 仅使用同报告年及同边界的五个区域。按省级电网边界匹配，CO₂ GWP＝1 由式（3）实施。保留合法适用主管部门原始证据。 [电力规则](NCSC_ANNUAL_ELECTRICITY_APPLICABILITY.md) |
 
 ### 第3部分
 
@@ -1129,6 +1130,6 @@ GB/T 32151.54—2025 工业硫酸企业。[版次条款](../../specs/carbon_acco
 | 炭素材料十源、B 表旧值、正式来源与反例 | [炭素国家库路径](../../tests/test_ncsc_carbon_defaults.py) · [电力来源及目录](../../tests/test_electricity_2023_catalog.py) |
 | Windows 独立标准测试入口与制品验收 | [独立标准宿主](../../tests/test_independent_hosts.py) · [GitHub Actions 成品步骤](../../.github/workflows/windows-ci.yml) · [实施报告](../../IMPLEMENTATION_REPORT.md) |
 
-Python 3.12 Windows 原生 Qt 离屏年度回归 119 项已完成，覆盖国家库电力、年度与报告、主管部门来源、行业示例、旧模板、项目保存与正式记录链。本清单的数据回读以 Python 3.12 运行 `python -m unittest tests.test_ncsc_supplemental_browse tests.test_ncsc_industrial_process tests.test_ncsc_electricity_release tests.test_annual_national_factor_policy tests.test_ncsc_reference_transcripts`，47 项通过，0 项失败。完整 PR 头成品离线验收由 GitHub 托管 Windows runner 单独校验挡住应用出站后的 Excel、正式 Record、Word 和因子目录。其实际结果及本地验收分别列示。
+Python 3.12 Windows 原生 Qt 离屏年度回归 119 项已完成，覆盖国家库电力、年度与报告、主管部门来源、行业示例、旧模板、项目保存与正式记录链。本清单的数据回读以 Python 3.12 运行 `python -m unittest tests.test_ncsc_supplemental_browse tests.test_ncsc_industrial_process tests.test_ncsc_electricity_release tests.test_annual_national_factor_policy tests.test_ncsc_reference_transcripts`，47 项通过，0 项失败。另以 `python -m unittest tests.test_standalone_industry_probe tests.test_annual_national_factor_policy tests.test_ncsc_electricity_release tests.test_energy_enterprise_word tests.test_industry_energy` 执行 39 项定向检查，均通过。成品探针覆盖 51 项年度有源正式向量。完整 PR 头成品离线验收由 GitHub 托管 Windows runner 单独校验挡住应用出站后的 Excel、正式 Record、Word 和因子目录。其实际结果及本地验收分别列示。
 
 平台预检沿用本版采用的项目 Numeric Profile 与 Frozen 中央基线。本清单属于项目业务核查，不更改中央公共 Contract。取值依据和业务解释沿用 GHG-POL-NCSC-001，依具体标准问题台账记录差异。 [标准问题台账](../../STANDARD_ISSUES_REGISTER.md) · [锁定契约](../../platform-lock.json)

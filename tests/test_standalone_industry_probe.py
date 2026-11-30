@@ -1,5 +1,6 @@
 """Require the same independent annual vectors for source and packaged diagnostics."""
 import json
+from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
 import unittest
@@ -8,7 +9,6 @@ from unittest.mock import patch
 from scripts.standalone_industry_probe import ASSETS, verify_industries
 from scripts import standalone_entry
 from packages.application.enterprise_accounting import EnterpriseCalculator, EnterpriseInput, INDUSTRIES
-from packages.standards.national_default_factors import _load_asset
 
 
 CASES = Path(__file__).resolve().parents[1] / "conformance" / "regional"
@@ -19,10 +19,8 @@ class StandaloneIndustryProbeTests(unittest.TestCase):
         report = verify_industries(CASES)
         self.assertEqual(set(report["results"]), set(INDUSTRIES))
         self.assertEqual(len(report["results"]), 51)
-        self.assertEqual(sum(item["status"] == "COMPLETED" for item in report["results"].values()), 50)
+        self.assertEqual(sum(item["status"] == "COMPLETED" for item in report["results"].values()), 51)
         self.assertEqual(sum("source_guard" in item for item in report["results"].values()), 19)
-        self.assertEqual({sid for sid, item in report["results"].items() if item["status"] == "AWAITING_VERIFIED_POSITIVE"},
-                         {"gbt_32151_2_2015"})
         self.assertEqual(set(report["assets"]), set(ASSETS))
         for proof in report["assets"].values():
             self.assertEqual(len(proof["sha256"]), 64)
@@ -42,36 +40,43 @@ class StandaloneIndustryProbeTests(unittest.TestCase):
         with patch.object(Path, "read_text", wrong_total), self.assertRaisesRegex(ValueError, "独立预期"):
             verify_industries(CASES)
 
-    def test_grid_loss_resolves_an_isolated_regional_supply_binding(self):
+    def test_grid_loss_resolves_the_official_same_year_regional_supply_binding(self):
         standard = "gbt_32151_2_2015"
         case = json.loads((CASES / "energy_enterprise_forms.json").read_text(encoding="utf-8"))[standard]
-        entry = {
-            "verification_id": "test.grid.supply.2025", "factor_id": "test.grid.supply",
-            "value": "0.283", "unit": "tCO₂e/MWh", "source_id": "test.grid", "source_version": "test.1",
-            "source_url": "https://example.invalid/supply-factor", "source_location": "合成测试表区域年平均供电一行",
-            "factor_year": 2025, "applicability": "仅在模拟场景适用于该标准的 2025 年输配损失",
-        }
-        binding = {
-            "verification_id": entry["verification_id"], "standard_id": standard,
-            "role": "header.electricity_factor", "subject_id": "electricity", "direction": None,
-            "region": "西北", "valid_from": "2025-01-01", "valid_to": "2025-12-31",
-            "value": entry["value"], "unit": entry["unit"], "applicability_evidence": "测试定义的版次、地域和年份",
-        }
-        asset = _load_asset(json.dumps({"asset_version": "test.1", "entries": [entry], "bindings": [binding]}))
         calculator = EnterpriseCalculator(standard)
         header = case["header"] | {
-            "electricity_factor": "", "factor_source": "", "factor_region": "西北", "electricity_factor_factor_basis": "国家库",
+            "year": "2022", "province": "宁夏回族自治区", "electricity_factor": "",
+            "factor_source": "", "electricity_factor_factor_basis": "国家库",
         }
-        with patch("packages.standards.national_default_factors._bindings", return_value=asset):
-            outcome = calculator.calculate(EnterpriseInput.make(standard, "test.grid", header, case["tables"]))
-            self.assertTrue(outcome.successful, outcome.problems)
-            self.assertEqual(outcome.result.total_amount, Decimal("106.92"))
-            factor, = [item for item in outcome.parameter_snapshots if item.factor_id == entry["factor_id"]]
-            self.assertEqual(factor.factor_year, 2025)
-            for change in ({"factor_region": "东北"}, {"year": "2024"}, {"electricity_factor": "0.25"}):
-                with self.subTest(change=change):
-                    value = EnterpriseInput.make(standard, "test.grid", header | change, case["tables"])
-                    self.assertTrue(calculator.calculate(value).blocked)
+        def calculate(time, **changes):
+            value = EnterpriseInput.make(standard, "test.grid", header | changes, case["tables"])
+            return calculator.calculate(value, calculated_at=datetime.fromisoformat(time))
+
+        as_of = "2025-01-10T00:00:00+08:00"
+        outcome = calculate(as_of)
+        self.assertTrue(outcome.successful, outcome.problems)
+        self.assertEqual(outcome.result.total_amount, Decimal("119.0280"))
+        self.assertEqual(next(line.amount for line in outcome.result.lines if line.emission_source_id == "grid_loss"),
+                         Decimal("23.4280"))
+        factor_id = "ncsc-2025-elec-2022-region-northwest"
+        factor, = [item for item in outcome.parameter_snapshots if item.factor_id == factor_id]
+        self.assertEqual(factor.factor_year, 2022)
+        self.assertEqual(factor.unit_used, "tCO₂/MWh")
+        provenance = json.loads(outcome.evidence.provenance_snapshot_json)["parameters"]
+        source, = [item for item in provenance if item.get("verification_id") == factor_id]
+        self.assertEqual(source["original_unit"], "kgCO₂/kWh")
+
+        self.assertTrue(calculate("2025-01-09T23:59:59+08:00").blocked)
+        self.assertEqual(calculate(as_of, year="2021").result.total_amount, Decimal("119.404"))
+        for change in (
+            {"province": "宁夏", "factor_region": "东北"}, {"province": "四川", "factor_region": "西南"},
+            {"province": "河南", "factor_region": "华中"}, {"province": "内蒙古"},
+            {"year": "2024"}, {"electricity_factor": "0.25"},
+            {"electricity_factor_factor_basis": "国家库：ncsc-2025-elec-2021-region-northwest"},
+            {"electricity_factor_factor_basis": "国家库：ncsc-2025-elec-2022-national-average"},
+        ):
+            with self.subTest(change=change):
+                self.assertTrue(calculate(as_of, **change).blocked)
 
     def test_probe_requires_external_test_input_and_exclusive_output(self):
         for arguments in (["--probe-industries", "result.json"],

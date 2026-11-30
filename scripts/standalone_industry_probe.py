@@ -99,6 +99,9 @@ def verify_industries(case_directory: Path) -> dict:
         if (result.standard_id != sid or not result.lines or Decimal(result.total_amount) != Decimal(expected)
                 or outcome.record is None or len(records.list_all()) != 1):
             raise ValueError(f"{sid} 年度核算实际值 {result.total_amount}，独立预期 {expected}。")
+        factor_id = review.get("positive", {}).get("factor_id")
+        if factor_id and not any(item.factor_id == factor_id for item in outcome.parameter_snapshots):
+            raise ValueError(f"{sid} 年度记录未冻结预期的正式国家库来源：{factor_id}")
         results[sid] = {
             "status": "COMPLETED", "algorithm_version": result.algorithm_version, "total": str(result.total_amount),
             "unit": result.total_unit, "parameters": len(outcome.parameter_snapshots),

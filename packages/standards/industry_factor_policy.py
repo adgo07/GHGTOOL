@@ -19,6 +19,18 @@ from .national_default_factors import national_latest_unavailable, resolve_natio
 
 
 GRID = "gbt_32151_2_2015"
+GRID_LOSS_SUBJECT = "grid_loss_supply"
+GRID_LOSS_REGION_BY_PROVINCE = {
+    province: region
+    for region, provinces in {
+        "华北": ("北京", "天津", "河北", "山西", "山东", "蒙西", "内蒙古西部", "内蒙古自治区西部"),
+        "东北": ("辽宁", "吉林", "黑龙江", "蒙东", "内蒙古东部", "内蒙古自治区东部"),
+        "华东": ("上海", "江苏", "浙江", "安徽", "福建"),
+        "西北": ("陕西", "甘肃", "青海", "宁夏", "新疆"),
+        "南方": ("广东", "广西", "云南", "贵州", "海南"),
+    }.items()
+    for province in provinces
+}
 COAL = "gbt_32151_11_2026"
 PHOSPHATE = "gbt_32151_45_2024"
 CHEMICAL = "gbt_32151_10_2023"
@@ -404,11 +416,29 @@ def _needs_process_subject(standard, table, field):
     )
 
 
+def _grid_loss_region(row):
+    province = _text(row.get("province"), "省级电网边界", required=True)
+    province = re.sub(r"(回族自治区|维吾尔自治区|壮族自治区|省|市)$", "", province)
+    region = GRID_LOSS_REGION_BY_PROVINCE.get(province)
+    if region is None:
+        raise ValueError("本省级电网尚无同边界的已核验国家库区域值。内蒙古须区分蒙东与蒙西。")
+    entered_region = _text(row.get("factor_region"), "所在电网区域")
+    if entered_region and entered_region not in {region, f"{region}区域电网", f"{region}电网"}:
+        raise ValueError("所填电网区域与省级电网边界不一致。")
+    return region
+
+
 def _national(standard, table, field, unit, row, detail, period, *, as_of):
     region = None
     direction = None
     subject = detail
-    if unit in ELECTRIC_UNITS:
+    expected_unit = unit
+    if standard == GRID and (table, field) == ("header", "electricity_factor"):
+        subject = GRID_LOSS_SUBJECT
+        region = _grid_loss_region(row)
+        # The source rate is CO₂ mass per MWh. Equation (3) applies GWP in the calculator.
+        expected_unit = "tCO₂/MWh"
+    elif unit in ELECTRIC_UNITS:
         subject = {
             RESIDUAL_POWER: RESIDUAL_SUBJECT, NATIONAL_FALLBACK_POWER: NATIONAL_FALLBACK_SUBJECT,
         }.get(row.get(SCOPE_COLUMN[0]), "electricity")
@@ -433,7 +463,7 @@ def _national(standard, table, field, unit, row, detail, period, *, as_of):
         standard, role, subject, period, region=region, direction=direction,
         verification_id=verification_id, as_of=as_of,
     )
-    if factor is None or factor.unit != unit:
+    if factor is None or factor.unit != expected_unit:
         if unit in ELECTRIC_UNITS and national_latest_unavailable(
             standard, role, subject, period, region=region, direction=direction, as_of=as_of,
         ):
@@ -444,6 +474,7 @@ def _national(standard, table, field, unit, row, detail, period, *, as_of):
     row[field] = str(factor.value)
     return {
         "value": str(factor.value), "source": "国家温室气体排放因子数据库",
+        "unit": factor.unit,
         "selection_method": "USER_SELECTED_LIBRARY_VALUE",
         "source_id": factor.source_id, "factor_id": factor.factor_id, "version": factor.source_version,
         "factor_year": factor.factor_year, "verification_id": factor.verification_id,

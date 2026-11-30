@@ -12,7 +12,7 @@ from openpyxl import load_workbook
 
 from packages.application.enterprise_accounting import EnterpriseCalculator, EnterpriseCodec, EnterpriseInput, industry_module
 from packages.application.enterprise_workbook import (
-    EXTENDED_ENTERPRISE_TEMPLATE, LEGACY_ENTERPRISE_TEMPLATE, SOURCE_AWARE_ENTERPRISE_TEMPLATE,
+    COMMON_FIELDS, EXTENDED_ENTERPRISE_TEMPLATE, LEGACY_ENTERPRISE_TEMPLATE, SOURCE_AWARE_ENTERPRISE_TEMPLATE,
     EnterpriseWorkbookAdapter, read_enterprise_template, template_tables, write_enterprise_template,
 )
 from packages.application.industry_review import formulas_for
@@ -32,6 +32,31 @@ class NationalAnnualFactors(TestCase):
     def calculate(self, standard, table, row):
         value = EnterpriseInput.make(standard, "test.input", HEADER, {table: [row]})
         return EnterpriseCalculator(standard).calculate(value)
+
+    def test_grid_loss_uses_the_same_year_supply_factor_from_excel(self):
+        standard = "gbt_32151_2_2015"
+        annual = annual_factor_form(standard, industry_module(standard).FORM_SPEC)
+        calculator = EnterpriseCalculator(standard)
+        values = {
+            "year": 2022, "enterprise_name": "历史线损验收", "scope_confirmed": "是", "province": "宁夏",
+            "on_grid_mwh": 1000, "imports_mwh": 120, "exports_mwh": 70, "sales_mwh": 1010,
+            "electricity_factor_factor_basis": "国家库",
+        }
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "电网线损.xlsx"
+            adapter = EnterpriseWorkbookAdapter(standard, calculator)
+            adapter.write_template(path)
+            book = load_workbook(path)
+            for row, (field, _, _) in enumerate((*COMMON_FIELDS, *annual["headers"]), 2):
+                if field in values:
+                    book["企业信息"].cell(row, 2, values[field])
+            book.save(path)
+            book.close()
+            canonical = adapter.read_input(path, "test.grid.national.excel")
+        outcome = calculator.calculate(canonical, calculated_at=datetime.fromisoformat("2025-01-10T00:00:00+08:00"))
+        self.assertTrue(outcome.successful, outcome.problems)
+        self.assertEqual(outcome.result.total_amount, Decimal("23.4280"))
+        self.assertEqual(outcome.result.total_unit, "tCO₂e")
 
     def test_production_power_factor_from_excel_freezes_publication_and_accounting_dates(self):
         standard = "gbt_32151_52_2025"

@@ -19,7 +19,16 @@
   "gbt_32151_27_2024": {"sources": [["passenger_turnover_liquid", 1, "factor", "实测"], ["freight_turnover_gas", 1, "factor", "实测"], ["mixed_mass", 1, "factor", "实测"], ["measured_gas", 1, "factor", "实测"], ["heat_metered", 1, "factor", "实测"], ["heat_metered", 2, "factor", "实测"]], "missing_source": "电力 · 计量第 1 行的该项适用的排放因子", "positive": {"omit": ["power_metered"], "expected": "37.325", "calculation_note": "无企业边界购售电，原独立算例 39.825－5×0.4－3×0.5＋4×0.25。", "header": {"absent_sources": "购入电力、输出电力"}}},
   "gbt_32151_28_2024": {"sources": [["carbonate_decomposition", 1, "co2_fraction", "国家库"], ["carbonate_decomposition", 1, "decomposition", "实测"], ["carbonation", 1, "co2_fraction", "国家库"]], "factor_context": [["carbonate_decomposition", 1, {"carbonate_species": "CaCO3"}], ["carbonation", 1, {"carbonate_species": "CaCO3"}]]},
   "gbt_32151_29_2024": {"sources": []},
-  "gbt_32151_2_2015": {"sources": [], "missing_source": "企业信息的所在区域年平均供电排放因子"},
+  "gbt_32151_2_2015": {
+    "sources": [],
+    "missing_source": "企业信息的所在区域年平均供电排放因子",
+    "positive": {
+      "omit": [],
+      "header": {"year": "2022", "electricity_factor": "", "factor_source": "国家库", "factor_region": "西北"},
+      "expected": "119.0280",
+      "factor_id": "ncsc-2025-elec-2022-region-northwest"
+    }
+  },
   "gbt_32151_30_2024": {"sources": [["ship_fuel", 1, "factor", "实测"], ["ship_fuel", 2, "factor", "实测"]]},
   "gbt_32151_31_2024": {"sources": [["wastewater_cod", 1, "ef", "实测"]]},
   "gbt_32151_32_2024": {"sources": [["waste_gas", 1, "oxidation", "实测"]]},
