@@ -1,6 +1,8 @@
 """Exercise the packaged Excel, IF97, project, record and Word dependencies."""
 from dataclasses import replace
 from datetime import date
+from hashlib import sha256
+from importlib.resources import files
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -17,6 +19,7 @@ from packages.application.standard_registry import StandardRuntime
 from packages.core.models import AccountingPeriod, PeriodType
 from packages.infrastructure.reporting import render_report_docx
 from packages.persistence import SQLiteCatalogRepository, SQLiteProjectWorkspaceRepository, SQLiteRecordRepository
+from packages.standards.national_default_factors import ASSET_NAME
 
 
 def verify_accounting(profile: str = "full") -> dict:
@@ -36,7 +39,8 @@ def verify_accounting(profile: str = "full") -> dict:
         path = root / "蒸汽案例.xlsx"
         try:
             for cell, value in {"B3": "过热蒸汽", "C3": 1, "D3": 0.0035, "E3": 26.85,
-                                "H3": "自动物性", "I3": "缺省值", "J3": "边界外"}.items():
+                                "G3": 0.143, "H3": "自动物性", "I3": "实测值", "J3": "边界外",
+                                "L3": "离线启动探针的合成实测输入"}.items():
                 workbook["B.9"][cell] = value
             workbook.save(path)
         finally:
@@ -62,6 +66,8 @@ def verify_accounting(profile: str = "full") -> dict:
         report = render_report_docx(build_saved_record_report(reopened, record, standard_registry=registry))
         with ZipFile(BytesIO(report)) as archive:
             xml = archive.read("word/document.xml").decode("utf-8")
+        national_asset = files("packages.standards").joinpath(ASSET_NAME).read_bytes()
         return {"standard_id": record.standard_id, "catalog_count": len(catalog.search_standards()),
                 "total": str(record.calculation_result.total_amount),
-                "unit": record.calculation_result.total_unit, "word_has_if97": "IF97" in xml}
+                "unit": record.calculation_result.total_unit, "word_has_if97": "IF97" in xml,
+                "national_factors_sha256": sha256(national_asset).hexdigest()}

@@ -1,4 +1,4 @@
-"""Verified process-clause defaults remain selected by the formal Resolver."""
+"""Validate newly qualified process factors and unchanged composition parameters."""
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal
@@ -23,10 +23,13 @@ class AppendixBResolverDefaultsTests(unittest.TestCase):
         self.repository = SQLiteCatalogRepository(path)
 
     def test_each_verified_process_clause_has_unique_formal_default(self):
+        from tests.carbon_national_fixture import PROCESS_SCOPES, patch_carbon_factors
+
+        self.enterContext(patch_carbon_factors(*PROCESS_SCOPES))
         resolver = create_g06_parameter_resolver(self.repository)
         parameters = {p.parameter_id: p for p in self.repository.list_parameters()}
         for parameter_id, expected in {
-            "car-par-k1": "0.35", "car-par-k2": "0.35", "car-par-k3": "0.35",
+            "car-par-k1": "0.272", "car-par-k2": "0.268", "car-par-k3": "0.286",
             "car-par-p04b-i": "0.90", "car-par-p04b-tr": "1",
         }.items():
             with self.subTest(parameter=parameter_id):
@@ -39,7 +42,8 @@ class AppendixBResolverDefaultsTests(unittest.TestCase):
                 self.assertFalse(result.blocked, result.warnings)
                 self.assertIsNotNone(result.recommended, result.warnings)
                 self.assertEqual(result.recommended.factor.value, Decimal(expected))
-                self.assertEqual(result.recommended.factor.source_id, "SRC-32151-34-2024")
+                self.assertEqual(result.recommended.factor.source_id,
+                                 "test.source" if parameter_id.startswith("car-par-k") else "SRC-32151-34-2024")
 
     def test_unverified_process_bindings_cannot_create_default_rules(self):
         from packages.core.models import ReviewStatus

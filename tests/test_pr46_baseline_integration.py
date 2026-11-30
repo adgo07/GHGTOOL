@@ -1,5 +1,5 @@
 """PR46合并基线保护：Issue010五表选择，不代表规则候选生产接管。"""
-from dataclasses import asdict, replace
+from dataclasses import replace
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from pathlib import Path
@@ -16,8 +16,9 @@ from packages.core.parameter_resolution import ElectricityConsumptionDetail
 from packages.persistence import SQLiteCatalogRepository, SQLiteRecordRepository, build_catalog_database
 from packages.standards.carbon_material import (
     CarbonMaterialCalculator, CarbonMaterialInput, ElectricityOutputLine,
-    ParameterSourceKind, ParameterValue, SOURCE_EXPORTED_ELECTRICITY, SOURCE_PURCHASED_ELECTRICITY,
+    ParameterSourceKind, ParameterValue,
 )
+from tests.carbon_national_fixture import retired_catalog_resolver
 
 STANDARD_ID = "gbt_32151_34_2024"
 PERIOD = AccountingPeriod(PeriodType.ANNUAL, date(2026, 1, 1), date(2026, 12, 31))
@@ -38,7 +39,7 @@ class PR46BaselineIntegrationTests(unittest.TestCase):
         cls.directory = tempfile.TemporaryDirectory()
         cls.catalog = SQLiteCatalogRepository(build_catalog_database(output_path=Path(cls.directory.name) / "catalog.sqlite"))
         cls.resolver = create_g06_parameter_resolver(cls.catalog)
-        cls.queries = UAT03ParameterQueries(CatalogQueryService(cls.catalog), cls.resolver)
+        cls.queries = UAT03ParameterQueries(CatalogQueryService(cls.catalog), retired_catalog_resolver(cls.catalog))
 
     @classmethod
     def tearDownClass(cls):
@@ -74,38 +75,20 @@ class PR46BaselineIntegrationTests(unittest.TestCase):
         return CarbonMaterialInput(f"input.{table[-1]}", "enterprise.pr46", None, PERIOD,
                                    boundary_confirmed=True, electricity_details=(detail,)), option.factor
 
-    def _assert_snapshot(self, record, case, factor, detail_id):
-        snapshot = next(s for s in record.parameter_snapshots if s.detail_id == detail_id)
-        self.assertEqual((snapshot.parameter_id, snapshot.factor_id, snapshot.factor_year,
-                          snapshot.source_id, snapshot.source_location, snapshot.value_used),
-                         (case[3], case[4], 2023, "SRC-ELEC-2023-47", factor.source_location, Decimal(case[5])))
-
-    def test_five_table_100_mwh_preview_and_append_freeze_actual_values(self):
-        frozen = []
+    def test_old_five_table_catalog_remains_traceable_but_cannot_supply_new_preview_or_record(self):
         for case in CASES:
             with self.subTest(table=case[2]):
-                input_value, factor = self._input(case)
-                before = len(self.records.list_all())
+                input_value, _ = self._input(case)
                 preview = self.preview.calculate(input_value, calculated_at=NOW)
-                self.assertTrue(preview.successful, preview.problems)
+                self.assertTrue(preview.blocked, preview.problems)
                 self.assertIsNone(preview.record)
-                self.assertEqual(preview.result.total_amount, Decimal(case[6]))
-                self.assertEqual(len(self.records.list_all()), before)
-                record_ids = []
                 for _ in range(2):
                     outcome = self.formal.calculate(input_value, calculated_at=NOW)
-                    self.assertTrue(outcome.successful, outcome.problems)
-                    record = self.records.get(outcome.record.record_id)
-                    self.assertEqual(record.calculation_result.total_amount, Decimal(case[6]))
-                    self._assert_snapshot(record, case, factor, input_value.electricity_details[0].detail_id)
-                    record_ids.append(record.record_id)
-                    frozen.append((record.record_id, asdict(record)))
-                self.assertNotEqual(*record_ids)
-                self.assertEqual(len(self.records.list_all()), before + 2)
-        for record_id, saved in frozen:
-            self.assertEqual(asdict(self.records.get(record_id)), saved)
+                    self.assertTrue(outcome.blocked, outcome.problems)
+                    self.assertIsNone(outcome.record)
+                self.assertEqual(self.records.list_all(), ())
 
-    def test_same_factor_purchase_and_output_are_independent_and_output_deducts(self):
+    def test_old_selected_output_does_not_use_same_value_as_current_other_source(self):
         for case in CASES:
             with self.subTest(table=case[2]):
                 input_value, factor = self._input(case)
@@ -115,15 +98,13 @@ class PR46BaselineIntegrationTests(unittest.TestCase):
                     source_version="2023", source_location=factor.source_location,
                     selection_reason=f"显式选择{case[2]}", factor_id=case[4], factor_year=2023,
                 )
-                input_value = replace(input_value, exported_electricity=(ElectricityOutputLine("power.output", "100", parameter, region=case[1]),))
+                input_value = replace(input_value, electricity_details=(),
+                    exported_electricity=(ElectricityOutputLine("power.output", "100", parameter, region=case[1]),),
+                    source_states=())
                 outcome = self.formal.calculate(input_value, calculated_at=NOW)
-                self.assertTrue(outcome.successful, outcome.problems)
-                record = self.records.get(outcome.record.record_id)
-                for source in (SOURCE_PURCHASED_ELECTRICITY, SOURCE_EXPORTED_ELECTRICITY):
-                    lines = [line.amount for line in record.calculation_result.lines if line.emission_source_id == source]
-                    self.assertEqual(lines, [Decimal(case[6])])
-                self.assertEqual(record.calculation_result.total_amount, Decimal("0"))
-                self._assert_snapshot(record, case, factor, "power.output")
+                self.assertTrue(outcome.blocked, outcome.problems)
+                self.assertIsNone(outcome.record)
+                self.assertEqual(self.records.list_all(), ())
 
     def test_unavailable_or_out_of_period_selection_blocks_without_record_or_fallback(self):
         input_value, _ = self._input(CASES[0])

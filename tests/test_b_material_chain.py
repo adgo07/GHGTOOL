@@ -4,34 +4,39 @@ from decimal import Decimal, localcontext
 from pathlib import Path
 import json, tempfile, unittest
 from unittest.mock import patch
-from tests.test_g06_carbon_material import _input, _measured_parameter
+from tests.test_g06_carbon_material import _input
 from tests.test_b_material_normalization import rows, line, Role, Source
+from tests.carbon_national_fixture import patch_carbon_factors
 from packages.standards.carbon_material import CarbonMaterialCalculator, CalcinationInput, ALGORITHM_VERSION
-from packages.application.carbon_accounting import CarbonAccountingUseCase
+from packages.standards.catalog import EmptyCatalogRepository
+from packages.application.carbon_accounting import CarbonAccountingUseCase, create_g06_parameter_resolver
 from packages.application.canonical_input_codec import encode_canonical_input, decode_canonical_input
 from packages.application.carbon_material_implementation import CarbonMaterialExcel
 from packages.persistence import SQLiteRecordRepository, SQLiteProjectWorkspaceRepository
 from packages.application.project_workspaces import ProjectWorkspaceService
 
 class MaterialChainTests(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch_carbon_factors(("process.k1", "calcination", ".4", "ratio", None, None)))
+        self.calculator = CarbonMaterialCalculator(parameter_resolver=create_g06_parameter_resolver(EmptyCatalogRepository()))
+
     def payload(self, material_rows=None, **kwargs):
-        return _input(calcination=CalcinationInput(material_rows=rows() if material_rows is None else material_rows,
-            k1=_measured_parameter("CAR-PAR-K1", ".35", "ratio")), **kwargs)
+        return _input(calcination=CalcinationInput(material_rows=rows() if material_rows is None else material_rows), **kwargs)
 
     def test_formal_distinct_roles_and_zero_cc(self):
-        calculator=CarbonMaterialCalculator()
+        calculator=self.calculator
         value=calculator.calculate(self.payload())
         self.assertTrue(value.successful, value.problems)
-        self.assertEqual(ALGORITHM_VERSION,"CAR-SM01-2026-10-20-EXTERNAL.1")
+        self.assertEqual(ALGORITHM_VERSION,"CAR-SM01-2026-11-30-NCSC.1")
         self.assertEqual(value.algorithm_version,ALGORITHM_VERSION)
         self.assertEqual(value.result.algorithm_version,ALGORITHM_VERSION)
-        self.assertEqual(value.result.total_amount, Decimal("226.8291666666666666666666666666666666667"))
+        self.assertEqual(value.result.total_amount, Decimal("228.0666666666666666666666666666666666667"))
         value=calculator.calculate(self.payload(rows(cc="0",ucc="5",du="0",carbon=(None,"80",None))))
         self.assertTrue(value.successful, value.problems)
-        # Input feed remains 100t, .9/.1: independent role balance 90-4 plus methane10*.35.
+        # Input feed remains 100t, .9/.1: independent role balance 90-4 plus methane 10*.4.
         with localcontext() as c:
             c.prec=40
-            expected=Decimal("86")*44/12+Decimal("10")*Decimal(".35")*44/16
+            expected=Decimal("86")*44/12+Decimal("10")*Decimal(".4")*44/16
         self.assertEqual(value.result.total_amount,expected)
         zero_cc=(line("feed",Role.CALCINATION_FEED,"10","90","0"),
                  line("cc",Role.CALCINED_PRODUCT,"0"),
@@ -48,7 +53,7 @@ class MaterialChainTests(unittest.TestCase):
         received=self.payload((dry,*rows()[1:]))
         with tempfile.TemporaryDirectory() as directory:
             records=SQLiteRecordRepository(Path(directory)/"records.sqlite")
-            usecase=CarbonAccountingUseCase(CarbonMaterialCalculator(),records)
+            usecase=CarbonAccountingUseCase(self.calculator,records)
             bad=replace(dry,conversion_method=None)
             rejected=usecase.calculate(self.payload((bad,*rows()[1:])))
             self.assertFalse(rejected.successful)
@@ -90,7 +95,7 @@ class MaterialChainTests(unittest.TestCase):
         from packages.standards._numeric_authority import N01C_ALGORITHM_VERSION, install_declared_decimal_context
         from packages.persistence.in_memory_records import InMemoryRecordRepository
         records=InMemoryRecordRepository()
-        current=CarbonAccountingUseCase(CarbonMaterialCalculator(),records).calculate(self.payload())
+        current=CarbonAccountingUseCase(self.calculator,records).calculate(self.payload())
         old=replace(current.record,record_id="old-fixture",algorithm_version=N01C_ALGORITHM_VERSION,
             calculation_result=replace(current.record.calculation_result,algorithm_version=N01C_ALGORITHM_VERSION))
         records.create(old)

@@ -4,12 +4,14 @@ from pathlib import Path
 from zipfile import BadZipFile
 
 from openpyxl import Workbook
+from openpyxl.comments import Comment
 from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.styles import Font
 from openpyxl.utils import get_column_letter
 from openpyxl.utils.exceptions import InvalidFileException
 
 from packages.excel.ingress import load_input_workbook, read_worksheet_numeric_lexemes
+from packages.standards.industry_factor_policy import FACTOR_BASIS_HELP, FACTOR_BASIS_SUFFIX, annual_factor_form
 
 from .enterprise_accounting import COMMON_FIELDS, EnterpriseInput, industry_module
 from .industry_workbook import save_workbook
@@ -17,6 +19,7 @@ from .industry_workbook import save_workbook
 
 LEGACY_ENTERPRISE_TEMPLATE = "ghgtool.enterprise.v1"
 EXTENDED_ENTERPRISE_TEMPLATE = "ghgtool.enterprise.v2"
+SOURCE_AWARE_ENTERPRISE_TEMPLATE = "ghgtool.enterprise.v3"
 
 
 def _label(field):
@@ -31,6 +34,7 @@ def template_tables(spec):
 
 
 def write_enterprise_template(path, standard_id, spec):
+    spec = annual_factor_form(standard_id, spec)
     book=Workbook()
     try:
         header=book.active
@@ -38,6 +42,8 @@ def write_enterprise_template(path, standard_id, spec):
         header.append([spec["title"],"年度企业核算"])
         for field in (*COMMON_FIELDS,*spec["headers"]):
             header.append([_label(field)])
+            if field[0].endswith(FACTOR_BASIS_SUFFIX):
+                header.cell(header.max_row, 1).comment = Comment(FACTOR_BASIS_HELP, "青舟温室气体排放核算")
             choices = spec.get("field_choices", {}).get(field[0])
             if choices:
                 validation = DataValidation(type="list", formula1='"' + ",".join(choices) + '"',
@@ -62,10 +68,11 @@ def write_enterprise_template(path, standard_id, spec):
                     sheet.add_data_validation(validation)
                     validation.add(f"{column}3:{column}1048576")
                 sheet.cell(2,i).font=Font(bold=True,color="295E76")
+                if field[0].endswith(FACTOR_BASIS_SUFFIX):
+                    sheet.cell(2, i).comment = Comment(FACTOR_BASIS_HELP, "青舟温室气体排放核算")
                 sheet.column_dimensions[get_column_letter(i)].width=min(62,max(20,len(_label(field))*2))
         meta=book.create_sheet("_template")
-        version = EXTENDED_ENTERPRISE_TEMPLATE if spec.get("legacy_omitted_tables") else LEGACY_ENTERPRISE_TEMPLATE
-        meta.append([version, standard_id])
+        meta.append([SOURCE_AWARE_ENTERPRISE_TEMPLATE, standard_id])
         meta.sheet_state="hidden"
         save_workbook(book,Path(path))
     finally:
@@ -100,6 +107,7 @@ def _matching_fields(headings, current, legacy):
 
 
 def read_enterprise_template(path,standard_id,spec):
+    formula_spec = spec
     try:
         source=Path(path).read_bytes()
         lexemes=read_worksheet_numeric_lexemes(source)
@@ -111,12 +119,15 @@ def read_enterprise_template(path,standard_id,spec):
         if not base_sheets.issubset(book.sheetnames):
             raise ValueError("企业模板的标准、版本或工作表不匹配。")
         declared = tuple(book["_template"].values)
+        source_aware = declared == ((SOURCE_AWARE_ENTERPRISE_TEMPLATE, standard_id),)
+        if source_aware:
+            spec = annual_factor_form(standard_id, spec)
         sheets = list(template_tables(spec))
         omitted = set(spec.get("legacy_omitted_tables", ()))
         legacy = declared == ((LEGACY_ENTERPRISE_TEMPLATE, standard_id),)
         if legacy:
             sheets = [sheet for sheet in sheets if sheet[0] not in omitted]
-        elif not omitted or declared != ((EXTENDED_ENTERPRISE_TEMPLATE, standard_id),):
+        elif not source_aware and (not omitted or declared != ((EXTENDED_ENTERPRISE_TEMPLATE, standard_id),)):
             raise ValueError("企业模板的标准、版本或工作表不匹配。")
         if set(book.sheetnames) != base_sheets | {sheet[1] for sheet in sheets}:
             raise ValueError("企业模板的标准、版本或工作表不匹配。")
@@ -138,6 +149,9 @@ def read_enterprise_template(path,standard_id,spec):
         if header["scope_confirmed"] not in ("是","否",""):
             raise ValueError("边界确认请填写是或否。")
         header["scope_confirmed"]=header["scope_confirmed"]=="是"
+        if source_aware:
+            known = {field for field, _, _ in (*COMMON_FIELDS, *formula_spec["headers"])}
+            header = {field: value for field, value in header.items() if field in known or value != ""}
         tables={}
         for key,title,label,fields in sheets:
             sheet=iter(book[title].iter_rows())
@@ -149,12 +163,14 @@ def read_enterprise_template(path,standard_id,spec):
                     or fields is None):
                 raise ValueError(f"{title} 的表头或单位不匹配。")
             items=[]
+            known = {field for field, _, _ in formula_spec["tables"][key][1]}
             for number,row in enumerate(sheet,3):
                 if not any(c.value is not None for c in row):
                     continue
                 if any(c.value is not None for c in row[len(fields):]):
                     raise ValueError(f"{title} 第 {number} 行含未知数据列。")
-                items.append({field[0]:_value(c,title,lexemes) for field,c in zip(fields,row)})
+                values = {field[0]: _value(cell, title, lexemes) for field, cell in zip(fields, row)}
+                items.append({field: value for field, value in values.items() if field in known or value != ""})
             tables[key]=items
         return header,tables
     finally:
@@ -165,14 +181,15 @@ class EnterpriseWorkbookAdapter:
 
     def __init__(self, standard_id, preview, *, implementation=None):
         self.standard_id = standard_id
-        self.spec = (implementation() if implementation else industry_module(standard_id)).FORM_SPEC
+        self._formula_spec = (implementation() if implementation else industry_module(standard_id)).FORM_SPEC
+        self.spec = annual_factor_form(standard_id, self._formula_spec)
         self.preview = preview
 
     def write_template(self, path):
-        write_enterprise_template(path, self.standard_id, self.spec)
+        write_enterprise_template(path, self.standard_id, self._formula_spec)
 
     def read_input(self, path, input_id):
-        header, tables = read_enterprise_template(path, self.standard_id, self.spec)
+        header, tables = read_enterprise_template(path, self.standard_id, self._formula_spec)
         return EnterpriseInput.make(self.standard_id, input_id, header, tables)
 
     def import_preview(self, path, input_id):

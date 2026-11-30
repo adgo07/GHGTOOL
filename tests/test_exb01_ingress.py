@@ -53,6 +53,9 @@ class AppendixBIngressIntegrationTests(unittest.TestCase):
         cls._catalog_directory.cleanup()
 
     def setUp(self) -> None:
+        from tests.carbon_national_fixture import GAS_SCOPES, HEAT_SCOPES, POWER_SCOPES, PROCESS_SCOPES, patch_carbon_factors
+
+        self.enterContext(patch_carbon_factors(*GAS_SCOPES, *HEAT_SCOPES, *POWER_SCOPES, *PROCESS_SCOPES))
         self.directory = tempfile.TemporaryDirectory()
         self.root = Path(self.directory.name)
         self.importer = AppendixBWorkbookImporter(
@@ -71,6 +74,7 @@ class AppendixBIngressIntegrationTests(unittest.TestCase):
             boundary_confirmed=True,
             enterprise_name="附录B专项验收企业",
             fuel_path_overrides=overrides,
+            factor_source_overrides=frozenset({"B.8!D4"}),
         )
 
     @staticmethod
@@ -702,7 +706,7 @@ class AppendixBIngressIntegrationTests(unittest.TestCase):
             ("全国", None, "表1"),
             ("全国", None, "表4"),
             ("全国", None, "表5"),
-            ("区域", "华北", "表2"),
+            ("区域", "西北", "表2"),
             ("省级", "宁夏", "表3"),
         )
         for index, (level, region, table_number) in enumerate(selections):
@@ -742,13 +746,13 @@ class AppendixBIngressIntegrationTests(unittest.TestCase):
             ("全国", None, "表1"),
             ("全国", None, "表4"),
             ("全国", None, "表5"),
-            ("区域", "华北", "表2"),
+            ("区域", "西北", "表2"),
             ("省级", "宁夏", "表3"),
         )
         for level, region, table_number in selections:
             with self.subTest(table=table_number):
                 option = next(
-                    item for item in self.importer.queries.electricity_catalog_options(level, region, period)
+                    item for item in self.importer.queries.electricity_catalog_options(level, region, period, direction="exported")
                     if item.table_number == table_number
                 )
                 path = self._workbook(f"output-electricity-{table_number}.xlsx")
@@ -778,13 +782,11 @@ class AppendixBIngressIntegrationTests(unittest.TestCase):
         path = self._workbook("electricity-ambiguous-basis.xlsx")
         self._set_cells(path, {"B.8": {"A3": "购入", "B3": "电网电力", "C3": 2, "D3": national[0].factor.value}})
         ambiguous = (national[0], national[0])
-        self.importer._electricity_catalog_matches = lambda _region, _period, _value: ambiguous
+        self.importer._electricity_catalog_matches = lambda _region, _period, _value, **_scope: ambiguous
         unit = self.importer.import_preview(path, context=self._context()).units[0]
 
-        self.assertTrue(unit.can_calculate, tuple((item.code, item.message) for item in unit.errors))
-        detail = unit.input_value.electricity_details[0]
-        self.assertIsNone(detail.selected_factor_id)
-        self.assertIsNotNone(detail.factor_override)
+        self.assertFalse(unit.can_calculate, tuple((item.code, item.message) for item in unit.errors))
+        self.assertIn("EXB01_ELECTRICITY_SOURCE_RECONFIRM", {item.code for item in unit.errors})
         self.assertIn(
             "EXB01_ELECTRICITY_FACTOR_BASIS_AMBIGUOUS",
             {item.code for item in unit.warnings},
@@ -801,14 +803,14 @@ class AppendixBIngressIntegrationTests(unittest.TestCase):
         exported = unit.input_value.exported_electricity[0]
         self.assertEqual(exported.amount.value, Decimal("2"))
         self.assertEqual(exported.factor.parameter_id, "electricity_emission_factor_national")
-        self.assertEqual(exported.factor.value, Decimal("0.5306"))
+        self.assertEqual(exported.factor.value, Decimal("0.4321"))
         snapshots = [
             item for item in unit.calculation.parameter_snapshots
             if item.parameter_id == "electricity_emission_factor_national"
         ]
         self.assertTrue(snapshots)
-        self.assertEqual(snapshots[0].value_used, Decimal("0.5306"))
-        self.assertEqual(unit.source_breakdown[SOURCE_EXPORTED_ELECTRICITY], Decimal("1.0612"))
+        self.assertEqual(snapshots[0].value_used, Decimal("0.4321"))
+        self.assertEqual(unit.source_breakdown[SOURCE_EXPORTED_ELECTRICITY], Decimal("0.8642"))
 
     def test_process_activity_without_first_group_label_is_a_located_fatal(self) -> None:
         path = self._workbook("missing-first-process-group.xlsx", all_sources=True)
@@ -872,9 +874,9 @@ class AppendixBIngressIntegrationTests(unittest.TestCase):
         self.assertIsNone(heat.factor)
         snapshots = [item for item in unit.calculation.parameter_snapshots if item.parameter_id == "heat_emission_factor_default"]
         self.assertTrue(snapshots)
-        self.assertEqual(snapshots[0].value_used, Decimal("0.11"))
-        # 1,000 t × 1,000 kg/t × 2,777 kJ/kg × 0.11 tCO2/GJ ÷ 10^6.
-        self.assertEqual(unit.source_breakdown[SOURCE_PURCHASED_HEAT], Decimal("305.47"))
+        self.assertEqual(snapshots[0].value_used, Decimal("0.14"))
+        # 1,000 t × 1,000 kg/t × 2,777 kJ/kg × 0.14 tCO2/GJ ÷ 10^6.
+        self.assertEqual(unit.source_breakdown[SOURCE_PURCHASED_HEAT], Decimal("388.78"))
 
     def test_hot_water_is_rejected_instead_of_treated_as_steam(self) -> None:
         path = self._workbook("unsupported-hot-water.xlsx")

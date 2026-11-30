@@ -16,6 +16,7 @@ from packages.persistence import SQLiteCatalogRepository, SQLiteRecordRepository
 from packages.standards.carbon_material import CarbonMaterialCalculator, CarbonMaterialInput
 from packages.standards.carbon_material_business_policy import electricity_source_context, evaluate_fuel_power_field
 from tests.test_pr46_baseline_integration import NOW, PERIOD
+from tests.carbon_national_fixture import retired_catalog_resolver
 
 TABLE5 = "electricity_national_fossil_2023_01"
 
@@ -44,8 +45,8 @@ class ElectricityTable5PolicyTests(unittest.TestCase):
         context = electricity_source_context(resolver, result.result, direction="PURCHASED", attribute="CONVENTIONAL")
         return result, context, evaluate_fuel_power_field("electricity.factor", {**context, "business_source": "STANDARD_DEFAULT"})
 
-    def test_explicit_table5_is_ready_and_100_mwh_is_82_73_without_relabeling_ordinary(self):
-        resolver = create_g06_parameter_resolver(self.catalog)
+    def test_historical_table5_remains_traceable_and_cannot_supply_new_accounting(self):
+        resolver = retired_catalog_resolver(self.catalog)
         detail = self.detail()
         resolved, context, policy = self.adopted(resolver, detail)
         self.assertEqual(policy["status"], "READY", policy["problems"])
@@ -55,10 +56,12 @@ class ElectricityTable5PolicyTests(unittest.TestCase):
         self.assertEqual(resolved.snapshot.factor_id, TABLE5)
         self.assertEqual(resolved.snapshot.value_used, Decimal("0.8273"))
         records = SQLiteRecordRepository(self.root / "table5-records.sqlite")
-        formal = CarbonAccountingUseCase(CarbonMaterialCalculator(parameter_resolver=resolver), records)
+        live = create_g06_parameter_resolver(self.catalog)
+        formal = CarbonAccountingUseCase(CarbonMaterialCalculator(parameter_resolver=live), records)
         outcome = formal.calculate(CarbonMaterialInput("table5", "enterprise.power", None, PERIOD, boundary_confirmed=True, electricity_details=(detail,)), calculated_at=NOW)
-        self.assertTrue(outcome.successful, outcome.problems)
-        self.assertEqual(outcome.record.calculation_result.total_amount, Decimal("82.73"))
+        self.assertTrue(outcome.blocked, outcome.problems)
+        self.assertIsNone(outcome.record)
+        self.assertEqual(records.list_all(), ())
 
     def test_table5_missing_wrong_parameter_and_expired_binding_cannot_grant_field_qualification(self):
         for defect in ("missing", "wrong-parameter", "expired"):

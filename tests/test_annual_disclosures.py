@@ -9,6 +9,7 @@ from openpyxl import load_workbook
 
 from packages.application.catalog_queries import CatalogQueryService
 from packages.application.enterprise_accounting import EnterpriseInput, industry_module
+from tests.annual_source_fixture import reviewed_test_input, isolated_source_bindings
 from packages.application.enterprise_workbook import read_enterprise_template, template_tables, write_enterprise_template
 from packages.application.reporting.service import build_saved_record_report
 from packages.application.standard_registry import StandardRuntime
@@ -111,7 +112,8 @@ class AnnualDisclosureTests(unittest.TestCase):
         sid = "gbt_32151_39_2025"
         case = annual.fixtures()[sid]
         case["tables"]["reported_exports"] = [{"electricity": "2", "heat": "3"}]
-        with tempfile.TemporaryDirectory() as directory:
+        case, bindings = reviewed_test_input(sid, case, industry_module(sid).FORM_SPEC)
+        with tempfile.TemporaryDirectory() as directory, isolated_source_bindings(bindings):
             repository = SQLiteRecordRepository(Path(directory) / "records.sqlite")
             runtime = StandardRuntime(CatalogQueryService.empty(), record_repository=repository)
             _, formal, _ = runtime.services(sid, "2025")
@@ -133,7 +135,7 @@ class AnnualDisclosureTests(unittest.TestCase):
             write_enterprise_template(path, sid, spec)
             sheets = [title for key, title, *_ in template_tables(spec) if key in omitted]
             workbook = load_workbook(path)
-            self.assertEqual(workbook["_template"]["A1"].value, "ghgtool.enterprise.v2")
+            self.assertEqual(workbook["_template"]["A1"].value, "ghgtool.enterprise.v3")
             workbook.remove(workbook[sheets[0]])
             workbook.save(path)
             workbook.close()
@@ -147,6 +149,9 @@ class AnnualDisclosureTests(unittest.TestCase):
                 read_enterprise_template(path, sid, spec)
             workbook = load_workbook(path)
             workbook.remove(workbook[sheets[1]])
+            for key, title, _, fields in template_tables(spec):
+                if key not in omitted and workbook[title].max_column > len(fields):
+                    workbook[title].delete_cols(len(fields) + 1, workbook[title].max_column - len(fields))
             workbook.save(path)
             workbook.close()
             _, tables = read_enterprise_template(path, sid, spec)

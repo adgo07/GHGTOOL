@@ -53,6 +53,9 @@ class MainIntegrationUiTests(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
 
     def setUp(self) -> None:
+        from tests.carbon_national_fixture import GAS_SCOPES, patch_carbon_factors
+
+        self.enterContext(patch_carbon_factors(*GAS_SCOPES))
         self.directory = tempfile.TemporaryDirectory()
         self.root = Path(self.directory.name)
         self.catalog = build_catalog_database(DEFAULT_SOURCE_PATH, self.root / "catalog.sqlite")

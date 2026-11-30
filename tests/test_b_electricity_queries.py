@@ -1,4 +1,4 @@
-"""电力查询精确身份与绑定故障注入；不修改正式目录。"""
+"""历史公告目录的身份、绑定和故障注入验证。"""
 from dataclasses import replace
 from datetime import date
 from pathlib import Path
@@ -7,10 +7,10 @@ import unittest
 from unittest.mock import Mock
 
 from packages.application.catalog_queries import CatalogQueryService
-from packages.application.carbon_accounting import create_g06_parameter_resolver
 from packages.application.uat03_parameter_queries import UAT03ParameterQueries
 from packages.core.models import AccountingPeriod, ParameterType, PeriodType, ReviewStatus
 from packages.persistence import SQLiteCatalogRepository, build_catalog_database
+from tests.carbon_national_fixture import retired_catalog_resolver
 
 PERIOD = AccountingPeriod(PeriodType.ANNUAL, date(2026, 1, 1), date(2026, 12, 31))
 NATIONAL = "electricity_national_average_2023"
@@ -21,7 +21,7 @@ class ElectricityQueryBindingTests(unittest.TestCase):
     def setUpClass(cls):
         cls.directory = tempfile.TemporaryDirectory()
         cls.repository = SQLiteCatalogRepository(build_catalog_database(output_path=Path(cls.directory.name) / "catalog.sqlite"))
-        cls.resolver = create_g06_parameter_resolver(cls.repository)
+        cls.resolver = retired_catalog_resolver(cls.repository)
 
     @classmethod
     def tearDownClass(cls):
@@ -39,7 +39,7 @@ class ElectricityQueryBindingTests(unittest.TestCase):
         overlay.list_source_tables.return_value = tuple(queries._table_by_id.values())
         overlay.list_reference_data_assets.return_value = tuple(queries._assets.values())
         overlay.list_reference_data_bindings.return_value = queries._bindings
-        return UAT03ParameterQueries(CatalogQueryService(overlay), create_g06_parameter_resolver(overlay))
+        return UAT03ParameterQueries(CatalogQueryService(overlay), retired_catalog_resolver(overlay))
 
     def assert_national_unavailable(self, queries, *, refresh=True):
         if refresh:

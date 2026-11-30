@@ -51,6 +51,11 @@ def replace_with_formula(path, sheet_name, reference, cached_value):
 
 
 class BusinessRulesExcelCacheEvidenceTests(unittest.TestCase):
+    def setUp(self):
+        from tests.carbon_national_fixture import HEAT_SCOPES, POWER_SCOPES, PROCESS_SCOPES, patch_carbon_factors
+
+        self.enterContext(patch_carbon_factors(*HEAT_SCOPES, *POWER_SCOPES, *PROCESS_SCOPES))
+
     @classmethod
     def setUpClass(cls):
         cls.temp=TemporaryDirectory()

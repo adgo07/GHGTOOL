@@ -35,7 +35,7 @@ class ExternalExcelTests(unittest.TestCase):
             for include,amount,status,valid in [('不纳入','NaN','NOT_INCLUDED',True),('纳入',None,'PENDING',True),('纳入',0,'COMPLETED_ZERO',True),('纳入',20,'COMPLETED_POSITIVE',True),('纳入',-1,None,False),('纳入','20',None,False),('纳入',1234567890123456,None,False),('不纳入','=1+1',None,False),('纳入','=1+1',None,False),('纳入','NaN',None,False)]:
                 with self.subTest(include=include,amount=amount):
                     wb=load_workbook(BytesIO(ExcelTemplateService.default().read_bytes()))
-                    for c,v in {'B3':'饱和蒸汽','C3':1,'F3':2800,'H3':'已知焓','I3':'缺省值','J3':'边界外'}.items():wb['B.9'][c]=v
+                    for c,v in {'B3':'饱和蒸汽','C3':1,'F3':2800,'G3':.14,'H3':'已知焓','I3':'实测值','J3':'边界外','L3':'独立供热检测值'}.items():wb['B.9'][c]=v
                     ws=wb['软件补充'];ws['B4']=include;ws['B5']=amount;ws['B6']='其他核算';ws['B10']='有';ws['B11']='有'
                     path=root/'external.xlsx';wb.save(path);wb.close()
                     preview=page.excel_adapter.import_preview(path,context)
@@ -56,9 +56,9 @@ class ExternalExcelTests(unittest.TestCase):
                     import json
                     node=json.loads(result.evidence.trace_snapshot_json)['software_supplement']
                     self.assertEqual(node['status'],status)
-                    self.assertEqual(result.result.total_amount,Decimal('.308'))
-                    if status=='COMPLETED_POSITIVE':self.assertEqual(Decimal(node['supplementary_total_tco2']),Decimal('20.308'))
-            # Save exactly twice after preview: immutable records append and sums stay20.308.
+                    self.assertEqual(result.result.total_amount,Decimal('.392'))
+                    if status=='COMPLETED_POSITIVE':self.assertEqual(Decimal(node['supplementary_total_tco2']),Decimal('20.392'))
+            # Saving twice appends immutable records.
             value=replace(value,external_co2=replace(value.external_co2,amount_lexeme='20'))
             for count in (1,2):
                 result=CarbonAccountingUseCase(gui.calculator,records).calculate(value)

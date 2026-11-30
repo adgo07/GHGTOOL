@@ -10,6 +10,7 @@ from uuid import uuid4
 import re
 
 from packages.standards.industry_formula import NUMERIC_CONTRACT_VERSION, NUMERIC_PROFILE_ID
+from packages.standards.industry_factor_policy import annual_factor_form, resolve_annual_factor_inputs
 from packages.core.errors import IssueLevel, ValidationProblem
 from packages.core.models import (AccountingInput, AccountingPeriod, AccountingRecord, CalculationLine,
     CalculationResult, ParameterSelectionMethod, ParameterSnapshot, PeriodType)
@@ -90,7 +91,8 @@ class EnterpriseCodec:
                 or not isinstance(data, dict) or set(data) != {"header", "tables"}):
             raise CanonicalInputCodecError("行业项目身份或数据格式错误。")
         try:
-            validate_form(self.implementation().FORM_SPEC, data["header"], data["tables"])
+            spec = annual_factor_form(self.standard_id, self.implementation().FORM_SPEC)
+            validate_form(spec, data["header"], data["tables"])
         except ValueError as exc:
             raise CanonicalInputCodecError(str(exc)) from exc
         return EnterpriseInput.make(standard, identifier, data["header"], data["tables"])
@@ -179,9 +181,13 @@ class EnterpriseCalculator:
         module = self.implementation()
         data = value.unpack()
         try:
-            validate_form(module.FORM_SPEC, data["header"], data["tables"])
-            _validate_reportable_input(module.FORM_SPEC, data["header"], data["tables"])
-            payload = module.prepare_enterprise(data["header"],data["tables"])
+            spec = annual_factor_form(self.standard_id, module.FORM_SPEC)
+            validate_form(spec, data["header"], data["tables"])
+            _validate_reportable_input(spec, data["header"], data["tables"])
+            header, tables, reviewed_factors = resolve_annual_factor_inputs(
+                self.standard_id, module.FORM_SPEC, data["header"], data["tables"],
+            )
+            payload = module.prepare_enterprise(header, tables)
             result = getattr(module, self.method)(payload)
         except ValueError as exc:
             problem = ValidationProblem("IND-VAL-INPUT",IssueLevel.ERROR,str(exc))
@@ -193,7 +199,7 @@ class EnterpriseCalculator:
         period=AccountingPeriod(PeriodType.ANNUAL,date(year,1,1),date(year,12,31))
         name=str(data["header"].get("enterprise_name") or "").strip() or None
         core_input=AccountingInput(value.input_id,self.standard_id,period,name)
-        version=result["algorithm_version"]
+        version = result["algorithm_version"] + "-NCSC1"
         warnings=tuple(ValidationProblem("IND-DATA-NOTE",IssueLevel.WARNING,str(msg)) for msg in result["warnings"])
         if self.implementation_date and period.start < self.implementation_date:
             warnings += (ValidationProblem(
@@ -206,7 +212,8 @@ class EnterpriseCalculator:
         )
         formal=CalculationResult(f"result.{uuid4().hex}",self.standard_id,version,lines,result["total_tco2e"],result.get("total_unit","tCO₂e"),now,warnings)
         snapshots=[]
-        for i,item in enumerate(result["parameter_snapshots"],1):
+        parameters = (*result["parameter_snapshots"], *reviewed_factors)
+        for i,item in enumerate(parameters,1):
             declared=item.get("selection_method")
             method=ParameterSelectionMethod(declared) if declared in {m.value for m in ParameterSelectionMethod} else (
                 ParameterSelectionMethod.STANDARD_REQUIRED if item.get("official_url") else ParameterSelectionMethod.MANUAL_OVERRIDE)
@@ -217,15 +224,21 @@ class EnterpriseCalculator:
                 version_id=None
             key=item["key"]
             parameter_id=key if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}",key) else f"parameter.{i}"
-            snapshots.append(ParameterSnapshot(f"parameter.{i}",parameter_id,None,item["value"],item["unit"],
+            snapshots.append(ParameterSnapshot(f"parameter.{i}",parameter_id,item.get("factor_id"),item["value"],item["unit"],
                 source_id,version_id,
                 method,
-                {ParameterSelectionMethod.STANDARD_REQUIRED: "标准指定", ParameterSelectionMethod.SYSTEM_RECOMMENDED: "采用参考值"}.get(method, "本项目采用值"),self.standard_id,now,source_location=item.get("location") or item.get("clause") or None))
+                {ParameterSelectionMethod.STANDARD_REQUIRED: "标准指定", ParameterSelectionMethod.SYSTEM_RECOMMENDED: "采用参考值",
+                 ParameterSelectionMethod.USER_SELECTED_LIBRARY_VALUE: "选用已核验的国家库因子"}.get(method, "本项目采用值"),
+                self.standard_id, now, factor_version=item.get("verification_id"),
+                source_location=item.get("location") or item.get("clause") or None,
+                factor_year=item.get("factor_year")))
         trace = {key: value for key, value in result.items() if key not in ("input_snapshot", "parameter_snapshots")}
-        trace.update(numeric_contract_version=NUMERIC_CONTRACT_VERSION, numeric_profile_id=NUMERIC_PROFILE_ID)
-        evidence=EnterpriseEvidence(core_input,result["standard_version"],tuple(result.get("rule_ids") or [version]),
+        trace.update(numeric_contract_version=NUMERIC_CONTRACT_VERSION, numeric_profile_id=NUMERIC_PROFILE_ID,
+                     algorithm_version=version)
+        rule_ids = (*(result.get("rule_ids") or [result["algorithm_version"]]), "GHG-POL-NCSC-001")
+        evidence=EnterpriseEvidence(core_input,result["standard_version"],rule_ids,
             _json({"header":data["header"],"tables":data["tables"],"adopted_input":result["input_snapshot"]}),
-            _json(trace),_json({"parameters":result["parameter_snapshots"]}),
+            _json(trace),_json({"parameters":parameters}),
             _json({"standard_name":self.title,"year":year}),_json({"annual":True}))
         return EnterpriseOutcome(value,version,warnings,formal,tuple(snapshots),evidence)
 
@@ -311,7 +324,10 @@ def enterprise_report(record, raw, trace, provenance, reporting, qualification, 
         if not source and item.get("source") != activity_sources.get(item.get("activity_id")):
             source = item.get("source")
         location = item.get("location") or item.get("clause") or item.get("formula_clause")
-        references = [str(value) for value in (source,location) if value]
+        references = [str(value) for value in (
+            source, location, item.get("factor_evidence"),
+            item.get("official_url") if item.get("verification_id") else None,
+        ) if value]
         label = item["label"]
         if item.get("activity_id"):
             label = f"{item['activity_id']} · {label}"

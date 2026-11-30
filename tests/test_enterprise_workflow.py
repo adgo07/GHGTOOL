@@ -14,6 +14,8 @@ from packages.application.standard_registry import StandardRuntime
 from packages.application.catalog_queries import CatalogQueryService
 from packages.application.reporting.service import build_saved_record_report
 from packages.persistence import SQLiteRecordRepository
+from packages.standards.industry_factor_policy import annual_factor_form
+from tests.annual_source_fixture import reviewed_test_input, isolated_source_bindings
 
 GRID="gbt_32151_2_2015"
 
@@ -27,9 +29,12 @@ class EnterpriseWorkflowTests(unittest.TestCase):
             write_enterprise_template(path,GRID,spec)
             header={"year":2025,"enterprise_name":"合成测试","scope_confirmed":"是","province":"宁夏",
                     "on_grid_mwh":1000,"imports_mwh":120,"exports_mwh":70,"sales_mwh":1010,"electricity_factor":0.25}
+            sample, bindings = reviewed_test_input(GRID, {"header": header, "tables": {}}, spec)
+            self.enterContext(isolated_source_bindings(bindings))
+            header = sample["header"]
             book=load_workbook(path)
             from packages.application.enterprise_accounting import COMMON_FIELDS
-            for i,(key,_,_) in enumerate((*COMMON_FIELDS,*spec["headers"]),2):
+            for i,(key,_,_) in enumerate((*COMMON_FIELDS,*annual_factor_form(GRID, spec)["headers"]),2):
                 if key in header:
                     book["企业信息"].cell(i,2,header[key])
             titles = [title for _, title, _, _ in template_tables(spec)]

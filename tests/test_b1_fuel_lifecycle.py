@@ -126,6 +126,9 @@ class FuelLifecycleTests(unittest.TestCase):
                 self.assertEqual(self.records.list_all(), ())
 
     def test_excel_preview_project_formal_and_frozen_word(self):
+        from tests.carbon_national_fixture import GAS_SCOPES, patch_carbon_factors
+
+        self.enterContext(patch_carbon_factors(*GAS_SCOPES))
         repository = SQLiteCatalogRepository(build_catalog_database(output_path=self.root / "catalog.sqlite"))
         catalog = CatalogQueryService(repository)
         calculator = CarbonMaterialCalculator(parameter_resolver=create_g06_parameter_resolver(repository))

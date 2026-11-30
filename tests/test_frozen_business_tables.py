@@ -21,6 +21,11 @@ from packages.ui.record_experience import build_record_report_model
 
 
 class FrozenBusinessTableTests(unittest.TestCase):
+    def setUp(self):
+        from tests.carbon_national_fixture import GAS_SCOPES, patch_carbon_factors
+
+        self.enterContext(patch_carbon_factors(*GAS_SCOPES))
+
     @classmethod
     def setUpClass(cls):
         cls.directory=tempfile.TemporaryDirectory()
@@ -44,8 +49,10 @@ class FrozenBusinessTableTests(unittest.TestCase):
                 ))
                 self.assertFalse(resolution.blocked, resolution.warnings)
                 factor = resolution.recommended.factor
+                kind = (ParameterSourceKind.STANDARD_DEFAULT if parameter_type is ParameterType.LOWER_HEATING_VALUE
+                        else ParameterSourceKind.OFFICIAL_PUBLISHED)
                 return ParameterValue(
-                    factor.parameter_id, factor.value, factor.unit, ParameterSourceKind.STANDARD_DEFAULT,
+                    factor.parameter_id, factor.value, factor.unit, kind,
                     factor_id=factor.factor_id, source_id=factor.source_id,
                     source_version=factor.version, source_location=factor.source_location,
                     factor_year=factor.factor_year,

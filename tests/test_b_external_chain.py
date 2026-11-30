@@ -14,7 +14,7 @@ from packages.application.reporting.model import build_report_model
 from packages.infrastructure.reporting import render_report_docx
 from packages.application.project_workspaces import ProjectWorkspaceService
 from packages.persistence import SQLiteProjectWorkspaceRepository, SQLiteRecordRepository
-from packages.standards.carbon_material import CarbonMaterialCalculator
+from packages.standards.carbon_material import CarbonMaterialCalculator, HeatFactorMode
 from packages.standards.carbon_material_external_co2 import ExternalCO2Input
 from tests import test_b_material_draft_scope as drafts
 from tests import test_b_heat_chain as heat_chain
@@ -24,9 +24,15 @@ class ExternalChainTests(unittest.TestCase):
     def setUpClass(cls):cls.app=QApplication.instance() or QApplication([])
     page=drafts.MaterialDraftScopeTests.page
 
+    def prepare_heat(self, gui):
+        row = heat_chain.HeatQtTests.prepare(gui)
+        row.heat_factor_mode.setCurrentIndex(row.heat_factor_mode.findData(HeatFactorMode.MEASURED))
+        row.measured_heat_factor.setText(".14")
+        row.heat_source.setText("外部补充测试的独立供热检测值")
+
     def test_gui_disabled_invalid_draft_project_reopen_and_statement_preservation(self):
         with self.page() as (gui,projects,root,shell,records):
-            heat_chain.HeatQtTests.prepare(gui)
+            self.prepare_heat(gui)
             gui.external_included.setChecked(True)
             gui.external_amount.setText('NaN')
             gui.external_label.setText('企业已核算草稿')
@@ -56,7 +62,7 @@ class ExternalChainTests(unittest.TestCase):
 
     def test_gui_legacy_missing_state_stays_missing_until_explicit_choice(self):
         with self.page() as (gui,projects,root,shell,records):
-            heat_chain.HeatQtTests.prepare(gui)
+            self.prepare_heat(gui)
             state=gui._capture_form_state()
             state.pop('external_state_recorded')
             for key in ('externalIncluded','externalAmount','externalLabel'):state.pop(key,None)
@@ -68,19 +74,19 @@ class ExternalChainTests(unittest.TestCase):
 
     def test_actual_gui_calculation_twice_appends_and_reads_frozen_sum(self):
         with self.page() as (gui,projects,root,shell,records):
-            heat_chain.HeatQtTests.prepare(gui)
+            self.prepare_heat(gui)
             gui.external_included.setChecked(True);gui.external_amount.setText('20')
             for count in (1,2):
                 gui._run_calculation()
                 self.assertEqual(len(records.list_all()),count)
-                self.assertIn('20.31',gui.external_result_summary.text())
-                self.assertIn('0.308',gui.result_total.text())
+                self.assertIn('20.39',gui.external_result_summary.text())
+                self.assertIn('0.392',gui.result_total.text())
             gui.external_amount.setText('-1');gui._run_calculation()
             self.assertEqual(len(records.list_all()),2)
 
     def test_formal_record_report_word_never_recompute_supplement(self):
         with self.page() as (gui,projects,root,shell,records):
-            heat_chain.HeatQtTests.prepare(gui)
+            self.prepare_heat(gui)
             gui.external_included.setChecked(True);gui.external_amount.setText('20')
             value=gui._input(increment=False)
             result=CarbonAccountingUseCase(gui.calculator,records).calculate(value)
@@ -97,10 +103,10 @@ class ExternalChainTests(unittest.TestCase):
                 word=render_report_docx(model);gui._set_external_result(rid)
             section=next(s for s in model.sections if s.section_id=='software-supplement')
             text=str(section)
-            self.assertIn('20.31',text);self.assertIn('20.00',text)
+            self.assertIn('20.39',text);self.assertIn('20.00',text)
             self.assertNotIn('B.10',text)
-            self.assertIn('20.31',gui.external_result_summary.text())
+            self.assertIn('20.39',gui.external_result_summary.text())
             with ZipFile(BytesIO(word)) as z:xml=z.read('word/document.xml').decode()
-            self.assertIn('软件补充合计',xml);self.assertIn('20.31',xml)
+            self.assertIn('软件补充合计',xml);self.assertIn('20.39',xml)
             self.assertEqual((root/'records.sqlite').read_bytes(),original)
             self.assertEqual(records.get_raw_input_snapshot(rid),raw);self.assertEqual(records.get_trace_snapshot(rid),trace)

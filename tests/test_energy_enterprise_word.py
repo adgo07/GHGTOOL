@@ -16,12 +16,20 @@ from packages.application.enterprise_workbook import (
 )
 from packages.core.models import ParameterSelectionMethod
 from packages.infrastructure.reporting.word_renderer import render_report_docx
+from tests.annual_source_fixture import reviewed_test_input, isolated_source_bindings
+
+
+def checked_result(standard, header, tables):
+    case = {"header": {"year": "2026", "scope_confirmed": True, **header}, "tables": tables}
+    reviewed, bindings = reviewed_test_input(standard, case, industry_module(standard).FORM_SPEC)
+    value = EnterpriseInput.make(standard, "test.1", reviewed["header"], reviewed["tables"])
+    with isolated_source_bindings(bindings):
+        return EnterpriseCalculator(standard).calculate(value, calculated_at=datetime(2026, 11, 25, tzinfo=timezone.utc))
 
 
 def frozen_report(standard, header, tables):
-    value=EnterpriseInput.make(standard,"test.1",{"year":"2026","scope_confirmed":True,**header},tables)
     now=datetime(2026,11,25,tzinfo=timezone.utc)
-    result=EnterpriseCalculator(standard).calculate(value,calculated_at=now)
+    result=checked_result(standard, header, tables)
     assert result.successful, result.problems
     evidence=result.evidence
     record=SimpleNamespace(standard_id=standard,standard_version=evidence.standard_version,
@@ -52,7 +60,11 @@ class FrozenIndustryBriefTests(unittest.TestCase):
                     for key, title, _, fields in template_tables(spec):
                         if key in spec["legacy_omitted_tables"]:
                             del book[title]
-                        elif key in ("bought_power", "power_in"):
+                            continue
+                        sheet = book[title]
+                        if sheet.max_column > len(fields):
+                            sheet.delete_cols(len(fields) + 1, sheet.max_column - len(fields))
+                        if key in ("bought_power", "power_in"):
                             values = {"quantity": "6", "amount": "6", "factor": ".5"}
                             book[title].append([values.get(field) for field, _, _ in fields])
                             for column, (field, _, _) in enumerate(fields, 1):
@@ -64,9 +76,11 @@ class FrozenIndustryBriefTests(unittest.TestCase):
                     book.close()
                 header, tables = read_enterprise_template(path, standard, spec)
                 case = EnterpriseInput.make(standard, "old.template", header, tables)
-                result = EnterpriseCalculator(standard).calculate(case)
-                self.assertTrue(result.successful, result.problems)
-                self.assertEqual(result.result.total_amount, Decimal("3"))
+                old_result = EnterpriseCalculator(standard).calculate(case)
+                self.assertTrue(old_result.blocked)
+                self.assertIn("旧缺省值", old_result.problems[0].message)
+                reviewed = checked_result(standard, header, tables)
+                self.assertEqual(reviewed.result.total_amount, Decimal("3"))
 
     def test_stamping_and_sulfuric_acid_require_zero_for_declared_eligible_purchases(self):
         cases = (
@@ -87,9 +101,7 @@ class FrozenIndustryBriefTests(unittest.TestCase):
                     ([ordinary | {"factor": "0"}], "常规网电"),
                     ([qualified | {"power_category": "自产自用"}], "自产自用电量无需作为购入"),
                 ):
-                    case = EnterpriseInput.make(standard, "test.reject", {"year": "2026", "scope_confirmed": True},
-                                                tables | {"power_in": mixed})
-                    blocked = EnterpriseCalculator(standard).calculate(case)
+                    blocked = checked_result(standard, {}, tables | {"power_in": mixed})
                     self.assertFalse(blocked.successful)
                     self.assertIn(message, str(blocked.problems))
                 missing_category, _ = frozen_report(standard, {}, tables | {"power_in": [ordinary]})
@@ -115,7 +127,9 @@ class FrozenIndustryBriefTests(unittest.TestCase):
         self.assertTrue(any("RH-1" in cell for row in rows for cell in row))
         self.assertTrue(any("E.1" in cell for row in rows for cell in row))
         self.assertTrue(any("交接备注" in row for row in rows))
-        self.assertEqual(result.evidence.effective_rule_ids[-2:], ("alternative_fuel_heat", "alternative_fuel_mass"))
+        self.assertEqual(result.evidence.effective_rule_ids[-3:], (
+            "alternative_fuel_heat", "alternative_fuel_mass", "GHG-POL-NCSC-001",
+        ))
 
     def test_chemical_units_and_green_power_visible_but_not_counted_twice(self):
         result,rows=frozen_report("gbt_32151_10_2023",{"nitric_activity":"否"},{

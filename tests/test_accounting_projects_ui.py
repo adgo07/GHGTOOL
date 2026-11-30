@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from dataclasses import replace
 from datetime import date
+from decimal import Decimal
 from pathlib import Path
 from hashlib import sha256
 from unittest.mock import patch
@@ -66,6 +67,9 @@ class AccountingProjectUiTests(unittest.TestCase):
             cls.catalog_directory.cleanup()
 
     def setUp(self) -> None:
+        from tests.carbon_national_fixture import PROJECT_SCOPES, patch_carbon_factors
+
+        self.enterContext(patch_carbon_factors(*PROJECT_SCOPES))
         self.temp_directory = tempfile.TemporaryDirectory()
         root = Path(self.temp_directory.name)
         self.root = root
@@ -273,12 +277,12 @@ class AccountingProjectUiTests(unittest.TestCase):
         self.assertIn("低位发热量（GJ/10⁴Nm³）", row.lhv_label.text())
         self.assertIn("单位热值含碳量（tC/GJ）", row.carbon_label.text())
         self.assertEqual(row.activity.placeholderText(), "活动量")
-        self.assertEqual(row.oxidation.text(), "99.00")
-        self.assertIn("C.1 缺省参数已按核算期从参数库解析。", row.parameter_summary.text())
+        self.assertEqual(Decimal(row.oxidation.text()), Decimal("98.60"))
+        self.assertIn("已取得适用低位发热量和国家因子库燃料参数。", row.parameter_summary.text())
         fuel = self.page._fuel()[0]
         self.assertEqual(fuel.carbon_content.parameter_id, "natural_gas_carbon_content")
         self.assertEqual(str(fuel.carbon_content.value), row.carbon.text())
-        self.assertEqual(str(fuel.oxidation_rate.value), "0.99")
+        self.assertEqual(fuel.oxidation_rate.value, Decimal(".986"))
 
     def test_single_calculation_action_shows_domain_problem_then_creates_record(self) -> None:
         self.page.enterprise_name.setText("燃料预览企业")

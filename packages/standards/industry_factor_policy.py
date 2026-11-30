@@ -1,0 +1,358 @@
+"""Source requirements for the factors consumed by annual industry accounting."""
+
+from datetime import date
+from decimal import Decimal
+import re
+from urllib.parse import urlsplit
+
+from packages.core.models import AccountingPeriod, PeriodType
+
+from .industry_formula import POLICY
+from .industry_input_values import _text
+from .national_default_factors import resolve_national_default
+
+
+GRID = "gbt_32151_2_2015"
+COAL = "gbt_32151_11_2026"
+PHOSPHATE = "gbt_32151_45_2024"
+ELECTRIC_UNITS = {"tCO₂/MWh", "tCO₂e/MWh"}
+FACTOR_BASIS_SUFFIX = "_factor_basis"
+FACTOR_BASIS_HELP = (
+    "国家库条目填写“国家库”。非电热因子还需填写“国家库：条目适用对象”。"
+    "标准允许实测时，填写“实测：对应检测报告及批次”。"
+    "自行计算因子填写“计算：公式或方法｜底层取值及出处”。"
+    "外部已核分项填写“核算报告：报告编号｜分项明细位置｜底层因子及出处”。"
+)
+FUEL_CARBON = {"carbon_per_gj", "carbon_intensity"}
+GAS_OR_MASS_CARBON = {
+    "fuel_gas", "fuel_mass", "fuel_mass_carbon", "fuel_gas_carbon", "gangue",
+    "gas_fuel", "mass_fuel", "main_fuel_gas", "main_fuel_mass", "auxiliary_fuel_gas",
+    "auxiliary_fuel_mass", "ancillary_fuel_gas", "ancillary_fuel_mass", "burn_mass", "burn_gas",
+}
+OTHER_FIELDS = {
+    "adipic_n2o": {"formation", "removal_pct"},
+    "wastewater": {"ef", "mcf", "potential"},
+    "wastewater_cod": {"ef"},
+    "wastewater__water_balance": {"capacity", "correction"},
+    "f_product": {"emission_pct"},
+    "electrolysis_measured": {"cf4_kg_per_t", "c2f6_kg_per_t"},
+    "co2_feedstock__industrial": {"loss"},
+    "manure_n2o__annual_stock": {"direct", "indirect"},
+    "manure_n2o__short_cycle": {"direct", "indirect"},
+    "fertilizer__mineral": {"direct_factor", "volatile_factor", "leached_factor"},
+    "fertilizer__organic": {"direct_factor", "volatile_factor", "leached_factor"},
+    "fertilizer__residue": {"direct_factor", "volatile_factor", "leached_factor"},
+    "landfill_methane": {"oxidation"},
+    "process_byproduct": {"yield", "residual", "collection", "removal"},
+    "process_gas": {"residual", "utilization", "collection", "removal"},
+    "waste_gas": {"oxidation"},
+    "waste_solid": {"carbon", "efficiency"},
+    "normal_flare": {"oxidation_pct"},
+    "abnormal_flare": {"oxidation_pct"},
+    "continuous_coke": {"carbon_pct", "oxidation_pct"},
+    "batch_catalyst": {"oxidation_pct"},
+    "desulfurization": {"conversion_pct"},
+    "carbon_powder": {"carbon_pct"},
+    "reductant": {"carbon", "oxidation"},
+    "treatment": {"oxidation_pct"},
+    "feed_solid": {"carbon"},
+    "feed_gas": {"carbon"},
+    "other_gas": {"carbon_per_unit", "oxidation_pct"},
+    "other_solid": {"carbon_per_unit", "oxidation_pct"},
+    "oven_gas": {"carbon_per_unit", "oxidation_pct"},
+    "regular_feed": {"carbon_per_unit"},
+    "recovery_feed": {"carbon_per_unit"},
+    "recovered_oven_gas": {"carbon_per_unit"},
+    "coke_output": {"carbon_per_unit"},
+    "byproduct": {"carbon_per_unit"},
+    "process_generation_gas": {"oxidation_pct"},
+    "process_generation_solid": {"oxidation_pct"},
+    "carbonate_decomposition": {"co2_fraction", "decomposition"},
+    "carbonate_process_co2e": {"co2_fraction", "decomposition"},
+    "flare_total": {"co2", "methane"},
+    "waste_net": {"carbonate", "sludge"},
+}
+REPORT_TOTAL_TABLES = {"verified_components", "flare_total", "waste_net"}
+PUBLISHED_ELECTRICITY = frozenset({
+    ("gbt_32151_1_2015", "purchased_power"), ("gbt_32151_2_2015", "header"),
+})
+PUBLISHED_HEAT_EDITIONS = frozenset({"gbt_32151_3_2015", "gbt_32151_6_2015", "gbt_32151_52_2025"})
+SUPPLIER_HEAT_EDITIONS = frozenset({"gbt_32151_4_2026", "gbt_32151_47_2024"})
+FIXED_FIELDS = {
+    ("gbt_32151_3_2015", "dolomite", "factor"): (Decimal("0.478"), "5.2.4.3 式（7）"),
+    ("gbt_32151_14_2023", "oxalic_purity", "factor"): (Decimal("0.698"), "6.2.4.3 式（9）"),
+}
+ZERO_POWER = {
+    ("gbt_32151_4_2026", "bought_power"): {"未并网非化石直供", "已执行结算的市场化非化石电"},
+    ("gbt_32151_5_2026", "bought_power"): {"未并网非化石直供", "已执行结算的市场化非化石电"},
+    ("gbt_32151_51_2025", "power_in"): {"未并网非化石直供", "符合条件的市场化非化石购电"},
+    ("gbt_32151_54_2025", "power_in"): {"外购绿电", "购入电量采用适用绿证", "购入的余热发电量"},
+}
+
+
+def factor_columns(standard, table, fields):
+    return tuple(
+        (field, label, unit)
+        for field, label, unit in fields
+        if (standard, table, field) not in FIXED_FIELDS and (
+            field == "factor" and table != "nonfossil_power"
+            or table == "header" and field == "electricity_factor"
+            or field in FUEL_CARBON
+            or table in GAS_OR_MASS_CARBON and field in {"carbon", "carbon_pct", "oxidation", "oxidation_pct"}
+            or table.startswith("fuel_") and field in {"oxidation", "oxidation_pct"}
+            or table in {"annual_solid", "annual_gas", "gangue", "mass_fuel", "gas_fuel"}
+            and field in {"oxidation", "oxidation_pct"}
+            or field in OTHER_FIELDS.get(table, ())
+            or table == "mines" and field in {"ch4_factor", "post_factor", "co2_factor"}
+            or table == "verified_components" and unit in {"tCO₂", "tCO₂e"}
+        )
+    )
+
+
+def _source_field(field, label):
+    return field + FACTOR_BASIS_SUFFIX, label + "的取值依据", ""
+
+
+def _form_fields(standard, table, fields):
+    columns = factor_columns(standard, table, fields)
+    existing = {field for field, _, _ in fields}
+    source_fields = (_source_field(field, label) for field, label, _ in columns)
+    additions = tuple(field for field in source_fields if field[0] not in existing)
+    if any(unit in ELECTRIC_UNITS for _, _, unit in columns) and not {"region", "factor_region"} & existing:
+        additions += (("factor_region", "电力因子适用地域（按发布范围填写）", ""),)
+    return (*fields, *additions)
+
+
+def annual_factor_form(standard, spec):
+    """Keep the publisher's form intact and add evidence fields for the shared adapters."""
+    return {
+        **spec,
+        "headers": _form_fields(standard, "header", spec["headers"]),
+        "tables": {
+            table: (label, _form_fields(standard, table, fields))
+            for table, (label, fields) in spec["tables"].items()
+        },
+    }
+
+
+def _blank(value):
+    return value is None or value == ""
+
+
+def _applies(standard, table, field, row):
+    if table in REPORT_TOTAL_TABLES:
+        return not _blank(row.get(field))
+    if standard == COAL and table == "treatment" and row.get("route") in {"提浓", "原料", "外售"}:
+        return False
+    if standard == COAL and table == "mines":
+        if field == "ch4_factor":
+            return row.get("method") == "产量因子"
+        if field == "post_factor":
+            return row.get("post_activity") == "有"
+        return row.get("kind") == "井工" and (row.get("co2_outburst") == "是" or not _blank(row.get(field)))
+    return True
+
+
+def _is_prescribed_zero(standard, table, field, row):
+    return field == "factor" and row.get("power_category") in ZERO_POWER.get((standard, table), ())
+
+
+def _modes(standard, table, field, unit, row):
+    if table in REPORT_TOTAL_TABLES:
+        return ("核算报告",)
+    if unit in ELECTRIC_UNITS:
+        if standard == COAL and table in {"power_in", "power_out"}:
+            return ("国家库", "实测", "供电方")
+        if standard in SUPPLIER_HEAT_EDITIONS:
+            return ("国家库", "自备电厂")
+        return ("国家库", "主管部门") if (standard, table) in PUBLISHED_ELECTRICITY else ("国家库",)
+    if table == "ore" and standard == PHOSPHATE:
+        return ("实测",)
+    if table == "mines" and (field == "co2_factor" or field == "ch4_factor" and row.get("kind") == "井工"):
+        return ("实测", "矿井鉴定")
+    if table == "rice__rice_ch4":
+        return ("国家库",)
+    if _is_heat_table(table):
+        if standard in PUBLISHED_HEAT_EDITIONS:
+            return ("国家库", "主管部门")
+        if standard in SUPPLIER_HEAT_EDITIONS:
+            return ("国家库", "供热方")
+        if standard == "gbt_32151_12_2018":
+            return ("国家库",)
+        if standard in {"gbt_32151_20_2024", "gbt_32151_37_2024"}:
+            return ("国家库", "实测", "供热方", "主管部门")
+        return ("国家库", "实测", "供热方")
+    return ("国家库", "实测", "检测报告", "供应商", "计算")
+
+
+def _is_heat_table(table):
+    return table.startswith(("heat_", "bought_heat", "sold_heat", "purchased_heat__", "exported_heat__",
+                             "bought_steam_", "sold_steam_")) or table in {
+        "bought_hot_water", "sold_hot_water", "water_steam",
+        "main_bought_heat", "auxiliary_bought_heat", "ancillary_bought_heat",
+    }
+
+
+def _direction(table, row):
+    if table == "water_steam":
+        return {"购入": "purchase", "输出": "export"}.get(row.get("direction"))
+    if table.startswith(("sold_", "exported_")) or table.endswith("_out"):
+        return "export"
+    if table == "production_power":
+        return None
+    return "purchase"
+
+
+def _national(standard, table, field, unit, row, detail, period):
+    region = None
+    direction = None
+    subject = detail
+    if unit in ELECTRIC_UNITS:
+        subject = "electricity"
+        region = _text(row.get("region") or row.get("factor_region"), "因子适用地域", required=True)
+        direction = None if table == "header" else _direction(table, row)
+    elif _is_heat_table(table):
+        subject = "heat"
+        direction = _direction(table, row)
+        if direction is None:
+            raise ValueError("请先选择供热活动方向。")
+    factor = resolve_national_default(
+        standard, f"{table}.{field}", subject, period, region=region, direction=direction,
+        verification_id=detail if subject != detail and detail else None,
+    )
+    if factor is None or factor.unit != unit:
+        raise ValueError("未找到与本版标准、活动、期间、地域、方向及单位相符的已核验国家库条目。")
+    if not _blank(row.get(field)) and POLICY.parse(row[field]) != factor.value:
+        raise ValueError("已填数值与所选国家库条目不同，请清空旧值，或按该条目修正。")
+    row[field] = str(factor.value)
+    return {
+        "value": str(factor.value), "source": "国家温室气体排放因子数据库",
+        "selection_method": "USER_SELECTED_LIBRARY_VALUE",
+        "source_id": factor.source_id, "factor_id": factor.factor_id, "version": factor.source_version,
+        "factor_year": factor.factor_year, "verification_id": factor.verification_id,
+        "official_url": factor.source_url, "location": factor.source_location,
+        "original_value": str(factor.original_value), "original_unit": factor.original_unit,
+        "applicability": factor.applicability, "applicability_evidence": factor.applicability_evidence,
+        "subject": subject, "region": region, "direction": direction,
+    }
+
+
+def _select(standard, table, field, unit, row, basis, period):
+    modes = _modes(standard, table, field, unit, row)
+    source = _text(basis, "取值依据")
+    mode, *details = re.split("[：:]", source, maxsplit=1)
+    mode, detail = mode.strip(), details[0].strip() if details else ""
+    can_infer_subject = unit in ELECTRIC_UNITS or _is_heat_table(table)
+    if mode not in modes or (not detail and not (mode == "国家库" and can_infer_subject)):
+        choices = "、".join(modes)
+        if "实测" in modes:
+            example = "例如填写“实测：检测报告及批次”。"
+        elif "国家库" in modes:
+            example = "选用国家库时填写“国家库”。" if can_infer_subject else "选用国家库时填写“国家库：条目适用对象”。"
+        else:
+            example = "请填写“核算报告：报告编号｜分项明细位置｜底层因子及出处”。"
+        raise ValueError(f"请填写取值依据（{choices}）。{example}旧缺省值或来源不明的数字须重新核对。")
+    if mode == "国家库":
+        return _national(standard, table, field, unit, row, detail, period)
+    if _blank(row.get(field)):
+        raise ValueError("请填写有据可核的采用值。")
+    if mode == "核算报告":
+        parts = [part.strip() for part in re.split("[｜|]", detail)]
+        if len(parts) != 3 or not all(parts):
+            raise ValueError(
+                "请分别列明报告编号、分项明细位置和底层因子及出处。"
+                "旧分项金额或独立试算结果须补充正式核算依据。"
+            )
+        report, location, factor_evidence = parts
+        return {
+            "value": str(POLICY.parse(row[field])), "source": f"核算报告：{report}",
+            "location": location, "factor_evidence": factor_evidence, "selection_method": "DERIVED",
+        }
+    if mode == "计算":
+        parts = [part.strip() for part in re.split("[｜|]", detail)]
+        if len(parts) != 2 or not all(parts):
+            raise ValueError("请填写“计算：公式或方法｜底层取值及出处”。仅提供分项试算名称或结果无法核对因子。")
+        location, factor_evidence = parts
+        return {
+            "value": str(POLICY.parse(row[field])), "source": "自行计算",
+            "location": location, "factor_evidence": factor_evidence, "selection_method": "DERIVED",
+        }
+    if mode == "主管部门":
+        links = re.findall(r"https://[^\s、，；]+", detail)
+        if not any((urlsplit(link).hostname or "").endswith(".gov.cn") and urlsplit(link).path not in {"", "/"}
+                   for link in links):
+            raise ValueError("请随采用值填写主管部门原始发布页面的链接及表中对应条目。")
+    return {
+        "value": str(POLICY.parse(row[field])), "source": f"{mode}：{detail}", "location": detail,
+        "selection_method": "ENTERPRISE_MEASURED" if mode in {"实测", "检测报告"} else "MANUAL_OVERRIDE",
+    }
+
+
+def resolve_annual_factor_inputs(standard, spec, header, tables):
+    """Project source-aware raw cells onto the existing versioned formula input."""
+    adopted_header = {field: header[field] for field, _, _ in spec["headers"] if field in header}
+    adopted_header.update({key: header[key] for key in ("year", "enterprise_name", "scope_confirmed") if key in header})
+    adopted_tables = {}
+    evidence = []
+    try:
+        year = int(str(header.get("year", "")))
+        period = AccountingPeriod(PeriodType.ANNUAL, date(year, 1, 1), date(year, 12, 31))
+    except ValueError:
+        raise ValueError("请填写四位公历核算年度。") from None
+
+    def adopt(table, index, location, fields, original, row):
+        for (edition, table_key, field), (fixed, clause) in FIXED_FIELDS.items():
+            if (edition, table_key) == (standard, table):
+                if not _blank(row.get(field)) and POLICY.parse(row[field]) != fixed:
+                    raise ValueError(f"{location}的纯组分分解系数按标准公式取 {fixed}。")
+                row[field] = str(fixed)
+                _, label, unit = next(item for item in fields if item[0] == field)
+                evidence.append({
+                    "key": field, "label": f"{location} · {label}", "unit": unit, "value": str(fixed),
+                    "selection_method": "STANDARD_REQUIRED", "source": "本版标准纯组分分解公式",
+                    "location": clause, "role": f"{table}.{field}", "row_number": index,
+                })
+        columns = factor_columns(standard, table, fields)
+        for field, label, unit in columns:
+            if not _applies(standard, table, field, row):
+                continue
+            if _is_prescribed_zero(standard, table, field, row):
+                if _blank(row.get(field)):
+                    row[field] = "0"
+                if POLICY.parse(row[field]) == 0:
+                    evidence.append({
+                        "key": field, "label": f"{location} · {label}", "unit": unit, "value": "0",
+                        "selection_method": "STANDARD_REQUIRED", "source": f"本版标准购电属性 · {row['power_category']}",
+                        "role": f"{table}.{field}", "row_number": index,
+                    })
+                continue
+            basis = original.get(_source_field(field, label)[0])
+            if standard == GRID and table == "header" and not basis:
+                basis = original.get("factor_source")
+            elif not basis and (len(columns) == 1 or table in REPORT_TOTAL_TABLES):
+                basis = original.get("source_note")
+            selector_row = row | {"factor_region": original.get("factor_region")}
+            try:
+                snapshot = _select(standard, table, field, unit, selector_row, basis, period)
+            except ValueError as exc:
+                raise ValueError(f"{location}的{label}。{exc}") from exc
+            row[field] = selector_row[field]
+            if standard == GRID and table == "header":
+                row["factor_source"] = snapshot["source"]
+            evidence.append({
+                "key": field, "label": f"{location} · {label}", "unit": unit,
+                "role": f"{table}.{field}", "row_number": index, **snapshot,
+            })
+
+    adopt("header", None, "企业信息", spec["headers"], header, adopted_header)
+    for table, rows in tables.items():
+        label, fields = spec["tables"][table]
+        adopted_tables[table] = []
+        for index, original in enumerate(rows, 1):
+            row = {field: original[field] for field, _, _ in fields if field in original}
+            if all(_blank(value) for value in original.values()):
+                adopted_tables[table].append(row)
+                continue
+            adopt(table, index, f"{label}第 {index} 行", fields, original, row)
+            adopted_tables[table].append(row)
+    return adopted_header, adopted_tables, evidence

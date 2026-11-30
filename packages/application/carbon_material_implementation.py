@@ -78,7 +78,15 @@ class CarbonMaterialExcel:
     def regions(self, period):
         from .uat03_parameter_queries import UAT03ParameterQueries
         resolver = self.preview.calculator.parameter_resolver
-        return UAT03ParameterQueries(self.catalog, resolver).electricity_regions(period) if resolver is not None else ()
+        if resolver is None:
+            return ()
+        queries = UAT03ParameterQueries(self.catalog, resolver)
+        return tuple(dict.fromkeys(
+            region
+            for direction in ("purchased", "exported")
+            for level in ("区域", "省级")
+            for region in queries.electricity_regions(period, level, direction=direction)
+        ))
 
     @property
     def path_labels(self):

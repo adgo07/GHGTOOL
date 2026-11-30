@@ -82,23 +82,24 @@ class MaterialIdentityFormalTests(unittest.TestCase):
     def test_canonical_duplicate_rejected_no_record_and_saved_evidence_unchanged(self):
         # Real application/SQLite test; a selected-module probe must not claim
         # this test ran unless these full production dependencies are available.
-        from tests.test_g06_carbon_material import _input, _measured_parameter
-        from packages.application.carbon_accounting import CarbonAccountingUseCase
+        from tests.test_g06_carbon_material import _input
+        from tests.carbon_national_fixture import patch_carbon_factors
+        from packages.application.carbon_accounting import CarbonAccountingUseCase, create_g06_parameter_resolver
         from packages.application.canonical_input_codec import (
             decode_canonical_input, encode_canonical_input,
         )
         from packages.persistence import SQLiteRecordRepository
         from packages.standards.carbon_material import CarbonMaterialCalculator, CalcinationInput
+        from packages.standards.catalog import EmptyCatalogRepository
 
+        self.enterContext(patch_carbon_factors(("process.k1", "calcination", ".4", "ratio", None, None)))
         rows = material_rows()
-        good = _input(calcination=CalcinationInput(
-            material_rows=rows,
-            k1=_measured_parameter("CAR-PAR-K1", ".35", "ratio"),
-        ))
+        good = _input(calcination=CalcinationInput(material_rows=rows))
         with tempfile.TemporaryDirectory(prefix="ghg-material-identity-") as temporary:
             path = Path(temporary) / "records.sqlite"
             records = SQLiteRecordRepository(path)
-            usecase = CarbonAccountingUseCase(CarbonMaterialCalculator(), records)
+            resolver = create_g06_parameter_resolver(EmptyCatalogRepository())
+            usecase = CarbonAccountingUseCase(CarbonMaterialCalculator(parameter_resolver=resolver), records)
             accepted = usecase.calculate(good)
             self.assertTrue(accepted.successful, accepted.problems)
             record_id = accepted.record.record_id

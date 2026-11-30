@@ -36,6 +36,11 @@ from packages.standards.carbon_material_normalization import (
 
 
 class ParameterSourcePolicyTests(unittest.TestCase):
+    def setUp(self):
+        from tests.carbon_national_fixture import GAS_SCOPES, patch_carbon_factors
+
+        self.enterContext(patch_carbon_factors(*GAS_SCOPES))
+
     @classmethod
     def setUpClass(cls):
         cls.directory = tempfile.TemporaryDirectory()

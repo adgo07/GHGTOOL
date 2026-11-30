@@ -57,6 +57,7 @@ from packages.standards.carbon_material_input_policy import (
     STANDARD_DEFAULT, CALCULATED, MEASURED, parameter_source_policy,
     validate_parameter_source_policy, carbonate_c2_identity,
 )
+from packages.standards.carbon_material_national_defaults import CarbonMaterialParameterResolver
 
 
 EXCEL_APPENDIX_B = "EXCEL_APPENDIX_B"
@@ -92,6 +93,7 @@ class AppendixBImportContext:
     region: str | None = None
     fuel_path_overrides: Mapping[str, FuelPath] = field(default_factory=dict)
     reporting_data: CarbonReportingData = CarbonReportingData()
+    factor_source_overrides: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
         if not isinstance(self.period, AccountingPeriod):
@@ -113,6 +115,11 @@ class AppendixBImportContext:
             if not isinstance(path, FuelPath):
                 raise ValueError("燃料单位选择必须使用 FuelPath。")
         object.__setattr__(self, "fuel_path_overrides", MappingProxyType(overrides))
+        sources = frozenset(self.factor_source_overrides)
+        if any(not isinstance(location, str) or not re.fullmatch(r"B\.8!D\d+|B\.9!G\d+", location)
+               for location in sources):
+            raise ValueError("因子来源确认必须使用对应的附录 B 单元格地址。")
+        object.__setattr__(self, "factor_source_overrides", sources)
 
 
 def _stable_id(prefix: str, *parts: object) -> str:
@@ -944,14 +951,14 @@ class AppendixBWorkbookImporter:
                 None if context.region == "全国" else context.region
             ) if direction == "输出" or label == "电网电力" else None
             direction_token = "purchased" if direction == "购入" else "exported"
-            geography_level = self._electricity_geography_level(region, context.period)
+            geography_level = self._electricity_geography_level(region, context.period, direction=direction_token)
             parameter_id = "electricity_emission_factor_nonfossil" if nonfossil_purchase else {
                 "全国": NATIONAL_ELECTRICITY_PARAMETER_ID,
                 "区域": REGIONAL_ELECTRICITY_PARAMETER_ID,
                 "省级": PROVINCIAL_ELECTRICITY_PARAMETER_ID,
             }[geography_level]
             if not nonfossil_purchase and self.queries is not None:
-                candidates = self.queries.electricity_options(region,context.period)
+                candidates = self.queries.electricity_options(region, context.period, direction=direction_token)
                 default = candidates[0].factor if candidates else None
             else:
                 default = self._default_factor(
@@ -991,9 +998,10 @@ class AppendixBWorkbookImporter:
                 continue
 
             if direction == "购入":
+                source_confirmed = f"B.8!D{row}" in context.factor_source_overrides
                 matched_options = self._electricity_catalog_matches(
-                    context.region, context.period, factor_value
-                ) if factor_value is not None else ()
+                    context.region, context.period, factor_value, direction=direction_token,
+                ) if factor_value is not None and not source_confirmed else ()
                 selected_option = matched_options[0] if len(matched_options) == 1 else None
                 if len(matched_options) > 1:
                     choices = "、".join(dict.fromkeys(
@@ -1026,9 +1034,19 @@ class AppendixBWorkbookImporter:
                     selection_reason = None
                 override = None
                 if factor_value is not None and selected_id is None:
+                    if isinstance(self.resolver, CarbonMaterialParameterResolver) and not source_confirmed:
+                        errors.append(ImportMessage(
+                            "EXB01_ELECTRICITY_SOURCE_RECONFIRM",
+                            "这个填入值没有唯一适用的已核验国家因子库来源。请选择是否按其他来源采用，"
+                            "或将该格留空后重新预览适用缺省值。",
+                            f"B.8!D{row}", "电力排放因子",
+                        ))
+                        continue
                     override = UserProvidedParameterValue(
                         factor_value, resolver_unit, source_reference=None,
                         selection_reason=(
+                            "填报人已确认按其他来源采用本行电力因子。"
+                            if source_confirmed else
                             "附录B数值匹配多个目录因子口径，未自动绑定；请核对来源，暂作为用户提供参数。"
                             if len(matched_options) > 1
                             else "附录B提供未核验来源的电力排放因子。"
@@ -1055,9 +1073,19 @@ class AppendixBWorkbookImporter:
                 f"；B列原文“{label}”按 PR37 作为不适用购入属性的填报证据保留"
                 if label is not None else ""
             )
+            source_confirmed = f"B.8!D{row}" in context.factor_source_overrides
             output_matches = self._electricity_catalog_matches(
-                context.region, context.period, factor_value
-            ) if factor_value is not None else ()
+                context.region, context.period, factor_value, direction=direction_token,
+            ) if factor_value is not None and not source_confirmed else ()
+            if (factor_value is not None and len(output_matches) != 1 and not source_confirmed
+                    and isinstance(self.resolver, CarbonMaterialParameterResolver)):
+                errors.append(ImportMessage(
+                    "EXB01_ELECTRICITY_SOURCE_RECONFIRM",
+                    "这个填入值没有唯一适用的已核验国家因子库来源。请选择是否按其他来源采用，"
+                    "或将该格留空后重新预览适用缺省值。",
+                    f"B.8!D{row}", "输出电力因子",
+                ))
+                continue
             if len(output_matches) == 1:
                 selected_option = output_matches[0]
                 region = selected_option.region
@@ -1094,7 +1122,7 @@ class AppendixBWorkbookImporter:
                 ) if default is not None else None
                 if parameter is None:
                     errors.append(ImportMessage("EXB01_ELECTRICITY_FACTOR_UNRESOLVED", "当前期间和地区没有可用的核验输出电力因子；请填写可追溯的因子值。", f"B.8!D{row}", "电力排放因子"))
-            elif default is not None and factor_value == _factor_value(default):
+            elif not source_confirmed and default is not None and factor_value == _factor_value(default):
                 parameter = self._parameter_value(
                     default, f"数值与当前 Resolver 核验的输出电力因子完全一致{output_attribute_note}。"
                 )
@@ -1103,7 +1131,8 @@ class AppendixBWorkbookImporter:
                 parameter = _user_parameter(
                     factor_value, parameter_id, "tCO2/MWh", f"B.8!D{row}",
                     selection_reason=(
-                        "附录B提供未核验来源的输出电力排放因子" + output_attribute_note + "。"
+                        ("填报人已确认按其他来源采用本行输出电力因子" if source_confirmed
+                         else "附录B提供未核验来源的输出电力排放因子") + output_attribute_note + "。"
                     ),
                 )
             exported.append(ElectricityOutputLine(
@@ -1113,26 +1142,26 @@ class AppendixBWorkbookImporter:
             ))
             involved.add(SOURCE_EXPORTED_ELECTRICITY)
 
-    def _electricity_geography_level(self, region: str | None, period: AccountingPeriod) -> str:
+    def _electricity_geography_level(self, region: str | None, period: AccountingPeriod, *, direction: str) -> str:
         if region in (None, "", "全国") or self.queries is None:
             return "全国" if region in (None, "", "全国") else "省级"
-        choices = self.queries.electricity_regions_by_level(period)
+        choices = self.queries.electricity_regions_by_level(period, direction=direction)
         if region in choices.get("区域", ()):
             return "区域"
         if region in choices.get("省级", ()):
             return "省级"
         return "省级"
 
-    def _electricity_catalog_matches(self, region: str | None, period: AccountingPeriod, value: Decimal):
+    def _electricity_catalog_matches(self, region: str | None, period: AccountingPeriod, value: Decimal, *, direction: str):
         """Match an entered B.8 factor to one unique, Resolver-approved source basis."""
         if self.queries is None:
             return ()
-        options = list(self.queries.electricity_catalog_options("全国", None, period))
-        choices = self.queries.electricity_regions_by_level(period)
+        options = list(self.queries.electricity_catalog_options("全国", None, period, direction=direction)) if region in (None, "全国") else []
+        choices = self.queries.electricity_regions_by_level(period, direction=direction)
         if region in choices.get("区域", ()):
-            options.extend(self.queries.electricity_catalog_options("区域", region, period))
+            options.extend(self.queries.electricity_catalog_options("区域", region, period, direction=direction))
         elif region in choices.get("省级", ()):
-            options.extend(self.queries.electricity_catalog_options("省级", region, period))
+            options.extend(self.queries.electricity_catalog_options("省级", region, period, direction=direction))
         matches = tuple(item for item in options if value == _factor_value(item.factor))
         return matches
 
@@ -1240,14 +1269,24 @@ class AppendixBWorkbookImporter:
 
             direction_token = "purchased_heat" if direction == "购入" else "exported_heat"
             default = self._default_factor("heat_emission_factor_default", context.period, direction=direction_token)
-            if factor_value is not None and default is not None and factor_value == _factor_value(default):
+            source_confirmed = f"B.9!G{row}" in context.factor_source_overrides
+            if factor_value is not None and not source_confirmed and default is not None and factor_value == _factor_value(default):
                 # Keep the line on the Calculator's Resolver path so it can bind
                 # the factor for this exact heat direction.
                 factor = None
                 factor_mode = HeatFactorMode.STANDARD_DEFAULT
             elif factor_value is not None:
-                self._warn_missing_source(warnings, f"B.9!G{row}", "热力排放因子")
-                factor = _user_parameter(factor_value, "heat_emission_factor_measured", "tCO2/GJ", f"B.9!G{row}")
+                if not source_confirmed:
+                    errors.append(ImportMessage(
+                        "EXB01_HEAT_SOURCE_RECONFIRM",
+                        "旧表没有热力因子来源选项。只有供热单位实测值才能在此明确确认后采用。",
+                        f"B.9!G{row}", "热力排放因子",
+                    ))
+                    continue
+                factor = _user_parameter(
+                    factor_value, "heat_emission_factor_measured", "tCO2/GJ", f"B.9!G{row}",
+                    ParameterSourceKind.MEASURED, selection_reason="填报人已确认采用供热单位实测热力因子。",
+                )
                 factor_mode = HeatFactorMode.MEASURED
             else:
                 factor = None

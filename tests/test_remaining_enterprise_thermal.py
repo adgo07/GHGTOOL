@@ -7,7 +7,9 @@ from pathlib import Path
 
 from openpyxl import load_workbook
 from packages.application.enterprise_accounting import EnterpriseCalculator, EnterpriseInput
-from packages.application.enterprise_workbook import read_enterprise_template, template_tables, write_enterprise_template
+from packages.application.enterprise_workbook import (
+    LEGACY_ENTERPRISE_TEMPLATE, read_enterprise_template, template_tables, write_enterprise_template,
+)
 from packages.standards.remaining_enterprise import COATINGS, ENTERPRISES, LANDFILL
 from tests.test_remaining_annual_boundaries import ZERO_LANDFILL
 
@@ -75,7 +77,7 @@ class RemainingEnterpriseThermalTests(unittest.TestCase):
     def test_formal_parameter_and_calculation_evidence(self):
         sid = "gbt_32151_18_2024"
         row = {"heat_method": "过热蒸汽", "thermal_mass": "10", "pressure": "1",
-               "temperature": "300", "factor": "0.1"}
+               "temperature": "300", "factor": "0.1", "factor_factor_basis": "供热方：合成热力示例 HEAT-01"}
         canonical = EnterpriseInput.make(sid, "demo.heat", HEADER, {"bought_heat": [row]})
         outcome = EnterpriseCalculator(sid).calculate(canonical)
         self.assertTrue(outcome.successful, outcome.problems)
@@ -120,6 +122,12 @@ class RemainingEnterpriseThermalTests(unittest.TestCase):
                 write_enterprise_template(path, model.standard_id, form)
                 _, title, _, headings = next(t for t in template_tables(form) if t[0] == key)
                 workbook = load_workbook(path)
+                if form is old:
+                    workbook["_template"]["A1"] = LEGACY_ENTERPRISE_TEMPLATE
+                    for _, legacy_title, _, legacy_fields in template_tables(old):
+                        legacy_sheet = workbook[legacy_title]
+                        if legacy_sheet.max_column > len(legacy_fields):
+                            legacy_sheet.delete_cols(len(legacy_fields) + 1, legacy_sheet.max_column - len(legacy_fields))
                 validations = workbook[title].data_validations.dataValidation
                 if form is spec:
                     selection, = validations

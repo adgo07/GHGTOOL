@@ -28,6 +28,9 @@ from tests.exb01_fixture_helper import (
 
 class MainIntegrationExcelTests(unittest.TestCase):
     def setUp(self) -> None:
+        from tests.carbon_national_fixture import GAS_SCOPES, HEAT_SCOPES, POWER_SCOPES, PROCESS_SCOPES, patch_carbon_factors
+
+        self.enterContext(patch_carbon_factors(*GAS_SCOPES, *HEAT_SCOPES, *POWER_SCOPES, *PROCESS_SCOPES))
         self.directory = tempfile.TemporaryDirectory()
         self.root = Path(self.directory.name)
         catalog_path = build_catalog_database(DEFAULT_SOURCE_PATH, self.root / "catalog.sqlite")
@@ -117,18 +120,18 @@ class MainIntegrationExcelTests(unittest.TestCase):
                     (d("100") * d("0.90") + d("20") * d("0.88") - d("80") * d("0.95"))
                     * d("44") / d("12")
                     + (d("100") * d("0.05") + d("20") * d("0.02") - d("80") * d("0.01"))
-                    * d("0.35") * d("44") / d("16")
+                    * d("0.272") * d("44") / d("16")
                 ),
                 "baking": (
                     (d("40") * d("0.90") + d("50") * d("0.80") - d("45") * d("0.92"))
                     * d("44") / d("12")
                     + (d("40") * d("0.05") + d("50") * d("0.03"))
-                    * d("0.35") * d("44") / d("16")
+                    * d("0.268") * d("44") / d("16")
                 ),
                 "graphitization": (
                     (d("40") * d("0.80") + d("35") * d("0.90") - d("32") * d("0.95"))
                     * d("44") / d("12")
-                    + d("40") * d("0.04") * d("0.35") * d("44") / d("16")
+                    + d("40") * d("0.04") * d("0.286") * d("44") / d("16")
                 ),
                 "gas_control": (
                     d("100") * d("10") * d("30") * d("0.02") * d("0.98")
@@ -136,7 +139,7 @@ class MainIntegrationExcelTests(unittest.TestCase):
                     + d("2") * d("0.90") * d("0.440") * d("0.95")
                     + d("2") * d("0.10") * d("0.522") * d("0.90")
                 ),
-                "purchased_electricity": d("100") * d("0.5306"),
+                "purchased_electricity": d("100") * d("0.4321"),
                 "purchased_heat": d("1000000") * d("2777") * d("0.10") / d("1000000"),
                 "exported_electricity": d("2") * d("0.5"),
                 "exported_heat": d("100000") * d("2777") * d("0.12") / d("1000000"),

@@ -8,7 +8,7 @@ calculation evidence. Record persistence and adapters live outside this module.
 from __future__ import annotations
 
 from packages.standards.carbon_material_business_policy import (
-    fuel_source_context, electricity_source_context, evaluate_fuel_power_field, fuel_power_policy_identity, material_policy_identity, fgd_policy_identity, resolve_fgd_field, heat_policy_identity, evaluate_heat_factor, heat_source_context,
+    fuel_source_context, electricity_source_context, evaluate_fuel_power_field, fuel_power_policy_identity, material_policy_identity, fgd_policy_identity, resolve_fgd_field, heat_policy_identity, evaluate_heat_factor,
 )
 
 from packages.standards.carbon_material_input_policy import (
@@ -17,6 +17,9 @@ from packages.standards.carbon_material_input_policy import (
     infer_fuel_origin,
     parameter_source_policy,
     validate_parameter_source_policy,
+)
+from packages.standards.carbon_material_national_defaults import (
+    PROCESS_DEFAULTS, CarbonMaterialParameterResolver, national_binding_for,
 )
 
 from dataclasses import dataclass, field, fields as dataclass_fields, is_dataclass, replace
@@ -74,7 +77,7 @@ from packages.core.units import UnitError, UnitService, UnitDefinition
 
 STANDARD_ID = "gbt_32151_34_2024"
 STANDARD_VERSION = "2024"
-ALGORITHM_VERSION = "CAR-SM01-2026-10-20-EXTERNAL.1"
+ALGORITHM_VERSION = "CAR-SM01-2026-11-30-NCSC.1"
 CO2_ID = "GEN-GAS-CO2"
 SOURCE_FUEL = "CAR-SRC-FUEL-001"
 SOURCE_CALCINATION = "CAR-SRC-CALCINATION-001"
@@ -1461,6 +1464,13 @@ def _parameter_method(source_kind: ParameterSourceKind) -> ParameterSelectionMet
     }[source_kind]
 
 
+def _unconfirmed_legacy_workbook_power(selection_reason: str | None) -> bool:
+    return bool(selection_reason and selection_reason.startswith((
+        "附录B提供未核验来源",
+        "附录B数值匹配多个目录因子口径",
+    )))
+
+
 class CarbonMaterialCalculator:
     """Calculate the frozen ten-source GB/T 32151.34 model in memory."""
 
@@ -1823,12 +1833,31 @@ class CarbonMaterialCalculator:
             if not getattr(item, "conversion_evidence") or normalized is not MaterialBasis.RECEIVED:
                 problems.append(_problem("CAR-VAL-MATERIAL-BASIS-CONVERSION", IssueLevel.ERROR, f"{field_id} 非收到基数据尚未确认已换算为收到基。", field_id))
 
-    def _required_parameter(self, item: object, attr: str, parameter_id: str, field_id: str, snapshots: list[ParameterSnapshot], problems: list[ValidationProblem], snapshot_at: datetime) -> Decimal | None:
-        value = getattr(item, attr)
-        if value is None:
-            problems.append(_problem("GEN-PAR-STANDARD-DEFAULT-MISSING", IssueLevel.ERROR, f"缺少已核验的标准缺省参数 {parameter_id}。", field_id))
+    def _process_default(self, value: ParameterValue | None, parameter_id: str, field_id: str,
+                         snapshots: list[ParameterSnapshot], problems: list[ValidationProblem],
+                         snapshot_at: datetime, accounting_period: AccountingPeriod) -> Decimal | None:
+        subject_id = PROCESS_DEFAULTS[parameter_id][1]
+        if not isinstance(self.parameter_resolver, CarbonMaterialParameterResolver):
+            problems.append(_problem("CAR-VAL-NATIONAL-DEFAULT-UNAVAILABLE", IssueLevel.ERROR,
+                "缺少本工序适用的国家因子库挥发分折算系数。", field_id))
             return None
-        return self._parameter(value, "ratio", field_id, snapshots, problems, snapshot_at)
+        context = ParameterResolutionContext(
+            parameter_id=parameter_id, standard_id=STANDARD_ID, subject_id=subject_id,
+            parameter_type=ParameterType.PROCESS_DEFAULT_PARAMETER, accounting_period=accounting_period,
+            confirmed_factor_id=value.factor_id if value else None,
+            confirmation_reason="核对草稿原采用的挥发分折算系数" if value and value.factor_id else None,
+        )
+        resolution = self.parameter_resolver.resolve(context)
+        if national_binding_for(self.parameter_resolver, resolution) is None:
+            problems.append(_problem("CAR-VAL-NATIONAL-DEFAULT-UNAVAILABLE", IssueLevel.ERROR,
+                "本工序缺少适用的国家因子库挥发分折算系数。原草稿值可查看，请重新确认采用依据。", field_id))
+            return None
+        if value is not None and not self._factor_value_matches(value, resolution.recommended.factor):
+            problems.append(_problem("CAR-VAL-PARAMETER-BINDING-MISMATCH", IssueLevel.ERROR,
+                "草稿的挥发分折算系数与当前适用的国家因子库条目不一致。请重新确认采用依据。", field_id))
+            return None
+        return self._resolve_parameter(context, snapshots, problems, snapshot_at,
+                                       detail_id=field_id, resolved=resolution)
 
     def _resolve_parameter(self, context: ParameterResolutionContext, snapshots: list[ParameterSnapshot], problems: list[ValidationProblem], snapshot_at: datetime, *, detail_id: str | None = None, resolved=None) -> Decimal | None:
         if self.parameter_resolver is None:
@@ -1843,6 +1872,9 @@ class CarbonMaterialCalculator:
             return None
         try:
             snapshot = resolution.to_snapshot(f"{detail_id or context.parameter_id}.parameter-snapshot", snapshot_at, detail_id=detail_id)
+            national_binding = national_binding_for(self.parameter_resolver, resolution)
+            if national_binding is not None:
+                snapshot = replace(snapshot, source_version=national_binding.source_version)
             snapshots.append(snapshot)
         except DomainValidationError as exc:
             problems.append(_problem("GEN-VAL-FACTOR-SOURCE", IssueLevel.ERROR, f"参数 {context.parameter_id} 无法形成快照：{exc}", context.parameter_id))
@@ -1863,6 +1895,15 @@ class CarbonMaterialCalculator:
 
     def _electricity_source_policy_invalid(self, resolution, *, direction, attribute,
                                           problems, field_id, other=False) -> bool:
+        if national_binding_for(self.parameter_resolver, resolution) is not None:
+            return False
+        if not other and attribute != "NONFOSSIL":
+            problems.append(_problem(
+                "CAR-VAL-NATIONAL-DEFAULT-UNAVAILABLE", IssueLevel.ERROR,
+                "当前电力缺省值缺少适用的国家因子库来源。请重新确认地区、期间或因子来源。",
+                field_id,
+            ))
+            return True
         if other:
             context = {"source_path": "ARBITRARY_OVERRIDE", "direction": direction,
                        "attribute": attribute, "business_source": "OTHER"}
@@ -1910,7 +1951,7 @@ class CarbonMaterialCalculator:
             confirmation_reason="核对燃料当前明确选择" if value.factor_id else None,
         ))
         self._effective_rule_ids.update(resolution.effective_rules.rule_ids)
-        return resolution.recommended.factor if not resolution.blocked and resolution.recommended is not None else None
+        return resolution if not resolution.blocked and resolution.recommended is not None else None
 
     def _factor_value_matches(self, value: ParameterValue, factor: object) -> bool:
         expected_source_kind = {
@@ -2032,10 +2073,13 @@ class CarbonMaterialCalculator:
         for policy_field, value, is_bound, suffix in policy_fields:
             if value is None or not isinstance(value, ParameterValue):
                 continue
-            candidate = binding_by_field.get(policy_field)
+            bound = binding_by_field.get(policy_field)
+            candidate = bound.recommended.factor if bound is not None else None
             has_factor_identity = value.factor_id is not None
-            if value.source_kind in STANDARD_PARAMETER_SOURCE_KINDS:
+            if value.source_kind in STANDARD_PARAMETER_SOURCE_KINDS or value.source_kind is ParameterSourceKind.OFFICIAL_PUBLISHED:
                 matches = candidate is not None and self._factor_value_matches(value, candidate)
+                if policy_field in {"fuel.fch", "fuel.oxidation"}:
+                    matches = matches and national_binding_for(self.parameter_resolver, bound) is not None
             elif has_factor_identity:
                 matches = self._registered_factor_value_matches(value)
             else:
@@ -2052,7 +2096,6 @@ class CarbonMaterialCalculator:
                     f"CAR-FLD-F01-{item.fuel_id}-{suffix}",
                 ))
                 return None
-        carbon_value = item.carbon_content
         activity = self._quantity(item.activity, {FuelPath.VOLUME: "ten_thousand_Nm3", FuelPath.MASS: "t", FuelPath.HEAT: "GJ"}[item.path], f"CAR-FLD-F01-{item.fuel_id}-ACTIVITY", problems)
         if item.lower_heating_value is not None:
             lhv_unit = {FuelPath.VOLUME: "GJ/10⁴Nm³", FuelPath.MASS: "GJ/t", FuelPath.HEAT: "GJ/GJ"}[item.path]
@@ -2062,8 +2105,16 @@ class CarbonMaterialCalculator:
         carbon_unit = "tC/GJ" if lhv is not None or item.path is FuelPath.HEAT else {
             FuelPath.VOLUME: "tC/10^4Nm3", FuelPath.MASS: "tC/t", FuelPath.HEAT: "tC/GJ"
         }[item.path]
-        carbon = self._parameter(item.carbon_content, carbon_unit, f"CAR-FLD-F01-{item.fuel_id}-CARBON", snapshots, problems, snapshot_at)
-        fox = self._parameter(item.oxidation_rate, "ratio", f"CAR-FLD-F01-{item.fuel_id}-FOX", snapshots, problems, snapshot_at)
+        def adopted(meaning, value, unit, suffix):
+            field_id = f"CAR-FLD-F01-{item.fuel_id}-{suffix}"
+            resolution = binding_by_field.get(meaning)
+            if national_binding_for(self.parameter_resolver, resolution) is not None:
+                return self._resolve_parameter(resolution.context, snapshots, problems, snapshot_at,
+                                               detail_id=field_id, resolved=resolution)
+            return self._parameter(value, unit, field_id, snapshots, problems, snapshot_at)
+
+        carbon = adopted("fuel.fch", item.carbon_content, carbon_unit, "CARBON")
+        fox = adopted("fuel.oxidation", item.oxidation_rate, "ratio", "FOX")
         if activity is None or carbon is None or fox is None:
             return None
         if lhv is not None:
@@ -2098,7 +2149,7 @@ class CarbonMaterialCalculator:
                 problems.append(_problem("CAR-VAL-FACTOR-SOURCE", IssueLevel.WARNING,
                     "实测热力因子未填写来源说明；本次仍按您提供的数值计算。", field_id))
             return factor
-        if explicit is not None and (explicit.source_kind is not ParameterSourceKind.STANDARD_DEFAULT or not explicit.factor_id):
+        if explicit is not None and (explicit.source_kind not in {ParameterSourceKind.STANDARD_DEFAULT, ParameterSourceKind.OFFICIAL_PUBLISHED} or not explicit.factor_id):
             problems.append(_problem("CAR-VAL-HEAT-SOURCE-POLICY", IssueLevel.ERROR,
                 "热力缺省数值缺少可核验的目录身份，或与所选来源不一致；请重新明确选择，不按数值猜测来源。", field_id))
             return None
@@ -2115,15 +2166,18 @@ class CarbonMaterialCalculator:
             confirmation_reason="保留明确选择的热力目录因子" if explicit is not None else None,
         )
         actual_resolution = self.parameter_resolver.resolve(context)
-        source_context = heat_source_context(self.parameter_resolver, actual_resolution, business_source="STANDARD_DEFAULT")
-        if evaluate_heat_factor(source_context)["status"] != "READY":
-            self._effective_rule_ids.update(actual_resolution.effective_rules.rule_ids)
-            problems.extend(actual_resolution.warnings)
-            problems.append(_problem("CAR-VAL-HEAT-SOURCE-POLICY", IssueLevel.ERROR,
-                "热力缺省因子的实际来源或适用绑定尚未核实；请检查目录或明确选择实测值，不自动回退。", field_id))
-            return None
-        return self._resolve_parameter(context, snapshots, problems, snapshot_at,
-                                       detail_id=field_id, resolved=actual_resolution)
+        if national_binding_for(self.parameter_resolver, actual_resolution) is not None:
+            if explicit is not None and not self._factor_value_matches(explicit, actual_resolution.recommended.factor):
+                problems.append(_problem("CAR-VAL-PARAMETER-BINDING-MISMATCH", IssueLevel.ERROR,
+                    "草稿的热力因子与当前适用的国家因子库条目不一致，请重新确认来源。", field_id))
+                return None
+            return self._resolve_parameter(context, snapshots, problems, snapshot_at,
+                                           detail_id=field_id, resolved=actual_resolution)
+        self._effective_rule_ids.update(actual_resolution.effective_rules.rule_ids)
+        problems.append(_problem("CAR-VAL-HEAT-SOURCE-POLICY", IssueLevel.ERROR,
+            "本期没有适用的已核验国家因子库热力缺省值，或原选来源已失效。请重新确认来源或采用供热单位实测值。",
+            field_id))
+        return None
 
     def _steam_reference(self, line: HeatInput) -> SteamEnthalpyEvaluation | None:
         """Historical table utility only; authoritative _enthalpy never calls it."""
@@ -2245,7 +2299,7 @@ class CarbonMaterialCalculator:
         if line.steam_amount_t is not None:
             entries.append(("input_steam_amount_t", str(line.steam_amount_t.value)))
         if line.factor_mode is not None:
-            entries.append(("heat_factor_source", "企业实测值" if line.factor_mode is HeatFactorMode.MEASURED else "标准缺省值"))
+            entries.append(("heat_factor_source", "企业实测值" if line.factor_mode is HeatFactorMode.MEASURED else "国家因子库缺省值"))
         if line.factor_source_note:
             entries.append(("heat_factor_source_note", line.factor_source_note))
         if evaluation.pressure_bounds is not None:
@@ -2412,15 +2466,13 @@ class CarbonMaterialCalculator:
                         value = self._quantity(raw, unit, field_id, problems)
                     if value is not None:
                         values[attr] = value
-                if isinstance(payload, CalcinationInput):
-                    k1 = self._required_parameter(payload, "k1", "CAR-PAR-K1", f"{field_line_prefix}-k1", snapshots, problems, snapshot_at)
-                    if k1 is not None: values["k1"] = k1
-                elif isinstance(payload, BakingInput):
-                    k2 = self._required_parameter(payload, "k2", "CAR-PAR-K2", f"{field_line_prefix}-k2", snapshots, problems, snapshot_at)
-                    if k2 is not None: values["k2"] = k2
-                else:
-                    k3 = self._required_parameter(payload, "k3", "CAR-PAR-K3", f"{field_line_prefix}-k3", snapshots, problems, snapshot_at)
-                    if k3 is not None: values["k3"] = k3
+                parameter_name = {CalcinationInput: "k1", BakingInput: "k2", GraphitizationInput: "k3"}[type(payload)]
+                coefficient = self._process_default(
+                    getattr(payload, parameter_name), f"car-par-{parameter_name}",
+                    f"{field_line_prefix}-{parameter_name}", snapshots, problems, snapshot_at, input_value.period,
+                )
+                if coefficient is not None:
+                    values[parameter_name] = coefficient
                 if len(values) < len(field_defs[type(payload)]) + 1 or any(problem.level is IssueLevel.ERROR for problem in problems[problem_count:]):
                     continue
                 if role_output_carbon is not None:
@@ -2692,6 +2744,14 @@ class CarbonMaterialCalculator:
                 problems.append(_problem("CAR-VAL-PARAMETER-RESOLVER-MISSING", IssueLevel.ERROR, "购入电力需要接入 G05 参数解析服务。", SOURCE_PURCHASED_ELECTRICITY))
             else:
                 for detail in input_value.electricity_details:
+                    if (detail.factor_override is not None and _unconfirmed_legacy_workbook_power(
+                            detail.factor_override.selection_reason)):
+                        problems.append(_problem(
+                            "CAR-VAL-ELECTRICITY-SOURCE-RECONFIRM", IssueLevel.ERROR,
+                            "旧附录 B 的购电因子未确认来源。请重新导入工作簿并确认，或重新选择当前适用因子。",
+                            detail.detail_id,
+                        ))
+                        continue
                     if detail.acquisition_mode is ElectricityAcquisitionMode.SELF_CONSUMED and detail.attribute is ElectricityAttribute.ORDINARY:
                         problems.append(_problem("CAR-VAL-ELECTRICITY-ATTRIBUTE", IssueLevel.ERROR, "自发自用常规电力不能进入购入电力路径；如属燃料燃烧产生，应转交直接燃料路径。", detail.detail_id))
                         continue
@@ -2710,7 +2770,9 @@ class CarbonMaterialCalculator:
                             problems=problems, field_id=detail.detail_id, other=detail.factor_override is not None,
                         ):
                             continue
-                    snapshots.append(resolution.snapshot)
+                    national_binding = national_binding_for(self.parameter_resolver, resolution.parameter_resolution)
+                    snapshots.append(replace(resolution.snapshot, source_version=national_binding.source_version)
+                                     if national_binding is not None else resolution.snapshot)
                     quantity = self._quantity(InputValue(detail.electricity_amount, detail.electricity_unit), "MWh", detail.detail_id, problems)
                     if quantity is None:
                         continue
@@ -2738,6 +2800,14 @@ class CarbonMaterialCalculator:
             for line in input_value.exported_electricity:
                 quantity = self._quantity(line.amount, "MWh", line.line_id, problems)
                 factor = line.factor
+                if (factor is not None and factor.factor_id is None
+                        and _unconfirmed_legacy_workbook_power(factor.selection_reason)):
+                    problems.append(_problem(
+                        "CAR-VAL-ELECTRICITY-SOURCE-RECONFIRM", IssueLevel.ERROR,
+                        "旧附录 B 的输出电力因子未确认来源。请重新导入工作簿并确认，或重新选择当前适用因子。",
+                        line.line_id,
+                    ))
+                    continue
                 parameter_id = (
                     factor.parameter_id
                     if factor is not None and factor.parameter_id in OFFICIAL_ELECTRICITY_PARAMETER_IDS

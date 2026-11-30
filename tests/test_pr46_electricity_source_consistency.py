@@ -28,21 +28,14 @@ from packages.standards.carbon_material import (
     SOURCE_EXPORTED_ELECTRICITY,
     SOURCE_PURCHASED_ELECTRICITY,
 )
+from tests.carbon_national_fixture import POWER_CASES, POWER_SCOPES, patch_carbon_factors
 
 
 PERIOD = AccountingPeriod(PeriodType.ANNUAL, date(2026, 1, 1), date(2026, 12, 31))
 CALCULATED_AT = datetime(2026, 10, 17, 12, tzinfo=timezone.utc)
 STANDARD_ID = "gbt_32151_34_2024"
 
-# Fixed expectations come from the five supported official table entries.
-# Source metadata itself is read from the actual catalog repository below.
-TABLE_CASES = (
-    ("全国", None, "表1", "electricity_emission_factor_national", "electricity_national_average_2023", "0.5306"),
-    ("区域", "西北", "表2", "electricity_emission_factor_regional_average", "electricity_regional_average_2023_05", "0.5543"),
-    ("省级", "宁夏", "表3", "electricity_emission_factor_provincial_average", "electricity_provincial_average_2023_29", "0.6187"),
-    ("全国", None, "表4", "electricity_emission_factor_national_average_excluding_market_nonfossil", "electricity_national_average_excluding_market_nonfossil_2023_01", "0.6096"),
-    ("全国", None, "表5", "electricity_emission_factor_national_fossil", "electricity_national_fossil_2023_01", "0.8273"),
-)
+TABLE_CASES = POWER_CASES
 
 SOURCE_KIND_BY_VALUE_TYPE = {
     ValueType.STANDARD_SPECIFIED: ParameterSourceKind.STANDARD_SPECIFIED,
@@ -70,6 +63,7 @@ class PR46ElectricitySourceConsistencyTests(unittest.TestCase):
         cls.catalog_directory.cleanup()
 
     def setUp(self):
+        self.enterContext(patch_carbon_factors(*POWER_SCOPES))
         self.record_directory = tempfile.TemporaryDirectory()
         self.records_path = Path(self.record_directory.name) / "records.sqlite"
         self.records = SQLiteRecordRepository(self.records_path)
@@ -80,16 +74,17 @@ class PR46ElectricitySourceConsistencyTests(unittest.TestCase):
     def tearDown(self):
         self.record_directory.cleanup()
 
-    def _option(self, case):
-        level, region, table, parameter_id, factor_id, value = case
+    def _option(self, case, direction="purchased"):
+        level, region, table, parameter_id, value, _ = case
         option = next(
-            item for item in self.queries.electricity_catalog_options(level, region, PERIOD)
+            item for item in self.queries.electricity_catalog_options(level, region, PERIOD, direction=direction)
             if item.table_number == table
         )
         factor = option.factor
+        index = TABLE_CASES.index(case) + 1 + (len(TABLE_CASES) if direction == "exported" else 0)
         self.assertEqual(
-            (factor.parameter_id, factor.factor_id, factor.normalized_value, factor.factor_year),
-            (parameter_id, factor_id, Decimal(value), 2023),
+            (factor.parameter_id, factor.factor_id, factor.value, factor.factor_year),
+            (parameter_id, f"test.factor.{index}", Decimal(value), 2024),
         )
         return option
 
@@ -98,11 +93,11 @@ class PR46ElectricitySourceConsistencyTests(unittest.TestCase):
         factor = option.factor
         return ParameterValue(
             parameter_id=factor.parameter_id,
-            value=factor.normalized_value,
-            unit=factor.normalized_unit,
+            value=factor.value,
+            unit=factor.unit,
             source_kind=SOURCE_KIND_BY_VALUE_TYPE[factor.value_type],
             source_id=factor.source_id,
-            source_version=str(factor.factor_year),
+            source_version=factor.version,
             source_location=factor.source_location,
             selection_reason=option.selection_reason,
             factor_id=factor.factor_id,
@@ -122,7 +117,7 @@ class PR46ElectricitySourceConsistencyTests(unittest.TestCase):
         )
         output = (
             (ElectricityOutputLine(
-                f"export.{table[-1]}", "100", self._parameter_from_catalog(option), region=region,
+                f"export.{table[-1]}", "100", self._parameter_from_catalog(self._option(case, "exported")), region=region,
             ),)
             if include_output else ()
         )
@@ -162,14 +157,15 @@ class PR46ElectricitySourceConsistencyTests(unittest.TestCase):
                         line.amount for line in record.calculation_result.lines
                         if line.emission_source_id == source_id
                     ]
-                    self.assertEqual(amounts, [Decimal("100") * option.factor.normalized_value])
-                for detail_id in (f"purchase.{case[2][-1]}", f"export.{case[2][-1]}"):
+                    self.assertEqual(amounts, [Decimal("100") * option.factor.value])
+                for detail_id, selected in ((f"purchase.{case[2][-1]}", option),
+                                             (f"export.{case[2][-1]}", self._option(case, "exported"))):
                     snapshot = next(item for item in record.parameter_snapshots if item.detail_id == detail_id)
-                    self.assertEqual(snapshot.parameter_id, option.factor.parameter_id)
-                    self.assertEqual(snapshot.factor_id, option.factor.factor_id)
-                    self.assertEqual(snapshot.value_used, option.factor.normalized_value)
-                    self.assertEqual(snapshot.source_id, option.factor.source_id)
-                    self.assertEqual(snapshot.factor_year, option.factor.factor_year)
+                    self.assertEqual(snapshot.parameter_id, selected.factor.parameter_id)
+                    self.assertEqual(snapshot.factor_id, selected.factor.factor_id)
+                    self.assertEqual(snapshot.value_used, selected.factor.value)
+                    self.assertEqual(snapshot.source_id, selected.factor.source_id)
+                    self.assertEqual(snapshot.factor_year, selected.factor.factor_year)
                 expected_count += 1
                 reopened = self._reopen()
                 self.assertEqual(len(reopened.list_all()), expected_count)
@@ -178,7 +174,7 @@ class PR46ElectricitySourceConsistencyTests(unittest.TestCase):
     def test_inconsistent_official_output_claims_roundtrip_without_records_or_input_mutation(self):
         old_record_id, old_record = self._seed_old_record()
         case = TABLE_CASES[0]
-        option = self._option(case)
+        option = self._option(case, "exported")
         canonical = self._parameter_from_catalog(option)
         malformed = (
             ("official_id_wrong_value", replace(canonical, value=Decimal("0.99"))),
@@ -195,7 +191,7 @@ class PR46ElectricitySourceConsistencyTests(unittest.TestCase):
             ("wrong_source_id", replace(canonical, source_id="SRC-UNRELATED")),
             ("wrong_source_version", replace(canonical, source_version="unrelated-version")),
             ("wrong_source_location", replace(canonical, source_location="unrelated table")),
-            ("wrong_factor_year", replace(canonical, factor_year=2024)),
+            ("wrong_factor_year", replace(canonical, factor_year=2025)),
             ("wrong_parameter_id", replace(
                 canonical, parameter_id="electricity_emission_factor_national_fossil",
             )),

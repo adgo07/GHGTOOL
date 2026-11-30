@@ -22,6 +22,7 @@ from packages.persistence import SQLiteRecordRepository
 from packages.persistence.projects_repository import SQLiteProjectWorkspaceRepository
 from packages.ui.enterprise_page import EnterpriseAccountingPage
 from packages.ui.view_models import AppRoute
+from tests.annual_source_fixture import reviewed_test_input, isolated_source_bindings
 
 
 GYPSUM = "gbt_32151_39_2025"
@@ -83,6 +84,12 @@ class RemainingEnterpriseDesktopTests(unittest.TestCase):
             page.table.setItem(row, keys.index(field), QTableWidgetItem(str(value)))
         self.app.processEvents()
 
+    def fit_sources(self, page, tables):
+        case = {"header": {"year": "2026"}, "tables": tables}
+        reviewed, bindings = reviewed_test_input(page.standard_id, case, page.workbook._formula_spec)
+        self.enterContext(isolated_source_bindings(bindings))
+        return reviewed["tables"]
+
     def word_from_history(self, shell, records, record_id, destination):
         shell._request_record_view(record_id)
         self.assertIs(shell.current_route, AppRoute.RECORDS)
@@ -115,9 +122,13 @@ class RemainingEnterpriseDesktopTests(unittest.TestCase):
                 page.fields["enterprise_name"].setText("示例建筑石膏厂")
                 page.confirm.setChecked(True)
                 self.assertEqual(page.selector.findData("power_out"), -1)
-                self.enter(page, "verified_components", {"fuel": 5})
-                self.enter(page, "power_in", {"amount": 12, "factor": "0.4", "label": "购入电力A"})
-                self.enter(page, "heat_in", {"amount": 3, "factor": "0.1"})
+                reviewed = self.fit_sources(page, {
+                    "verified_components": [{"fuel": 5}],
+                    "power_in": [{"amount": 12, "factor": "0.4", "label": "购入电力A"}],
+                    "heat_in": [{"amount": 3, "factor": "0.1"}],
+                })
+                for table, (row,) in reviewed.items():
+                    self.enter(page, table, row)
                 self.click(page, "预览结果")
                 self.assertIn("10.1", page.feedback.text())
                 self.assertEqual(len(records.list_all()), 0)
@@ -168,7 +179,8 @@ class RemainingEnterpriseDesktopTests(unittest.TestCase):
             page = self.open_editor(shell, GYPSUM)
             page.fields["year"].setText("2026")
             page.confirm.setChecked(True)
-            self.enter(page, "heat_in", {"thermal_mass": 100, "temperature": 80, "factor": "0.05"})
+            self.enter(page, "heat_in", {"thermal_mass": 100, "temperature": 80, "factor": "0.05",
+                                         "factor_factor_basis": "供热方：合成热力示例 HEAT-01"})
             keys = [k for k, _, _ in page.spec["tables"]["heat_in"][1]]
             model = page.table.model()
             cell = model.index(0, keys.index("heat_method"))
@@ -188,9 +200,13 @@ class RemainingEnterpriseDesktopTests(unittest.TestCase):
             page = self.open_editor(shell, MECHANICAL)
             page.fields["year"].setText("2026")
             page.confirm.setChecked(True)
-            self.enter(page, "verified_components", {"fuel": 3})
-            self.enter(page, "power_in", {"amount": 20, "factor": "0.4"})
-            self.enter(page, "power_out", {"amount": 5, "factor": "0.4", "label": "外送电力"})
+            reviewed = self.fit_sources(page, {
+                "verified_components": [{"fuel": 3}],
+                "power_in": [{"amount": 20, "factor": "0.4"}],
+                "power_out": [{"amount": 5, "factor": "0.4", "label": "外送电力"}],
+            })
+            for table, (row,) in reviewed.items():
+                self.enter(page, table, row)
             self.enter(page, "welding_co2", {"mass": "2.04", "volume_pct": 20, "molar_mass": "40.8"})
             self.click(page, "保存项目")
             self.click(page, "计算排放量并保存记录")
@@ -201,7 +217,9 @@ class RemainingEnterpriseDesktopTests(unittest.TestCase):
             self.assertEqual(record.calculation_result.total_unit, "tCO₂e")
             self.assertTrue(any(item.unit_used == "tCO₂e/tCO₂" and item.value_used == 1
                                 for item in record.parameter_snapshots))
-            self.enter(page, "verified_components", {"power_out": 2}, row=0)
+            self.enter(page, "verified_components", {
+                "power_out": 2, "power_out_factor_basis": "核算报告：合成审核材料 OUT-01｜第 1 项｜合成检测记录及因子计算明细",
+            }, row=0)
             self.click(page, "保存项目")
             self.click(page, "计算排放量并保存记录")
             self.assertEqual(len(records.list_all()), 1, page.feedback.text())

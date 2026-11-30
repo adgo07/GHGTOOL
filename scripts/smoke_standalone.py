@@ -28,6 +28,8 @@ def smoke(artifact: str | Path, *, starts: int = 2, wait_seconds: float = 90.0) 
     profile = manifest.get("standard_profile", "full")
     if profile not in {"full", "carbon-material", "building-gypsum"}:
         raise RuntimeError(f"unknown packaged standard profile: {profile}")
+    source_factor_asset = Path(__file__).resolve().parents[1] / "packages" / "standards" / "national_default_factors.json"
+    national_factors_sha256 = hashlib.sha256(source_factor_asset.read_bytes()).hexdigest()
     with tempfile.TemporaryDirectory(prefix="qz-g08-smoke-") as data_root:
         environment = os.environ.copy()
         environment["LOCALAPPDATA"] = data_root
@@ -63,11 +65,12 @@ def smoke(artifact: str | Path, *, starts: int = 2, wait_seconds: float = 90.0) 
                            cwd=root, env=environment, check=True, timeout=120)
             accounting = json.loads(accounting_probe.read_text(encoding="utf-8"))
             # IAPWS IF97 Table 15, 0.0035 MPa / 300 K. Transform the reference's
-            # last-place uncertainty through 1 t of steam and the adopted 0.11 tCO2/GJ.
-            expected = Decimal("2549.91145") * Decimal("0.00011")
-            tolerance = Decimal("0.000005") * Decimal("0.00011")
+            # last-place uncertainty through 1 t of steam and the synthetic measured 0.143 tCO2/GJ.
+            expected = Decimal("2549.91145") * Decimal("0.000143")
+            tolerance = Decimal("0.000005") * Decimal("0.000143")
             if (accounting["standard_id"] != "gbt_32151_34_2024" or accounting["catalog_count"] != 53
                     or not accounting["word_has_if97"] or accounting["unit"] != "tCO2"
+                    or accounting["national_factors_sha256"] != national_factors_sha256
                     or abs(Decimal(accounting["total"]) - expected) > tolerance):
                 raise RuntimeError(f"standalone accounting verification failed: {accounting!r}")
             print(f"standalone-accounting: PASS (Excel -> Project -> IF97 -> Record -> Word, {accounting['total']} tCO2)")
@@ -78,7 +81,9 @@ def smoke(artifact: str | Path, *, starts: int = 2, wait_seconds: float = 90.0) 
             gypsum = json.loads(gypsum_probe.read_text(encoding="utf-8"))
             report = gypsum_probe.with_suffix(".docx")
             if (gypsum["standard_id"] != "gbt_32151_39_2025" or gypsum["standard_version"] != "2025"
-                    or not gypsum["record_id"] or Decimal(gypsum["total"]) != Decimal("10.10")
+                    or not gypsum["record_id"] or Decimal(gypsum["total"]) != Decimal("5.30")
+                    or not gypsum["unverified_legacy_power_blocked"]
+                    or gypsum["national_factors_sha256"] != national_factors_sha256
                     or gypsum["unit"] != "tCO₂" or gypsum["word"] != report.name or not report.is_file()):
                 raise RuntimeError(f"standalone gypsum verification failed: {gypsum!r}")
             print(f"standalone-gypsum: PASS (Excel -> Project -> Record -> Word, {gypsum['total']} tCO2)")
@@ -88,13 +93,20 @@ def smoke(artifact: str | Path, *, starts: int = 2, wait_seconds: float = 90.0) 
             subprocess.run([str(executable), "--probe-industries", str(industry_probe), "--industry-cases", str(cases)],
                            cwd=root, env=environment, check=True, timeout=120)
             industries = json.loads(industry_probe.read_text(encoding="utf-8"))
-            if len(industries["results"]) != 51 or len(industries["assets"]) != 3:
+            if len(industries["results"]) != 51 or len(industries["assets"]) != 4:
                 raise RuntimeError("standalone annual industry calculation or bundled parameter coverage is incomplete")
+            statuses = [item["status"] for item in industries["results"].values()]
+            completed = statuses.count("COMPLETED")
+            blocked = sum("source_guard" in item for item in industries["results"].values())
+            pending = {sid for sid, item in industries["results"].items() if item["status"] == "AWAITING_VERIFIED_POSITIVE"}
+            if (completed, blocked, pending) != (50, 19, {"gbt_32151_2_2015"}):
+                raise RuntimeError(f"standalone annual verification missing expected results: {(completed, blocked, pending)}")
             parameter_root = Path(__file__).resolve().parents[1] / "packages" / "standards"
             for name, evidence in industries["assets"].items():
                 if hashlib.sha256((parameter_root / name).read_bytes()).hexdigest() != evidence["sha256"]:
                     raise RuntimeError(f"standalone parameter resource differs from the source release: {name}")
-            print("standalone-industries: PASS (51 exact annual totals; 3 byte-verified parameter assets)")
+            print(f"standalone-industries: {completed} exact annual totals; {blocked} confirmed source blocks; 4 byte-verified parameter assets")
+            print("standalone-industries: GB/T 32151.2—2015 positive case awaiting a verified annual regional supply factor")
         for attempt in range(1, starts + 1):
             user_root = Path(data_root) / f"startup-{attempt}"
             user_root.mkdir()

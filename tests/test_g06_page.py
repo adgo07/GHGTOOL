@@ -63,6 +63,9 @@ class G06PageTests(unittest.TestCase):
         cls.temp_directory.cleanup()
 
     def setUp(self) -> None:
+        from tests.carbon_national_fixture import GAS_SCOPES, HEAT_SCOPES, POWER_SCOPES, PROCESS_SCOPES, patch_carbon_factors
+
+        self.enterContext(patch_carbon_factors(*HEAT_SCOPES, *POWER_SCOPES, *PROCESS_SCOPES, *GAS_SCOPES))
         self.window = create_main_window(
             AppConfig(catalog_database=self.catalog_path),
             catalog_service=self.catalog_service,
@@ -207,7 +210,10 @@ class G06PageTests(unittest.TestCase):
         self.assertEqual(card.geometry(), card_geometry)
         self.assertEqual(self.shell.main_scroll_area.verticalScrollBar().value(), scroll_value)
 
-    def test_c1_specific_fuels_resolve_canonical_defaults_through_supported_paths(self) -> None:
+    def test_c1_still_resolves_lhv_while_fuel_factor_requires_current_binding(self) -> None:
+        from tests.carbon_national_fixture import patch_carbon_factors
+
+        self.enterContext(patch_carbon_factors())
         row = self.page._fuel_rows[0]
         self.assertEqual(row.lower_heating_value.property("fieldSpecKey"), "fuel_lhv")
         options = row._fuel_options
@@ -231,12 +237,8 @@ class G06PageTests(unittest.TestCase):
                 row.activity.setText("1")
                 fuel = self.page._fuel()[0]
                 self.assertIs(fuel.path, expected_path)
-                self.assertIs(fuel.carbon_content.source_kind, ParameterSourceKind.STANDARD_DEFAULT)
-                self.assertIs(fuel.oxidation_rate.source_kind, ParameterSourceKind.STANDARD_DEFAULT)
-                self.assertEqual(fuel.carbon_content.parameter_id, f"{subject_id}_carbon_content")
-                self.assertEqual(fuel.oxidation_rate.parameter_id, f"{subject_id}_oxidation_rate")
-                self.assertEqual(fuel.carbon_content.source_id, "SRC-32151-34-2024")
-                self.assertEqual(fuel.oxidation_rate.source_id, "SRC-32151-34-2024")
+                self.assertIsNone(fuel.carbon_content)
+                self.assertIsNone(fuel.oxidation_rate)
                 self.assertIsNotNone(fuel.lower_heating_value)
                 assert fuel.lower_heating_value is not None
                 self.assertEqual(fuel.lower_heating_value.parameter_id, f"{subject_id}_lhv")
@@ -1072,7 +1074,7 @@ class G06PageTests(unittest.TestCase):
         self.assertEqual(row.amount.property("fieldUnit"), "t")
         self.assertEqual(get_field_spec("heat_pressure").label, "蒸汽压力（MPa，绝压）")
         self.assertEqual(row.heat_factor_mode.currentData(), HeatFactorMode.STANDARD_DEFAULT)
-        self.assertEqual(row.heat_factor_mode.currentText(), "缺省值")
+        self.assertEqual(row.heat_factor_mode.currentText(), "国家因子库缺省值")
         self.assertEqual(row.enthalpy_mode.currentData(), "AUTO")
         self.assertFalse(row.measured_heat_factor.isVisible())
         self.assertFalse(row.heat_source.isVisible())
@@ -1102,18 +1104,18 @@ class G06PageTests(unittest.TestCase):
         self.assertEqual(provenance["enthalpy_source"], "IAPWS-IF97自动物性")
         self.assertEqual(provenance["table"], "")
         self.assertEqual(provenance["enthalpy_method_version"], "CAR-HEAT-IF97-017.1")
-        self.assertEqual(provenance["heat_factor_source"], "标准缺省值")
+        self.assertEqual(provenance["heat_factor_source"], "国家因子库缺省值")
         factor_snapshot = next(
             item for item in outcome.parameter_snapshots
             if item.parameter_id == "heat_emission_factor_default"
         )
-        self.assertEqual(factor_snapshot.factor_id, "heat_default_2025")
-        self.assertEqual(factor_snapshot.value_used, Decimal("0.11"))
+        self.assertEqual(factor_snapshot.factor_id, "test.factor.1")
+        self.assertEqual(factor_snapshot.value_used, Decimal("0.14"))
         output_heat = value.exported_heat[0]
         self.assertEqual(output_heat.amount.value, Decimal("0.5"))
         self.assertEqual(output_heat.factor_mode, HeatFactorMode.STANDARD_DEFAULT)
         output_trace = next(item for item in outcome.traces if item.formula_id == "CAR-FML-EXPORTED-HEAT-001")
-        self.assertEqual(dict(output_trace.provenance)["heat_factor_source"], "标准缺省值")
+        self.assertEqual(dict(output_trace.provenance)["heat_factor_source"], "国家因子库缺省值")
         self.assertEqual(dict(output_trace.provenance)["enthalpy_source"], "IAPWS-IF97自动物性")
     def test_process_material_rows_flow_through_shared_normalization(self) -> None:
         from packages.standards.carbon_material_normalization import normalize_material_inputs

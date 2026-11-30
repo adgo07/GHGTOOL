@@ -87,7 +87,7 @@ class Electricity2023CatalogTests(unittest.TestCase):
         self.assertEqual({x.value_text for x in assets}, {'0.5306', '0.6096', '0.8273'})
         self.assertEqual(len({x.title for x in assets}), 3)
 
-    def test_national_resolver_candidates_remain_unchanged(self):
+    def test_old_national_factor_remains_in_registry_without_being_adopted(self):
         factors = self.service.list_parameter_factors('electricity_emission_factor_national')
         self.assertEqual([f.factor_id for f in factors], ['electricity_national_average_2023'])
         detail = replace(_detail('detail.library-regression', '20',
@@ -95,8 +95,8 @@ class Electricity2023CatalogTests(unittest.TestCase):
                          accounting_period=AccountingPeriod(PeriodType.ANNUAL, date(2026,1,1), date(2026,12,31)))
         result = create_g06_parameter_resolver(self.repo).resolve_electricity_details((detail,), snapshot_at=SNAPSHOT_AT)[0].result
         self.assertIsNotNone(result)
-        self.assertEqual(result.recommended.factor.factor_id, 'electricity_national_average_2023')
-        self.assertEqual(result.recommended.factor.value, Decimal('0.5306'))
+        self.assertTrue(result.blocked)
+        self.assertIsNone(result.recommended)
         self.assertEqual(result.alternatives, ())
 
     def test_page_browses_all_tables_and_shows_region_in_search_detail(self):

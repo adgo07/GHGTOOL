@@ -36,6 +36,9 @@ def input_with(line):
 
 class HeatRuntimeTests(unittest.TestCase):
     def setUp(self):
+        from tests.carbon_national_fixture import HEAT_SCOPES, patch_carbon_factors
+
+        self.enterContext(patch_carbon_factors(*HEAT_SCOPES))
         self.directory = tempfile.TemporaryDirectory()
         self.root = Path(self.directory.name)
         catalog = build_catalog_database(DEFAULT_SOURCE_PATH, self.root / "catalog.sqlite")
@@ -70,15 +73,15 @@ class HeatRuntimeTests(unittest.TestCase):
         with patch.object(self.resolver, "resolve", side_effect=resolve), patch.object(self.calc, "_steam_reference", side_effect=AssertionError("known must not query auto")):
             outcome = self.formal.calculate(input_with(heat(pressure_mpa="999")))
         self.assertTrue(outcome.successful, outcome.problems)
-        # Independent arithmetic: 1t * 2800kJ/kg = 2.8GJ; 2.8*.11=.308.
+        # Independent arithmetic: 1t * 2800kJ/kg = 2.8GJ; 2.8*.14=.392.
         heat_lines = [x for x in outcome.result.lines if x.emission_source_id == SOURCE_PURCHASED_HEAT]
-        self.assertEqual([x.amount for x in heat_lines], [Decimal("0.308")])
-        self.assertEqual(outcome.result.total_amount, self.calc.policy.add(self.original_fuel, Decimal("0.308")))
+        self.assertEqual([x.amount for x in heat_lines], [Decimal("0.392")])
+        self.assertEqual(outcome.result.total_amount, self.calc.policy.add(self.original_fuel, Decimal("0.392")))
         heat_contexts = [x for x in contexts if x.parameter_id == "heat_emission_factor_default"]
         self.assertEqual(len(heat_contexts), 1)
         snapshots = [x for x in outcome.parameter_snapshots if x.parameter_id == "heat_emission_factor_default"]
         self.assertEqual(len(snapshots), 1)
-        self.assertEqual(snapshots[0].value_used, Decimal("0.11"))
+        self.assertEqual(snapshots[0].value_used, Decimal("0.14"))
         trace = json.loads(outcome.evidence.trace_snapshot_json)
         self.assertIn("CAR-HEAT-KNOWN-017.1", json.dumps(trace))
         self.assertNotIn("STANDARD_TABLE", json.dumps(trace))
@@ -137,7 +140,7 @@ class HeatRuntimeTests(unittest.TestCase):
                         for value in node: yield from metadata_values(value)
                 self.assertIn(raw, list(metadata_values(trace)))
                 heat_lines = [x for x in outcome.result.lines if x.emission_source_id == SOURCE_PURCHASED_HEAT]
-                self.assertEqual(heat_lines[0].amount, self.calc.policy.multiply(Decimal(raw), Decimal(".00011")))
+                self.assertEqual(heat_lines[0].amount, self.calc.policy.multiply(Decimal(raw), Decimal(".00014")))
         self.assertEqual(len(self.records.list_all()), 2)
 
     def test_unverified_catalog_does_not_consume_same_numeric_value(self):
@@ -178,18 +181,17 @@ class HeatRuntimeTests(unittest.TestCase):
             self.assertFalse(self.formal.calculate(old).successful)
 
 
-    def test_c3_binding_is_independent_and_tampering_cannot_borrow_common_source(self):
+    def test_retired_heat_sources_cannot_be_used_in_new_accounting(self):
         from datetime import date
-        from packages.standards.carbon_material_business_policy import heat_source_context
+        from tests.carbon_national_fixture import patch_carbon_factors
+        self.enterContext(patch_carbon_factors())
         original=SQLiteCatalogRepository(self.root/"catalog.sqlite")
         base_value=input_with(heat())
         value=replace(base_value,period=replace(base_value.period,start=date(2024,1,1),end=date(2024,12,31)))
-        good=self.calc.calculate(value)
-        self.assertTrue(good.successful,good.problems)
-        selected=[s for s in good.parameter_snapshots if s.parameter_id=="heat_emission_factor_default"]
-        self.assertEqual(len(selected),1)
-        self.assertEqual(selected[0].factor_id,"heat_default_gbt32151_34_c3")
-        self.assertEqual(selected[0].source_id,"SRC-32151-34-2024")
+        blocked = self.calc.calculate(value)
+        self.assertFalse(blocked.successful)
+        self.assertTrue(any(problem.code == "CAR-VAL-HEAT-SOURCE-POLICY" for problem in blocked.problems))
+        self.assertFalse(any(s.parameter_id == "heat_emission_factor_default" for s in blocked.parameter_snapshots))
         for change in ({"source_table_id":"tab-32150-756-757"}, {"asset_id":"missing-asset"},
                        {"valid_from":date(2025,3,1)}, {"binding_id":"unapproved-c3-copy"}):
             with self.subTest(change=change):
@@ -242,7 +244,7 @@ class HeatRuntimeTests(unittest.TestCase):
         with patch("packages.standards.carbon_material_steam_if97._runtime", side_effect=AssertionError("known independent")):
             known = self.formal.calculate(input_with(heat(pressure_mpa=raw)))
         self.assertTrue(known.successful, known.problems)
-        self.assertEqual(known.result.total_amount, self.calc.policy.add(self.original_fuel, Decimal(".308")))
+        self.assertEqual(known.result.total_amount, self.calc.policy.add(self.original_fuel, Decimal(".392")))
         self.assertEqual(len(self.records.list_all()), 1)
 
     def test_failed_auto_dependency_cannot_block_independent_known_or_fall_back(self):

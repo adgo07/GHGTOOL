@@ -1,0 +1,75 @@
+"""Sources for existing synthetic annual calculation fixtures."""
+
+import json
+from copy import deepcopy
+from unittest.mock import patch
+
+from packages.standards.industry_factor_policy import (
+    ELECTRIC_UNITS, _applies, _direction, _is_heat_table, _is_prescribed_zero, _modes, factor_columns,
+)
+from packages.standards.national_default_factors import _load_asset
+
+
+def reviewed_test_input(sid, original, spec):
+    """Give synthetic examples internally traceable sources in an isolated registry."""
+    case = deepcopy(original)
+    case["tables"] = {table: [dict(row) for row in rows] for table, rows in case["tables"].items()}
+    if sid == "gbt_32151_14_2023" and "oxalic_purity" in case["tables"] and case.get("expected") == "1.8":
+        case["tables"]["oxalic_purity"][0]["factor"] = "0.698"
+        case["expected"] = "3.141"  # 5 t × 90% × the standard's 0.698 tCO₂/t.
+    entries, bindings = [], []
+    year = case["header"]["year"]
+    form_tables = {"header": [case["header"]], **case["tables"]}
+    for table, rows in form_tables.items():
+        fields = spec["headers"] if table == "header" else spec["tables"][table][1]
+        for index, row in enumerate(rows, 1):
+            for field, _, unit in factor_columns(sid, table, fields):
+                if not _applies(sid, table, field, row) or _is_prescribed_zero(sid, table, field, row):
+                    continue
+                if field not in row or row[field] == "":
+                    continue
+                basis = field + "_factor_basis"
+                modes = _modes(sid, table, field, unit, row)
+                reference = f"仅用于集成测试的合成证据 {sid}/{table}/{index}/{field}"
+                supported_manual = next((m for m in ("实测", "供热方", "自备电厂", "核算报告") if m in modes), None)
+                if supported_manual:
+                    if supported_manual == "核算报告":
+                        row[basis] = f"核算报告：{reference}｜第 {index} 行分项｜合成检测记录及因子计算明细"
+                    else:
+                        row[basis] = f"{supported_manual}：{reference}"
+                    continue
+                verification_id = f"test.annual.{table}.{index}.{field}"
+                region = direction = None
+                if unit in ELECTRIC_UNITS:
+                    subject = "electricity"
+                    region = row.get("region") or f"合成测试区域{index}"
+                    row["region" if "region" in row else "factor_region"] = region
+                    direction = None if table == "header" else _direction(table, row)
+                    row[basis] = f"国家库：{verification_id}"
+                elif _is_heat_table(table):
+                    subject = "heat"
+                    direction = _direction(table, row)
+                    row[basis] = f"国家库：{verification_id}"
+                else:
+                    subject = f"合成测试对象 {index}·{field}"
+                    row[basis] = f"国家库：{subject}"
+                value = str(row[field])
+                entries.append({
+                    "verification_id": verification_id, "factor_id": f"factor.{verification_id}",
+                    "value": value, "unit": unit, "factor_year": int(year), "source_id": "source.test.annual",
+                    "source_version": "test.synthetic", "source_url": "https://example.com/test-only",
+                    "source_location": reference, "applicability": "仅用于集成测试",
+                })
+                bindings.append({
+                    "verification_id": verification_id, "standard_id": sid, "role": f"{table}.{field}",
+                    "subject_id": subject, "region": region, "direction": direction,
+                    "valid_from": f"{year}-01-01", "valid_to": f"{year}-12-31",
+                    "value": value, "unit": unit, "applicability_evidence": reference,
+                })
+    return case, _load_asset(json.dumps({
+        "asset_version": "test.synthetic", "entries": entries, "bindings": bindings,
+    }, ensure_ascii=False))
+
+
+def isolated_source_bindings(bindings):
+    return patch("packages.standards.national_default_factors._bindings", return_value=bindings)

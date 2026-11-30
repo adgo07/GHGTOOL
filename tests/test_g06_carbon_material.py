@@ -276,15 +276,15 @@ def _full_input() -> CarbonMaterialInput:
         fuel_inputs=(_custom_volume("fuel.full", "2", InputValue("0.015", "tC/10^4Nm3"), InputValue("0.98", "ratio")),),
         calcination=CalcinationInput(
             gc="100", wfc="0.008", cc="70", ucc="5", du="1",
-            wfc_c="0.002", wvar="0.10", wvar_c="0.02", k1="0.35",
+            wfc_c="0.002", wvar="0.10", wvar_c="0.02",
         ),
         baking=BakingInput(
             bpm="10", bpmfc="0.005", bg="100", bgfc="0.007", bwt="0.05",
-            bp="95", bpfc="0.006", bpmvar="0.10", bgvar="0.02", k2="0.35",
+            bp="95", bpfc="0.006", bpmvar="0.10", bgvar="0.02",
         ),
         graphitization=GraphitizationInput(
             gpm="10", gpmfc="0.005", gta="100", gtafc="0.007", gwt="0.05",
-            gp="95", gpfc="0.006", gpmvar="0.10", k3="0.35",
+            gp="95", gpfc="0.006", gpmvar="0.10",
         ),
         fume_incineration=FumeIncinerationInput(
             q="1000", qvar="10", hm="30", fch="0.02", fox="0.98", duration="1",
@@ -413,22 +413,27 @@ class G06FormulaTests(unittest.TestCase):
 
 
 class G06CalculatorTests(unittest.TestCase):
+    def setUp(self):
+        from tests.carbon_national_fixture import HEAT_SCOPES, POWER_SCOPES, PROCESS_SCOPES, PROJECT_SCOPES, patch_carbon_factors
+
+        self.enterContext(patch_carbon_factors(*HEAT_SCOPES, *POWER_SCOPES, *PROCESS_SCOPES, *PROJECT_SCOPES[2:]))
+
     def test_multi_entry_processes_calculate_each_instance_then_sum_without_merging(self) -> None:
         calcination_a = CalcinationInput(
             gc="100", wfc="0.06", cc="45", ucc="4", du="1", wfc_c="0.06",
-            wvar="0.10", wvar_c="0.02", k1="0.35", instance_id="calc-a",
+            wvar="0.10", wvar_c="0.02", instance_id="calc-a",
         )
         calcination_b = CalcinationInput(
             gc="200", wfc="0.06", cc="90", ucc="10", du="0", wfc_c="0.06",
-            wvar="0.10", wvar_c="0.02", k1="0.20", instance_id="calc-b",
+            wvar="0.10", wvar_c="0.02", instance_id="calc-b",
         )
         bakings = (
-            BakingInput("10", "0.005", "100", "0.007", "0.05", "95", "0.006", "0.10", "0.02", "0.35", instance_id="bake-a"),
-            BakingInput("25", "0.012", "150", "0.01", "0.02", "110", "0.009", "0.08", "0.03", "0.35", instance_id="bake-b"),
+            BakingInput("10", "0.005", "100", "0.007", "0.05", "95", "0.006", "0.10", "0.02", instance_id="bake-a"),
+            BakingInput("25", "0.012", "150", "0.01", "0.02", "110", "0.009", "0.08", "0.03", instance_id="bake-b"),
         )
         graphitizations = (
-            GraphitizationInput("10", "0.005", "100", "0.007", "0.05", "95", "0.006", "0.10", "0.35", instance_id="graph-a"),
-            GraphitizationInput("20", "0.012", "140", "0.01", "0.02", "115", "0.008", "0.08", "0.35", instance_id="graph-b"),
+            GraphitizationInput("10", "0.005", "100", "0.007", "0.05", "95", "0.006", "0.10", instance_id="graph-a"),
+            GraphitizationInput("20", "0.012", "140", "0.01", "0.02", "115", "0.008", "0.08", instance_id="graph-b"),
         )
         fumes = (
             FumeIncinerationInput("1000", "10", "30", "0.02", "0.98", "1", instance_id="fume-a"),
@@ -478,9 +483,9 @@ class G06CalculatorTests(unittest.TestCase):
         with localcontext() as context:
             context.prec = 60
             calc_sum = lines["CAR-FLD-P01-RESULT.calc-a"].amount + lines["CAR-FLD-P01-RESULT.calc-b"].amount
-            self.assertEqual(lines["CAR-FLD-P01-RESULT.calc-a"].amount, Decimal("19.75875"))
-            self.assertEqual(lines["CAR-FLD-P01-RESULT.calc-b"].amount, Decimal("32.01"))
-            self.assertEqual(calc_sum, Decimal("51.76875"))
+            self.assertEqual(lines["CAR-FLD-P01-RESULT.calc-a"].amount, Decimal("17.8068"))
+            self.assertEqual(lines["CAR-FLD-P01-RESULT.calc-b"].amount, Decimal("35.6136"))
+            self.assertEqual(calc_sum, Decimal("53.4204"))
             direct = lines["CAR-FLD-DIRECT-RESULT"].amount
             expected_direct = calc_sum + sum(
                 (lines[line_id].amount for line_id in (
@@ -492,14 +497,9 @@ class G06CalculatorTests(unittest.TestCase):
                 Decimal("0"),
             )
             self.assertLess(abs(direct - expected_direct), Decimal("1e-35"))
-        # Independent Eq. (1) reference values: each process is evaluated with
-        # its own K1, while the intentionally wrong merged case reuses K1=0.35.
-        merged_wrong_expected = calcination_emission(
-            gc=Decimal("300"), wfc=Decimal("0.06"), cc=Decimal("135"), ucc=Decimal("14"),
-            du=Decimal("1"), wfc_c=Decimal("0.06"), wvar=Decimal("0.10"), wvar_c=Decimal("0.02"), k1=Decimal("0.35"),
-        )
-        self.assertEqual(merged_wrong_expected, Decimal("59.27625"))
-        self.assertNotEqual(calc_sum, merged_wrong_expected)
+        k1_snapshots = [item for item in outcome.parameter_snapshots if item.parameter_id == "car-par-k1"]
+        self.assertEqual({item.value_used for item in k1_snapshots}, {Decimal(".272")})
+        self.assertEqual(len(k1_snapshots), 2)
         trace_ids = [trace.trace_id for trace in outcome.traces]
         self.assertEqual(len(trace_ids), len(set(trace_ids)))
         heat_snapshots = {snapshot.snapshot_id for snapshot in outcome.parameter_snapshots if snapshot.parameter_id == "heat_emission_factor_default"}
@@ -545,7 +545,7 @@ class G06CalculatorTests(unittest.TestCase):
 
         self.assertTrue(outcome.successful)
         self.assertEqual(outcome.algorithm_version, ALGORITHM_VERSION)
-        self.assertEqual(outcome.result.total_amount, Decimal("53.06"))
+        self.assertEqual(outcome.result.total_amount, Decimal("43.21"))
         power_lines = [line for line in outcome.result.lines if line.emission_source_id == SOURCE_PURCHASED_ELECTRICITY]
         self.assertEqual({line.line_id for line in power_lines}, {
             "CAR-FLD-PWR-PURCHASED-RESULT.power.ordinary",
@@ -556,7 +556,7 @@ class G06CalculatorTests(unittest.TestCase):
             detail.detail_id for detail in details
         })
         self.assertEqual(len(repository.list_all()), 1)
-        self.assertEqual(repository.list_all()[0].calculation_result.total_amount, Decimal("53.06"))
+        self.assertEqual(repository.list_all()[0].calculation_result.total_amount, Decimal("43.21"))
 
     def test_all_sources_have_normal_and_zero_paths(self) -> None:
         normal = CarbonMaterialCalculator(parameter_resolver=_resolver()).calculate(
@@ -574,21 +574,21 @@ class G06CalculatorTests(unittest.TestCase):
                 SOURCE_CALCINATION,
                 _input(calcination=CalcinationInput(
                     gc="0", wfc="0", cc="0", ucc="0", du="0", wfc_c="0",
-                    wvar="0", wvar_c="0", k1="0",
+                    wvar="0", wvar_c="0",
                 )),
             ),
             (
                 SOURCE_BAKING,
                 _input(baking=BakingInput(
                     bpm="0", bpmfc="0", bg="0", bgfc="0", bwt="0", bp="0",
-                    bpfc="0", bpmvar="0", bgvar="0", k2="0",
+                    bpfc="0", bpmvar="0", bgvar="0",
                 )),
             ),
             (
                 SOURCE_GRAPHITIZATION,
                 _input(graphitization=GraphitizationInput(
                     gpm="0", gpmfc="0", gta="0", gtafc="0", gwt="0", gp="0",
-                    gpfc="0", gpmvar="0", k3="0",
+                    gpfc="0", gpmvar="0",
                 )),
             ),
             (
@@ -812,8 +812,9 @@ class G06CalculatorTests(unittest.TestCase):
             )),
             calculated_at=SNAPSHOT_AT,
         )
-        self.assertTrue(default_k1.successful)
-        self.assertIn("car-par-k1", {snapshot.parameter_id for snapshot in default_k1.parameter_snapshots})
+        self.assertTrue(default_k1.blocked)
+        self.assertTrue(any(problem.code == "CAR-VAL-NATIONAL-DEFAULT-UNAVAILABLE" for problem in default_k1.problems))
+        self.assertNotIn("car-par-k1", {snapshot.parameter_id for snapshot in default_k1.parameter_snapshots})
 
         record_store = InMemoryRecordRepository()
         unknown_fgd = CarbonAccountingUseCase(CarbonMaterialCalculator(), record_store).calculate(
@@ -919,7 +920,7 @@ class G06CalculatorTests(unittest.TestCase):
         self.assertTrue(any(p.code == "CAR-VAL-HEAT-SOURCE-POLICY" for p in outcome.problems))
         self.assertEqual(len(records.list_all()),0)
 
-    def test_c3_heat_default_resolves_for_standard_effective_dates_and_custom_periods(self) -> None:
+    def test_national_heat_period_qualification_is_separate_from_standard_effective_date(self) -> None:
         from packages.application.catalog_queries import CatalogQueryService
         from packages.application.carbon_accounting import create_g06_parameter_resolver
         from packages.persistence import SQLiteCatalogRepository, build_catalog_database
@@ -938,19 +939,19 @@ class G06CalculatorTests(unittest.TestCase):
                 (
                     "entirely_before",
                     AccountingPeriod(PeriodType.ANNUAL, date(2024, 1, 1), date(2024, 12, 31)),
-                    "heat_default_gbt32151_34_c3",
+                    "test.factor.1",
                     "BEFORE",
                 ),
                 (
                     "crosses",
                     AccountingPeriod(PeriodType.CUSTOM, date(2025, 2, 1), date(2025, 3, 31)),
-                    "heat_default_gbt32151_34_c3",
+                    "test.factor.1",
                     "CROSSES",
                 ),
                 (
                     "after",
                     AccountingPeriod(PeriodType.ANNUAL, date(2026, 1, 1), date(2026, 12, 31)),
-                    "heat_default_2025",
+                    "test.factor.1",
                     "AFTER",
                 ),
             )
@@ -986,7 +987,7 @@ class G06CalculatorTests(unittest.TestCase):
                     }
                     self.assertEqual(
                         heat_snapshots,
-                        {"CAR-FLD-HEAT-purchased-heat-EF3": expected_factor_id, "CAR-FLD-HEAT-exported-heat-EF3": expected_factor_id},
+                        {"CAR-FLD-HEAT-purchased-heat-EF3": expected_factor_id, "CAR-FLD-HEAT-exported-heat-EF3": "test.factor.2"},
                     )
                     warnings = [
                         problem
@@ -1021,14 +1022,13 @@ class G06CalculatorTests(unittest.TestCase):
 
             def selected_parameter(candidate: object) -> ParameterValue:
                 factor = candidate.factor
-                source_kind = (
-                    ParameterSourceKind.STANDARD_SPECIFIED
-                    if factor.value_type is ValueType.STANDARD_SPECIFIED
-                    else ParameterSourceKind.STANDARD_DEFAULT
-                )
+                source_kind = (ParameterSourceKind.OFFICIAL_PUBLISHED
+                               if factor.value_type is ValueType.GOVERNMENT_PUBLISHED
+                               else ParameterSourceKind.STANDARD_DEFAULT)
                 return ParameterValue(
-                    factor.parameter_id, factor.normalized_value, factor.normalized_unit,
-                    source_kind, factor.source_id, str(factor.factor_year), factor.source_location,
+                    factor.parameter_id, getattr(factor, "normalized_value", factor.value),
+                    getattr(factor, "normalized_unit", factor.unit),
+                    source_kind, factor.source_id, getattr(factor, "version", str(factor.factor_year)), factor.source_location,
                     candidate.selection_reason, factor.factor_id, factor.factor_year,
                 )
 
@@ -1063,8 +1063,8 @@ class G06CalculatorTests(unittest.TestCase):
             )
             self.assertTrue(outcome.successful, outcome.problems)
             by_id = {line.line_id: line.amount for line in outcome.result.lines}
-            expected_diesel = fuel_heat_emission(fuel_energy_from_mass("1", "42.652"), "0.0202", "0.98")
-            expected_gas = fuel_heat_emission(fuel_energy_from_volume("1", "389.31"), "0.0153", "0.99")
+            expected_diesel = fuel_heat_emission(fuel_energy_from_mass("1", "42.652"), "0.024", "0.981")
+            expected_gas = fuel_heat_emission(fuel_energy_from_volume("1", "389.31"), "0.0138", "0.986")
             expected_heat = fuel_heat_emission("2", "0.0153", "0.99")
             self.assertLess(abs(by_id["CAR-SRC-FUEL-001.diesel-default"] - expected_diesel), Decimal("1e-24"))
             self.assertLess(abs(by_id["CAR-SRC-FUEL-001.gas-default"] - expected_gas), Decimal("1e-24"))
@@ -1168,7 +1168,7 @@ class G06CalculatorTests(unittest.TestCase):
         )
         self.assertTrue(outcome.successful, outcome.problems)
         indirect = next(line for line in outcome.result.lines if line.line_id == "CAR-FLD-INDIRECT-RESULT")
-        self.assertEqual(indirect.amount, Decimal("52.3372"))
+        self.assertEqual(indirect.amount, Decimal("42.4872"))
         self.assertTrue(any(line.line_id == "CAR-FLD-POWER-EXPORTED-RESULT.power.out" for line in outcome.result.lines))
         self.assertTrue(any(line.line_id == "CAR-FLD-HEAT-EXPORTED-RESULT.heat.out" for line in outcome.result.lines))
 
@@ -1299,18 +1299,18 @@ class G06CalculatorTests(unittest.TestCase):
     def test_material_basis_and_duplicate_output_validation(self) -> None:
         negative = CalcinationInput(
             gc="1", wfc="0.01", cc="2", ucc="0", du="0", wfc_c="0.01",
-            wvar="0", wvar_c="0", k1="0.35",
+            wvar="0", wvar_c="0",
         )
-        negative_outcome = CarbonMaterialCalculator().calculate(
+        negative_outcome = CarbonMaterialCalculator(parameter_resolver=_resolver()).calculate(
             _input(calcination=negative), calculated_at=SNAPSHOT_AT
         )
         self.assertTrue(any(problem.code == "CAR-VAL-MATERIAL-BALANCE-NEGATIVE" for problem in negative_outcome.problems))
 
         duplicate = CalcinationInput(
             gc="100", wfc="0.008", cc="70", ucc="5", du="1", wfc_c="0.002",
-            wvar="0.10", wvar_c="0.02", k1="0.35", carbon_output_included_in_input=True,
+            wvar="0.10", wvar_c="0.02", carbon_output_included_in_input=True,
         )
-        duplicate_outcome = CarbonMaterialCalculator().calculate(
+        duplicate_outcome = CarbonMaterialCalculator(parameter_resolver=_resolver()).calculate(
             _input(input_id="input.duplicate", calcination=duplicate), calculated_at=SNAPSHOT_AT
         )
         self.assertTrue(any(problem.code == "CAR-VAL-CARBON-OUTPUT-DUPLICATE" for problem in duplicate_outcome.problems))

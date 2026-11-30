@@ -22,7 +22,9 @@ from packages.application.standard_registry import StandardRuntime
 from packages.infrastructure.reporting.word_renderer import render_report_docx
 from packages.persistence import SQLiteRecordRepository
 from packages.persistence.projects_repository import SQLiteProjectWorkspaceRepository
+from packages.standards.industry_factor_policy import annual_factor_form
 from packages.ui.enterprise_page import EnterpriseAccountingPage
+from tests.annual_source_fixture import reviewed_test_input
 from tests.exb01_fixture_helper import rewrite_worksheet_dimension
 
 CASES=Path(__file__).resolve().parents[1]/"conformance"/"regional"
@@ -62,10 +64,16 @@ class RegionalDeliveryTests(unittest.TestCase):
             self.check_enterprise(sid, case, Path(directory), transform_workbook=stale_dimensions)
 
     def check_enterprise(self,sid,case,root,*,transform_workbook=None,disclosure_cells=()):
-        spec=industry_module(sid).FORM_SPEC
+        original_spec = industry_module(sid).FORM_SPEC
+        case, bindings = reviewed_test_input(sid, case, original_spec)
+        with patch("packages.standards.national_default_factors._bindings", return_value=bindings):
+            self._check_enterprise(sid, case, root, original_spec, transform_workbook, disclosure_cells)
+
+    def _check_enterprise(self, sid, case, root, original_spec, transform_workbook, disclosure_cells):
+        spec = annual_factor_form(sid, original_spec)
         expected=Decimal(case["expected"])
         path=root/"业务人员输入.xlsx"
-        write_enterprise_template(path,sid,spec)
+        write_enterprise_template(path,sid,original_spec)
         book=load_workbook(path)
         for row,(field,_,_) in enumerate((*COMMON_FIELDS,*spec["headers"]),2):
             v=case["header"].get(field)
@@ -80,7 +88,7 @@ class RegionalDeliveryTests(unittest.TestCase):
         book.close()
         if transform_workbook is not None:
             transform_workbook(path)
-        header,tables=read_enterprise_template(path,sid,spec)
+        read_enterprise_template(path,sid,original_spec)
         repo=SQLiteRecordRepository(root/"records.sqlite")
         projects=ProjectWorkspaceService(SQLiteProjectWorkspaceRepository(root/"projects.sqlite"))
         runtime=StandardRuntime(CatalogQueryService.empty(),record_repository=repo)

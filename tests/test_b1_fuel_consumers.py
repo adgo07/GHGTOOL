@@ -31,6 +31,9 @@ class FuelConsumerTests(unittest.TestCase):
         cls.directory.cleanup()
 
     def setUp(self):
+        from tests.carbon_national_fixture import GAS_SCOPES, patch_carbon_factors
+
+        self.enterContext(patch_carbon_factors(*GAS_SCOPES))
         self.records = InMemoryRecordRepository()
         self.page = CarbonMaterialAccountingPage(catalog_service=self.catalog, record_repository=self.records)
         self.row = self.page._fuel_rows[0]

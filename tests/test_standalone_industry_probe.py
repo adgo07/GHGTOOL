@@ -17,6 +17,10 @@ class StandaloneIndustryProbeTests(unittest.TestCase):
         report = verify_industries(CASES)
         self.assertEqual(set(report["results"]), set(INDUSTRIES))
         self.assertEqual(len(report["results"]), 51)
+        self.assertEqual(sum(item["status"] == "COMPLETED" for item in report["results"].values()), 50)
+        self.assertEqual(sum("source_guard" in item for item in report["results"].values()), 19)
+        self.assertEqual({sid for sid, item in report["results"].items() if item["status"] == "AWAITING_VERIFIED_POSITIVE"},
+                         {"gbt_32151_2_2015"})
         self.assertEqual(set(report["assets"]), set(ASSETS))
         for proof in report["assets"].values():
             self.assertEqual(len(proof["sha256"]), 64)
@@ -27,10 +31,11 @@ class StandaloneIndustryProbeTests(unittest.TestCase):
         original = Path.read_text
         def wrong_total(path, *args, **kwargs):
             raw = original(path, *args, **kwargs)
-            if path.parent != CASES:
+            if path.parent != CASES or not path.name.endswith("_enterprise_forms.json"):
                 return raw
             data = json.loads(raw)
-            data[next(iter(data))]["expected"] = "-999"
+            if "gbt_32151_11_2026" in data:
+                data["gbt_32151_11_2026"]["expected"] = "-999"
             return json.dumps(data)
         with patch.object(Path, "read_text", wrong_total), self.assertRaisesRegex(ValueError, "独立预期"):
             verify_industries(CASES)

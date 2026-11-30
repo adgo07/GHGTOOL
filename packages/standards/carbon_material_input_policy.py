@@ -130,6 +130,14 @@ def parameter_source_policy(
             current = dict(resolved_context)
             if current.get("origin") != origin_value:
                 raise ValueError("燃料来源上下文与确认身份不一致。")
+        if current.get("binding_provider") == "NCSC":
+            source = business_source or STANDARD_DEFAULT
+            label = {"fuel.fch": "单位热值含碳量 FCh", "fuel.oxidation": "碳氧化率 FOx"}[field_id]
+            return ParameterSourcePolicy(
+                field_id, (STANDARD_DEFAULT, MEASURED), STANDARD_DEFAULT, True, True, origin_value,
+                "HEAT_CONTENT" if field_id == "fuel.fch" else None,
+                label, True, source in {STANDARD_DEFAULT, "OFFICIAL_PUBLISHED"}, False, "READY",
+            )
         initial = evaluate_fuel_power_field(field_id, current)
         qualification = initial["source_qualification"].get("value") or {}
         allowed = tuple(qualification.get("values", ())) if qualification.get("state") == "FIXED" else ()
@@ -227,7 +235,11 @@ def validate_parameter_source_policy(
         resolved_context=resolved_context,
         business_source=source_kind,
     )
-    normalized = STANDARD_DEFAULT if source_kind == "STANDARD_SPECIFIED" else source_kind
+    is_national_default = (
+        source_kind == "OFFICIAL_PUBLISHED" and resolved_context is not None
+        and resolved_context.get("binding_provider") == "NCSC"
+    )
+    normalized = STANDARD_DEFAULT if source_kind == "STANDARD_SPECIFIED" or is_national_default else source_kind
     if field_id == "fuel.fch" and origin in {InputOrigin.LEGACY_UNSPECIFIED, InputOrigin.LEGACY_UNSPECIFIED.value}:
         code, message = "CAR-VAL-FUEL-IDENTITY-REQUIRED", "燃料身份尚未确认，不能按当前来源政策重新核算；请确认目录燃料或自定义燃料。"
     elif field_id.startswith("fgd.") and origin in {None, InputOrigin.LEGACY_UNSPECIFIED, InputOrigin.LEGACY_UNSPECIFIED.value}:

@@ -308,17 +308,19 @@ class P3CRecordUiTests(unittest.TestCase):
         from packages.core.models import ElectricityAcquisitionMode, ElectricityAttribute
         from packages.core.parameter_resolution import ElectricityConsumptionDetail
         from packages.standards.carbon_material import CarbonMaterialCalculator, CarbonMaterialInput
-        from tests.test_pr46_baseline_integration import CASES, PERIOD, NOW, STANDARD_ID
+        from tests.carbon_national_fixture import POWER_SCOPES, patch_carbon_factors
+        from tests.test_pr46_baseline_integration import PERIOD, NOW, STANDARD_ID
         catalog = SQLiteCatalogRepository(build_catalog_database(output_path=Path(self.directory.name) / "power-catalog.sqlite"))
         calculator = CarbonMaterialCalculator(parameter_resolver=create_g06_parameter_resolver(catalog))
         detail = ElectricityConsumptionDetail(
             "power.business-view", "enterprise.business-view", STANDARD_ID, PERIOD,
             "100.1234567890123456789", "MWh", ElectricityAcquisitionMode.PURCHASED,
-            ElectricityAttribute.ORDINARY, selected_factor_id=CASES[0][4], factor_selection_reason="显式采用既有全国因子",
+            ElectricityAttribute.ORDINARY, selected_factor_id="test.factor.1", factor_selection_reason="显式选择测试全国因子",
         )
         input_value = CarbonMaterialInput("input.business-view", "enterprise.business-view", "保存值业务呈现", PERIOD,
             boundary_confirmed=True, electricity_details=(detail,))
-        outcome = CarbonAccountingUseCase(calculator, self.repo).calculate(input_value, calculated_at=NOW)
+        with patch_carbon_factors(POWER_SCOPES[0]):
+            outcome = CarbonAccountingUseCase(calculator, self.repo).calculate(input_value, calculated_at=NOW)
         self.assertTrue(outcome.successful, outcome.problems)
         record_id = outcome.record.record_id
         before = (asdict(self.repo.get(record_id)), self.repo.get_raw_input_snapshot(record_id),

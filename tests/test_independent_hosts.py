@@ -22,7 +22,7 @@ class IndependentImports(MetaPathFinder):
         "project_workspaces", "reporting", "reporting.model", "reporting.service",
         "reporting.supplementary", "reporting.types",
     }
-    shared_domain = {"catalog", "steam_if97"}
+    shared_domain = {"catalog", "steam_if97", "national_default_factors"}
     selected_application = {
         "carbon-material": {
             "carbon_accounting", "carbon_material_implementation", "carbon_material_input_codec", "source_display",
@@ -34,7 +34,7 @@ class IndependentImports(MetaPathFinder):
     gypsum_domain = {
         "building_gypsum", "industry_additive_enterprise", "industry_annual_energy",
         "industry_enterprise_rows", "industry_formula", "industry_input_values",
-        "industry_output_identity", "industry_reported_items", "industry_thermal",
+        "industry_output_identity", "industry_reported_items", "industry_thermal", "industry_factor_policy",
     }
 
     def __init__(self, profile):
@@ -126,7 +126,7 @@ def _run_phase(profile, phase, folder):
         with unittest.TestCase().assertRaises(ProjectWorkspaceRepositoryError):
             projects.get((folder / "other-project.txt").read_text(encoding="utf-8"))
     unit = workspace.units[0]
-    expected_total = "5.3060" if carbon else "10.10"
+    expected_total = "4.2170" if carbon else "6.20"
 
     if phase == "formal":
         existing = records.list_all()
@@ -181,7 +181,7 @@ def _run_phase(profile, phase, folder):
     assert outcome.successful, outcome.problems
     assert outcome.record.record_id != first_id
     assert sum(item.standard_id == identity[0] for item in records.list_all()) == 2
-    assert outcome.record.calculation_result.total_amount == Decimal("10.6120" if carbon else "13.30")
+    assert outcome.record.calculation_result.total_amount == Decimal("8.4340" if carbon else "7.00")
     assert records.get(first_id) == first
     assert snapshots == {
         "input": records.get_raw_input_snapshot(first_id), "rules": records.get_effective_rule_set(first_id),
@@ -199,12 +199,14 @@ def _carbon_input(unit_id, amount):
         ElectricityConsumptionDetail, PeriodType,
     )
     from packages.standards.carbon_material import CarbonMaterialInput, STANDARD_ID
+    from packages.core.parameter_resolution import UserProvidedParameterValue
 
     period = AccountingPeriod(PeriodType.ANNUAL, date(2025, 1, 1), date(2025, 12, 31))
     electricity = ElectricityConsumptionDetail(
         detail_id="power.1", enterprise_id="enterprise.offline", standard_id=STANDARD_ID,
         accounting_period=period, electricity_amount=amount, electricity_unit="MWh",
         acquisition_mode=ElectricityAcquisitionMode.PURCHASED, attribute=ElectricityAttribute.ORDINARY,
+        factor_override=UserProvidedParameterValue("0.4217", "tCO₂/MWh", "独立宿主合成取值依据"),
     )
     return CarbonMaterialInput(
         input_id=unit_id, enterprise_id="enterprise.offline", enterprise_name="离线炭素厂",
@@ -219,8 +221,8 @@ def _gypsum_input(unit_id, amount, complete=True):
     return EnterpriseInput.make(
         BUILDING_GYPSUM_IDENTITY[0], unit_id,
         {"year": "2026" if complete else "20", "scope_confirmed": complete, "enterprise_name": "离线石膏厂"},
-        {"verified_components": [{"fuel": "5"}], "power_in": [{"amount": amount, "factor": "0.4"}],
-         "heat_in": [{"amount": "3", "factor": "0.1"}]},
+        {"verified_components": [{"fuel": "5", "fuel_factor_basis": "核算报告：合成燃料报告｜第1行｜合成因子及计量记录"}],
+         "heat_in": [{"amount": amount, "factor": "0.1", "factor_factor_basis": "实测：合成供热检测报告"}]},
     )
 
 
@@ -243,8 +245,8 @@ class IndependentHostTests(unittest.TestCase):
 
             carbon = invoke("carbon-material", "draft")
             gypsum = invoke("building-gypsum", "draft")
-            for profile, expected, other in (("carbon-material", "5.3060", gypsum),
-                                             ("building-gypsum", "10.10", carbon)):
+            for profile, expected, other in (("carbon-material", "4.2170", gypsum),
+                                             ("building-gypsum", "6.20", carbon)):
                 with self.subTest(profile=profile):
                     (folder / "other-project.txt").write_text(other["project"], encoding="utf-8")
                     formal = invoke(profile, "formal")
