@@ -36,6 +36,8 @@ _EQUIVALENT_UNITS = {
     ("kgCH₄/(年·头或只)", "kgCH₄/(年·头或只)"),
     ("kgN₂O/(年·头或只)", "kgN₂O/(年·头或只)"),
     ("kgN₂O-N/(kgNH₃-N+NOx-N)", "tN₂O-N/tN"),
+    ("kgCF₄/t-Al", "kgCF₄/t铝"),
+    ("kgC₂F₆/t-Al", "kgC₂F₆/t铝"),
 }
 
 

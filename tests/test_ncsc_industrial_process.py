@@ -339,6 +339,53 @@ class NationalIndustrialProcessTests(TestCase):
         self.assertTrue(result.blocked)
         self.assertEqual(records.list_all(), ())
 
+    def test_aluminium_pfc_fallback_requires_both_preferred_routes_to_be_unavailable(self):
+        standard = "gbt_32151_4_2026"
+        calculator = EnterpriseCalculator(standard)
+        records = InMemoryRecordRepository()
+        formal = FormalAccountingUseCase(calculator, records)
+        header = {"year": "2026", "scope_confirmed": True, "ccus": "无"}
+        row = {
+            "aluminium_t": "100", "anode_per_t": "0.4", "sulfur_pct": "1.5", "ash_pct": "1",
+            "cf4_gwp": "7380", "c2f6_gwp": "12400",
+            "cf4_kg_per_t_factor_basis": "国家库", "c2f6_kg_per_t_factor_basis": "国家库",
+            "pfc_measurement_available": "否", "pfc_slope_available": "否",
+            "pfc_fallback_reason": "验收情景槽系检测和斜率资料审查记录 PFC-1",
+        }
+
+        def calculate(changes, at=DATE):
+            value = EnterpriseInput.make(standard, "test.aluminium-pfc", header, {"electrolysis_measured": [row | changes]})
+            return formal.calculate(value, calculated_at=at)
+
+        for changes in (
+            {"pfc_measurement_available": "是"}, {"pfc_slope_available": "是"},
+            {"pfc_measurement_available": ""}, {"pfc_fallback_reason": ""},
+            {"c2f6_kg_per_t_factor_basis": "国家库：ncsc-2026-process-aluminium-anode-effect-cf4"},
+        ):
+            self.assertTrue(calculate(changes).blocked)
+        self.assertTrue(calculate({}, at=datetime(2026, 2, 28, 15, 59, tzinfo=timezone.utc)).blocked)
+        self.assertEqual(records.list_all(), ())
+
+        outcome = calculate({})
+        self.assertTrue(outcome.successful, outcome.problems)
+        self.assertEqual(outcome.result.total_amount, Decimal("159.124"))
+        parameters = json.loads(outcome.evidence.provenance_snapshot_json)["parameters"]
+        adopted = {entry["subject"]: entry for entry in parameters if entry.get("verification_id")}
+        self.assertEqual({"CF4": "0.0200", "C2F6": "0.0011"},
+                         {gas: item["original_value"] for gas, item in adopted.items()})
+        self.assertEqual({"CF4": "kgCF₄/t-Al", "C2F6": "kgC₂F₆/t-Al"},
+                         {gas: item["original_unit"] for gas, item in adopted.items()})
+        self.assertTrue(all(item["factor_evidence"] == row["pfc_fallback_reason"] for item in adopted.values()))
+
+        measured = calculate({
+            "pfc_measurement_available": "是", "pfc_slope_available": "是", "pfc_fallback_reason": "",
+            "cf4_kg_per_t": "0.019", "c2f6_kg_per_t": "0.001",
+            "cf4_kg_per_t_factor_basis": "实测：验收情景企业气体测定报告 PFC-2",
+            "c2f6_kg_per_t_factor_basis": "实测：验收情景企业气体测定报告 PFC-2",
+        })
+        self.assertTrue(measured.successful, measured.problems)
+        self.assertEqual(len(records.list_all()), 2)
+
     def test_first_edition_process_factor_uses_its_own_date_and_freezes_record(self):
         current_id = "ncsc-2026-process-carbonates-use-caco3"
         first_id = "ncsc-2025-historical-process-bf1969ab5b48acfd"

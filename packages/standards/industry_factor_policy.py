@@ -23,6 +23,9 @@ COAL = "gbt_32151_11_2026"
 PHOSPHATE = "gbt_32151_45_2024"
 CHEMICAL = "gbt_32151_10_2023"
 CHEMICAL_PROCESS_ROLES = {("carbonate", "factor"), ("adipic_n2o", "formation")}
+ALUMINIUM = "gbt_32151_4_2026"
+ANODE_EFFECT_TABLE = "electrolysis_measured"
+ANODE_EFFECT_SPECIES = {"cf4_kg_per_t": "CF4", "c2f6_kg_per_t": "C2F6"}
 LIVESTOCK = "gbt_32151_22_2024"
 FOOD = "gbt_32151_25_2024"
 ENTERIC_TABLES = ("enteric__annual_stock", "enteric__short_cycle")
@@ -63,6 +66,11 @@ MANURE_CONTEXT = (
     ("animal_species", "采用国家库时的实际畜种", ""),
     ("manure_region", "采用国家库时的养殖地所属地区", ""),
     ("manure_fallback_reason", "无法按本场粪便管理参数计算的说明", ""),
+)
+ANODE_EFFECT_CONTEXT = (
+    ("pfc_measurement_available", "有符合要求的阳极效应测定数据", ""),
+    ("pfc_slope_available", "有满足斜率法的监测数据", ""),
+    ("pfc_fallback_reason", "测定及斜率法均不可用的依据", ""),
 )
 CARBONATE_CONTEXT = (("carbonate_species", "采用国家库时的实际碳酸盐组分", ""),)
 ALTERNATIVE_FUEL_HEAT = "alternative_fuel_heat"
@@ -173,6 +181,8 @@ def _source_field(field, label):
 
 
 def _selection_columns(standard, table):
+    if standard == ALUMINIUM and table == ANODE_EFFECT_TABLE:
+        return ANODE_EFFECT_CONTEXT
     if standard == LIVESTOCK and table in ENTERIC_TABLES:
         return ENTERIC_CONTEXT
     if standard == LIVESTOCK and table in MANURE_TABLES:
@@ -196,6 +206,9 @@ def annual_factor_form(standard, spec):
     """Keep the publisher's form intact and add evidence fields for the shared adapters."""
     optional = dict(spec.get("legacy_optional_table_columns", {}))
     choices = dict(spec.get("field_choices", {}))
+    if standard == ALUMINIUM:
+        choices.update(pfc_measurement_available=("是", "否"), pfc_slope_available=("是", "否"))
+        optional[ANODE_EFFECT_TABLE] = tuple(key for key, _, _ in ANODE_EFFECT_CONTEXT)
     if standard == LIVESTOCK:
         choices.update(animal_species=("奶牛", "肉牛", "水牛", "绵羊", "山羊", "猪", "家禽"),
                        animal_stage=("当年生", "其它成年", "繁殖母畜", "未指定"),
@@ -290,8 +303,13 @@ def _direction(table, row):
     return "purchase"
 
 
-def _process_factor_subject(table, row, detail):
-    if table in CARBONATE_TABLES:
+def _process_factor_subject(table, field, row, detail):
+    if table == ANODE_EFFECT_TABLE:
+        if row.get("pfc_measurement_available") != "否" or row.get("pfc_slope_available") != "否":
+            raise ValueError("先确认该阳极效应实测及斜率计算均不可用，再选择国家库。")
+        _text(row.get("pfc_fallback_reason"), "测定及斜率法均不可用的依据", required=True)
+        subject = ANODE_EFFECT_SPECIES[field]
+    elif table in CARBONATE_TABLES:
         species = _text(row.get("carbonate_species"), "实际碳酸盐组分", required=True)
         subject = unicodedata.normalize("NFKC", species).casefold()
     elif table in ENTERIC_TABLES:
@@ -321,7 +339,8 @@ def _needs_process_subject(standard, table, field):
         return field == ("co2_fraction" if table in CARBONATE_FRACTION_TABLES else "factor")
     return (
         standard == CHEMICAL and (table, field) in CHEMICAL_PROCESS_ROLES
-        or field == "factor" and bool(_selection_columns(standard, table))
+        or standard == ALUMINIUM and table == ANODE_EFFECT_TABLE and field in ANODE_EFFECT_SPECIES
+        or standard == LIVESTOCK and field == "factor" and table in (*ENTERIC_TABLES, *MANURE_CH4_TABLES)
         or standard == LIVESTOCK and table in MANURE_N2O_TABLES and field == "direct"
     )
 
@@ -345,7 +364,7 @@ def _national(standard, table, field, unit, row, detail, period, *, as_of):
             raise ValueError("国家库对象与本行申报的替代燃料或废弃物名称不一致。")
     verification_id = detail if subject != detail and detail else None
     if _needs_process_subject(standard, table, field):
-        subject, verification_id = _process_factor_subject(table, row, detail)
+        subject, verification_id = _process_factor_subject(table, field, row, detail)
         if table in MANURE_TABLES:
             region = _text(row.get("manure_region"), "养殖地所属地区", required=True)
     if table in DIRECTIONAL_UTILITY_TABLES and direction is None:
@@ -380,7 +399,8 @@ def _national(standard, table, field, unit, row, detail, period, *, as_of):
         "original_value": str(factor.original_value), "original_unit": factor.original_unit,
         "applicability": factor.applicability, "applicability_evidence": factor.applicability_evidence,
         "factor_evidence": row.get(SUPPLY_PROOF_COLUMN[0]) or row.get(FALLBACK_PROOF_COLUMN[0])
-        or row.get("monitoring_evidence") or row.get("enteric_fallback_reason") or row.get("manure_fallback_reason"),
+        or row.get("monitoring_evidence") or row.get("enteric_fallback_reason") or row.get("manure_fallback_reason")
+        or row.get("pfc_fallback_reason"),
         "subject": subject, "region": region, "direction": direction,
     }
 

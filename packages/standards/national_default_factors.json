@@ -1,5 +1,5 @@
 {
-  "asset_version": "ncsc-verified-v16",
+  "asset_version": "ncsc-verified-v17",
   "entries": [
     {
       "verification_id": "NCSC-2026-OTHER-COAL-POWER-CO2",
@@ -44567,6 +44567,34 @@
       "denominator_qualifier": "碳酸盐",
       "selection_policy": "latest_available_edition",
       "applicability_evidence": "GB/T 32151.44—2024 6.2.3.3（PDF第17页）、C.2（PDF第30页）。反应消耗的碳酸钙、钠、锶与碳酸氢钠纯组分因子，另乘物料质量与纯度。 国库两版理论质量比均按纯组分每吨、同排放方向核对。按本次核算日选择已公布库版，理论值无独立数据年。"
+    },
+    {
+      "verification_id": "ncsc-2026-process-aluminium-anode-effect-cf4",
+      "standard_id": "gbt_32151_4_2026",
+      "role": "electrolysis_measured.cf4_kg_per_t",
+      "subject_id": "CF4",
+      "region": null,
+      "direction": null,
+      "valid_from": null,
+      "valid_to": null,
+      "value": "0.0200",
+      "unit": "kgCF₄/t铝",
+      "selection_policy": "exact",
+      "applicability_evidence": "GB/T 32151.4—2026 6.2.3.4～6.2.3.5 式（6）至式（8）（PDF第13页）、C.3（PDF第23页）。仅在该槽系缺有效实测且缺能按斜率法计算的监测资料时，可采用协会推荐的每吨电解铝阳极效应对应气体质量因子。国家库提供方为中国有色金属协会，原值与C.3对应项一致。两气体分别乘采用的全球增温潜势。"
+    },
+    {
+      "verification_id": "ncsc-2026-process-aluminium-anode-effect-c2f6",
+      "standard_id": "gbt_32151_4_2026",
+      "role": "electrolysis_measured.c2f6_kg_per_t",
+      "subject_id": "C2F6",
+      "region": null,
+      "direction": null,
+      "valid_from": null,
+      "valid_to": null,
+      "value": "0.0011",
+      "unit": "kgC₂F₆/t铝",
+      "selection_policy": "exact",
+      "applicability_evidence": "GB/T 32151.4—2026 6.2.3.4～6.2.3.5 式（6）至式（8）（PDF第13页）、C.3（PDF第23页）。仅在该槽系缺有效实测且缺能按斜率法计算的监测资料时，可采用协会推荐的每吨电解铝阳极效应对应气体质量因子。国家库提供方为中国有色金属协会，原值与C.3对应项一致。两气体分别乘采用的全球增温潜势。"
     }
   ]
 }
