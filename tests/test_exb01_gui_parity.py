@@ -56,6 +56,8 @@ class AppendixBGuiParityTests(unittest.TestCase):
                 row.amount.setText("12.34")
                 row.factor_mode.setCurrentIndex(row.factor_mode.findData("MANUAL"))
                 row.manual_factor.setText("0.5")
+                source_note = "合成年度购电因子及期间口径示例 E-08"
+                row.electricity_source.setText(source_note)
                 before = asdict(gui._input(increment=False, render_electricity=False))
                 before["reporting_data"].pop("purchased_green_usage")
                 before["reporting_data"].pop("purchased_green_mwh")
@@ -88,14 +90,25 @@ class AppendixBGuiParityTests(unittest.TestCase):
                 excel.import_period_end.setText("2025-12-31")
                 excel.import_boundary_confirmed.setChecked(True)
                 excel.excel_presentation.green_usage.setText("已确认使用外购绿电，年度台账")
+
+                def preview_with_confirmed_source():
+                    excel._preview_workbook(source)
+                    self.assertFalse(excel._last_preview.units[0].can_calculate)
+                    presentation = excel.excel_presentation
+                    location = "B.8!D3"
+                    selector = presentation.choices[location]
+                    selector.setCurrentIndex(selector.findText("使用有据的其他合法来源"))
+                    presentation.factor_evidence_inputs[location].setText(source_note)
+                    presentation.retry_button.click()
+
                 with patch("packages.ui.pages.QMessageBox.warning") as warning:
                     excel.excel_presentation.green_mwh.setText("9")
-                    excel._preview_workbook(source)
+                    preview_with_confirmed_source()
                     self.assertFalse(excel._last_preview.units[0].can_calculate)
                     self.assertTrue(any("超过本期" in item.message for item in excel._last_preview.units[0].errors))
                     self.assertEqual(len(records.list_all()), 1)
                     excel.excel_presentation.green_mwh.setText("5")
-                    excel._preview_workbook(source)
+                    preview_with_confirmed_source()
                     self.assertIsNotNone(excel._last_preview, warning.call_args)
                     self.assertEqual(len(excel._last_preview.units), 1)
                     unit = excel._last_preview.units[0]
