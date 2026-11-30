@@ -146,7 +146,7 @@ class NationalIndustrialProcessTests(TestCase):
         ):
             with self.subTest(change=change):
                 self.assertTrue(self.calculate("carbonate", CARBONATE | change).blocked)
-        pre_release = datetime(2026, 2, 28, 15, 59, tzinfo=timezone.utc)
+        pre_release = datetime(2025, 1, 9, 15, 59, tzinfo=timezone.utc)
         self.assertTrue(self.calculate("carbonate", CARBONATE, calculated_at=pre_release).blocked)
         self.assertEqual(self.records.list_all(), ())
 
@@ -222,3 +222,119 @@ class NationalIndustrialProcessTests(TestCase):
                          ("manure_n2o__annual_stock.direct", "华东", "2.065"))
         reused = {"indirect_factor_basis": f"国家库：{factor['verification_id']}", "indirect": "2.065"}
         self.assertTrue(calculate("manure_n2o__annual_stock", nitrous | reused).blocked)
+
+    def test_pure_carbonate_defaults_keep_each_industrial_formula_boundary(self):
+        header = {"year": "2026", "scope_confirmed": True}
+        factor = {"carbonate_species": "CaCO3", "factor_factor_basis": "国家库"}
+        fraction = {"carbonate_species": "CaCO3", "co2_fraction_factor_basis": "国家库"}
+        tested_conversion = "实测：验收情景对应实测分解率"
+        decomposed = {"mass": "100", "fraction": "25", "decomposed": "80"} | factor
+        cases = (
+            ("gbt_32151_7_2023", "carbonate_component",
+             {"ore_t": "100", "component_pct": "25", "calcined_pct": "80"} | factor, "8.80000"),
+            ("gbt_32151_17_2023", "carbonate_process_co2e",
+             {"quantity": "100", "purity": "25", "decomposition": "100",
+              "decomposition_factor_basis": tested_conversion} | fraction, "11.00000"),
+            ("gbt_32151_33_2025", "carbonate", decomposed, "8.80000"),
+            ("gbt_32151_35_2025", "carbonate", decomposed, "8.80000"),
+            ("gbt_32151_36_2024", "carbonate", decomposed, "8.80000"),
+            ("gbt_32151_45_2024", "carbonate", {"mass": "100", "purity": "25"} | factor, "11.00000"),
+            ("gbt_32151_46_2024", "carbonate", {"mass": "100", "purity": "25"} | factor, "11.00000"),
+        )
+        for standard, table, source, expected in cases:
+            with self.subTest(standard=standard):
+                value = EnterpriseInput.make(standard, "test.process-carbonate", header, {table: [source]})
+                result = EnterpriseCalculator(standard).calculate(value, calculated_at=DATE)
+                self.assertTrue(result.successful, result.problems)
+                self.assertEqual(result.result.total_amount, Decimal(expected))
+                entries = json.loads(result.evidence.provenance_snapshot_json)["parameters"]
+                adopted, = [entry for entry in entries if entry.get("verification_id")]
+                self.assertEqual(adopted["verification_id"], "ncsc-2026-process-carbonates-use-caco3")
+        phosphate = "gbt_32151_45_2024"
+        ore = EnterpriseInput.make(phosphate, "test.phosphate-ore", header, {"ore": [{
+            "amount": "100", "factor": "0.440", "factor_factor_basis": "国家库：ncsc-2026-process-carbonates-use-caco3",
+        }]})
+        self.assertTrue(EnterpriseCalculator(phosphate).calculate(ore, calculated_at=DATE).blocked)
+
+    def test_mining_releases_and_absorbs_using_separate_verified_tables(self):
+        standard = "gbt_32151_28_2024"
+        calculator = EnterpriseCalculator(standard)
+        header = {"year": "2026", "scope_confirmed": True}
+        released = {"quantity": "100", "purity": "25", "decomposition": "80", "carbonate_species": "CaCO3",
+                    "co2_fraction_factor_basis": "国家库", "decomposition_factor_basis": "实测：验收情景实测分解率"}
+        absorbed = {"quantity": "10", "purity": "25", "carbonate_species": "CaCO3", "co2_fraction_factor_basis": "国家库"}
+
+        def calculate(changes):
+            value = EnterpriseInput.make(standard, "test.mining-carbonate", header, {
+                "carbonate_decomposition": [released], "carbonation": [absorbed | changes],
+            })
+            return calculator.calculate(value, calculated_at=DATE)
+
+        result = calculate({})
+        self.assertTrue(result.successful, result.problems)
+        self.assertEqual(result.result.total_amount, Decimal("7.7"))
+        entries = json.loads(result.evidence.provenance_snapshot_json)["parameters"]
+        by_role = {item["role"]: item["verification_id"] for item in entries if item.get("verification_id")}
+        self.assertEqual(by_role, {
+            "carbonate_decomposition.co2_fraction": "ncsc-2026-process-carbonates-use-caco3",
+            "carbonation.co2_fraction": "ncsc-2026-process-carbonation-uptake-caco3",
+        })
+        for invalid in (
+            {"co2_fraction": "0.440", "co2_fraction_factor_basis": ""},
+            {"co2_fraction_factor_basis": "国家库：ncsc-2026-process-carbonates-use-caco3"},
+        ):
+            self.assertTrue(calculate(invalid).blocked)
+
+    def test_first_edition_process_factor_uses_its_own_date_and_freezes_record(self):
+        current_id = "ncsc-2026-process-carbonates-use-caco3"
+        first_id = "ncsc-2025-historical-process-bf1969ab5b48acfd"
+        old_header = HEADER | {"year": "2024"}
+        before_first = datetime(2025, 1, 9, 15, 59, tzinfo=timezone.utc)
+        historical = datetime(2025, 1, 9, 16, 0, tzinfo=timezone.utc)
+        latest = datetime(2026, 2, 28, 16, 0, tzinfo=timezone.utc)
+
+        def calculate(at, selected=None):
+            row = CARBONATE | {"factor_factor_basis": f"国家库：{selected}" if selected else "国家库"}
+            canonical = EnterpriseInput.make(CHEMICAL, "test.historical-process", old_header, {"carbonate": [row]})
+            return self.formal.calculate(canonical, calculated_at=at)
+
+        self.assertTrue(calculate(before_first).blocked)
+        self.assertTrue(calculate(historical, current_id).blocked)
+        self.assertEqual(self.records.list_all(), ())
+        old = calculate(historical, first_id)
+        self.assertTrue(old.successful, old.problems)
+        before, = self.records.list_all()
+        new = calculate(latest)
+        self.assertTrue(new.successful, new.problems)
+        self.assertEqual((old.result.total_amount, new.result.total_amount), (Decimal("3.52"), Decimal("3.52")))
+        for result, wanted_id, edition, original_value, unit in (
+            (old, first_id, 2025, "0.44", "tCO₂/t碳酸盐"),
+            (new, current_id, 2026, "0.440", "tCO₂/t carbonate"),
+        ):
+            parameters = json.loads(result.evidence.provenance_snapshot_json)["parameters"]
+            adopted, = [entry for entry in parameters if entry.get("verification_id")]
+            self.assertEqual((adopted["verification_id"], adopted["source_edition_year"]), (wanted_id, edition))
+            self.assertEqual((adopted["original_value"], adopted["original_unit"]), (original_value, unit))
+            self.assertIsNone(adopted["publication_date"])
+        self.assertTrue(calculate(latest, first_id).blocked)
+        self.assertEqual(len(self.records.list_all()), 2)
+        self.assertIn(before, self.records.list_all())
+
+    def test_monthly_coal_annual_oxidation_requires_evidence_but_keeps_ash_calculation(self):
+        standard = "gbt_32151_1_2015"
+        calculator = EnterpriseCalculator(standard)
+        header = {"year": "2026", "scope_confirmed": True}
+        months = [{"month": "1", "quantity": "100", "ncv": "20", "element_pct": "40"}]
+
+        def calculate(oxidation):
+            canonical = EnterpriseInput.make(standard, "test.annual-coal-oxidation", header, {
+                "measured_coal": [oxidation], "coal_months": months,
+            })
+            return calculator.calculate(canonical, calculated_at=DATE)
+
+        self.assertTrue(calculate({"oxidation_pct": "75"}).blocked)
+        entered = calculate({"oxidation_pct": "75", "oxidation_pct_factor_basis": "实测：验收情景测定报告 C-5"})
+        self.assertTrue(entered.successful, entered.problems)
+        computed = calculate({"slag_t": "2", "slag_pct": "10", "fly_ash_t": "3", "fly_ash_pct": "10",
+                              "collection_pct": "100"})
+        self.assertTrue(computed.successful, computed.problems)

@@ -82,3 +82,19 @@ class NationalReferenceTranscriptTests(TestCase):
                         "bindings": [{"verification_id": discrepancy.verification_id}]}
         with self.assertRaisesRegex(ValueError, "只供指定场景查阅"):
             _parse_asset(json.dumps(hypothetical))
+
+    def test_historical_and_credit_market_reference_rows_keep_distinct_scope(self):
+        references = national_factor_reference_view()
+        market = [(entry, bound) for entry, bound in references
+                  if entry.verification_id.startswith("ncsc-2026-ccer-grid-baseline-")]
+        self.assertEqual(len(market), 70)
+        self.assertTrue(all(entry.reference_only and not bound for entry, bound in market))
+        self.assertEqual(sum(entry.value_text == "--" for entry, _ in market), 4)
+        self.assertEqual(sum(entry.published_at is not None for entry, _ in market), 54)
+        older = [entry for entry, _ in references if entry.edition_year == 2025 and entry.reference_only]
+        self.assertEqual(len(older), 87)
+        self.assertTrue(all(entry.available_from == date(2025, 1, 10) for entry in older))
+        qualified = [entry for entry, bound in references
+                     if entry.verification_id.startswith("ncsc-2025-historical-process-") and bound]
+        self.assertEqual(len(qualified), 23)
+        self.assertTrue(all(entry.available_from == date(2025, 1, 10) and not entry.published_at for entry in qualified))

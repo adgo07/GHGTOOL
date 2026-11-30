@@ -30,6 +30,24 @@ MANURE_CH4_TABLES = ("manure_ch4__annual_stock", "manure_ch4__short_cycle")
 MANURE_N2O_TABLES = ("manure_n2o__annual_stock", "manure_n2o__short_cycle")
 MANURE_TABLES = (*MANURE_CH4_TABLES, *MANURE_N2O_TABLES)
 FOOD_CARBONATES = "carbonates__carbonates"
+GLASS_CARBONATES = ("CaCO3", "MgCO3", "FeCO3", "MnCO3", "Na2CO3")
+COMMON_CARBONATES = (
+    "CaCO3", "MgCO3", "Na2CO3", "NaHCO3", "FeCO3", "MnCO3", "BaCO3", "Li2CO3", "K2CO3", "SrCO3", "CaMg(CO3)2",
+)
+CARBONATE_SPECIES = {
+    (FOOD, FOOD_CARBONATES): ("CaCO3", "MgCO3", "Na2CO3", "BaCO3", "Li2CO3", "K2CO3", "SrCO3", "NaHCO3", "FeCO3"),
+    ("gbt_32151_7_2023", "carbonate_component"): GLASS_CARBONATES,
+    ("gbt_32151_17_2023", "carbonate_process_co2e"): COMMON_CARBONATES,
+    ("gbt_32151_28_2024", "carbonate_decomposition"): COMMON_CARBONATES,
+    ("gbt_32151_28_2024", "carbonation"): COMMON_CARBONATES,
+    ("gbt_32151_33_2025", "carbonate"): COMMON_CARBONATES,
+    ("gbt_32151_35_2025", "carbonate"): (*GLASS_CARBONATES, "CaMg(CO3)2"),
+    ("gbt_32151_36_2024", "carbonate"): (*GLASS_CARBONATES, "CaMg(CO3)2"),
+    ("gbt_32151_45_2024", "carbonate"): COMMON_CARBONATES,
+    ("gbt_32151_46_2024", "carbonate"): COMMON_CARBONATES,
+}
+CARBONATE_FRACTION_TABLES = {"carbonate_process_co2e", "carbonate_decomposition", "carbonation"}
+CARBONATE_TABLES = {table for _, table in CARBONATE_SPECIES}
 ENTERIC_CONTEXT = (
     ("animal_species", "采用国家库时的实际畜种", ""),
     ("animal_stage", "采用国家库时的实际饲养阶段", ""),
@@ -40,7 +58,7 @@ MANURE_CONTEXT = (
     ("manure_region", "采用国家库时的养殖地所属地区", ""),
     ("manure_fallback_reason", "无法按本场粪便管理参数计算的说明", ""),
 )
-FOOD_CARBONATE_CONTEXT = (("carbonate_species", "采用国家库时的实际碳酸盐组分", ""),)
+CARBONATE_CONTEXT = (("carbonate_species", "采用国家库时的实际碳酸盐组分", ""),)
 ALTERNATIVE_FUEL_HEAT = "alternative_fuel_heat"
 ELECTRIC_UNITS = {"tCO₂/MWh", "tCO₂e/MWh"}
 DIRECTIONAL_UTILITY_TABLES = {
@@ -64,6 +82,7 @@ GAS_OR_MASS_CARBON = {
 }
 OTHER_FIELDS = {
     "adipic_n2o": {"formation", "removal_pct"},
+    "measured_coal": {"oxidation_pct"},
     "wastewater": {"ef", "mcf", "potential"},
     "wastewater_cod": {"ef"},
     "wastewater__water_balance": {"capacity", "correction"},
@@ -102,6 +121,7 @@ OTHER_FIELDS = {
     "process_generation_solid": {"oxidation_pct"},
     "carbonate_decomposition": {"co2_fraction", "decomposition"},
     "carbonate_process_co2e": {"co2_fraction", "decomposition"},
+    "carbonation": {"co2_fraction"},
     "flare_total": {"co2", "methane"},
     "waste_net": {"carbonate", "sludge"},
 }
@@ -151,8 +171,8 @@ def _selection_columns(standard, table):
         return ENTERIC_CONTEXT
     if standard == LIVESTOCK and table in MANURE_TABLES:
         return MANURE_CONTEXT
-    if standard == FOOD and table == FOOD_CARBONATES:
-        return FOOD_CARBONATE_CONTEXT
+    if (standard, table) in CARBONATE_SPECIES:
+        return CARBONATE_CONTEXT
     return ()
 
 
@@ -176,9 +196,10 @@ def annual_factor_form(standard, spec):
                        manure_region=("华北", "东北", "华东", "中南", "西南", "西北"))
         optional.update({table: tuple(key for key, _, _ in ENTERIC_CONTEXT) for table in ENTERIC_TABLES})
         optional.update({table: tuple(key for key, _, _ in MANURE_CONTEXT) for table in MANURE_TABLES})
-    if standard == FOOD:
-        choices["carbonate_species"] = ("CaCO3", "MgCO3", "Na2CO3", "BaCO3", "Li2CO3", "K2CO3", "SrCO3", "NaHCO3", "FeCO3")
-        optional[FOOD_CARBONATES] = tuple(key for key, _, _ in FOOD_CARBONATE_CONTEXT)
+    for (edition, table), species in CARBONATE_SPECIES.items():
+        if edition == standard:
+            choices["carbonate_species"] = species
+            optional[table] = tuple(key for key, _, _ in CARBONATE_CONTEXT)
     return {
         **spec,
         "legacy_optional_table_columns": optional,
@@ -200,6 +221,8 @@ def _blank(value):
 def _applies(standard, table, field, row):
     if table in REPORT_TOTAL_TABLES:
         return not _blank(row.get(field))
+    if table == "measured_coal" and field == "oxidation_pct":
+        return not _blank(row.get(field)) or not _blank(row.get(field + FACTOR_BASIS_SUFFIX))
     if standard == COAL and table == "treatment" and row.get("route") in {"提浓", "原料", "外售"}:
         return False
     if standard == COAL and table == "mines":
@@ -262,7 +285,7 @@ def _direction(table, row):
 
 
 def _process_factor_subject(table, row, detail):
-    if table in {"carbonate", FOOD_CARBONATES}:
+    if table in CARBONATE_TABLES:
         species = _text(row.get("carbonate_species"), "实际碳酸盐组分", required=True)
         subject = unicodedata.normalize("NFKC", species).casefold()
     elif table in ENTERIC_TABLES:
@@ -288,6 +311,8 @@ def _process_factor_subject(table, row, detail):
 
 
 def _needs_process_subject(standard, table, field):
+    if (standard, table) in CARBONATE_SPECIES:
+        return field == ("co2_fraction" if table in CARBONATE_FRACTION_TABLES else "factor")
     return (
         standard == CHEMICAL and (table, field) in CHEMICAL_PROCESS_ROLES
         or field == "factor" and bool(_selection_columns(standard, table))

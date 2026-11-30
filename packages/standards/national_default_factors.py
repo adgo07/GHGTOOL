@@ -29,6 +29,7 @@ _TOKEN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}")
 _DECIMAL = re.compile(r"(?:\d+(?:\.\d*)?|\.\d+)(?:[Ee][+-]?\d+)?", re.ASCII)
 _PARAMETER_ID = "national.default.factor"
 _LATEST_PUBLISHED = "latest_published"
+_LATEST_AVAILABLE_EDITION = "latest_available_edition"
 _ANIMAL_YEAR_UNITS = {
     ("kgCH₄/(head·year)", "kgCH₄/(年·头或只)"),
     ("kgN₂O/(head·year)", "kgN₂O/(年·头或只)"),
@@ -172,9 +173,11 @@ def _check_conversion(original_value, original_unit, value, unit, *, denominator
         old_numerator, _, old_denominator = original_unit.partition("/")
         numerator, _, denominator = unit.partition("/")
         subscripts = str.maketrans("₀₁₂₃₄₅₆₇₈₉", "0123456789")
+        accepted_denominators = {prefix + separator + denominator_qualifier
+                                 for prefix in ("t", "吨") for separator in ("", " ")}
         valid = (
-            old_denominator == f"t {denominator_qualifier}" and denominator == "t"
-            and old_numerator.translate(subscripts) == numerator.translate(subscripts)
+            old_denominator in accepted_denominators and denominator == "t"
+            and old_numerator.replace(" ", "").translate(subscripts) == numerator.replace(" ", "").translate(subscripts)
             and original_value == value
         )
     elif original_unit == unit or (original_unit, unit) in _ANIMAL_YEAR_UNITS:
@@ -273,7 +276,7 @@ def _parse_asset(content):
             denominator_qualifier=_text(qualifier) if qualifier is not None else None,
         )
         selection_policy = row.get("selection_policy", "exact")
-        if selection_policy not in {"exact", _LATEST_PUBLISHED}:
+        if selection_policy not in {"exact", _LATEST_PUBLISHED, _LATEST_AVAILABLE_EDITION}:
             raise ValueError(f"国家因子库条目的选择规则无效：{entry['verification_id']}")
         if selection_policy == _LATEST_PUBLISHED and not all(
             entry[field] for field in (
@@ -282,6 +285,10 @@ def _parse_asset(content):
             )
         ):
             raise ValueError(f"国家因子库最新发布规则缺少可追溯日期：{entry['verification_id']}")
+        if selection_policy == _LATEST_AVAILABLE_EDITION and not all(
+            entry[field] for field in ("edition_year", "available_from", "database_release_source_url", "checked_at")
+        ):
+            raise ValueError(f"国家因子库版次选择缺少可追溯日期：{entry['verification_id']}")
         factor = NationalDefaultFactor(
             **entry, value=value, unit=unit, valid_from=valid_from, valid_to=valid_to,
             applicability_evidence=_text(row["applicability_evidence"]), selection_policy=selection_policy,
@@ -376,6 +383,11 @@ def resolve_national_default(
     if len(applicable) > 1 and applicable[0].selection_policy == _LATEST_PUBLISHED:
         latest_edition = max(factor.edition_year for factor in applicable)
         applicable = [factor for factor in applicable if factor.edition_year == latest_edition]
+        if len(applicable) != 1:
+            return None
+    if len(applicable) > 1 and applicable[0].selection_policy == _LATEST_AVAILABLE_EDITION:
+        latest = max((factor.edition_year, factor.available_from) for factor in applicable)
+        applicable = [factor for factor in applicable if (factor.edition_year, factor.available_from) == latest]
         if len(applicable) != 1:
             return None
     matches = [
