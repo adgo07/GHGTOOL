@@ -27,7 +27,7 @@ from packages.standards.carbon_material import (
     ParameterValue, SOURCE_CALCINATION, SOURCE_EXPORTED_ELECTRICITY, SOURCE_PURCHASED_ELECTRICITY, STANDARD_ID,
 )
 from packages.standards.catalog import EmptyCatalogRepository
-from packages.standards.national_default_factors import _load_asset, resolve_national_default
+from packages.standards.national_default_factors import _load_asset, national_factor_reference_view, resolve_national_default
 from tests.test_b1_fuel_lifecycle import PERIOD, fuel_input
 from tests.test_b_heat_runtime import heat, input_with
 
@@ -89,6 +89,44 @@ class NationalCarbonDefaultTests(TestCase):
                 verification_id="verification.test",
             )
         self.assertIsNone(factor)
+
+    def test_verified_combustion_rows_match_independent_source_transcript(self):
+        root = Path(__file__).resolve().parents[1]
+        evidence = root / "docs/governance/NCSC_2026_OTHER_FOSSIL_COMBUSTION_EVIDENCE.md"
+        _, coal, oil_co2, oil_ch4 = evidence.read_text(encoding="utf-8").split("\n## ", 3)
+        industries = ("能源工业", "制造业和建筑业", "商业、机构", "住宅、农林牧渔")
+        scope = {
+            ("煤炭", "甲烷", industry): "kgCH₄/TJ" for industry in industries
+        } | {("煤炭", "氧化亚氮"): "kgN₂O/TJ", ("石油", "二氧化碳"): "tCO₂/TJ"} | {
+            ("石油", "甲烷", "固定源燃烧", industry): "kgCH₄/TJ" for industry in industries[:3]
+        }
+        scopes = tuple(scope)
+        expected = {}
+        for section, columns in ((coal, scopes[:5]), (oil_co2, scopes[5:6]), (oil_ch4, scopes[6:])):
+            for line in section.splitlines():
+                if not line.startswith("| "):
+                    continue
+                fuel, *values = (cell.strip() for cell in line.strip("|").split("|"))
+                if not values[0].replace(".", "").isdigit():
+                    continue
+                for group, value in zip(columns, values, strict=True):
+                    expected[(*group, fuel)] = (value, scope[group])
+        self.assertEqual(len(expected), 108)
+
+        actual = {}
+        for entry, bound in national_factor_reference_view():
+            location = entry.source_location.partition("。")[0].split("／")
+            group = tuple(location[4:-2])
+            if entry.source_version != "NCSC-2026" or group not in scope:
+                continue
+            key = (*group, location[-2])
+            self.assertNotIn(key, actual)
+            self.assertIsNone(entry.factor_year)
+            self.assertFalse(bound)
+            self.assertIn("未核验该项详情或因子提供方", entry.source_location)
+            self.assertIn("变异系数显示 --", entry.applicability)
+            actual[key] = (format(entry.original_value, "f"), entry.original_unit)
+        self.assertEqual(actual, expected)
 
     def test_verified_heat_freezes_source_and_does_not_borrow_opposite_direction(self):
         asset = test_data([{"role": "heat.factor", "subject_id": "purchased_heat", "direction": "purchase"}])
