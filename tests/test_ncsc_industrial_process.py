@@ -386,6 +386,78 @@ class NationalIndustrialProcessTests(TestCase):
         self.assertTrue(measured.successful, measured.problems)
         self.assertEqual(len(records.list_all()), 2)
 
+    def test_metals_and_coking_carbonates_preserve_actual_quantity_and_purity(self):
+        header = {"year": "2026", "scope_confirmed": True}
+        basis = {"factor_factor_basis": "国家库", "carbonate_species": "CaCO3"}
+        cases = (
+            ("gbt_32151_4_2026", "carbonate", {"ccus": "无"}, {
+                "quantity": "25", "carbonate_mass_basis": "已折纯组分净用量",
+                "carbonate_basis_evidence": "验收情景组分检测及折纯记录 A-1",
+            }, "11", {"carbonate_mass_basis": "整批原料用量"}),
+            ("gbt_32151_5_2026", "flux_stock", {"electrode_overlap": "无"}, {
+                "purchased": "100", "opening": "10", "closing": "20", "other": "5", "sold": "5",
+                "purity_pct": "80", "flux_material": "石灰石",
+            }, "28.16", {"flux_material": "白云石"}),
+            ("gbt_32151_13_2023", "desulfurization", {}, {
+                "quantity": "100", "purity_pct": "25", "conversion_pct": "100",
+                "conversion_pct_factor_basis": "实测：验收情景对应脱硫批次",
+            }, "11", {"carbonate_species": "Ca(Fe,Mg,Mn)(CO3)2"}),
+            ("gbt_32151_41_2024", "carbonate", {}, {"quantity": "100", "purity_pct": "25"},
+             "11", {"carbonate_species": "CaMg(CO3)2"}),
+        )
+        for standard, table, context, row, expected, rejected in cases:
+            with self.subTest(standard=standard):
+                calculator = EnterpriseCalculator(standard)
+                accepted = EnterpriseInput.make(standard, "test.carbonate-new", header | context, {table: [basis | row]})
+                outcome = calculator.calculate(accepted, calculated_at=DATE)
+                self.assertTrue(outcome.successful, outcome.problems)
+                self.assertEqual(outcome.result.total_amount, Decimal(expected))
+                bad = EnterpriseInput.make(standard, "test.carbonate-wrong", header | context,
+                                           {table: [basis | row | rejected]})
+                self.assertTrue(calculator.calculate(bad, calculated_at=DATE).blocked)
+
+    def test_fluorinated_products_require_exact_gas_and_sf6_purification_evidence(self):
+        standard = "gbt_32151_17_2023"
+        calculator = EnterpriseCalculator(standard)
+        header = {"year": "2026", "scope_confirmed": True}
+        row = {"production": "10", "emission_pct_factor_basis": "国家库",
+               "fluorinated_process_evidence": "验收情景生产工艺及产品分批记录 F-4"}
+
+        def calculate(changes, timestamp=DATE):
+            value = EnterpriseInput.make(standard, "test.fluorinated-product", header | {"year": str(timestamp.year)},
+                                         {"f_product": [row | changes]})
+            return calculator.calculate(value, calculated_at=timestamp)
+
+        sf6 = {"fluorinated_product": "SF₆", "gwp": "23500",
+               "sf6_high_purity_process": "否", "sf6_purity_pct": "99.9"}
+        cases = (
+            ({"fluorinated_product": "HFC-134a", "gwp": "1300"}, "65.0", "hfcs"),
+            ({"fluorinated_product": "CF₄", "gwp": "6630"}, "331.5", "pfcs"),
+            (sf6, "470.0", "sf6"),
+        )
+        for parameters, expected, group in cases:
+            with self.subTest(product=parameters["fluorinated_product"]):
+                outcome = calculate(parameters)
+                self.assertTrue(outcome.successful, outcome.problems)
+                self.assertEqual(outcome.result.total_amount, Decimal(expected))
+                provenance = json.loads(outcome.evidence.provenance_snapshot_json)["parameters"]
+                adopted, = [entry for entry in provenance if entry.get("verification_id")]
+                self.assertEqual(adopted["verification_id"], f"ncsc-2026-process-fluorinated-products-{group}-fugitive")
+        for rejected in (
+            {"sf6_purity_pct": "99.999"}, {"sf6_high_purity_process": "是"}, {"sf6_purity_pct": ""},
+            {"fluorinated_process_evidence": ""}, {"fluorinated_product": "HFC-23"},
+            {"fluorinated_product": "NF3"}, {"fluorinated_product": "HFCs"},
+            {"emission_pct_factor_basis": "国家库：ncsc-2026-process-fluorinated-products-pfcs-fugitive"},
+        ):
+            self.assertTrue(calculate(sf6 | rejected).blocked)
+        self.assertTrue(calculate(cases[0][0] | {
+            "emission_pct_factor_basis": "国家库：ncsc-2026-process-fluorinated-products-pfcs-fugitive",
+        }).blocked)
+        historical = calculate(cases[0][0], datetime(2025, 12, 31, tzinfo=timezone.utc))
+        self.assertTrue(historical.successful, historical.problems)
+        params = json.loads(historical.evidence.provenance_snapshot_json)["parameters"]
+        self.assertTrue(any(item.get("verification_id") == "ncsc-2025-historical-process-f22bac8437043eff" for item in params))
+
     def test_first_edition_process_factor_uses_its_own_date_and_freezes_record(self):
         current_id = "ncsc-2026-process-carbonates-use-caco3"
         first_id = "ncsc-2025-historical-process-bf1969ab5b48acfd"

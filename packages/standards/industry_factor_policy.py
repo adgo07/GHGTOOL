@@ -24,6 +24,14 @@ PHOSPHATE = "gbt_32151_45_2024"
 CHEMICAL = "gbt_32151_10_2023"
 CHEMICAL_PROCESS_ROLES = {("carbonate", "factor"), ("adipic_n2o", "formation")}
 ALUMINIUM = "gbt_32151_4_2026"
+STEEL = "gbt_32151_5_2026"
+FLUOROCHEMICAL = "gbt_32151_17_2023"
+FLUORINATED_PRODUCT_TABLE = "f_product"
+FLUORINATED_PRODUCTS = {
+    "HFC-32": "HFCs", "HFC-125": "HFCs", "HFC-134a": "HFCs", "HFC-143a": "HFCs",
+    "HFC-152a": "HFCs", "HFC-227ea": "HFCs", "HFC-236fa": "HFCs", "HFC-245fa": "HFCs",
+    "CF4": "PFCs", "C2F6": "PFCs", "C3F8": "PFCs", "SF6": "SF6",
+}
 ANODE_EFFECT_TABLE = "electrolysis_measured"
 ANODE_EFFECT_SPECIES = {"cf4_kg_per_t": "CF4", "c2f6_kg_per_t": "C2F6"}
 LIVESTOCK = "gbt_32151_22_2024"
@@ -41,7 +49,10 @@ COMMON_CARBONATES = (
 CARBONATE_SPECIES = {
     (FOOD, FOOD_CARBONATES): NINE_CARBONATES,
     ("gbt_32151_1_2015", "desulfurization"): NINE_CARBONATES,
+    (ALUMINIUM, "carbonate"): ("CaCO3", "MgCO3", "Na2CO3", "NaHCO3", "FeCO3", "K2CO3"),
+    (STEEL, "flux_stock"): ("CaCO3",),
     ("gbt_32151_7_2023", "carbonate_component"): GLASS_CARBONATES,
+    ("gbt_32151_13_2023", "desulfurization"): COMMON_CARBONATES,
     ("gbt_32151_15_2023", "desulfurization"): COMMON_CARBONATES,
     ("gbt_32151_17_2023", "carbonate_process_co2e"): COMMON_CARBONATES,
     ("gbt_32151_28_2024", "carbonate_decomposition"): COMMON_CARBONATES,
@@ -49,6 +60,7 @@ CARBONATE_SPECIES = {
     ("gbt_32151_33_2025", "carbonate"): COMMON_CARBONATES,
     ("gbt_32151_35_2025", "carbonate"): (*GLASS_CARBONATES, "CaMg(CO3)2"),
     ("gbt_32151_36_2024", "carbonate"): (*GLASS_CARBONATES, "CaMg(CO3)2"),
+    ("gbt_32151_41_2024", "carbonate"): ("CaCO3", "Na2CO3", "NaHCO3"),
     ("gbt_32151_42_2024", "carbonate"): ("CaCO3", "Na2CO3"),
     ("gbt_32151_43_2024", "carbonate"): ("CaCO3", "Na2CO3"),
     ("gbt_32151_44_2024", "carbonate"): ("CaCO3", "Na2CO3", "SrCO3", "NaHCO3"),
@@ -73,6 +85,17 @@ ANODE_EFFECT_CONTEXT = (
     ("pfc_fallback_reason", "测定及斜率法均不可用的依据", ""),
 )
 CARBONATE_CONTEXT = (("carbonate_species", "采用国家库时的实际碳酸盐组分", ""),)
+ALUMINIUM_CARBONATE_CONTEXT = (*CARBONATE_CONTEXT,
+    ("carbonate_mass_basis", "采用国家库时的碳酸盐用量口径", ""),
+    ("carbonate_basis_evidence", "碳酸盐组分净用量的计量或折算依据", ""),
+)
+STEEL_CARBONATE_CONTEXT = (*CARBONATE_CONTEXT, ("flux_material", "采用国家库时的实际熔剂", ""))
+FLUORINATED_PRODUCT_CONTEXT = (
+    ("fluorinated_product", "采用国家库时的实际含氟产品", ""),
+    ("sf6_high_purity_process", "SF₆ 生产需要高度提纯（适用时填写）", ""),
+    ("sf6_purity_pct", "SF₆ 产品纯度（适用时填写）", "%"),
+    ("fluorinated_process_evidence", "实际产品和适用工艺的依据", ""),
+)
 ALTERNATIVE_FUEL_HEAT = "alternative_fuel_heat"
 ELECTRIC_UNITS = {"tCO₂/MWh", "tCO₂e/MWh"}
 DIRECTIONAL_UTILITY_TABLES = {
@@ -181,6 +204,12 @@ def _source_field(field, label):
 
 
 def _selection_columns(standard, table):
+    if standard == FLUOROCHEMICAL and table == FLUORINATED_PRODUCT_TABLE:
+        return FLUORINATED_PRODUCT_CONTEXT
+    if (standard, table) == (ALUMINIUM, "carbonate"):
+        return ALUMINIUM_CARBONATE_CONTEXT
+    if (standard, table) == (STEEL, "flux_stock"):
+        return STEEL_CARBONATE_CONTEXT
     if standard == ALUMINIUM and table == ANODE_EFFECT_TABLE:
         return ANODE_EFFECT_CONTEXT
     if standard == LIVESTOCK and table in ENTERIC_TABLES:
@@ -209,6 +238,12 @@ def annual_factor_form(standard, spec):
     if standard == ALUMINIUM:
         choices.update(pfc_measurement_available=("是", "否"), pfc_slope_available=("是", "否"))
         optional[ANODE_EFFECT_TABLE] = tuple(key for key, _, _ in ANODE_EFFECT_CONTEXT)
+        choices["carbonate_mass_basis"] = ("已折纯组分净用量", "整批原料用量")
+    if standard == STEEL:
+        choices["flux_material"] = ("石灰石", "其他熔剂")
+    if standard == FLUOROCHEMICAL:
+        choices.update(fluorinated_product=tuple(FLUORINATED_PRODUCTS), sf6_high_purity_process=("是", "否"))
+        optional[FLUORINATED_PRODUCT_TABLE] = tuple(key for key, _, _ in FLUORINATED_PRODUCT_CONTEXT)
     if standard == LIVESTOCK:
         choices.update(animal_species=("奶牛", "肉牛", "水牛", "绵羊", "山羊", "猪", "家禽"),
                        animal_stage=("当年生", "其它成年", "繁殖母畜", "未指定"),
@@ -218,7 +253,7 @@ def annual_factor_form(standard, spec):
     for (edition, table), species in CARBONATE_SPECIES.items():
         if edition == standard:
             choices["carbonate_species"] = species
-            optional[table] = tuple(key for key, _, _ in CARBONATE_CONTEXT)
+            optional[table] = tuple(key for key, _, _ in _selection_columns(edition, table))
     return {
         **spec,
         "legacy_optional_table_columns": optional,
@@ -303,15 +338,38 @@ def _direction(table, row):
     return "purchase"
 
 
-def _process_factor_subject(table, field, row, detail):
+def _fluorinated_product_subject(row):
+    product = _text(row.get("fluorinated_product"), "实际含氟产品", required=True)
+    identifier = unicodedata.normalize("NFKC", product)
+    family = FLUORINATED_PRODUCTS.get(identifier)
+    if family is None:
+        raise ValueError("该含氟产品没有相符的已核验国家库条目。")
+    _text(row.get("fluorinated_process_evidence"), "实际产品和适用工艺的依据", required=True)
+    if family == "SF6":
+        purity = row.get("sf6_purity_pct")
+        if (row.get("sf6_high_purity_process") != "否" or _blank(purity)
+                or not Decimal(0) < POLICY.parse(purity) < Decimal("99.999")):
+            raise ValueError("SF₆ 国家库候选仅适用于无需高度提纯且产品纯度低于 99.999% 的工况。")
+    return family
+
+
+def _process_factor_subject(standard, table, field, row, detail):
     if table == ANODE_EFFECT_TABLE:
         if row.get("pfc_measurement_available") != "否" or row.get("pfc_slope_available") != "否":
             raise ValueError("先确认该阳极效应实测及斜率计算均不可用，再选择国家库。")
         _text(row.get("pfc_fallback_reason"), "测定及斜率法均不可用的依据", required=True)
         subject = ANODE_EFFECT_SPECIES[field]
+    elif table == FLUORINATED_PRODUCT_TABLE:
+        subject = _fluorinated_product_subject(row)
     elif table in CARBONATE_TABLES:
         species = _text(row.get("carbonate_species"), "实际碳酸盐组分", required=True)
         subject = unicodedata.normalize("NFKC", species).casefold()
+        if standard == ALUMINIUM:
+            if row.get("carbonate_mass_basis") != "已折纯组分净用量":
+                raise ValueError("请先按实际组分折算碳酸盐净用量，再选用纯组分排放因子。")
+            _text(row.get("carbonate_basis_evidence"), "碳酸盐组分净用量的计量或折算依据", required=True)
+        if standard == STEEL and row.get("flux_material") != "石灰石":
+            raise ValueError("该国家库条目只适用于石灰石中的碳酸钙，须按实际熔剂填报。")
     elif table in ENTERIC_TABLES:
         species = _text(row.get("animal_species"), "实际畜种", required=True)
         stage = _text(row.get("animal_stage"), "实际饲养阶段", required=True)
@@ -340,6 +398,7 @@ def _needs_process_subject(standard, table, field):
     return (
         standard == CHEMICAL and (table, field) in CHEMICAL_PROCESS_ROLES
         or standard == ALUMINIUM and table == ANODE_EFFECT_TABLE and field in ANODE_EFFECT_SPECIES
+        or standard == FLUOROCHEMICAL and (table, field) == (FLUORINATED_PRODUCT_TABLE, "emission_pct")
         or standard == LIVESTOCK and field == "factor" and table in (*ENTERIC_TABLES, *MANURE_CH4_TABLES)
         or standard == LIVESTOCK and table in MANURE_N2O_TABLES and field == "direct"
     )
@@ -364,7 +423,7 @@ def _national(standard, table, field, unit, row, detail, period, *, as_of):
             raise ValueError("国家库对象与本行申报的替代燃料或废弃物名称不一致。")
     verification_id = detail if subject != detail and detail else None
     if _needs_process_subject(standard, table, field):
-        subject, verification_id = _process_factor_subject(table, field, row, detail)
+        subject, verification_id = _process_factor_subject(standard, table, field, row, detail)
         if table in MANURE_TABLES:
             region = _text(row.get("manure_region"), "养殖地所属地区", required=True)
     if table in DIRECTIONAL_UTILITY_TABLES and direction is None:
@@ -400,7 +459,7 @@ def _national(standard, table, field, unit, row, detail, period, *, as_of):
         "applicability": factor.applicability, "applicability_evidence": factor.applicability_evidence,
         "factor_evidence": row.get(SUPPLY_PROOF_COLUMN[0]) or row.get(FALLBACK_PROOF_COLUMN[0])
         or row.get("monitoring_evidence") or row.get("enteric_fallback_reason") or row.get("manure_fallback_reason")
-        or row.get("pfc_fallback_reason"),
+        or row.get("pfc_fallback_reason") or row.get("carbonate_basis_evidence") or row.get("fluorinated_process_evidence"),
         "subject": subject, "region": region, "direction": direction,
     }
 

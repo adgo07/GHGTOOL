@@ -104,7 +104,7 @@ class NationalReferenceTranscriptTests(TestCase):
         self.assertEqual(sum(bound for _, bound in agriculture), 92)
         qualified = [entry for entry, bound in references
                      if entry.verification_id.startswith("ncsc-2025-historical-process-") and bound]
-        self.assertEqual(len(qualified), 23)
+        self.assertEqual(len(qualified), 26)
         self.assertTrue(all(entry.available_from == date(2025, 1, 10) and not entry.published_at for entry in qualified))
 
     def test_industry_view_conflicts_are_scoped_and_cv_only_diff_stays_distinct(self):
