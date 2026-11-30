@@ -102,6 +102,11 @@ class P3DFFactorTests(unittest.TestCase):
         self.assertIn("没有找到", labels[-1].text())
 
     def test_verified_source_with_no_binding_is_visible_in_each_offline_profile(self):
+        expected = {
+            "电煤": "96.2", "无烟煤": "98.3", "炼焦烟煤": "94.6", "一般烟煤": "94.6",
+            "褐煤": "101.2", "煤制品": "97.5", "焦炭": "107.1", "焦炉煤气": "44.4",
+            "高炉煤气": "259.6", "转炉煤气": "181.9", "其他煤气": "44.4",
+        }
         for mode in ("full", "carbon-material", "building-gypsum"):
             with self.subTest(mode=mode):
                 shell = create_shell(AppConfig(catalog_database=self.path, standard_profile=mode))
@@ -109,10 +114,16 @@ class P3DFFactorTests(unittest.TestCase):
                 shell.navigate(AppRoute.FACTORS)
                 page = shell.pages[AppRoute.FACTORS]
                 page.source_filter.setCurrentIndex(page.source_filter.findData(NATIONAL_REFERENCE_SOURCE_ID))
-                row = next(row for row in range(page.factor_table.rowCount())
-                           if page.factor_table.item(row, 0).text().endswith("电煤／因子"))
-                self.assertEqual(page.factor_table.item(row, 1).text(), "96.2 tCO₂/TJ")
-                self.assertIn("暂无适用绑定", page.factor_table.item(row, 2).text())
+                coal_rows = {
+                    label.split("／")[-2]: row
+                    for row in range(page.factor_table.rowCount())
+                    if "／煤炭／二氧化碳／" in (label := page.factor_table.item(row, 0).text())
+                }
+                self.assertEqual(set(coal_rows), set(expected))
+                for name, value in expected.items():
+                    row = coal_rows[name]
+                    self.assertEqual(page.factor_table.item(row, 1).text(), f"{value} tCO₂/TJ")
+                    self.assertIn("暂无适用绑定", page.factor_table.item(row, 2).text())
                 page.view_mode_filter.setCurrentIndex(page.view_mode_filter.findData("search"))
                 page.search_input.setText("电煤")
                 index = next(i for i, result in enumerate(page._search_results) if result.national_entry is not None)
@@ -126,6 +137,13 @@ class P3DFFactorTests(unittest.TestCase):
                 with patch("packages.ui.catalog_pages.QDesktopServices.openUrl") as open_url:
                     official.click()
                 self.assertEqual(open_url.call_args.args[0].host(), "data.ncsc.org.cn")
+                page.search_input.setText("焦炉煤气")
+                index = next(i for i, result in enumerate(page._search_results) if result.national_entry is not None)
+                page.search_result_table.selectRow(index)
+                QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+                labels = "\n".join(label.text() for label in page.factor_detail_host.findChildren(QLabel))
+                self.assertIn("未核验该项详情或因子提供方", labels)
+                self.assertNotIn("火电企业实测数据", labels)
 
     def test_no_verified_source_has_an_explicit_browse_empty_state(self):
         with patch("packages.application.catalog_queries.national_factor_reference_view", return_value=()):

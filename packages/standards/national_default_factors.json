@@ -1,5 +1,5 @@
 {
-  "asset_version": "ncsc-verified-v1",
+  "asset_version": "ncsc-verified-v2",
   "entries": [
     {
       "verification_id": "NCSC-2026-OTHER-COAL-POWER-CO2",
@@ -12,6 +12,126 @@
       "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／二氧化碳／电煤／因子。来源说明：本土化数据，经核查的全国碳排放权交易市场火电企业实测数据。因子提供方：国家应对气候变化战略研究和国际合作中心。",
       "factor_year": null,
       "applicability": "电煤燃烧 CO₂，分母为燃料热量 TJ，变异系数 3.4%。目录发布年份为 2026。条目未注明活动数据所属年，未建立行业公式绑定。"
+    },
+    {
+      "verification_id": "NCSC-2026-OTHER-COAL-ANTHRACITE-CO2",
+      "factor_id": "ncsc.other.coal.anthracite.co2.per_tj",
+      "value": "98.3",
+      "unit": "tCO₂/TJ",
+      "source_id": "NCSC-FACTOR-DB",
+      "source_version": "NCSC-2026",
+      "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／二氧化碳／无烟煤／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "factor_year": null,
+      "applicability": "无烟煤燃烧 CO₂，分母为燃料热量 TJ。目录发布年份为 2026。表中未标明活动数据所属年，未建立行业公式绑定。"
+    },
+    {
+      "verification_id": "NCSC-2026-OTHER-COAL-COKING-BITUMINOUS-CO2",
+      "factor_id": "ncsc.other.coal.coking-bituminous.co2.per_tj",
+      "value": "94.6",
+      "unit": "tCO₂/TJ",
+      "source_id": "NCSC-FACTOR-DB",
+      "source_version": "NCSC-2026",
+      "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／二氧化碳／炼焦烟煤／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "factor_year": null,
+      "applicability": "炼焦烟煤燃烧 CO₂，分母为燃料热量 TJ。目录发布年份为 2026。表中未标明活动数据所属年，未建立行业公式绑定。"
+    },
+    {
+      "verification_id": "NCSC-2026-OTHER-COAL-GENERAL-BITUMINOUS-CO2",
+      "factor_id": "ncsc.other.coal.general-bituminous.co2.per_tj",
+      "value": "94.6",
+      "unit": "tCO₂/TJ",
+      "source_id": "NCSC-FACTOR-DB",
+      "source_version": "NCSC-2026",
+      "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／二氧化碳／一般烟煤／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "factor_year": null,
+      "applicability": "一般烟煤燃烧 CO₂，分母为燃料热量 TJ。目录发布年份为 2026。表中未标明活动数据所属年，未建立行业公式绑定。"
+    },
+    {
+      "verification_id": "NCSC-2026-OTHER-COAL-LIGNITE-CO2",
+      "factor_id": "ncsc.other.coal.lignite.co2.per_tj",
+      "value": "101.2",
+      "unit": "tCO₂/TJ",
+      "source_id": "NCSC-FACTOR-DB",
+      "source_version": "NCSC-2026",
+      "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／二氧化碳／褐煤／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "factor_year": null,
+      "applicability": "褐煤燃烧 CO₂，分母为燃料热量 TJ。目录发布年份为 2026。表中未标明活动数据所属年，未建立行业公式绑定。"
+    },
+    {
+      "verification_id": "NCSC-2026-OTHER-COAL-COAL-PRODUCTS-CO2",
+      "factor_id": "ncsc.other.coal.coal-products.co2.per_tj",
+      "value": "97.5",
+      "unit": "tCO₂/TJ",
+      "source_id": "NCSC-FACTOR-DB",
+      "source_version": "NCSC-2026",
+      "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／二氧化碳／煤制品／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "factor_year": null,
+      "applicability": "煤制品燃烧 CO₂，分母为燃料热量 TJ。目录发布年份为 2026。表中未标明活动数据所属年，未建立行业公式绑定。"
+    },
+    {
+      "verification_id": "NCSC-2026-OTHER-COAL-COKE-CO2",
+      "factor_id": "ncsc.other.coal.coke.co2.per_tj",
+      "value": "107.1",
+      "unit": "tCO₂/TJ",
+      "source_id": "NCSC-FACTOR-DB",
+      "source_version": "NCSC-2026",
+      "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／二氧化碳／焦炭／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "factor_year": null,
+      "applicability": "焦炭燃烧 CO₂，分母为燃料热量 TJ。目录发布年份为 2026。表中未标明活动数据所属年，未建立行业公式绑定。"
+    },
+    {
+      "verification_id": "NCSC-2026-OTHER-COAL-COKE-OVEN-GAS-CO2",
+      "factor_id": "ncsc.other.coal.coke-oven-gas.co2.per_tj",
+      "value": "44.4",
+      "unit": "tCO₂/TJ",
+      "source_id": "NCSC-FACTOR-DB",
+      "source_version": "NCSC-2026",
+      "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／二氧化碳／焦炉煤气／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "factor_year": null,
+      "applicability": "焦炉煤气燃烧 CO₂，分母为燃料热量 TJ。目录发布年份为 2026。表中未标明活动数据所属年，未建立行业公式绑定。"
+    },
+    {
+      "verification_id": "NCSC-2026-OTHER-COAL-BLAST-FURNACE-GAS-CO2",
+      "factor_id": "ncsc.other.coal.blast-furnace-gas.co2.per_tj",
+      "value": "259.6",
+      "unit": "tCO₂/TJ",
+      "source_id": "NCSC-FACTOR-DB",
+      "source_version": "NCSC-2026",
+      "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／二氧化碳／高炉煤气／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "factor_year": null,
+      "applicability": "高炉煤气燃烧 CO₂，分母为燃料热量 TJ。目录发布年份为 2026。表中未标明活动数据所属年，未建立行业公式绑定。"
+    },
+    {
+      "verification_id": "NCSC-2026-OTHER-COAL-CONVERTER-GAS-CO2",
+      "factor_id": "ncsc.other.coal.converter-gas.co2.per_tj",
+      "value": "181.9",
+      "unit": "tCO₂/TJ",
+      "source_id": "NCSC-FACTOR-DB",
+      "source_version": "NCSC-2026",
+      "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／二氧化碳／转炉煤气／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "factor_year": null,
+      "applicability": "转炉煤气燃烧 CO₂，分母为燃料热量 TJ。目录发布年份为 2026。表中未标明活动数据所属年，未建立行业公式绑定。"
+    },
+    {
+      "verification_id": "NCSC-2026-OTHER-COAL-OTHER-COAL-GAS-CO2",
+      "factor_id": "ncsc.other.coal.other-coal-gas.co2.per_tj",
+      "value": "44.4",
+      "unit": "tCO₂/TJ",
+      "source_id": "NCSC-FACTOR-DB",
+      "source_version": "NCSC-2026",
+      "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／二氧化碳／其他煤气／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "factor_year": null,
+      "applicability": "其他煤气燃烧 CO₂，分母为燃料热量 TJ。目录发布年份为 2026。表中未标明活动数据所属年，未建立行业公式绑定。"
     }
   ],
   "bindings": []
