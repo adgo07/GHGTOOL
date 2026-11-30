@@ -182,6 +182,9 @@ class RemainingEnterpriseDesktopTests(unittest.TestCase):
             self.enter(page, "heat_in", {"thermal_mass": 100, "temperature": 80, "factor": "0.05",
                                          "factor_factor_basis": "供热方：合成热力示例 HEAT-01"})
             keys = [k for k, _, _ in page.spec["tables"]["heat_in"][1]]
+            self.assertTrue(page.factor_guidance.isVisible())
+            basis_header = page.table.horizontalHeaderItem(keys.index("factor_factor_basis"))
+            self.assertIn("对应检测报告及批次", basis_header.toolTip())
             model = page.table.model()
             cell = model.index(0, keys.index("heat_method"))
             delegate = page.table.itemDelegate()

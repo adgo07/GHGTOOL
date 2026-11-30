@@ -64,7 +64,7 @@ _CARBON_MATERIAL = StandardPresentation(
     record_view=_carbon_material_record, project_route=_carbon_material_project_route,
     requirements=(
         "化石燃料、煅烧、焙烧／炭化、石墨化、烟气治理、购入／输出电力与热力。",
-        "按正式行业标准及现有输入模型，区分活动量、实测数据与标准缺省值。",
+        "填报活动量及取值依据。缺省排放因子按适用的已核验国家库条目取值。",
         "使用已实现的行业核算流程，并由冻结记录生成标准专属报告。",
     ),
     preferred_source_id="SRC-32151-34-2024",

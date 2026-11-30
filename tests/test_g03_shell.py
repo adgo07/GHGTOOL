@@ -387,6 +387,29 @@ class G03ShellTest(unittest.TestCase):
         self.assertIs(presentation.adapter.parse_path(selector.currentData()), FuelPath.MASS)
         self.assertTrue(retry.isEnabled())
 
+    def test_b8_other_source_requires_evidence_before_repreview(self) -> None:
+        from packages.excel.ingress import ImportMessage
+
+        self.shell.navigate(AppRoute.EXCEL_IMPORT)
+        presentation = self.shell.pages[AppRoute.EXCEL_IMPORT].excel_presentation
+        location = "B.8!D3"
+        error = ImportMessage("EXB01_ELECTRICITY_SOURCE_RECONFIRM", "选择采用来源", location, "电力排放因子", "test.factor")
+        presentation.show_choices(SimpleNamespace(units=(SimpleNamespace(errors=(error,)),)))
+        selector = presentation.choices[location]
+        self.assertFalse(presentation.choices_ready())
+        selector.setCurrentIndex(selector.findText("采用本次国家库候选"))
+        self.assertTrue(presentation.choices_ready())
+        selector.setCurrentIndex(selector.findText("使用有据的其他合法来源"))
+        self.assertFalse(presentation.choices_ready())
+        evidence = presentation.factor_evidence_inputs[location]
+        self.assertFalse(evidence.isHidden())
+        evidence.setText("合成购电来源及适用依据 E-01")
+        self.assertTrue(presentation.choices_ready())
+        presentation.apply_choices()
+        context = presentation.context_values()
+        self.assertEqual(context["factor_source_references"], {location: "合成购电来源及适用依据 E-01"})
+        self.assertEqual(context["factor_library_confirmations"], {})
+
     def test_logo_and_main_content_resize_rules(self) -> None:
         shell = self.shell
         logo = shell.findChild(QLabel, "brandLogo")
@@ -409,31 +432,4 @@ class G03ShellTest(unittest.TestCase):
         self.assertEqual(self.window.minimumHeight(), 600)
         self.window.resize(960, 600)
         shell.navigate(AppRoute.NEW_ACCOUNTING)
-        self.application.processEvents()
-        page = shell.pages[AppRoute.NEW_ACCOUNTING]
-        self.assertGreaterEqual(shell.main_scroll_area.viewport().width(), 700)
-        self.assertGreaterEqual(page.width(), 600)
-        margins = page.body_layout.contentsMargins()
-        self.assertGreaterEqual(page.width() - margins.left() - margins.right(), 600)
-        self.assertTrue(page.calculate_button.isVisible())
-        self.assertLessEqual(page.width(), shell.main_scroll_area.viewport().width())
-        self.assertFalse(shell.main_scroll_area.horizontalScrollBar().isVisible())
-        shell.navigate(AppRoute.HOME)
-
-        self.window.resize(1180, 720)
-        self.application.processEvents()
-        self.assertEqual(shell.pages[AppRoute.HOME].body_layout.contentsMargins().left(), 30)
-        self.window.resize(1920, 1080)
-        self.application.processEvents()
-        self.assertEqual(shell.pages[AppRoute.HOME].body_layout.contentsMargins().left(), 54)
-
-    def test_product_view_model_has_only_empty_g03_data(self) -> None:
-        view_model = carbon_accounting_view_model()
-        self.assertEqual(tuple(item.route for item in view_model.navigation), tuple(AppRoute))
-        self.assertEqual(view_model.recent_records, ())
-        self.assertEqual(view_model.recent_standards, ())
-        self.assertNotIn("sqlite", view_model.home_description.lower())
-
-
-if __name__ == "__main__":
-    unittest.main()
+        self

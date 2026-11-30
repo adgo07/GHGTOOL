@@ -75,6 +75,7 @@ class AppendixBIngressIntegrationTests(unittest.TestCase):
             enterprise_name="附录B专项验收企业",
             fuel_path_overrides=overrides,
             factor_source_overrides=frozenset({"B.8!D4"}),
+            factor_source_references={"B.8!D4": "合成测试电力来源说明"},
         )
 
     @staticmethod
@@ -700,7 +701,7 @@ class AppendixBIngressIntegrationTests(unittest.TestCase):
         self.assertEqual(by_source[SOURCE_PURCHASED_ELECTRICITY], Decimal("0"))
         self.assertEqual(by_source[SOURCE_EXPORTED_ELECTRICITY], Decimal("1.0"))
 
-    def test_b8_exact_factor_values_select_all_five_verified_table_bases(self) -> None:
+    def test_b8_explicit_confirmation_selects_all_five_verified_table_bases(self) -> None:
         period = self._context().period
         selections = (
             ("全国", None, "表1"),
@@ -721,6 +722,7 @@ class AppendixBIngressIntegrationTests(unittest.TestCase):
                     period=period,
                     boundary_confirmed=True,
                     region=option.region,
+                    factor_library_confirmations={"B.8!D3": option.factor.factor_id},
                 )
                 unit = self.importer.import_preview(path, context=context).units[0]
 
@@ -740,7 +742,7 @@ class AppendixBIngressIntegrationTests(unittest.TestCase):
                 self.assertEqual(snapshot.value_used, option.factor.value)
                 self.assertNotIn("EXB01_ELECTRICITY_FACTOR_BASIS_AMBIGUOUS", {item.code for item in unit.warnings})
 
-    def test_b8_output_exact_factor_values_keep_all_five_table_bases(self) -> None:
+    def test_b8_output_explicit_confirmation_keeps_all_five_table_bases(self) -> None:
         period = self._context().period
         selections = (
             ("全国", None, "表1"),
@@ -761,6 +763,7 @@ class AppendixBIngressIntegrationTests(unittest.TestCase):
                 }})
                 context = AppendixBImportContext(
                     period=period, boundary_confirmed=True, region=option.region,
+                    factor_library_confirmations={"B.8!D4": option.factor.factor_id},
                 )
                 unit = self.importer.import_preview(path, context=context).units[0]
                 self.assertTrue(unit.can_calculate, tuple((e.code,e.location) for e in unit.errors))

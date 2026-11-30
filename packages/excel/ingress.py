@@ -64,6 +64,7 @@ class ImportMessage:
     message: str
     location: str | None = None
     field_label: str | None = None
+    suggested_factor_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

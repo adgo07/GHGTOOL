@@ -26,7 +26,10 @@ class CarbonMaterialExcelPresentation:
         self.adapter = adapter
         self.overrides = {}
         self.factor_source_overrides = set()
+        self.factor_library_confirmations = {}
+        self.factor_source_references = {}
         self.choices = {}
+        self.factor_evidence_inputs = {}
         self.retry_button = None
 
     def add_controls(self, parent, grid, context_layout, file_layout, *, period, invalidate, context_changed, retry):
@@ -91,6 +94,8 @@ class CarbonMaterialExcelPresentation:
             "boundary_confirmed": self.boundary.isChecked(),
             "fuel_path_overrides": dict(self.overrides),
             "factor_source_overrides": frozenset(self.factor_source_overrides),
+            "factor_library_confirmations": dict(self.factor_library_confirmations),
+            "factor_source_references": dict(self.factor_source_references),
             "reporting_data": CarbonReportingData(
                 purchased_green_usage=self.green_usage.text().strip() or None,
                 purchased_green_mwh=self.green_mwh.text().strip() or None,
@@ -103,6 +108,8 @@ class CarbonMaterialExcelPresentation:
             self.boundary.isChecked(),
             tuple(sorted((location, path.value) for location, path in self.overrides.items())),
             tuple(sorted(self.factor_source_overrides)),
+            tuple(sorted(self.factor_library_confirmations.items())),
+            tuple(sorted(self.factor_source_references.items())),
             self.green_usage.text().strip(),
             self.green_mwh.text().strip(),
         )
@@ -111,7 +118,10 @@ class CarbonMaterialExcelPresentation:
         if reset:
             self.overrides.clear()
             self.factor_source_overrides.clear()
+            self.factor_library_confirmations.clear()
+            self.factor_source_references.clear()
         self.choices.clear()
+        self.factor_evidence_inputs.clear()
         self.retry_button = None
         while self.override_layout.count():
             item = self.override_layout.takeAt(0)
@@ -151,8 +161,17 @@ class CarbonMaterialExcelPresentation:
             if error.code in factor_source_codes:
                 label.setToolTip(error.message)
                 text = ("确认采用供热单位实测值" if error.code == "EXB01_HEAT_SOURCE_RECONFIRM"
-                        else "确认按其他来源采用")
+                        else "使用有据的其他合法来源")
+                if error.suggested_factor_id is not None:
+                    selector.addItem("采用本次国家库候选", f"library:{error.suggested_factor_id}")
                 selector.addItem(text, "confirmed_source")
+                if error.code == "EXB01_ELECTRICITY_SOURCE_RECONFIRM":
+                    evidence = QLineEdit(widget)
+                    evidence.setPlaceholderText("填写因子出处及适用依据")
+                    evidence.setAccessibleName(f"{error.location} 其他因子来源依据")
+                    evidence.hide()
+                    evidence.textChanged.connect(self._choice_changed)
+                    self.factor_evidence_inputs[error.location] = evidence
             else:
                 for path, display in self.adapter.path_labels.items():
                     selector.addItem(display, path.value)
@@ -160,6 +179,8 @@ class CarbonMaterialExcelPresentation:
             selector.currentIndexChanged.connect(self._choice_changed)
             self.choices[error.location] = selector
             row.addWidget(selector)
+            if error.location in self.factor_evidence_inputs:
+                row.addWidget(self.factor_evidence_inputs[error.location])
             self.override_layout.addWidget(widget)
         self.retry_button = QPushButton("按所选设置重新预览", self.override_panel)
         self.retry_button.setObjectName("retryFuelPathPreviewButton")
@@ -169,14 +190,23 @@ class CarbonMaterialExcelPresentation:
         self.retry_button.setEnabled(self.choices_ready())
 
     def _choice_changed(self, *_args):
+        for location, entry in self.factor_evidence_inputs.items():
+            entry.setVisible(self.choices[location].currentData() == "confirmed_source")
         self.retry_button.setEnabled(self.choices_ready())
         self.invalidate("填报选项已修改，请重新预览。")
 
     def choices_ready(self):
-        return bool(self.choices) and all(
-            combo.currentData() == "confirmed_source" or self.adapter.parse_path(combo.currentData()) is not None
-            for combo in self.choices.values()
-        )
+        if not self.choices:
+            return False
+        for location, combo in self.choices.items():
+            choice = combo.currentData()
+            if choice == "confirmed_source":
+                entry = self.factor_evidence_inputs.get(location)
+                if entry is not None and not entry.text().strip():
+                    return False
+            elif not (isinstance(choice, str) and choice.startswith("library:")) and self.adapter.parse_path(choice) is None:
+                return False
+        return True
 
     def apply_choices(self):
         self.overrides.update({
@@ -187,6 +217,15 @@ class CarbonMaterialExcelPresentation:
         self.factor_source_overrides.update(
             location for location, combo in self.choices.items() if combo.currentData() == "confirmed_source"
         )
+        for location, entry in self.factor_evidence_inputs.items():
+            choice = self.choices[location].currentData()
+            if choice == "confirmed_source":
+                self.factor_library_confirmations.pop(location, None)
+                self.factor_source_references[location] = entry.text().strip()
+            elif isinstance(choice, str) and choice.startswith("library:"):
+                self.factor_source_overrides.discard(location)
+                self.factor_source_references.pop(location, None)
+                self.factor_library_confirmations[location] = choice.removeprefix("library:")
 
     @staticmethod
     def saved_context(value):

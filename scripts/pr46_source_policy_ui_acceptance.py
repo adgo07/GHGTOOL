@@ -62,8 +62,14 @@ def main():
         row = page._fuel_rows[0]
         row.fuel_type.setCurrentIndex(row.fuel_type.findData(FuelType.NATURAL_GAS))
         row.fuel_type.confirm_name(force=True)
-        check(row.carbon_source.currentData() == "STANDARD_DEFAULT" and row.carbon.isReadOnly(), "目录FCh初始缺省锁定")
-        capture("fuel-default", row)
+        defaults = page._uat03_parameter_queries.fuel_defaults("natural_gas", page._period())
+        if defaults.carbon_content_per_heat is None:
+            check(row.carbon_source.currentData() == "MEASURED" and not row.carbon.text() and not row.carbon.isReadOnly(),
+                  "缺少国家因子库FCh时实测入口留空可编辑")
+            capture("fuel-awaiting-factor", row)
+        else:
+            check(row.carbon_source.currentData() == "STANDARD_DEFAULT" and row.carbon.isReadOnly(), "已核验国家因子库FCh锁定")
+            capture("fuel-default", row)
         row.carbon_source.setCurrentIndex(row.carbon_source.findData("MEASURED"))
         check(not row.carbon.isReadOnly() and row.carbon.text() == "", "目录FCh改源留空可编辑")
         row.carbon.setText("0.01234567890123456789")

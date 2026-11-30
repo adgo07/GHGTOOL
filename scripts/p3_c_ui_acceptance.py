@@ -2,7 +2,6 @@
 from __future__ import annotations
 import argparse
 import ast
-from dataclasses import asdict
 import hashlib
 import json
 import os
@@ -98,14 +97,13 @@ def main() -> int:
     from apps.carbon_accounting_desktop.app import create_main_window
     from apps.carbon_accounting_desktop.config import AppConfig
     from packages.application import CatalogQueryService
-    from packages.application.carbon_accounting import CarbonAccountingUseCase, create_g06_parameter_resolver
     from packages.application.reporting import build_saved_record_report
     from packages.infrastructure.reporting.word_renderer import render_report_docx
     from packages.persistence import SQLiteCatalogRepository, SQLiteRecordRepository, build_catalog_database
+    from packages.persistence.records_repository import _record_from_payload
     from packages.reference_data import DEFAULT_SOURCE_PATH
-    from packages.standards.carbon_material import CarbonMaterialCalculator
     from packages.ui.view_models import AppRoute
-    from scripts.rpt02_acceptance_samples import _gui_canonical_input, _formal_record, _frozen_record_payload
+    from scripts.rpt02_acceptance_samples import _frozen_record_payload
     from tests.test_g07_records import _record
 
     app = QApplication([])
@@ -131,8 +129,19 @@ def main() -> int:
         catalog = build_catalog_database(DEFAULT_SOURCE_PATH, stage/"catalog.sqlite")
         catalog_repo = SQLiteCatalogRepository(catalog)
         repo = SQLiteRecordRepository(stage/"records.sqlite")
-        calculator = CarbonMaterialCalculator(parameter_resolver=create_g06_parameter_resolver(catalog_repo))
-        record = _formal_record(CarbonAccountingUseCase(calculator, repo), _gui_canonical_input())
+        bundle_path = ROOT / "docs/rpt02/samples/records-and-snapshots.json"
+        bundle = json.loads(bundle_path.read_text(encoding="utf-8"))
+        fixture, = (entry for entry in bundle["records"] if entry["origin"] == "GUI_CANONICAL_INPUT")
+        archived = {key: fixture[key] for key in ("record", "snapshots")}
+        encoded = json.dumps(archived, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        check(hashlib.sha256(encoded).hexdigest() == fixture["record_and_snapshots_sha256"], "历史记录与快照摘要一致")
+        record = _record_from_payload(archived["record"])
+        snapshots = archived["snapshots"]
+        repo.create_with_details(
+            record, raw_input=snapshots["raw_input"], effective_rule_set=snapshots["effective_rule_set"]["rule_ids"],
+            trace_snapshot=snapshots["trace"], provenance_snapshot=snapshots["provenance"],
+            reporting_snapshot=snapshots["reporting"], report_qualification=snapshots["qualification"],
+        )
         for i in range(125):
             repo.create(_record(f"p3c.list-demo.{i:03}", warning=bool(i % 2)))
         before = _frozen_record_payload(repo, record)
@@ -164,11 +173,11 @@ def main() -> int:
         page.search_input.setFocus()
         settle()
         check(app.platformName() == args.platform, "使用指定 Qt 平台")
-        check(page.record_list.count() == 126, "完整126条记录")
+        check(page.record_list.rowCount() == 126, "完整126条记录")
         check(page.view_stack.currentWidget() is page.list_view, "初始独立列表")
         capture("list")
         page.record_list.setFocus()
-        QTest.keyClick(page.record_list, Qt.Key.Key_End)
+        QTest.keyClick(page.record_list, Qt.Key.Key_End, Qt.KeyboardModifier.ControlModifier)
         check(page.record_list.currentRow() == 125, "键盘访问列表尾项")
         QTest.keyClick(page.record_list, Qt.Key.Key_Return)
         check(page.view_stack.currentWidget() is page.detail_view, "Enter进入独立详情")
@@ -176,16 +185,17 @@ def main() -> int:
         page.search_input.setText("p3c.list-demo.124")
         page.search_input.setFocus()
         settle()
-        check(page.record_list.count() == 1, "末尾记录真实检索")
+        check(page.record_list.rowCount() == 1, "末尾记录真实检索")
         capture("search")
-        check(page.open_record(record.record_id), "打开正式Application记录")
+        check(page.open_record(record.record_id), "打开历史正式记录")
         settle()
         check(page.detail_tabs.count() == 2 and len(page.findChildren(QTabWidget)) == 1, "恰好两个页签且无嵌套")
         check([page.detail_tabs.tabText(i) for i in range(2)] == ["基本信息与结果", "输入数据与计算依据"], "页签标签")
         capture("basic-results")
         page.detail_tabs.setCurrentIndex(1)
         capture("input-basis")
-        page.input_basis_text.verticalScrollBar().setValue(page.input_basis_text.verticalScrollBar().maximum())
+        input_basis_scroll = page.input_basis_view.scroll_area.verticalScrollBar()
+        input_basis_scroll.setValue(input_basis_scroll.maximum())
         capture("basis-end")
         check(page.width() <= shell.main_scroll_area.viewport().width(), "页面无横向溢出")
         check(not shell.main_scroll_area.horizontalScrollBar().isVisible(), "无外层横向滚动")
@@ -195,8 +205,8 @@ def main() -> int:
             reference = stage/"reference.docx"
             supplementary = {"prepared_on": "2026-10-10"}
             with patch.object(page, "_report_supplementary_dialog", return_value=supplementary), patch(
-                "packages.ui.report_export.QFileDialog.getSaveFileName", return_value=(str(destination), "")), patch(
-                "packages.ui.report_export.QMessageBox.information"), patch(
+                "packages.ui.report_export.choose_export_path", return_value=(str(destination), "")), patch(
+                "packages.ui.report_export.show_export_success"), patch(
                 "packages.ui.report_export.QMessageBox.critical") as failure:
                 page.export_word_button.click()
                 failure.assert_not_called()

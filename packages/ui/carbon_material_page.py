@@ -7231,15 +7231,15 @@ class CarbonMaterialAccountingPage(BasePage):
         self._refresh_heat_factor_default_labels()
         factor_id = self.heat_factor_selector.currentData()
         if factor_id is None or factor_id not in self._heat_factor_records:
-            self.heat_factor_metadata.setText("推荐热力因子：暂无可用的标准参数；填写热力数据时会明确提示。")
+            self.heat_factor_metadata.setText("当前没有可用的热力缺省因子。")
             if hasattr(self, "parameter_selection_status"):
-                self.parameter_selection_status.setText("采用依据：当前没有可用的标准热力参数。")
+                self.parameter_selection_status.setText("请核对适用的国家库条目或填报实测依据。")
             return
         record = self._heat_factor_records[factor_id]
         category = self.catalog_service.value_category(record)
         category_label = self.catalog_service.value_category_label(category)
         self.heat_factor_metadata.setText(
-            f"推荐热力因子：{record.normalized_value} {record.normalized_unit} · "
+            f"资料记录的热力值：{record.normalized_value} {record.normalized_unit} · "
             f"{category_label} · {_review_status_label(record.review_status)}"
         )
         professional_lines = (
@@ -7261,7 +7261,7 @@ class CarbonMaterialAccountingPage(BasePage):
                     self.heat_factor_selection_reason.setText(resolution.selection_reason)
                 status = f"采用依据：按当前核算期间自动推荐的{category_label}。"
             else:
-                status = "采用依据：当前选择不是自动推荐值；请在高级参数选择中填写理由。"
+                status = "历史缺省仅供追溯。请核对适用的国家库条目或填报实测依据。"
             if hasattr(self, "parameter_selection_status"):
                 self.parameter_selection_status.setText(status)
 
@@ -7271,8 +7271,8 @@ class CarbonMaterialAccountingPage(BasePage):
                 "heat_emission_factor_default", energy_direction="exported_heat" if prefix == "exported_heat" else "purchased_heat",
             )
             value = getattr(factor, "value", None)
-            display = self.calculator.policy.format_for_display(value, 2) if value is not None else "暂无适用值"
-            label = f"国家因子库缺省值（{display} tCO₂/GJ）"
+            display = f"{self.calculator.policy.format_for_display(value, 2)} tCO₂/GJ" if value is not None else "暂无适用值"
+            label = f"国家因子库缺省值（{display}）"
             for row in rows:
                 selector = row.get("factor_mode")
                 if not isinstance(selector, QComboBox):

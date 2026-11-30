@@ -135,9 +135,18 @@ class Rs03ExcelProjectWorkflowTests(unittest.TestCase):
         self.assertEqual(activity["raw_numeric_lexical"], "1.25")
         self.assertEqual(activity["normalized_decimal_lexical"], "1.25")
 
-    def _preview_and_save(self) -> tuple[str, object]:
+    def _preview_and_save(self, *, confirm_power_factors: bool = False) -> tuple[str, object]:
         with patch("packages.ui.pages.QMessageBox.warning"):
             self.page._preview_workbook(self.workbook_path)
+        if confirm_power_factors:
+            self.assertFalse(self.page._last_preview.units[0].can_calculate)
+            presentation = self.page.excel_presentation
+            self.assertFalse(presentation.retry_button.isEnabled())
+            for location in ("B.8!D3", "B.8!D4"):
+                choice = presentation.choices[location]
+                choice.setCurrentIndex(choice.findText("采用本次国家库候选"))
+            self.assertTrue(presentation.retry_button.isEnabled())
+            presentation.retry_button.click()
         self.assertIsNotNone(self.page._last_preview)
         imported_input = self.page._last_preview.units[0].input_value
         self.imported_unit_id = self.page._last_preview.units[0].unit_id
@@ -217,7 +226,7 @@ class Rs03ExcelProjectWorkflowTests(unittest.TestCase):
         finally:
             workbook.close()
 
-        project_id, _ = self._preview_and_save()
+        project_id, _ = self._preview_and_save(confirm_power_factors=True)
         self.workbook_path.unlink()
         self.assertTrue(self.page.open_project(project_id))
         self.page.calculate_button.click()

@@ -70,6 +70,7 @@ def smoke(artifact: str | Path, *, starts: int = 2, wait_seconds: float = 90.0) 
             tolerance = Decimal("0.000005") * Decimal("0.000143")
             if (accounting["standard_id"] != "gbt_32151_34_2024" or accounting["catalog_count"] != 53
                     or not accounting["word_has_if97"] or accounting["unit"] != "tCO2"
+                    or accounting["unconfirmed_power_blocked"] is not True
                     or accounting["national_factors_sha256"] != national_factors_sha256
                     or abs(Decimal(accounting["total"]) - expected) > tolerance):
                 raise RuntimeError(f"standalone accounting verification failed: {accounting!r}")

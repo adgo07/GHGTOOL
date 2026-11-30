@@ -9,6 +9,8 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, Q
 
 from packages.application.enterprise_accounting import COMMON_FIELDS, EnterpriseInput, industry_module
 from packages.application.project_workspaces import AccountingUnitType, AccountingUnitWorkspace, ProjectWorkspace
+from packages.standards.industry_factor_policy import FACTOR_BASIS_HELP, FACTOR_BASIS_SUFFIX
+from .business_page_style import InfoTip
 from .project_feedback import project_association_notice, workspace_revision_merged
 from .dialogs import InputDialog, MessageBox
 from .pages import BasePage
@@ -81,6 +83,7 @@ class EnterpriseAccountingPage(BasePage):
         self.rows={}
         self.fields={}
         self.add_header(self.spec["title"])
+        self.header_actions.addWidget(InfoTip("因子取值依据填写示例", FACTOR_BASIS_HELP, self))
         self.body_layout.setSpacing(12)
         self._attach_subcalculations(runtime)
         form=QFormLayout()
@@ -96,6 +99,9 @@ class EnterpriseAccountingPage(BasePage):
                 continue
             edit,control,caption=self._header_input(key,label,unit,module)
             edit.setAccessibleName(caption)
+            if key.endswith(FACTOR_BASIS_SUFFIX):
+                edit.setPlaceholderText("填写来源及可核对的依据")
+                edit.setAccessibleDescription(FACTOR_BASIS_HELP)
             edit.textChanged.connect(self._clear_result)
             self.fields[key]=edit
             field_label=QLabel(caption,self)
@@ -117,6 +123,9 @@ class EnterpriseAccountingPage(BasePage):
         self._button(tools,"增加一行",self._add)
         self._button(tools,"删除选中行",self._remove)
         self.body_layout.addLayout(tools)
+        self.factor_guidance = QLabel("本表的因子须填写取值依据。选用国家库时请核对适用对象、期间和地域。", self)
+        self.factor_guidance.setWordWrap(True)
+        self.body_layout.addWidget(self.factor_guidance)
         self.table=QTableWidget(self)
         self.table.setAccessibleName("活动明细")
         if self.spec.get("field_choices"):
@@ -247,6 +256,7 @@ class EnterpriseAccountingPage(BasePage):
         self._capture()
         self.current_table=self.selector.currentData()
         fields=self.spec["tables"][self.current_table][1]
+        self.factor_guidance.setVisible(any(key.endswith(FACTOR_BASIS_SUFFIX) for key, _, _ in fields))
         self.selector.setToolTip(self.selector.currentText())
         self.table.blockSignals(True)
         try:
@@ -263,7 +273,7 @@ class EnterpriseAccountingPage(BasePage):
                 item=self.table.horizontalHeaderItem(c)
                 choices = self.spec.get("field_choices", {}).get(fields[c][0])
                 item.setData(Qt.ItemDataRole.UserRole, choices)
-                item.setToolTip(item.text())
+                item.setToolTip(FACTOR_BASIS_HELP if fields[c][0].endswith(FACTOR_BASIS_SUFFIX) else item.text())
                 self.table.setColumnWidth(c,min(340,max(100,self.table.columnWidth(c))))
         finally:
             self.table.blockSignals(False)

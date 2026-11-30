@@ -1,6 +1,7 @@
 """Exercise the packaged Excel, IF97, project, record and Word dependencies."""
 from dataclasses import replace
 from datetime import date
+from decimal import Decimal
 from hashlib import sha256
 from importlib.resources import files
 from io import BytesIO
@@ -37,16 +38,24 @@ def verify_accounting(profile: str = "full") -> dict:
         adapter = runtime.excel(standard_id, version)
         workbook = load_workbook(BytesIO(adapter.templates.read_bytes()))
         path = root / "蒸汽案例.xlsx"
+        old_power_path = root / "无来源购电.xlsx"
         try:
             for cell, value in {"B3": "过热蒸汽", "C3": 1, "D3": 0.0035, "E3": 26.85,
                                 "G3": 0.143, "H3": "自动物性", "I3": "实测值", "J3": "边界外",
                                 "L3": "离线启动探针的合成实测输入"}.items():
                 workbook["B.9"][cell] = value
             workbook.save(path)
+            for cell, value in {"A3": "购入", "B3": "电网电力", "C3": 10, "D3": Decimal("0.5306")}.items():
+                workbook["B.8"][cell] = value
+            workbook.save(old_power_path)
         finally:
             workbook.close()
         context = adapter.context(period=AccountingPeriod(PeriodType.ANNUAL, date(2026, 1, 1), date(2026, 12, 31)),
                                   enterprise_name="蒸汽核算验证企业", boundary_confirmed=True)
+        unconfirmed, = adapter.import_preview(old_power_path, context).units
+        if (unconfirmed.can_calculate or records.list_all()
+                or not any(problem.code == "EXB01_ELECTRICITY_SOURCE_RECONFIRM" for problem in unconfirmed.errors)):
+            raise RuntimeError(f"独立包未拦截无依据的旧购电因子：{unconfirmed.errors}")
         preview = adapter.import_preview(path, context)
         unit, = preview.units
         if not unit.can_calculate or records.list_all():
@@ -70,4 +79,5 @@ def verify_accounting(profile: str = "full") -> dict:
         return {"standard_id": record.standard_id, "catalog_count": len(catalog.search_standards()),
                 "total": str(record.calculation_result.total_amount),
                 "unit": record.calculation_result.total_unit, "word_has_if97": "IF97" in xml,
+                "unconfirmed_power_blocked": True,
                 "national_factors_sha256": sha256(national_asset).hexdigest()}

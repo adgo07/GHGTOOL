@@ -1,5 +1,18 @@
 {
   "asset_version": "ncsc-verified-v1",
-  "entries": [],
+  "entries": [
+    {
+      "verification_id": "NCSC-2026-OTHER-COAL-POWER-CO2",
+      "factor_id": "ncsc.other.coal.power.co2.per_tj",
+      "value": "96.2",
+      "unit": "tCO₂/TJ",
+      "source_id": "NCSC-FACTOR-DB",
+      "source_version": "NCSC-2026",
+      "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／二氧化碳／电煤／因子。来源说明：本土化数据，经核查的全国碳排放权交易市场火电企业实测数据。因子提供方：国家应对气候变化战略研究和国际合作中心。",
+      "factor_year": null,
+      "applicability": "电煤燃烧 CO₂，分母为燃料热量 TJ，变异系数 3.4%。目录发布年份为 2026。条目未注明活动数据所属年，未建立行业公式绑定。"
+    }
+  ],
   "bindings": []
 }

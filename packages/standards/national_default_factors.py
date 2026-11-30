@@ -26,6 +26,20 @@ _PARAMETER_ID = "national.default.factor"
 
 
 @dataclass(frozen=True, slots=True)
+class VerifiedNationalFactorEntry:
+    verification_id: str
+    factor_id: str
+    original_value: Decimal
+    original_unit: str
+    source_id: str
+    source_version: str
+    source_url: str
+    source_location: str
+    factor_year: int | None
+    applicability: str
+
+
+@dataclass(frozen=True, slots=True)
 class NationalDefaultFactor:
     verification_id: str
     factor_id: str
@@ -120,7 +134,7 @@ def _check_conversion(original_value, original_unit, value, unit):
         raise ValueError(f"国家因子库条目的采用值与原值或分母不一致：{original_unit} → {unit}")
 
 
-def _load_asset(content):
+def _parse_asset(content):
     asset = json.loads(content, object_pairs_hook=_unique_fields)
     if set(asset) != {"asset_version", "entries", "bindings"}:
         raise ValueError("国家因子库资料结构无效。")
@@ -174,12 +188,33 @@ def _load_asset(content):
         if factor in scope:
             raise ValueError(f"国家因子库条目的适用绑定重复：{factor.verification_id}")
         scope.append(factor)
-    return {key: tuple(factors) for key, factors in bindings.items()}
+    return entries, {key: tuple(factors) for key, factors in bindings.items()}
+
+
+def _load_asset(content):
+    return _parse_asset(content)[1]
 
 
 @cache
+def _national_asset():
+    return _parse_asset(files("packages.standards").joinpath(ASSET_NAME).read_text(encoding="utf-8"))
+
+
 def _bindings():
-    return _load_asset(files("packages.standards").joinpath(ASSET_NAME).read_text(encoding="utf-8"))
+    return _national_asset()[1]
+
+
+def national_factor_reference_view(standard_ids=None) -> tuple[tuple[VerifiedNationalFactorEntry, bool], ...]:
+    """Show verified source entries independently of whether this host can use their bindings."""
+    entries, bindings = _national_asset()
+    active_ids = frozenset(standard_ids) if standard_ids is not None else None
+    applied = {
+        item.verification_id
+        for (standard_id, _, _, _, _), factors in bindings.items()
+        if active_ids is None or standard_id in active_ids
+        for item in factors
+    }
+    return tuple((VerifiedNationalFactorEntry(**entry), key in applied) for key, entry in entries.items())
 
 
 def national_default_regions(standard_id, role, subject_id, *, direction):

@@ -94,6 +94,8 @@ class AppendixBImportContext:
     fuel_path_overrides: Mapping[str, FuelPath] = field(default_factory=dict)
     reporting_data: CarbonReportingData = CarbonReportingData()
     factor_source_overrides: frozenset[str] = frozenset()
+    factor_library_confirmations: Mapping[str, str] = field(default_factory=dict)
+    factor_source_references: Mapping[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if not isinstance(self.period, AccountingPeriod):
@@ -120,6 +122,18 @@ class AppendixBImportContext:
                for location in sources):
             raise ValueError("因子来源确认必须使用对应的附录 B 单元格地址。")
         object.__setattr__(self, "factor_source_overrides", sources)
+        library = dict(self.factor_library_confirmations)
+        references = dict(self.factor_source_references)
+        for choices in (library, references):
+            if any(not isinstance(location, str) or not re.fullmatch(r"B\.8!D\d+", location)
+                   or not isinstance(text, str) or not text.strip() for location, text in choices.items()):
+                raise ValueError("电力因子确认必须提供 B.8 对应单元格地址及有效内容。")
+        if sources.intersection(library):
+            raise ValueError("同一电力因子只能确认一种来源。")
+        object.__setattr__(self, "factor_library_confirmations", MappingProxyType(library))
+        object.__setattr__(self, "factor_source_references", MappingProxyType({
+            key: value.strip() for key, value in references.items()
+        }))
 
 
 def _stable_id(prefix: str, *parts: object) -> str:
@@ -997,22 +1011,40 @@ class AppendixBWorkbookImporter:
                 involved.add(SOURCE_PURCHASED_ELECTRICITY)
                 continue
 
+            factor_cell = f"B.8!D{row}"
+            source_reference = context.factor_source_references.get(factor_cell)
+            source_confirmed = factor_cell in context.factor_source_overrides and bool(source_reference)
+            matched_options = self._electricity_catalog_matches(
+                context.region, context.period, factor_value, direction=direction_token,
+            ) if factor_value is not None and not source_confirmed else ()
+            selected_option = matched_options[0] if len(matched_options) == 1 else None
+            if len(matched_options) > 1:
+                choices = "、".join(dict.fromkeys(
+                    f"{item.table_number}（{item.source_document_name or item.factor.source_id}）"
+                    for item in matched_options
+                ))
+                warnings.append(ImportMessage(
+                    "EXB01_ELECTRICITY_FACTOR_BASIS_AMBIGUOUS",
+                    f"该数值与多个已核验电力因子口径一致（{choices}）。请核对来源。",
+                    factor_cell, "电力排放因子",
+                ))
+            if (factor_value is not None and isinstance(self.resolver, CarbonMaterialParameterResolver)
+                    and not source_confirmed):
+                candidate_id = selected_option.factor.factor_id if selected_option is not None else None
+                if candidate_id is None or context.factor_library_confirmations.get(factor_cell) != candidate_id:
+                    message = "请确认按其他合法来源采用并填写依据，或将该格留空后重新预览适用缺省值。"
+                    if selected_option is not None:
+                        candidate = selected_option.factor
+                        message = (
+                            f"本次国家库候选为 {selected_option.label}（{candidate.value} {candidate.unit}，"
+                            f"{candidate.source_location}）。请明确选择是否采用，或确认其他合法来源并填写依据。"
+                        )
+                    errors.append(ImportMessage(
+                        "EXB01_ELECTRICITY_SOURCE_RECONFIRM", message, factor_cell, "电力排放因子", candidate_id,
+                    ))
+                    continue
+
             if direction == "购入":
-                source_confirmed = f"B.8!D{row}" in context.factor_source_overrides
-                matched_options = self._electricity_catalog_matches(
-                    context.region, context.period, factor_value, direction=direction_token,
-                ) if factor_value is not None and not source_confirmed else ()
-                selected_option = matched_options[0] if len(matched_options) == 1 else None
-                if len(matched_options) > 1:
-                    choices = "、".join(dict.fromkeys(
-                        f"{item.table_number}（{item.source_document_name or item.factor.source_id}）"
-                        for item in matched_options
-                    ))
-                    warnings.append(ImportMessage(
-                        "EXB01_ELECTRICITY_FACTOR_BASIS_AMBIGUOUS",
-                        f"该数值与多个已核验电力因子口径一致：{choices}；未自动绑定目录因子，请核对来源。此值暂按用户提供参数处理。",
-                        f"B.8!D{row}", "电力排放因子",
-                    ))
                 selected_id = (
                     selected_option.factor.factor_id if selected_option is not None
                     else default.factor_id if factor_value is None and default is not None
@@ -1025,8 +1057,8 @@ class AppendixBWorkbookImporter:
                     source_name = selected_option.source_document_name or selected_option.factor.source_id
                     source_location = selected_option.factor.source_location or "来源位置未记录"
                     selection_reason = (
-                        f"B.8 数值唯一匹配{basis}；来源{source_name}，{source_location}。"
-                        "用户以该数值明确选择此目录因子。"
+                        f"采用本次核验的{basis}。来源{source_name}，{source_location}。"
+                        "填报人在预览中确认采用该国家库候选。"
                     )
                 elif selected_id is not None:
                     selection_reason = "采用当前 Resolver 推荐的核验电力因子。"
@@ -1034,16 +1066,8 @@ class AppendixBWorkbookImporter:
                     selection_reason = None
                 override = None
                 if factor_value is not None and selected_id is None:
-                    if isinstance(self.resolver, CarbonMaterialParameterResolver) and not source_confirmed:
-                        errors.append(ImportMessage(
-                            "EXB01_ELECTRICITY_SOURCE_RECONFIRM",
-                            "这个填入值没有唯一适用的已核验国家因子库来源。请选择是否按其他来源采用，"
-                            "或将该格留空后重新预览适用缺省值。",
-                            f"B.8!D{row}", "电力排放因子",
-                        ))
-                        continue
                     override = UserProvidedParameterValue(
-                        factor_value, resolver_unit, source_reference=None,
+                        factor_value, resolver_unit, source_reference=source_reference if source_confirmed else None,
                         selection_reason=(
                             "填报人已确认按其他来源采用本行电力因子。"
                             if source_confirmed else
@@ -1073,21 +1097,7 @@ class AppendixBWorkbookImporter:
                 f"；B列原文“{label}”按 PR37 作为不适用购入属性的填报证据保留"
                 if label is not None else ""
             )
-            source_confirmed = f"B.8!D{row}" in context.factor_source_overrides
-            output_matches = self._electricity_catalog_matches(
-                context.region, context.period, factor_value, direction=direction_token,
-            ) if factor_value is not None and not source_confirmed else ()
-            if (factor_value is not None and len(output_matches) != 1 and not source_confirmed
-                    and isinstance(self.resolver, CarbonMaterialParameterResolver)):
-                errors.append(ImportMessage(
-                    "EXB01_ELECTRICITY_SOURCE_RECONFIRM",
-                    "这个填入值没有唯一适用的已核验国家因子库来源。请选择是否按其他来源采用，"
-                    "或将该格留空后重新预览适用缺省值。",
-                    f"B.8!D{row}", "输出电力因子",
-                ))
-                continue
-            if len(output_matches) == 1:
-                selected_option = output_matches[0]
+            if selected_option is not None:
                 region = selected_option.region
                 parameter_id = selected_option.factor.parameter_id
                 basis = selected_option.label
@@ -1095,20 +1105,11 @@ class AppendixBWorkbookImporter:
                 source_location = selected_option.factor.source_location or "来源位置未记录"
                 parameter = self._parameter_value(
                     selected_option.factor,
-                    f"B.8 数值唯一匹配{basis}；来源{source_name}，{source_location}。"
-                    f"用户以该数值明确选择此目录因子{output_attribute_note}。",
+                    f"采用本次核验的{basis}。来源{source_name}，{source_location}。"
+                    f"填报人在预览中确认采用该国家库候选{output_attribute_note}。",
                     unit="tCO2/MWh",
                 )
-            elif len(output_matches) > 1:
-                choices = "、".join(dict.fromkeys(
-                    f"{item.table_number}（{item.source_document_name or item.factor.source_id}）"
-                    for item in output_matches
-                ))
-                warnings.append(ImportMessage(
-                    "EXB01_ELECTRICITY_FACTOR_BASIS_AMBIGUOUS",
-                    f"该数值与多个已核验电力因子口径一致：{choices}；未自动绑定目录因子，请核对来源。此值暂按用户提供参数处理。",
-                    f"B.8!D{row}", "输出电力因子",
-                ))
+            elif len(matched_options) > 1:
                 parameter = _user_parameter(
                     factor_value, parameter_id, "tCO2/MWh", f"B.8!D{row}",
                     selection_reason=(
@@ -1131,7 +1132,7 @@ class AppendixBWorkbookImporter:
                 parameter = _user_parameter(
                     factor_value, parameter_id, "tCO2/MWh", f"B.8!D{row}",
                     selection_reason=(
-                        ("填报人已确认按其他来源采用本行输出电力因子" if source_confirmed
+                        (f"填报人已确认本行输出电力因子的其他来源。依据为{source_reference}" if source_confirmed
                          else "附录B提供未核验来源的输出电力排放因子") + output_attribute_note + "。"
                     ),
                 )

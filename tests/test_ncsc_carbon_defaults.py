@@ -81,6 +81,15 @@ class NationalCarbonDefaultTests(TestCase):
         with self.assertRaisesRegex(ValueError, "分母"):
             _load_asset(json.dumps(asset))
 
+    def test_verified_source_entry_without_applicability_binding_cannot_supply_a_default(self):
+        artifact = test_data([], value="0.438", unit="tCO₂/GJ")
+        with patch("packages.standards.national_default_factors._bindings", return_value=_load_asset(json.dumps(artifact))):
+            factor = resolve_national_default(
+                STANDARD_ID, "heat.factor", "purchased_heat", PERIOD, direction="purchase",
+                verification_id="verification.test",
+            )
+        self.assertIsNone(factor)
+
     def test_verified_heat_freezes_source_and_does_not_borrow_opposite_direction(self):
         asset = test_data([{"role": "heat.factor", "subject_id": "purchased_heat", "direction": "purchase"}])
         input_value = replace(input_with(heat()), period=PERIOD)
@@ -152,17 +161,42 @@ class NationalCarbonDefaultTests(TestCase):
                 self.assertFalse(blocked.can_calculate)
                 self.assertIn(("EXB01_ELECTRICITY_SOURCE_RECONFIRM", "B.8!D3"),
                               {(error.code, error.location) for error in blocked.errors})
+                self.assertIsNone(blocked.errors[-1].suggested_factor_id)
+            asset = test_data([{
+                "role": "electricity.factor.electricity_emission_factor_national",
+                "subject_id": "purchased_electricity", "direction": "purchase",
+            }], value=".843", unit="tCO2/MWh")
+            with patch("packages.standards.national_default_factors._bindings", return_value=_load_asset(json.dumps(asset))):
+                for claim in (
+                    context,
+                    replace(context, factor_source_overrides={"B.8!D3"}),
+                    replace(context, factor_library_confirmations={"B.8!D3": "old.factor"}),
+                ):
+                    blocked = importer.import_preview(path, context=claim).units[0]
+                    self.assertFalse(blocked.can_calculate)
+                    message, = [item for item in blocked.errors if item.code == "EXB01_ELECTRICITY_SOURCE_RECONFIRM"]
+                    self.assertEqual(message.suggested_factor_id, "factor.test")
+                selected = importer.import_preview(
+                    path, context=replace(context, factor_library_confirmations={"B.8!D3": "factor.test"}),
+                ).units[0]
+                self.assertTrue(selected.can_calculate, selected.errors)
                 confirmed = importer.import_preview(
-                    path, context=replace(context, factor_source_overrides={"B.8!D3"}),
+                    path, context=replace(context, factor_source_overrides={"B.8!D3"},
+                                          factor_source_references={"B.8!D3": "企业合成购电依据 X-08"}),
                 ).units[0]
                 self.assertTrue(confirmed.can_calculate, confirmed.errors)
                 self.assertEqual(self.records.list_all(), ())
+                formal_use_case = CarbonAccountingUseCase(calculator, self.records)
+                adopted = formal_use_case.calculate(decode_canonical_input(encode_canonical_input(selected.input_value)))
+                self.assertTrue(adopted.successful, adopted.problems)
+                self.assertTrue(any(item.factor_id == "factor.test" for item in adopted.parameter_snapshots))
                 restored = decode_canonical_input(encode_canonical_input(confirmed.input_value))
-                formal = CarbonAccountingUseCase(calculator, self.records).calculate(restored)
+                formal = formal_use_case.calculate(restored)
                 self.assertTrue(formal.successful, formal.problems)
                 self.assertEqual(formal.result.total_amount, Decimal("84.3"))
                 factor = next(item for item in formal.parameter_snapshots if item.value_used == Decimal(".843"))
                 self.assertIsNone(factor.factor_id)
+                self.assertIn("企业合成购电依据 X-08", factor.source_location or factor.selection_reason)
 
     def test_process_uses_current_binding_and_rejects_decoded_legacy_value(self):
         asset = test_data(
