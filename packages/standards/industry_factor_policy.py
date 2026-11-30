@@ -3,6 +3,7 @@
 from datetime import date
 from decimal import Decimal
 import re
+import unicodedata
 from urllib.parse import urlsplit
 
 from packages.core.models import AccountingPeriod, PeriodType
@@ -20,6 +21,8 @@ from .national_default_factors import national_latest_unavailable, resolve_natio
 GRID = "gbt_32151_2_2015"
 COAL = "gbt_32151_11_2026"
 PHOSPHATE = "gbt_32151_45_2024"
+CHEMICAL = "gbt_32151_10_2023"
+CHEMICAL_PROCESS_ROLES = {("carbonate", "factor"), ("adipic_n2o", "formation")}
 ALTERNATIVE_FUEL_HEAT = "alternative_fuel_heat"
 ELECTRIC_UNITS = {"tCO₂/MWh", "tCO₂e/MWh"}
 DIRECTIONAL_UTILITY_TABLES = {
@@ -28,7 +31,9 @@ DIRECTIONAL_UTILITY_TABLES = {
 }
 FACTOR_BASIS_SUFFIX = "_factor_basis"
 FACTOR_BASIS_HELP = (
-    "电热因子和水泥替代燃料按热量计算的因子填写“国家库”。其他因子填写“国家库：条目适用对象”。"
+    "电热因子和水泥替代燃料按热量计算的因子填写“国家库”。"
+    "化工碳酸盐和己二酸生成因子按单笔物料或工艺选择后填写“国家库”。"
+    "其他因子填写“国家库：条目适用对象”。"
     "标准允许实测时，填写“实测：对应检测报告及批次”。"
     "自行计算因子填写“计算：公式或方法｜底层取值及出处”。"
     "外部已核分项填写“核算报告：报告编号｜分项明细位置｜底层因子及出处”。"
@@ -216,6 +221,23 @@ def _direction(table, row):
     return "purchase"
 
 
+def _chemical_process_factor(table, row, detail):
+    if table == "carbonate":
+        species = _text(row.get("carbonate_species"), "实际碳酸盐组分", required=True)
+        subject = unicodedata.normalize("NFKC", species).casefold()
+    else:
+        if row.get("adipic_process") != "环己烷路线，硝酸氧化":
+            raise ValueError("请核对实际工艺。国家库候选适用于环己烷路线的硝酸氧化制己二酸。")
+        if row.get("generation_monitoring") != "无实时监测条件":
+            raise ValueError("有实时监测条件时须按标准监测氧化亚氮生成因子。")
+        _text(row.get("monitoring_evidence"), "无法实时监测的说明", required=True)
+        subject = "环己烷路线，硝酸氧化"
+    selected_id = detail if detail.startswith("ncsc-") else None
+    if detail and selected_id is None and unicodedata.normalize("NFKC", detail).casefold() != subject:
+        raise ValueError("国家库对象与本行申报的实际碳酸盐组分或己二酸工艺不一致。")
+    return subject, selected_id
+
+
 def _national(standard, table, field, unit, row, detail, period, *, as_of):
     region = None
     direction = None
@@ -233,12 +255,15 @@ def _national(standard, table, field, unit, row, detail, period, *, as_of):
         subject = _text(row.get("material_name"), "实际替代燃料或协同处置废弃物名称", required=True)
         if detail and detail != subject:
             raise ValueError("国家库对象与本行申报的替代燃料或废弃物名称不一致。")
+    verification_id = detail if subject != detail and detail else None
+    if standard == CHEMICAL and (table, field) in CHEMICAL_PROCESS_ROLES:
+        subject, verification_id = _chemical_process_factor(table, row, detail)
     if table in DIRECTIONAL_UTILITY_TABLES and direction is None:
         raise ValueError("请先选择电热活动方向。")
     role = f"{table}.{field}"
     factor = resolve_national_default(
         standard, role, subject, period, region=region, direction=direction,
-        verification_id=detail if subject != detail and detail else None, as_of=as_of,
+        verification_id=verification_id, as_of=as_of,
     )
     if factor is None or factor.unit != unit:
         if unit in ELECTRIC_UNITS and national_latest_unavailable(
@@ -264,7 +289,8 @@ def _national(standard, table, field, unit, row, detail, period, *, as_of):
         "official_url": factor.source_url, "location": factor.source_location,
         "original_value": str(factor.original_value), "original_unit": factor.original_unit,
         "applicability": factor.applicability, "applicability_evidence": factor.applicability_evidence,
-        "factor_evidence": row.get(SUPPLY_PROOF_COLUMN[0]) or row.get(FALLBACK_PROOF_COLUMN[0]),
+        "factor_evidence": row.get(SUPPLY_PROOF_COLUMN[0]) or row.get(FALLBACK_PROOF_COLUMN[0])
+        or row.get("monitoring_evidence"),
         "subject": subject, "region": region, "direction": direction,
     }
 
@@ -274,7 +300,10 @@ def _select(standard, table, field, unit, row, basis, period, *, as_of):
     source = _text(basis, "取值依据")
     mode, *details = re.split("[：:]", source, maxsplit=1)
     mode, detail = mode.strip(), details[0].strip() if details else ""
-    can_infer_subject = unit in ELECTRIC_UNITS or _is_heat_table(table) or table == ALTERNATIVE_FUEL_HEAT
+    can_infer_subject = (
+        unit in ELECTRIC_UNITS or _is_heat_table(table) or table == ALTERNATIVE_FUEL_HEAT
+        or standard == CHEMICAL and (table, field) in CHEMICAL_PROCESS_ROLES
+    )
     if mode not in modes or (not detail and not (mode == "国家库" and can_infer_subject)):
         choices = "、".join(modes)
         if "实测" in modes:

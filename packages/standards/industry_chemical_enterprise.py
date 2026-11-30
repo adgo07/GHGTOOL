@@ -11,10 +11,26 @@ _ENTERPRISE_TOTAL_LABELS = {"企业", "企业合计"}
 FORM_SPEC = {
     "title": "化工生产企业年度碳排放核算",
     "headers": (SECTOR_CHECK, ("nitric_activity", "本年是否生产硝酸（是、否）", ""),),
+    "field_choices": {
+        "carbonate_species": ("CaCO3", "MgCO3", "Na2CO3", "NaHCO3", "FeCO3", "MnCO3",
+                              "BaCO3", "Li2CO3", "K2CO3", "SrCO3", "CaMg(CO3)2"),
+        "adipic_process": ("环己烷路线，硝酸氧化", "其他工艺"),
+        "generation_monitoring": ("具备实时监测条件", "无实时监测条件"),
+    },
+    "legacy_optional_table_columns": {
+        "carbonate": ("carbonate_species",),
+        "adipic_n2o": ("adipic_process", "generation_monitoring", "monitoring_evidence"),
+    },
     "tables": {
         **shared_tables(_RULES), **material_tables(),
-        "carbonate": formula_table(_RULES["carbonate"]),
-        "adipic_n2o": formula_table(_RULES["adipic_n2o"]),
+        "carbonate": formula_table(_RULES["carbonate"], extra=(
+            ("carbonate_species", "采用国家库时的实际碳酸盐组分", ""),
+        )),
+        "adipic_n2o": formula_table(_RULES["adipic_n2o"], extra=(
+            ("adipic_process", "采用国家库时的己二酸工艺", ""),
+            ("generation_monitoring", "氧化亚氮生成因子实时监测条件", ""),
+            ("monitoring_evidence", "监测条件说明", ""),
+        )),
         **{key:formula_table(_RULES[key],extra=(("use","回收用途（外供、现场自用）",""),)) for key in _RECOVERY},
     },
 }

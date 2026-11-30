@@ -159,8 +159,11 @@ def read_enterprise_template(path,standard_id,spec):
             first=next(sheet,())
             headings=next(sheet,())
             legacy_fields = spec.get("legacy_table_fields", {}).get(key) if legacy else None
+            added_columns = set(spec.get("legacy_optional_table_columns", {}).get(key, ()))
             if source_aware:
-                legacy_fields = tuple(field for field in fields if field[0] not in SCOPE_COLUMNS)
+                added_columns.update(SCOPE_COLUMNS)
+            if added_columns and legacy_fields is None:
+                legacy_fields = tuple(field for field in fields if field[0] not in added_columns)
             fields = _matching_fields(headings, fields, legacy_fields)
             if (not first or first[0].value != label or any(cell.value is not None for cell in first[1:])
                     or fields is None):
