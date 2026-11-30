@@ -96,6 +96,16 @@
 
 [2026 年逐行业原表与详情转录](ncsc-source/industry-alias-conflicts-2026.csv)
 
+### 2025 年行业视图
+
+| 原始项目 | 行业视图和按源表的处理 |
+| --- | --- |
+| 工业其他行业碳酸盐使用，tCO₂/t 碳酸盐 | 行业表／按源表依次为菱镁石 0.552／0.522、碳酸钾 0.298／0.318、碳酸锂 0.318／0.595、碳酸锶 0.595／0.298。通用条目保留查阅。首版化工和采矿的独立原表已核对，可在各自同物种、同分母、同分解工艺的角色历史复算。第 28 部分碳化吸收另用独立原表。 |
+| 氟化工销毁 HFC-23，tCO₂/tHFC-23 | 行业表及其详情均为 0.62857，按源表为 0.6。第 17 部分式（9）直接用分子质量比 44/70，按公式计算。 |
+| 陆上交通运输尾气净化尿素 | 行业表显示 `--`，表头为 kgN₂O/t 己二酸，与尿素产生 CO₂ 的对象和量纲有差异。按源分类未发现对应尿素数值，保留原样查阅。 |
+
+[2025 年冲突与缺值原表转录](ncsc-source/industry-alias-conflicts-2025.csv) · [2025 年分行业碳酸盐独立原表](ncsc-source/industry-carbonates-confirmed-2025.csv)
+
 ## 需要特别复核的项目
 
 | 项目 | 本次结论及补充依据 |
@@ -1130,6 +1140,6 @@ GB/T 32151.54—2025 工业硫酸企业。[版次条款](../../specs/carbon_acco
 | 炭素材料十源、B 表旧值、正式来源与反例 | [炭素国家库路径](../../tests/test_ncsc_carbon_defaults.py) · [电力来源及目录](../../tests/test_electricity_2023_catalog.py) |
 | Windows 独立标准测试入口与制品验收 | [独立标准宿主](../../tests/test_independent_hosts.py) · [GitHub Actions 成品步骤](../../.github/workflows/windows-ci.yml) · [实施报告](../../IMPLEMENTATION_REPORT.md) |
 
-Python 3.12 Windows 原生 Qt 离屏年度回归 119 项已完成，覆盖国家库电力、年度与报告、主管部门来源、行业示例、旧模板、项目保存与正式记录链。本清单的数据回读以 Python 3.12 运行 `python -m unittest tests.test_ncsc_supplemental_browse tests.test_ncsc_industrial_process tests.test_ncsc_electricity_release tests.test_annual_national_factor_policy tests.test_ncsc_reference_transcripts`，47 项通过，0 项失败。另以 `python -m unittest tests.test_standalone_industry_probe tests.test_annual_national_factor_policy tests.test_ncsc_electricity_release tests.test_energy_enterprise_word tests.test_industry_energy` 执行 39 项定向检查，均通过。成品探针覆盖 51 项年度有源正式向量。完整 PR 头成品离线验收由 GitHub 托管 Windows runner 单独校验挡住应用出站后的 Excel、正式 Record、Word 和因子目录。其实际结果及本地验收分别列示。
+Python 3.12 Windows 原生 Qt 离屏年度回归 119 项已完成，覆盖国家库电力、年度与报告、主管部门来源、行业示例、旧模板、项目保存与正式记录链。本地 Python 3.12 联合验证命令为 `python -m unittest tests.test_standalone_industry_probe tests.test_annual_national_factor_policy tests.test_ncsc_electricity_release tests.test_energy_enterprise_word tests.test_industry_energy tests.test_ncsc_industrial_process tests.test_ncsc_supplemental_browse tests.test_ncsc_reference_transcripts`，68 项全部通过。成品探针覆盖 51 项年度有源正式向量。完整 PR 头成品离线验收由 GitHub 托管 Windows runner 单独校验挡住应用出站后的 Excel、正式 Record、Word 和因子目录。其实际结果及本地验收分别列示。
 
 平台预检沿用本版采用的项目 Numeric Profile 与 Frozen 中央基线。本清单属于项目业务核查，不更改中央公共 Contract。取值依据和业务解释沿用 GHG-POL-NCSC-001，依具体标准问题台账记录差异。 [标准问题台账](../../STANDARD_ISSUES_REGISTER.md) · [锁定契约](../../platform-lock.json)
