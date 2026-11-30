@@ -58,6 +58,7 @@ class VerifiedNationalFactorEntry:
     database_release_source_url: str | None = None
     checked_at: date | None = None
     reference_only: bool = False
+    excluded_binding_standard_ids: tuple[str, ...] = ()
 
     @property
     def value_text(self) -> str:
@@ -89,6 +90,7 @@ class NationalDefaultFactor:
     database_release_source_url: str | None = None
     checked_at: date | None = None
     reference_only: bool = False
+    excluded_binding_standard_ids: tuple[str, ...] = ()
     selection_policy: str = "exact"
 
 
@@ -225,6 +227,9 @@ def _parse_asset(content):
         reference_only = row.get("reference_only", False)
         if type(reference_only) is not bool:
             raise ValueError(f"国家因子库条目的用途标记无效：{verification_id}")
+        exclusions = row.get("excluded_binding_standard_ids", [])
+        if not isinstance(exclusions, list) or len(set(map(_token, exclusions))) != len(exclusions):
+            raise ValueError(f"国家因子库条目的冲突适用范围无效：{verification_id}")
         if published_at is not None and available_from is not None and available_from < published_at:
             raise ValueError(f"国家因子库条目的可用日期早于发布日期：{verification_id}")
         if checked_at is not None and (available_from or published_at or date.min) > checked_at:
@@ -253,6 +258,7 @@ def _parse_asset(content):
             ),
             "checked_at": checked_at,
             "reference_only": reference_only,
+            "excluded_binding_standard_ids": tuple(exclusions),
         }
         factor_ids.add(factor_id)
 
@@ -269,6 +275,8 @@ def _parse_asset(content):
             _text(row["region"]) if row["region"] is not None else None,
             _token(row["direction"]) if row["direction"] is not None else None,
         )
+        if key[0] in entry["excluded_binding_standard_ids"]:
+            raise ValueError(f"国家因子库条目在该版标准的行业视图存在口径冲突：{entry['verification_id']}")
         valid_from, valid_to = _date(row["valid_from"]), _date(row["valid_to"])
         if valid_from and valid_to and valid_from > valid_to:
             raise ValueError(f"国家因子库条目的适用日期倒置：{entry['verification_id']}")

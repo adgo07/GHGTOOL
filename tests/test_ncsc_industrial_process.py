@@ -296,6 +296,49 @@ class NationalIndustrialProcessTests(TestCase):
         ):
             self.assertTrue(calculate(invalid).blocked)
 
+    def test_smelting_and_desulfurization_use_both_verified_editions(self):
+        phase_1 = datetime(2025, 12, 31, tzinfo=timezone.utc)
+        base = {"carbonate_species": "CaCO3", "factor_factor_basis": "国家库"}
+        reacted = base | {"mass": "100", "purity": "25"}
+        conversion = {"purity_pct": "25", "conversion_pct": "100",
+                      "conversion_pct_factor_basis": "实测：验收情景对应批次转化率"}
+        cases = (
+            ("gbt_32151_1_2015", "desulfurization", base | conversion | {"quantity": "100"}),
+            ("gbt_32151_15_2023", "desulfurization",
+             base | conversion | {"mass": "100", "flow_id": "验收情景脱硫批次"}),
+            ("gbt_32151_42_2024", "carbonate", reacted),
+            ("gbt_32151_43_2024", "carbonate", reacted),
+            ("gbt_32151_44_2024", "carbonate", reacted),
+        )
+        for standard, table, row in cases:
+            formal = FormalAccountingUseCase(EnterpriseCalculator(standard), InMemoryRecordRepository())
+            for year, timestamp, identifier in (
+                ("2025", phase_1, "ncsc-2025-historical-process-bf1969ab5b48acfd"),
+                ("2026", DATE, "ncsc-2026-process-carbonates-use-caco3"),
+            ):
+                with self.subTest(standard=standard, year=year):
+                    base_header = {"year": year, "scope_confirmed": True}
+                    value = EnterpriseInput.make(standard, "test.industry-carbonate", base_header, {table: [row]})
+                    result = formal.calculate(value, calculated_at=timestamp)
+                    self.assertTrue(result.successful, result.problems)
+                    self.assertEqual(result.result.total_amount, Decimal("11"))
+                    entries = json.loads(result.evidence.provenance_snapshot_json)["parameters"]
+                    adopted, = [entry for entry in entries if entry.get("verification_id")]
+                    self.assertEqual((adopted["verification_id"], adopted["role"]), (identifier, f"{table}.factor"))
+
+    def test_lead_smelting_dolomite_does_not_borrow_the_pure_carbonate_rate(self):
+        standard = "gbt_32151_43_2024"
+        rows = {"carbonate": [{
+            "mass": "100", "purity": "25", "carbonate_species": "CaMg(CO3)2",
+            "factor_factor_basis": "国家库：ncsc-2026-process-carbonates-use-dolomite",
+        }]}
+        header = {"year": "2026", "scope_confirmed": True}
+        records = InMemoryRecordRepository()
+        formal = FormalAccountingUseCase(EnterpriseCalculator(standard), records)
+        result = formal.calculate(EnterpriseInput.make(standard, "test.lead-dolomite", header, rows), calculated_at=DATE)
+        self.assertTrue(result.blocked)
+        self.assertEqual(records.list_all(), ())
+
     def test_first_edition_process_factor_uses_its_own_date_and_freezes_record(self):
         current_id = "ncsc-2026-process-carbonates-use-caco3"
         first_id = "ncsc-2025-historical-process-bf1969ab5b48acfd"

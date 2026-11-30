@@ -31,18 +31,24 @@ MANURE_N2O_TABLES = ("manure_n2o__annual_stock", "manure_n2o__short_cycle")
 MANURE_TABLES = (*MANURE_CH4_TABLES, *MANURE_N2O_TABLES)
 FOOD_CARBONATES = "carbonates__carbonates"
 GLASS_CARBONATES = ("CaCO3", "MgCO3", "FeCO3", "MnCO3", "Na2CO3")
+NINE_CARBONATES = ("CaCO3", "MgCO3", "Na2CO3", "BaCO3", "Li2CO3", "K2CO3", "SrCO3", "NaHCO3", "FeCO3")
 COMMON_CARBONATES = (
     "CaCO3", "MgCO3", "Na2CO3", "NaHCO3", "FeCO3", "MnCO3", "BaCO3", "Li2CO3", "K2CO3", "SrCO3", "CaMg(CO3)2",
 )
 CARBONATE_SPECIES = {
-    (FOOD, FOOD_CARBONATES): ("CaCO3", "MgCO3", "Na2CO3", "BaCO3", "Li2CO3", "K2CO3", "SrCO3", "NaHCO3", "FeCO3"),
+    (FOOD, FOOD_CARBONATES): NINE_CARBONATES,
+    ("gbt_32151_1_2015", "desulfurization"): NINE_CARBONATES,
     ("gbt_32151_7_2023", "carbonate_component"): GLASS_CARBONATES,
+    ("gbt_32151_15_2023", "desulfurization"): COMMON_CARBONATES,
     ("gbt_32151_17_2023", "carbonate_process_co2e"): COMMON_CARBONATES,
     ("gbt_32151_28_2024", "carbonate_decomposition"): COMMON_CARBONATES,
     ("gbt_32151_28_2024", "carbonation"): COMMON_CARBONATES,
     ("gbt_32151_33_2025", "carbonate"): COMMON_CARBONATES,
     ("gbt_32151_35_2025", "carbonate"): (*GLASS_CARBONATES, "CaMg(CO3)2"),
     ("gbt_32151_36_2024", "carbonate"): (*GLASS_CARBONATES, "CaMg(CO3)2"),
+    ("gbt_32151_42_2024", "carbonate"): ("CaCO3", "Na2CO3"),
+    ("gbt_32151_43_2024", "carbonate"): ("CaCO3", "Na2CO3"),
+    ("gbt_32151_44_2024", "carbonate"): ("CaCO3", "Na2CO3", "SrCO3", "NaHCO3"),
     ("gbt_32151_45_2024", "carbonate"): COMMON_CARBONATES,
     ("gbt_32151_46_2024", "carbonate"): COMMON_CARBONATES,
 }

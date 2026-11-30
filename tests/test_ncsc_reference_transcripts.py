@@ -106,3 +106,36 @@ class NationalReferenceTranscriptTests(TestCase):
                      if entry.verification_id.startswith("ncsc-2025-historical-process-") and bound]
         self.assertEqual(len(qualified), 23)
         self.assertTrue(all(entry.available_from == date(2025, 1, 10) and not entry.published_at for entry in qualified))
+
+    def test_industry_view_conflicts_are_scoped_and_cv_only_diff_stays_distinct(self):
+        references = national_factor_reference_view()
+        other_views = [entry for entry, _ in references if entry.source_version == "NCSC-2026-INDUSTRY-DETAIL"]
+        self.assertEqual(len(other_views), 19)
+        self.assertTrue(all(entry.reference_only for entry in other_views))
+        master = [entry for entry, _ in references if entry.excluded_binding_standard_ids]
+        self.assertEqual(sum(len(entry.excluded_binding_standard_ids) for entry in master), 18)
+        nitrate, = [entry for entry, _ in references
+                    if entry.verification_id == "ncsc-2026-process-nitric-acid-dual-pressure"]
+        self.assertEqual(nitrate.excluded_binding_standard_ids, ())
+        self.assertIn("按源视图显示 19.6%", nitrate.applicability)
+        alternate, = [entry for entry in other_views if "双加压法" in entry.source_location]
+        self.assertEqual((alternate.value_text, alternate.original_unit), (nitrate.value_text, nitrate.original_unit))
+        self.assertIn("行业表变异系数（%）为 --", alternate.applicability)
+
+        path = Path(__file__).resolve().parents[1] / "packages/standards/national_default_factors.json"
+        source = json.loads(path.read_text(encoding="utf-8"))
+        ids = {entry.verification_id for entry in master}
+        for row in source["entries"]:
+            if row["verification_id"] not in ids:
+                continue
+            binding = {
+                "verification_id": row["verification_id"], "standard_id": row["excluded_binding_standard_ids"][0],
+                "role": "test.factor", "subject_id": "测试物料", "region": None, "direction": None,
+                "valid_from": None, "valid_to": None, "unit": row["unit"], "value": row["value"],
+                "applicability_evidence": "验证特定行业不能自动采用。",
+            }
+            asset = {"asset_version": "test-conflict", "entries": [row], "bindings": [binding]}
+            with self.assertRaisesRegex(ValueError, "行业视图存在口径冲突"):
+                _parse_asset(json.dumps(asset))
+            binding["standard_id"] = "test.other-authorized-standard"
+            _parse_asset(json.dumps(asset))
