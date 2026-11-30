@@ -71,10 +71,14 @@ def smoke(artifact: str | Path, *, starts: int = 2, wait_seconds: float = 90.0) 
             if (accounting["standard_id"] != "gbt_32151_34_2024" or accounting["catalog_count"] != 53
                     or not accounting["word_has_if97"] or accounting["unit"] != "tCO2"
                     or accounting["unconfirmed_power_blocked"] is not True
+                    or accounting.get("national_catalog_checks") != {
+                        "bound_2023_electricity": True, "unbound_coal_reference": True,
+                    }
                     or accounting["national_factors_sha256"] != national_factors_sha256
                     or abs(Decimal(accounting["total"]) - expected) > tolerance):
                 raise RuntimeError(f"standalone accounting verification failed: {accounting!r}")
             print(f"standalone-accounting: PASS (Excel -> Project -> IF97 -> Record -> Word, {accounting['total']} tCO2)")
+            print("standalone-factor-directory: PASS (bundled electricity binding and browse-only coal entry)")
         if profile == "building-gypsum":
             gypsum_probe = Path(data_root) / "gypsum-accounting.json"
             subprocess.run([str(executable), "--probe-gypsum", str(gypsum_probe)],

@@ -12,7 +12,7 @@ from zipfile import ZipFile
 from openpyxl import load_workbook
 
 from apps.carbon_accounting_desktop.config import AppConfig
-from packages.application.catalog_queries import CatalogQueryService
+from packages.application.catalog_queries import CatalogQueryService, NATIONAL_REFERENCE_SOURCE_ID
 from packages.application.project_workspaces import ProjectWorkspaceService
 from packages.application.reporting import build_saved_record_report
 from packages.application.standard_profiles import CARBON_MATERIAL_IDENTITY, standard_registry_for_profile
@@ -28,6 +28,22 @@ def verify_accounting(profile: str = "full") -> dict:
     catalog = CatalogQueryService(
         SQLiteCatalogRepository(AppConfig().resolved_catalog_database()), standard_registry=registry,
     )
+    reference_rows = {
+        row.key: row for row in catalog.search_reference_library(source_id=NATIONAL_REFERENCE_SOURCE_ID)
+    }
+    nationwide_electricity = reference_rows.get("ncsc-2026-elec-2023-national-average")
+    reference_coal = reference_rows.get("NCSC-2026-OTHER-COAL-POWER-CO2")
+    national_catalog_checks = {
+        "bound_2023_electricity": (
+            nationwide_electricity is not None and nationwide_electricity.national_entry is not None
+            and nationwide_electricity.national_entry_bound and nationwide_electricity.value_text == "0.5306"
+            and nationwide_electricity.national_entry.factor_year == 2023
+        ),
+        "unbound_coal_reference": (
+            reference_coal is not None and reference_coal.national_entry is not None
+            and not reference_coal.national_entry_bound and reference_coal.value_text == "96.2"
+        ),
+    }
     with TemporaryDirectory(prefix="青舟核算验证-") as directory:
         root = Path(directory)
         records = SQLiteRecordRepository(root / "records.sqlite")
@@ -80,4 +96,5 @@ def verify_accounting(profile: str = "full") -> dict:
                 "total": str(record.calculation_result.total_amount),
                 "unit": record.calculation_result.total_unit, "word_has_if97": "IF97" in xml,
                 "unconfirmed_power_blocked": True,
+                "national_catalog_checks": national_catalog_checks,
                 "national_factors_sha256": sha256(national_asset).hexdigest()}
