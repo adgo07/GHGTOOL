@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from fractions import Fraction
 from functools import cache
@@ -14,7 +14,7 @@ import re
 from urllib.parse import urlsplit
 
 from packages.core.models import AccountingPeriod, Factor, ParameterType, ReviewStatus, ValueType
-from packages.core.parameter_resolution import ParameterResolutionContext, ParameterResolver, ReferenceBindingEvidence
+from packages.core.parameter_resolution import ParameterResolutionContext, ParameterResolver, ReferenceBindingEvidence, accounting_local_date
 from packages.core.rules import ParameterSelectionPolicy, RuleDefinition, RuleOrigin, RuleRelation
 from packages.core.units import UnitError, UnitService
 
@@ -28,6 +28,7 @@ CARBON_MATERIAL_PROCESS_DEFAULTS = {
 _TOKEN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}")
 _DECIMAL = re.compile(r"(?:\d+(?:\.\d*)?|\.\d+)(?:[Ee][+-]?\d+)?", re.ASCII)
 _PARAMETER_ID = "national.default.factor"
+_LATEST_PUBLISHED = "latest_published"
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,6 +43,12 @@ class VerifiedNationalFactorEntry:
     source_location: str
     factor_year: int | None
     applicability: str
+    edition_year: int | None = None
+    published_at: date | None = None
+    available_from: date | None = None
+    publication_source_url: str | None = None
+    database_release_source_url: str | None = None
+    checked_at: date | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,6 +68,14 @@ class NationalDefaultFactor:
     valid_to: date | None
     applicability: str
     applicability_evidence: str
+    edition_year: int | None = None
+    published_at: date | None = None
+    available_from: date | None = None
+    verified_as_of: date | None = None
+    publication_source_url: str | None = None
+    database_release_source_url: str | None = None
+    checked_at: date | None = None
+    selection_policy: str = "exact"
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,6 +119,13 @@ def _decimal(value):
     return Decimal(value)
 
 
+def _official_url(value, verification_id):
+    url = urlsplit(_text(value))
+    if url.scheme != "https" or not url.hostname or url.username or url.password:
+        raise ValueError(f"国家因子库条目缺少有效的官方来源链接：{verification_id}")
+    return value
+
+
 def _date(value):
     if value is None:
         return None
@@ -111,6 +133,12 @@ def _date(value):
     if parsed.isoformat() != value:
         raise ValueError("国家因子库日期必须是 YYYY-MM-DD。")
     return parsed
+
+
+def _year(value, field, verification_id):
+    if value is not None and (type(value) is not int or not 1 <= value <= 9999):
+        raise ValueError(f"国家因子库{field}无效：{verification_id}")
+    return value
 
 
 def _check_conversion(original_value, original_unit, value, unit):
@@ -151,13 +179,14 @@ def _parse_asset(content):
         factor_id = _token(row["factor_id"])
         if verification_id in entries or factor_id in factor_ids:
             raise ValueError(f"国家因子库核验标识或因子标识重复：{verification_id}")
-        source_url = _text(row["source_url"])
-        url = urlsplit(source_url)
-        if url.scheme != "https" or not url.hostname or url.username or url.password:
-            raise ValueError(f"国家因子库条目缺少有效的官方来源链接：{verification_id}")
-        factor_year = row["factor_year"]
-        if factor_year is not None and (type(factor_year) is not int or not 1 <= factor_year <= 9999):
-            raise ValueError(f"国家因子库基准年份无效：{verification_id}")
+        source_url = _official_url(row["source_url"], verification_id)
+        published_at = _date(row.get("published_at"))
+        available_from = _date(row.get("available_from"))
+        checked_at = _date(row.get("checked_at"))
+        if published_at is not None and available_from is not None and available_from < published_at:
+            raise ValueError(f"国家因子库条目的可用日期早于发布日期：{verification_id}")
+        if checked_at is not None and (available_from or published_at or date.min) > checked_at:
+            raise ValueError(f"国家因子库条目的核验日期早于公开日期：{verification_id}")
         entries[verification_id] = {
             "verification_id": verification_id,
             "factor_id": factor_id,
@@ -167,8 +196,20 @@ def _parse_asset(content):
             "source_version": _token(row["source_version"]),
             "source_url": source_url,
             "source_location": _text(row["source_location"]),
-            "factor_year": factor_year,
+            "factor_year": _year(row["factor_year"], "因子数据年份", verification_id),
             "applicability": _text(row["applicability"]),
+            "edition_year": _year(row.get("edition_year"), "版次年份", verification_id),
+            "published_at": published_at,
+            "available_from": available_from,
+            "publication_source_url": (
+                _official_url(row["publication_source_url"], verification_id)
+                if row.get("publication_source_url") is not None else None
+            ),
+            "database_release_source_url": (
+                _official_url(row["database_release_source_url"], verification_id)
+                if row.get("database_release_source_url") is not None else None
+            ),
+            "checked_at": checked_at,
         }
         factor_ids.add(factor_id)
 
@@ -185,11 +226,23 @@ def _parse_asset(content):
             raise ValueError(f"国家因子库条目的适用日期倒置：{entry['verification_id']}")
         value, unit = _decimal(row["value"]), _text(row["unit"])
         _check_conversion(entry["original_value"], entry["original_unit"], value, unit)
+        selection_policy = row.get("selection_policy", "exact")
+        if selection_policy not in {"exact", _LATEST_PUBLISHED}:
+            raise ValueError(f"国家因子库条目的选择规则无效：{entry['verification_id']}")
+        if selection_policy == _LATEST_PUBLISHED and not all(
+            entry[field] for field in (
+                "edition_year", "published_at", "publication_source_url", "available_from",
+                "database_release_source_url", "checked_at",
+            )
+        ):
+            raise ValueError(f"国家因子库最新发布规则缺少可追溯日期：{entry['verification_id']}")
         factor = NationalDefaultFactor(
             **entry, value=value, unit=unit, valid_from=valid_from, valid_to=valid_to,
-            applicability_evidence=_text(row["applicability_evidence"]),
+            applicability_evidence=_text(row["applicability_evidence"]), selection_policy=selection_policy,
         )
         scope = bindings.setdefault(key, [])
+        if scope and scope[0].selection_policy != selection_policy:
+            raise ValueError(f"同一国家因子库适用口径使用了不同的选择规则：{key}")
         if factor in scope:
             raise ValueError(f"国家因子库条目的适用绑定重复：{factor.verification_id}")
         scope.append(factor)
@@ -231,6 +284,34 @@ def national_default_regions(standard_id, role, subject_id, *, direction):
     ))
 
 
+def _applicable_national(key, period, as_of):
+    if not isinstance(period, AccountingPeriod):
+        raise TypeError("国家因子库查询须提供核算期间。")
+    if as_of is not None and (not isinstance(as_of, date) or isinstance(as_of, datetime)):
+        raise TypeError("国家因子库查询时点须为日期。")
+    as_of = accounting_local_date() if as_of is None else as_of
+    applicable = [
+        factor
+        for factor in _bindings().get(key, ())
+        if (factor.valid_from is None or factor.valid_from <= period.start)
+        and (factor.valid_to is None or period.end <= factor.valid_to)
+        and (factor.published_at or date.min) <= as_of
+    ]
+    latest_required = bool(applicable) and applicable[0].selection_policy == _LATEST_PUBLISHED
+    if latest_required:
+        latest = max(factor.published_at for factor in applicable)
+        applicable = [factor for factor in applicable if factor.published_at == latest]
+    available = [factor for factor in applicable if (factor.available_from or date.min) <= as_of]
+    return available, latest_required and not available, as_of
+
+
+def national_latest_unavailable(standard_id, role, subject_id, period, *, region=None, direction=None, as_of=None):
+    """Tell callers when an already published factor awaits an available library edition."""
+
+    _, waiting_for_edition, _ = _applicable_national((standard_id, role, subject_id, region, direction), period, as_of)
+    return waiting_for_edition
+
+
 def resolve_national_default(
     standard_id: str,
     role: str,
@@ -240,28 +321,32 @@ def resolve_national_default(
     region: str | None = None,
     direction: str | None = None,
     verification_id: str | None = None,
+    factor_id: str | None = None,
+    as_of: date | None = None,
 ) -> NationalDefaultFactor | None:
-    """Find an unambiguous verified entry covering the entire requested period."""
+    """Select by exact applicability and the verified publication history."""
 
-    if not isinstance(period, AccountingPeriod):
-        raise TypeError("国家因子库查询须提供核算期间。")
+    applicable, _, as_of = _applicable_national((standard_id, role, subject_id, region, direction), period, as_of)
+    if len(applicable) > 1 and applicable[0].selection_policy == _LATEST_PUBLISHED:
+        latest_edition = max(factor.edition_year for factor in applicable)
+        applicable = [factor for factor in applicable if factor.edition_year == latest_edition]
+        if len(applicable) != 1:
+            return None
     matches = [
-        factor
-        for factor in _bindings().get((standard_id, role, subject_id, region, direction), ())
+        factor for factor in applicable
         if (verification_id is None or verification_id == factor.verification_id)
-        and (factor.valid_from is None or factor.valid_from <= period.start)
-        and (factor.valid_to is None or period.end <= factor.valid_to)
+        and (factor_id is None or factor_id == factor.factor_id)
     ]
     if len(matches) != 1:
         return None
-    selected = matches[0]
+    selected = replace(matches[0], verified_as_of=as_of)
     resolver_subject = (
         subject_id if _TOKEN.fullmatch(subject_id)
         else "national.subject." + sha256(subject_id.encode("utf-8")).hexdigest()
     )
     context = ParameterResolutionContext(
         parameter_id=_PARAMETER_ID, standard_id=standard_id, accounting_period=period,
-        subject_id=resolver_subject, region=region, emission_source_type=direction,
+        subject_id=resolver_subject, region=region, emission_source_type=direction, as_of=as_of,
     )
     resolution, binding = resolve_bound_national_factor(selected, context)
     return selected if binding is not None and not resolution.blocked else None
@@ -294,11 +379,21 @@ def resolve_bound_national_factor(selected, context):
     resolution = resolver.resolve(context)
     actual_binding = resolver.reference_binding_for(resolution).binding
     if actual_binding is not None:
+        dates = [
+            f"{label} {value}" for label, value in (
+                ("库版次年", selected.edition_year), ("数据年", selected.factor_year),
+                ("因子来源发布日期", selected.published_at), ("库可用基准日", selected.available_from),
+                ("逐项实查日期", selected.checked_at), ("本次选择日期", selected.verified_as_of),
+            ) if value is not None
+        ]
+        date_evidence = "；".join(dates) + "。" if dates else ""
         resolution = replace(
             resolution, selection_reason=(
                 f"采用国家温室气体排放因子库（{selected.verification_id}，版本 {selected.source_version}）；"
                 f"{selected.source_url}；{selected.source_location}；"
-                f"原始值 {selected.original_value} {selected.original_unit}。"
+                f"原始值 {selected.original_value} {selected.original_unit}。{date_evidence}"
+                + (f"发布出处 {selected.publication_source_url}。" if selected.publication_source_url else "")
+                + (f"库版发布日期出处 {selected.database_release_source_url}。" if selected.database_release_source_url else "")
             ),
         )
     return resolution, actual_binding

@@ -64,6 +64,7 @@ from packages.core.parameter_resolution import (
     ElectricityResolutionRoute,
     ParameterResolutionContext,
     ParameterResolver,
+    accounting_local_date,
 )
 from packages.core.repositories import ParameterRepository
 from packages.core.xml_text import unsupported_xml_character
@@ -2812,7 +2813,7 @@ class CarbonMaterialCalculator:
                     factor.parameter_id
                     if factor is not None and factor.parameter_id in OFFICIAL_ELECTRICITY_PARAMETER_IDS
                     else PROVINCIAL_ELECTRICITY_PARAMETER_ID
-                    if line.region is not None
+                    if line.region not in (None, "全国")
                     else NATIONAL_ELECTRICITY_PARAMETER_ID
                 )
                 parameter_context = ParameterResolutionContext(
@@ -2825,6 +2826,7 @@ class CarbonMaterialCalculator:
                     electricity_acquisition_mode=ElectricityAcquisitionMode.PURCHASED,
                     electricity_attribute=ElectricityAttribute.ORDINARY,
                     extra_context=(("energy_direction", "exported"),),
+                    as_of=accounting_local_date(snapshot_at),
                 )
                 if factor is not None and factor.factor_id is None:
                     # An absent ID is not permission to reinterpret a claimed

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from enum import Enum
 
@@ -292,6 +292,14 @@ def _legacy_electricity_dimensions(electricity_type: str | None, accounting_mode
         mode = mode_aliases[accounting_mode]
     return mode, attribute
 
+def accounting_local_date(timestamp: datetime | None = None) -> date:
+    """Get the domestic accounting date for a calculation or current query."""
+    business_zone = timezone(timedelta(hours=8))
+    if timestamp is None:
+        return datetime.now(business_zone).date()
+    return (timestamp.astimezone(business_zone) if timestamp.tzinfo is not None else timestamp).date()
+
+
 @dataclass(frozen=True, slots=True)
 class ParameterResolutionContext:
     """All context fields that may affect a recommended value."""
@@ -319,6 +327,7 @@ class ParameterResolutionContext:
     confirmation_reason: str | None = None
     user_provided_value: UserProvidedParameterValue | None = None
     extra_context: tuple[tuple[str, str], ...] = ()
+    as_of: date | None = None
 
     def __post_init__(self) -> None:
         _require_id(self.parameter_id, "parameter_id")
@@ -1203,7 +1212,7 @@ class ParameterResolver:
                 route=ElectricityResolutionRoute.DELEGATE_DIRECT_FUEL_PATH,
                 problems=(problem,),
             )
-        parameter_context = detail.to_parameter_context()
+        parameter_context = replace(detail.to_parameter_context(), as_of=accounting_local_date(snapshot_at))
         if (
             detail.acquisition_mode is ElectricityAcquisitionMode.PURCHASED
             and detail.attribute is ElectricityAttribute.ORDINARY

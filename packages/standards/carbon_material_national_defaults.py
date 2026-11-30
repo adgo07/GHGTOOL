@@ -4,10 +4,13 @@ from dataclasses import replace
 
 from packages.core.errors import IssueLevel, ValidationProblem
 from packages.core.models import ElectricityAttribute, ParameterType
-from packages.core.parameter_resolution import OFFICIAL_ELECTRICITY_PARAMETER_IDS, ParameterResolver, ReferenceBindingResolution
+from packages.core.parameter_resolution import (
+    OFFICIAL_ELECTRICITY_PARAMETER_IDS, PROVINCIAL_ELECTRICITY_PARAMETER_ID, REGIONAL_ELECTRICITY_PARAMETER_ID,
+    ParameterResolver, ReferenceBindingResolution,
+)
 from .national_default_factors import (
     CARBON_MATERIAL_PROCESS_DEFAULTS as PROCESS_DEFAULTS,
-    resolve_bound_national_factor, resolve_national_default,
+    national_latest_unavailable, resolve_bound_national_factor, resolve_national_default,
 )
 
 
@@ -49,10 +52,9 @@ def _national_resolution(context, key):
             or context.subject_id not in {None, subject}):
         return None, None
     selected = resolve_national_default(STANDARD_ID, role, subject, context.accounting_period,
-                                        region=region, direction=direction)
+                                        region=region, direction=direction, factor_id=context.confirmed_factor_id,
+                                        as_of=context.as_of)
     if selected is None or selected.unit != unit:
-        return None, None
-    if context.confirmed_factor_id not in {None, selected.factor_id}:
         return None, None
     bound_context = replace(context, subject_id=subject, region=region)
     resolution, binding = resolve_bound_national_factor(selected, bound_context)
@@ -61,8 +63,15 @@ def _national_resolution(context, key):
 
 def _resolve_context(context, key):
     resolution, binding = _national_resolution(context, key)
-    if resolution is not None or not context.confirmed_factor_id or context.parameter_id not in OFFICIAL_ELECTRICITY_PARAMETER_IDS:
+    if resolution is not None or context.parameter_id not in OFFICIAL_ELECTRICITY_PARAMETER_IDS:
         return resolution, binding
+    if context.confirmed_factor_id is None:
+        if context.parameter_id == PROVINCIAL_ELECTRICITY_PARAMETER_ID and context.region not in (None, "全国"):
+            candidate = replace(context, parameter_id=REGIONAL_ELECTRICITY_PARAMETER_ID)
+            resolution, binding = _national_resolution(candidate, _binding_key(candidate))
+            if resolution is not None:
+                return resolution, binding
+        return None, None
     if dict(context.extra_context).get("energy_direction") == "exported":
         return None, None
     for parameter_id in OFFICIAL_ELECTRICITY_PARAMETER_IDS:
@@ -71,7 +80,7 @@ def _resolve_context(context, key):
         candidate = replace(context, parameter_id=parameter_id)
         resolution, binding = _national_resolution(candidate, _binding_key(candidate))
         if resolution is not None:
-            return replace(resolution, context=context), binding
+            return resolution, binding
     return None, None
 
 
@@ -86,10 +95,18 @@ class CarbonMaterialParameterResolver(ParameterResolver):
         if resolution is not None:
             return resolution
         previous = super().resolve(context)
+        role, subject, _, region, direction = key
+        waiting_for_edition = context.accounting_period is not None and national_latest_unavailable(
+            STANDARD_ID, role, subject, context.accounting_period, region=region, direction=direction, as_of=context.as_of,
+        )
+        message = (
+            "截至本次核算日，最新官方因子已公告，国家因子库尚无收录该因子的可用版次。"
+            if waiting_for_edition else
+            "本期该活动没有适用的已核验国家因子库缺省值，或原采用值已失效。"
+        )
         problem = ValidationProblem(
             "CAR-VAL-NATIONAL-DEFAULT-UNAVAILABLE", IssueLevel.ERROR,
-            "本期该活动没有适用的已核验国家因子库缺省值，或原采用值已失效。请核对期间、地区及来源，"
-            "或按当前方法补填允许的实测数据。",
+            message + "请核对期间、地区及来源，或按当前方法补填允许的实测数据。",
             context.parameter_id,
         )
         return replace(previous, recommended=None, alternatives=(), selection_method=None,
