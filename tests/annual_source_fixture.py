@@ -9,7 +9,8 @@ from packages.standards.industry_electricity_scope import (
     RESIDUAL_POWER, RESIDUAL_SUBJECT, SCOPE_COLUMN, scope_form_fields,
 )
 from packages.standards.industry_factor_policy import (
-    ELECTRIC_UNITS, _applies, _direction, _is_heat_table, _is_prescribed_zero, _modes, factor_columns,
+    ELECTRIC_UNITS, GRID, GRID_LOSS_SUBJECT, _applies, _direction, _is_heat_table, _is_prescribed_zero,
+    _modes, factor_columns,
 )
 from packages.standards.national_default_factors import _load_asset
 
@@ -51,7 +52,13 @@ def reviewed_test_input(sid, original, spec):
                     continue
                 verification_id = f"test.annual.{table}.{index}.{field}"
                 region = direction = None
-                if unit in ELECTRIC_UNITS:
+                if sid == GRID and (table, field) == ("header", "electricity_factor"):
+                    if row.get("province") != "宁夏":
+                        raise ValueError("合成电网线损夹具只适用于宁夏所在的西北区域。")
+                    subject, region, unit = GRID_LOSS_SUBJECT, "西北", "tCO₂/MWh"
+                    row["factor_region"] = region
+                    row[basis] = f"国家库：{verification_id}"
+                elif unit in ELECTRIC_UNITS:
                     subject = "electricity"
                     if scope_form_fields(sid, table):
                         use_residual = sid in RESIDUAL_ONLY or (market_rows and table == purchased_power)

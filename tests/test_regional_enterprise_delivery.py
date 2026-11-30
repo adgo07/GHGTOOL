@@ -22,8 +22,9 @@ from packages.application.standard_registry import StandardRuntime
 from packages.infrastructure.reporting.word_renderer import render_report_docx
 from packages.persistence import SQLiteRecordRepository
 from packages.persistence.projects_repository import SQLiteProjectWorkspaceRepository
-from packages.standards.industry_factor_policy import annual_factor_form
+from packages.standards.industry_factor_policy import GRID, annual_factor_form
 from packages.ui.enterprise_page import EnterpriseAccountingPage
+from scripts.standalone_industry_probe import _positive_fixture
 from tests.annual_source_fixture import reviewed_test_input
 from tests.exb01_fixture_helper import rewrite_worksheet_dimension
 
@@ -156,7 +157,16 @@ class RegionalDeliveryTests(unittest.TestCase):
 def _annual_case(sid):
     def verify(self):
         with tempfile.TemporaryDirectory() as directory:
-            self.check_enterprise(sid, fixtures()[sid], Path(directory))
+            case = fixtures()[sid]
+            if sid == GRID:
+                reviews = json.loads((CASES / "standalone_factor_acceptance.json").read_text(encoding="utf-8"))
+                declaration = reviews[sid]["positive"]
+                case = _positive_fixture(case, declaration)
+                case["expected"] = declaration["expected"]
+                spec = industry_module(sid).FORM_SPEC
+                self._check_enterprise(sid, case, Path(directory), spec, None, ())
+            else:
+                self.check_enterprise(sid, case, Path(directory))
     return verify
 
 

@@ -24,7 +24,8 @@ class IndustryExampleFilesTests(unittest.TestCase):
             summary = (destination / "示例清单.md").read_text(encoding="utf-8")
             self.assertEqual(summary.count(".xlsx>"), 51)
             self.assertIn("28.64745", summary)
-            self.assertIn("待补适用因子 · 企业信息的所在区域年平均供电排放因子", summary)
+            self.assertIn("119.0280 tCO₂e", summary)
+            self.assertIn("2022 年西北电网区域平均供电因子 0.5857 kgCO₂/kWh", summary)
             grid = "gbt_32151_2_2015"
             header, tables = read_enterprise_template(
                 destination / "02 电网企业.xlsx", grid, industry_module(grid).FORM_SPEC,
@@ -32,6 +33,8 @@ class IndustryExampleFilesTests(unittest.TestCase):
             self.assertIn("合成演示", header["enterprise_name"])
             self.assertEqual(header["electricity_factor"], "")
             self.assertEqual(header["factor_source"], "")
+            self.assertEqual(header["electricity_factor_factor_basis"], "国家库")
+            self.assertEqual(header["factor_region"], "西北")
             self.assertTrue(tables["repairs"])
             with self.assertRaises(FileExistsError):
                 build_examples(destination)

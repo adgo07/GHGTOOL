@@ -24,9 +24,10 @@
     "missing_source": "企业信息的所在区域年平均供电排放因子",
     "positive": {
       "omit": [],
-      "header": {"year": "2022", "electricity_factor": "", "factor_source": "国家库", "factor_region": "西北"},
+      "header": {"year": "2022", "electricity_factor": "", "factor_source": "", "electricity_factor_factor_basis": "国家库", "factor_region": "西北"},
       "expected": "119.0280",
-      "factor_id": "ncsc-2025-elec-2022-region-northwest"
+      "factor_id": "ncsc-2025-elec-2022-region-northwest",
+      "calculation_note": "合成活动量；国家库首版 2022 年西北电网区域平均供电因子 0.5857 kgCO₂/kWh，适用于宁夏同年度输配电线损。"
     }
   },
   "gbt_32151_30_2024": {"sources": [["ship_fuel", 1, "factor", "实测"], ["ship_fuel", 2, "factor", "实测"]]},

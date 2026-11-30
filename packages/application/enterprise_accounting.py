@@ -10,7 +10,7 @@ from uuid import uuid4
 import re
 
 from packages.standards.industry_formula import NUMERIC_CONTRACT_VERSION, NUMERIC_PROFILE_ID
-from packages.standards.industry_factor_policy import annual_factor_form, resolve_annual_factor_inputs
+from packages.standards.industry_factor_policy import GRID, annual_factor_form, resolve_annual_factor_inputs
 from packages.core.errors import IssueLevel, ValidationProblem
 from packages.core.models import (AccountingInput, AccountingPeriod, AccountingRecord, CalculationLine,
     CalculationResult, ParameterSelectionMethod, ParameterSnapshot, PeriodType)
@@ -214,7 +214,11 @@ class EnterpriseCalculator:
         )
         formal=CalculationResult(f"result.{uuid4().hex}",self.standard_id,version,lines,result["total_tco2e"],result.get("total_unit","tCO₂e"),now,warnings)
         snapshots=[]
-        parameters = (*result["parameter_snapshots"], *reviewed_factors)
+        formula_parameters = result["parameter_snapshots"]
+        if self.standard_id == GRID:
+            # The source review already supplies the selected factor and its physical quantity.
+            formula_parameters = [item for item in formula_parameters if item["key"] != "electricity_factor"]
+        parameters = (*formula_parameters, *reviewed_factors)
         for i,item in enumerate(parameters,1):
             declared=item.get("selection_method")
             method=ParameterSelectionMethod(declared) if declared in {m.value for m in ParameterSelectionMethod} else (
