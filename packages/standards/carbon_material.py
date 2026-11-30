@@ -300,6 +300,9 @@ class MeasuredFactorEvidence:
         object.__setattr__(self, "source_ids", source_ids)
 
 
+PURCHASED_GREEN_REPORT_FIELDS = frozenset({"purchased_green_usage", "purchased_green_mwh"})
+
+
 @dataclass(frozen=True, slots=True)
 class CarbonReportingData:
     """Optional report-oriented information fixed in each new record snapshot."""
@@ -316,16 +319,28 @@ class CarbonReportingData:
     other_report_information: str | None = None
     activity_evidence: tuple[ActivityDataEvidence, ...] = ()
     measured_factor_evidence: tuple[MeasuredFactorEvidence, ...] = ()
+    purchased_green_usage: str | None = None
+    purchased_green_mwh: Decimal | str | None = None
 
     def __post_init__(self) -> None:
         for name in (
             "organization_nature", "industry", "social_credit_code", "legal_representative",
             "preparer_name", "preparer_contact", "boundary_description", "products_and_process",
-            "emission_source_identification", "other_report_information",
+            "emission_source_identification", "other_report_information", "purchased_green_usage",
         ):
             value = getattr(self, name)
             if value is not None and not isinstance(value, str):
                 raise DomainValidationError(f"{name} must be text")
+        if self.purchased_green_usage is not None:
+            object.__setattr__(self, "purchased_green_usage", self.purchased_green_usage.strip() or None)
+        if self.purchased_green_mwh is not None:
+            try:
+                quantity = DecimalPolicy().parse(self.purchased_green_mwh)
+            except ValueError as exc:
+                raise DomainValidationError("外购绿电使用量应填写非负十进制数值（MWh）。") from exc
+            if quantity < 0:
+                raise DomainValidationError("外购绿电使用量应填写非负十进制数值（MWh）。")
+            object.__setattr__(self, "purchased_green_mwh", quantity)
         activity = tuple(self.activity_evidence)
         factors = tuple(self.measured_factor_evidence)
         if any(not isinstance(item, ActivityDataEvidence) for item in activity):
@@ -1050,7 +1065,9 @@ _INPUT_TEXT_LABELS = {
     "factor_source_note": "因子来源说明", "organization_nature": "企业性质", "industry": "所属行业",
     "social_credit_code": "统一社会信用代码", "legal_representative": "法定代表人", "preparer_name": "编制人",
     "preparer_contact": "联系电话", "boundary_description": "核算边界", "products_and_process": "主要产品及工艺",
+
     "emission_source_identification": "排放源识别说明", "other_report_information": "其他报告说明",
+    "purchased_green_usage": "外购绿电使用情况", "purchased_green_mwh": "外购绿电使用量",
     "activity_evidence": "活动数据证据", "measured_factor_evidence": "实测因子证据",
     "applies_to": "适用业务", "note": "说明", "reason": "依据", "monitoring_location": "监测位置",
     "monitoring_method": "监测方法", "instrument": "仪器", "accuracy": "准确度", "recording_frequency": "记录频次",
@@ -1081,7 +1098,12 @@ def _snapshot_value(value: object) -> object:
     if isinstance(value, (Decimal, date, datetime)):
         return str(value) if isinstance(value, Decimal) else value.isoformat()
     if is_dataclass(value) and not isinstance(value, type):
-        return {item.name: _snapshot_value(getattr(value, item.name)) for item in dataclass_fields(value)}
+        return {
+            item.name: _snapshot_value(getattr(value, item.name))
+            for item in dataclass_fields(value)
+            if not (isinstance(value, CarbonReportingData) and item.name in PURCHASED_GREEN_REPORT_FIELDS
+                    and getattr(value, item.name) is None)
+        }
     if isinstance(value, dict):
         return {str(key): _snapshot_value(item) for key, item in value.items()}
     if isinstance(value, (tuple, list)):
@@ -2664,6 +2686,7 @@ class CarbonMaterialCalculator:
         )
         power_status = self._source_check(input_value, SOURCE_PURCHASED_ELECTRICITY, power_payload, problems)
         purchased_power_total = Decimal("0")
+        eligible_green_quantities = []
         if power_status is EmissionSourceStatus.INVOLVED:
             if self.parameter_resolver is None:
                 problems.append(_problem("CAR-VAL-PARAMETER-RESOLVER-MISSING", IssueLevel.ERROR, "购入电力需要接入 G05 参数解析服务。", SOURCE_PURCHASED_ELECTRICITY))
@@ -2691,10 +2714,23 @@ class CarbonMaterialCalculator:
                     quantity = self._quantity(InputValue(detail.electricity_amount, detail.electricity_unit), "MWh", detail.detail_id, problems)
                     if quantity is None:
                         continue
+                    if (detail.acquisition_mode is ElectricityAcquisitionMode.PURCHASED
+                            and detail.attribute is ElectricityAttribute.NONFOSSIL
+                            and detail.accounting_period == input_value.period
+                            and detail.enterprise_id == input_value.enterprise_id):
+                        eligible_green_quantities.append(quantity)
                     amount = purchased_electricity_emission(quantity, resolution.result.recommended.factor.value)
                     purchased_power_total += amount
                     lines.append(CalculationLine(f"CAR-FLD-PWR-PURCHASED-RESULT.{detail.detail_id}", SOURCE_PURCHASED_ELECTRICITY, CO2_ID, amount, "tCO2"))
                     traces.append(CalculationTrace(detail.detail_id, "CAR-FML-PURCHASED-ELECTRICITY-001", SOURCE_PURCHASED_ELECTRICITY, (("QGe", quantity, "MWh"), ("EF2", resolution.result.recommended.factor.value, resolution.result.recommended.factor.unit)), "EGe = QGe × EF2", amount, instance_id=detail.detail_id))
+
+        green_usage = input_value.reporting_data.purchased_green_mwh
+        if green_usage is not None and green_usage > sum(eligible_green_quantities, Decimal(0)):
+            problems.append(_problem(
+                "CAR-VAL-REPORT-GREEN-POWER", IssueLevel.ERROR,
+                "外购绿电使用量超过本期对应的外购非化石电量，请核对购电明细及报告用量。",
+                "purchased_green_mwh",
+            ))
 
         exported_power_status = self._source_check(input_value, SOURCE_EXPORTED_ELECTRICITY, bool(input_value.exported_electricity), problems)
         exported_power_total = Decimal("0")

@@ -65,6 +65,7 @@ class AnnualRows:
         self.parameters = []
         self.warnings = []
         self.separate_items = {}
+        self.separate_information = []
         self.secondary_results = []
         self.line_allocations = {}
         self.row_labels = {}
@@ -159,7 +160,7 @@ class AnnualRows:
             self.warnings.append("已确认本期核算边界，所列企业排放活动均未发生。")
         elif any(not item["source"] for item in self.parameters):
             self.warnings.append("部分参数未填写来源说明，本次按采用值核算。")
-        return {
+        result = {
             "standard_id": self.definition.standard_id, "standard_version": self.definition.version,
             "algorithm_version": self.definition.algorithm_version, "year": self.year,
             "input_snapshot": _snapshot(self.payload), "parameter_snapshots": self.parameters,
@@ -167,20 +168,29 @@ class AnnualRows:
             "total_tco2e": str(total), "total_unit": self.definition.unit, "warnings": self.warnings,
             "secondary_results": self.secondary_results, "separate_items": self.separate_items,
         }
+        if self.separate_information:
+            result["separate_information"] = self.separate_information
+        return result
 
 
 class IndustryEnterprise:
-    def __init__(self, standard_id, title, unit, rules, tables, *, headers=(), special=None):
+    def __init__(self, standard_id, title, unit, rules, tables, *, headers=(), special=None, disclosures=()):
         self.standard_id = standard_id
         self.version = standard_id.rsplit("_", 1)[1]
         self.algorithm_version = standard_id.upper().replace("_", "-") + "-ENTERPRISE-1"
         self.unit = unit
         self.rules = rules
-        self.tables = tables
+        self.disclosures = disclosures
+        self.tables = tables | {
+            item.key: Table(f"{item.label}（单独报告）", item.fields)
+            for item in self.disclosures
+        }
         self.headers = OTHER_HEADER + headers
         self.special = special
         self.FORM_SPEC = {"title": title, "headers": self.headers, "tables": {
-            key: (table.title, META_COLUMNS + table.fields + NOTE_COLUMN) for key, table in tables.items()}}
+            key: (table.title, META_COLUMNS + table.fields + NOTE_COLUMN) for key, table in self.tables.items()}}
+        if self.disclosures:
+            self.FORM_SPEC["legacy_omitted_tables"] = tuple(item.key for item in self.disclosures)
 
     def prepare_enterprise(self, header, tables):
         _check_fields(header, {"year", "scope_confirmed", "enterprise_name", *(c[0] for c in self.headers)}, "表头")
@@ -208,8 +218,14 @@ class IndustryEnterprise:
         _text(payload.get("enterprise_name"), "企业名称")
         year = _whole_number(payload.get("year"), "核算年度", 1, 9999)
         tables = payload.get("tables")
-        if not isinstance(tables, Mapping) or set(tables) != set(self.tables):
+        if not isinstance(tables, Mapping):
             raise ValueError("输入应明确列出各类活动；没有发生的活动使用空列表。")
+        missing = self.tables.keys() - tables.keys()
+        optional = set(self.FORM_SPEC.get("legacy_omitted_tables", ()))
+        if tables.keys() - self.tables.keys() or missing - optional:
+            raise ValueError("输入应明确列出各类活动；没有发生的活动使用空列表。")
+        if missing:
+            payload = {**payload, "tables": dict(tables) | {key: [] for key in missing}}
         context = AnnualRows(self, payload, year)
         context.validate_rows()
         if _text(payload.get("other_activity_note"), "兼营及其他行业活动"):
@@ -219,6 +235,8 @@ class IndustryEnterprise:
                 context.run_direct()
                 if self.special is not None:
                     self.special(context)
+                for item in self.disclosures:
+                    item.freeze(context)
                 return context.result()
             except DecimalException as exc:
                 raise ValueError("输入超过十进制核算范围，请核对单位和数量级。") from exc

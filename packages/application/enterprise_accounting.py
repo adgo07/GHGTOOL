@@ -238,10 +238,13 @@ def enterprise_report(record, raw, trace, provenance, reporting, qualification, 
         title = INDUSTRIES[std][0]
     supplementary = supplementary_defaults(record, reporting, record.created_at.date().isoformat())
     supplementary.update(supplementary_info or {})
+    disclosures = trace.get("separate_information", ())
     info = (
         ("企业", str(supplementary["enterprise_name"] or "—")),
         ("标准", f"GB/T 32151.{std.split('_')[2]}—{record.standard_version}"),
         *((label, str(supplementary[key])) for key, label in SUPPLEMENTARY_FIELDS[1:] if supplementary[key]),
+        *((row["label"], row["value"]) for row in disclosures if row.get("kind") == "disclosure_outsourcing_note"
+          and std == "gbt_32151_9_2023"),
     )
 
     def table(key,title,columns,entries):
@@ -254,7 +257,9 @@ def enterprise_report(record, raw, trace, provenance, reporting, qualification, 
     secondary=[(row["label"],display_amount(row["amount"]),row["unit"]) for row in trace.get("secondary_results",())]
     if secondary:
         summary.append(table("production","生产或工序口径（单列）",("对象","数值","单位"),secondary))
-    separate=[(row.get("label",""),row.get("value",""),row.get("unit","")) for row in trace.get("separate_information",())]
+    separate=[(row.get("label",""),row.get("value",""),row.get("unit","")) for row in disclosures]
+    disclosure_evidence = ["；".join(str(row[key]) for key in ("method", "source", "clause") if row.get(key))
+                           for row in disclosures]
     captions={"purchased_green_mwh":("外购绿电","MWh"),"alternative_fuel_note":("替代燃料",""),
               "waste_note":("废弃物处置",""),"other_ccus_note":("其他碳捕集利用与封存","")}
     for key,value in trace.get("separate_items",{}).items():
@@ -293,7 +298,12 @@ def enterprise_report(record, raw, trace, provenance, reporting, qualification, 
             if label is not None:
                 separate.append((label,item["physical_amount"],item["unit"]))
     if separate:
-        summary.append(table("separate","单独报告事项",("事项","数值或说明","单位"),separate))
+        if any(disclosure_evidence):
+            sources = disclosure_evidence + [""] * (len(separate) - len(disclosure_evidence))
+            summary.append(table("separate","单独报告事项",("事项","数值或说明","单位","方法、来源或条款"),
+                                 ((*entry, evidence) for entry, evidence in zip(separate, sources))))
+        else:
+            summary.append(table("separate","单独报告事项",("事项","数值或说明","单位"),separate))
     params = []
     activity_sources = {line["activity_id"]:line.get("source") for line in trace.get("lines",()) if "activity_id" in line}
     for item in provenance["parameters"]:

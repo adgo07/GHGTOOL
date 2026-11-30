@@ -8,7 +8,7 @@ from pathlib import Path
 from openpyxl import load_workbook
 from packages.application.enterprise_accounting import EnterpriseCalculator, EnterpriseInput
 from packages.application.enterprise_workbook import read_enterprise_template, template_tables, write_enterprise_template
-from packages.standards.remaining_enterprise import COATINGS, COPPER, ENTERPRISES, LANDFILL
+from packages.standards.remaining_enterprise import COATINGS, ENTERPRISES, LANDFILL
 from tests.test_remaining_annual_boundaries import ZERO_LANDFILL
 
 
@@ -26,11 +26,14 @@ def annual(model, tables):
 class RemainingEnterpriseThermalTests(unittest.TestCase):
     def test_each_mapped_heat_terminal_uses_actual_standard_direction(self):
         expected_parts = set(range(29, 34)) | set(range(35, 41)) | set(range(42, 52)) | {12, 14, 17, 18, 19, 20, 24, 28, 54}
+        version_three_parts = {31, 32, 42, 43, 44, 49, 51, 54}
         self.assertEqual({int(k.split("_")[2]) for k, v in ENTERPRISES.items() if v.heat_terminals}, expected_parts)
         checked = 0
         for sid, model in ENTERPRISES.items():
-            version = "-3" if sid in (COATINGS, COPPER, LANDFILL) else "-2" if model.heat_terminals else "-1"
-            self.assertTrue(model.algorithm_version.endswith(version))
+            _, _, part, edition = sid.split("_")
+            part = int(part)
+            version = 3 if part in version_three_parts else 2 if part in expected_parts else 1
+            self.assertEqual(model.algorithm_version, f"GBT-32151-{part}-{edition}-ENTERPRISE-{version}", sid)
             if model.heat_terminals:
                 self.assertEqual(model.FORM_SPEC["field_choices"]["heat_method"],
                                  ("热水", "已知蒸汽焓", "干饱和蒸汽", "过热蒸汽"))

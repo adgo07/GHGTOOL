@@ -1,6 +1,8 @@
 """七项既有行业中除发电外的企业边界接入。发电用独立的燃煤月度输入。"""
 from decimal import Decimal
+from unicodedata import normalize
 
+from .industry_reported_items_full import DISCLOSURES_BY_STANDARD
 from .industry_enterprise_rows import (
     IndustryEnterprise, Table, activity, columns, common_tables, LINE_COLUMN, LOT_COLUMNS,
 )
@@ -47,6 +49,11 @@ _PRODUCTION_HEADERS = (
 _PRODUCTION_LINE = (("production_line", "生产线名称", ""),)
 
 
+def _require_enterprise_activities(ctx, scope):
+    if not ctx.lines and any(Decimal(row["amount"]) != 0 for row in ctx.secondary_results):
+        raise ValueError(f"已填报非零{scope}排放，请核对并补充企业边界活动明细。")
+
+
 def _production_scope(ctx):
     if "purchased_green_mwh" in ctx.payload:
         purchased = sum((_number(r.get("quantity"), "购入电量") for r in ctx.tables["bought_power"]), Decimal(0))
@@ -80,6 +87,7 @@ def _production_scope(ctx):
                                      "electricity_tco2": str(net * ef)})
     if set(ctx.line_allocations) - seen:
         raise ValueError("分配了燃料或过程活动的生产线缺少对应的电力记录。")
+    _require_enterprise_activities(ctx, "生产线")
 
 
 def _production_power(rules):
@@ -94,8 +102,11 @@ def _glass():
     for key in ("carbon_powder", "carbonate_component"):
         tables[key] = activity(rules[key], "过程排放", extra=LINE_COLUMN)
     tables["production_power"] = _production_power(rules)
-    return IndustryEnterprise(sid, "平板玻璃生产企业及生产线年度核算", "tCO₂", rules, tables,
-                              headers=_PRODUCTION_HEADERS, special=_production_scope)
+    implementation = IndustryEnterprise(sid, "平板玻璃生产企业及生产线年度核算", "tCO₂", rules, tables,
+                              headers=_PRODUCTION_HEADERS, special=_production_scope,
+                              disclosures=DISCLOSURES_BY_STANDARD[sid])
+    implementation.algorithm_version = "GBT-32151-7-2023-ENTERPRISE-2"
+    return implementation
 
 
 def _clinker_activities(ctx):
@@ -126,6 +137,46 @@ def _clinker_activities(ctx):
         if note:
             ctx.separate_items[name] = note
     _production_scope(ctx)
+    _cement_alternative_fuels(ctx)
+
+
+_CEMENT_ALTERNATIVE_FUEL_RULES = ("alternative_fuel_heat", "alternative_fuel_mass")
+
+
+def _cement_alternative_fuels(ctx):
+    details = []
+    scopes_by_material = {}
+    for key in _CEMENT_ALTERNATIVE_FUEL_RULES:
+        rule = ctx.definition.rules[key]
+        for row in ctx.tables[key]:
+            name = _text(row.get("material_name"), "替代燃料或废弃物名称", required=True)
+            scope = _text(row.get("production_line"), "所属熟料生产线")
+            material_scopes = scopes_by_material.setdefault(normalize("NFKC", name).casefold(), set())
+            scope_key = normalize("NFKC", scope).casefold()
+            if scope_key in material_scopes or "" in material_scopes or (not scope_key and material_scopes):
+                raise ValueError(f"“{name}”重复填报：同一口径只能选择一种方法，企业合计与逐线用量请选择其一。")
+            material_scopes.add(scope_key)
+            amount = ctx.run(row, rule)
+            details.append({
+                "label": f"{scope} · {name}" if scope else name,
+                "value": str(amount), "unit": rule.unit, "clause": rule.clause,
+                "source": row.get("source_note", ""), "rule_id": rule.key,
+            })
+    if details:
+        total = sum((Decimal(row["value"]) for row in details), Decimal(0))
+        ctx.separate_information.extend([
+            {"label": "替代燃料和协同处置废弃物燃烧排放合计", "value": str(total),
+             "unit": "tCO₂", "clause": "附录 E"},
+            *details,
+        ])
+
+
+class _CementEnterprise(IndustryEnterprise):
+    def calculate_enterprise(self, payload):
+        result = super().calculate_enterprise(payload)
+        rules = {row.get("rule_id") for row in result.get("separate_information", ())}
+        result["rule_ids"] = [self.algorithm_version, *(key for key in _CEMENT_ALTERNATIVE_FUEL_RULES if key in rules)]
+        return result
 
 
 def _cement():
@@ -140,10 +191,19 @@ def _cement():
             ("cao_pct", "该原料 CaO 含量（未检测填零）", "%"), ("mgo_pct", "该原料 MgO 含量（未检测填零）", "%"))),
         "production_power": _production_power(rules),
     })
+    for key in _CEMENT_ALTERNATIVE_FUEL_RULES:
+        rule = rules[key]
+        tables[key] = Table(rule.title + "（单列）",
+                            (("material_name", "替代燃料或废弃物名称", ""),) + LINE_COLUMN + columns(rule))
     headers = _PRODUCTION_HEADERS + (("alternative_fuel_note", "替代燃料单独报告说明（选填）", ""),
                                      ("waste_note", "协同处置废弃物单独报告说明（选填）", ""))
-    return IndustryEnterprise(sid, "水泥生产企业及熟料生产线年度核算", "tCO₂", rules, tables,
-                              headers=headers, special=_clinker_activities)
+    implementation = _CementEnterprise(sid, "水泥生产企业及熟料生产线年度核算", "tCO₂", rules, tables,
+                                       headers=headers, special=_clinker_activities,
+                                       disclosures=DISCLOSURES_BY_STANDARD[sid])
+    implementation.algorithm_version = "GBT-32151-8-2023-ENTERPRISE-2"
+    previous = implementation.FORM_SPEC.get("legacy_omitted_tables", ())
+    implementation.FORM_SPEC["legacy_omitted_tables"] = (*previous, *_CEMENT_ALTERNATIVE_FUEL_RULES)
+    return implementation
 
 
 
@@ -348,6 +408,7 @@ def _steel_processes(ctx):
                                      "input_carbon_t": str(in_carbon), "output_carbon_t": str(out_carbon)})
     ctx.secondary_results.extend({"label": f"{name} 掺烧发电设施", "amount": str(amount), "unit": "tCO₂"}
                                  for name, amount in generation.items())
+    _require_enterprise_activities(ctx, "工序")
 
 
 def _steel_activities(ctx):
@@ -408,10 +469,12 @@ def _steel():
         ("process_generation_gas", "掺烧发电设施气体燃料", "process_power_gas"),
     ):
         tables[key] = Table(title + "（单独核对）", (("process", "主要工序或发电设施名称", ""),) + columns(rules[rule_key]))
-    return IndustryEnterprise(sid, "钢铁生产企业及主要工序年度核算", "tCO₂e", rules, tables, headers=(
+    implementation = IndustryEnterprise(sid, "钢铁生产企业及主要工序年度核算", "tCO₂e", rules, tables, headers=(
         ("electrode_overlap", "本期是否涉及外购并用于电炉或精炼的电极（有或无）", ""),
         ("process_scope_confirmed", "同时核对已填工序边界（是或否，选填）", ""),
     ), special=_steel_activities)
+    implementation.algorithm_version = "GBT-32151-5-2026-ENTERPRISE-2"
+    return implementation
 
 
 ENTERPRISES = {d.standard_id: d for d in (_silicon(), _glass(), _cement(), _coke(), _aluminium(), _steel())}

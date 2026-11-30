@@ -286,6 +286,17 @@ CEMENT = _fuels("6.2.2 式（2）～（4）；6.3.2") + _energy("6.2.4 式（8�
         _percent("mgo_pct", "熟料 MgO 含量"), Field("alternative_cao_t", "全部非碳酸盐来源 CaO 质量", "t"),
         Field("alternative_mgo_t", "全部非碳酸盐来源 MgO 质量", "t"),
     ), TONNES_CO2, _clinker_process),
+    Formula("alternative_fuel_heat", "替代燃料和协同处置废弃物（按热量）", "附录 E 式（E.1）", (
+        Field("quantity", "实际燃烧用量", "t"),
+        Field("ncv", "加权平均低位发热量", "GJ/t"),
+        Field("factor", "单位热值碳排放因子", "tCO₂/GJ"),
+        _percent("non_biogenic_pct", "非生物质碳含量"),
+    ), TONNES_CO2, lambda v: v["quantity"] * v["ncv"] * v["factor"] * v["non_biogenic_pct"] / 100),
+    Formula("alternative_fuel_mass", "替代燃料和协同处置废弃物（按质量）", "附录 E 式（E.2）", (
+        Field("quantity", "实际燃烧用量", "t"),
+        Field("factor", "单位质量碳排放因子", "tCO₂/t"),
+        _percent("non_biogenic_pct", "非生物质碳含量"),
+    ), TONNES_CO2, lambda v: v["quantity"] * v["factor"] * v["non_biogenic_pct"] / 100),
     _production_net_power("production_net_power", "generated_waste_heat", "余热电站发电量", "熟料"),
     _ALLOCATED_POWER,
 )

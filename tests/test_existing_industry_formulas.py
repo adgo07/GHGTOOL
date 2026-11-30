@@ -76,6 +76,8 @@ VECTORS = {
         "alternative_oxide": (dict(quantity=100, oxide_pct=40), "40", "t"),
         "clinker_process": (dict(clinker_t=1000, cao_pct=60, mgo_pct=2, alternative_cao_t=40,
                                 alternative_mgo_t=2), "459.8", "tCO₂"),
+        "alternative_fuel_heat": (dict(quantity=8, ncv=12, factor=".09", non_biogenic_pct="62.5"), "5.4", "tCO₂"),
+        "alternative_fuel_mass": (dict(quantity=9, factor="1.2", non_biogenic_pct=25), "2.7", "tCO₂"),
         "production_net_power": (dict(consumed=100, generated_waste_heat=25, direct_renewable=10), "65", "MWh"),
         "allocated_power": (dict(enterprise_source=50, production_power=120, enterprise_power=200), "30", "MWh"),
     },

@@ -1,7 +1,9 @@
 """Windows workbook controls and display text owned by the carbon-material standard."""
 
 from PySide6.QtCore import QSignalBlocker
-from PySide6.QtWidgets import QComboBox, QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
+from PySide6.QtWidgets import QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout
+
+from packages.standards.carbon_material import CarbonReportingData
 
 from .business_page_style import BusinessCheckBox
 
@@ -39,6 +41,23 @@ class CarbonMaterialExcelPresentation:
         self.region.setAccessibleName(label.text())
         grid.addWidget(label, 2, 2)
         grid.addWidget(self.region, 3, 2)
+        self.green_usage = QLineEdit(parent)
+        self.green_usage.setObjectName("importPurchasedGreenUsage")
+        self.green_usage.setPlaceholderText("使用情况及来源说明")
+        self.green_mwh = QLineEdit(parent)
+        self.green_mwh.setObjectName("importPurchasedGreenMwh")
+        self.green_mwh.setPlaceholderText("已确认的本期用量")
+        for widget, caption, column, span in (
+            (self.green_usage, "外购绿电使用情况（可选）", 0, 2),
+            (self.green_mwh, "已确认外购绿电使用量（MWh，可选）", 2, 1),
+        ):
+            label = QLabel(caption, parent)
+            label.setObjectName("detailFieldLabel")
+            label.setBuddy(widget)
+            widget.setAccessibleName(caption)
+            grid.addWidget(label, 4, column, 1, span)
+            grid.addWidget(widget, 5, column, 1, span)
+            widget.textChanged.connect(context_changed)
         self.boundary = BusinessCheckBox("我已确认本次核算边界", parent)
         self.boundary.setObjectName("importBoundaryConfirmed")
         context_layout.addWidget(self.boundary)
@@ -50,7 +69,7 @@ class CarbonMaterialExcelPresentation:
         self.override_layout.setContentsMargins(0, 0, 0, 0)
         self.override_panel.hide()
         file_layout.addWidget(self.override_panel)
-        return self.region, self.boundary
+        return self.region, self.green_usage, self.green_mwh, self.boundary
 
     def refresh_choices(self, *_args):
         selected = self.region.currentData()
@@ -70,6 +89,10 @@ class CarbonMaterialExcelPresentation:
             "region": self.region.currentData(),
             "boundary_confirmed": self.boundary.isChecked(),
             "fuel_path_overrides": dict(self.overrides),
+            "reporting_data": CarbonReportingData(
+                purchased_green_usage=self.green_usage.text().strip() or None,
+                purchased_green_mwh=self.green_mwh.text().strip() or None,
+            ),
         }
 
     def context_key(self):
@@ -77,6 +100,8 @@ class CarbonMaterialExcelPresentation:
             self.region.currentData(),
             self.boundary.isChecked(),
             tuple(sorted((location, path.value) for location, path in self.overrides.items())),
+            self.green_usage.text().strip(),
+            self.green_mwh.text().strip(),
         )
 
     def clear_choices(self, *, reset=False):
@@ -149,7 +174,10 @@ class CarbonMaterialExcelPresentation:
     def saved_context(value):
         power = (*value.electricity_details, *value.exported_electricity)
         regions = tuple(dict.fromkeys(line.region or "未指定地区（沿用保存输入）" for line in power))
+        green = value.reporting_data
         return (
+            *((f"外购绿电使用情况：{green.purchased_green_usage}",) if green.purchased_green_usage else ()),
+            *((f"外购绿电使用量：{green.purchased_green_mwh} MWh",) if green.purchased_green_mwh is not None else ()),
             f"保存的电力地区：{'、'.join(regions) if regions else '未保存电力地区条目'}",
             f"核算边界：{'已确认' if value.boundary_confirmed else '未确认'}（按项目保存值）",
         )

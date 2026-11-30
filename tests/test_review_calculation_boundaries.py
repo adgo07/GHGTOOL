@@ -92,7 +92,7 @@ class ReviewCalculationBoundaryTests(unittest.TestCase):
                 if disclosure is not None:
                     details = records.get_trace_snapshot(record.record_id)["secondary_results"]
                     self.assertIn(Decimal(disclosure), [Decimal(item["amount"]) for item in details
-                                                        if item["kind"] == "disclosure"])
+                                                        if item.get("kind", "disclosure") == "disclosure"])
                 return records.get_effective_rule_set(record.record_id)["rule_ids"]
             finally:
                 page.deleteLater()
@@ -167,6 +167,48 @@ class ReviewCalculationBoundaryTests(unittest.TestCase):
                 self.assertIn("boundary_total", rules)
                 self.assertIn("stage_1", rules)
                 self.assertNotIn("stage_2", rules)
+
+    def test_lead_and_zinc_require_matching_company_activities_for_nonzero_stage(self):
+        stage = {"fuel": "10", "process": "0", "power_in": "0", "heat_in": "0", "heat_out": "0"}
+        companies = (
+            ("gbt_32151_43_2024", stage),
+            ("gbt_32151_44_2024", stage | {"power_out": "0", "slag": "0"}),
+        )
+        for standard, values in companies:
+            for via in ("desktop", "excel"):
+                with self.subTest(standard=standard, via=via):
+                    disclosed = {"stage_1": [values | {"accounting_unit": "甲车间"}]}
+                    self.complete_accounting(standard, HEADER, disclosed, via=via, problem="补充企业边界")
+                    unrelated = {VERIFIED: [{"fuel": "12", "accounting_unit": "乙车间"}]}
+                    self.complete_accounting(standard, HEADER, disclosed | unrelated, via=via,
+                                             problem="补充核算单元“甲车间”")
+                    company = {"fuel": "12", "heat_out": "12"}
+                    rules = self.complete_accounting(standard, HEADER, disclosed | {VERIFIED: [company]}, via=via,
+                                                     expected="0", disclosure="10")
+                    self.assertIn("stage_1", rules)
+                    same_unit = {"fuel": "12", "accounting_unit": "甲车间"}
+                    self.complete_accounting(standard, HEADER, disclosed | {VERIFIED: [same_unit]}, via=via,
+                                             expected="12", disclosure="10")
+
+    def test_steel_glass_and_cement_reject_nonzero_separate_scope_with_empty_company_book(self):
+        line = {"production_line": "一线", "consumed": "10", "direct_renewable": "0", "factor": ".5"}
+        cases = (
+            ("gbt_32151_5_2026", {"electrode_overlap": "无", "process_scope_confirmed": True},
+             {"process_in_solid": [{"process": "炼铁", "quantity": "10", "ncv": "20", "carbon_per_gj": ".03"}]}, "22"),
+            ("gbt_32151_7_2023", {"production_scope_confirmed": True},
+             {"production_power": [line | {"supplied_waste_heat": "0"}]}, "5"),
+            ("gbt_32151_8_2023", {"production_scope_confirmed": True},
+             {"production_power": [line | {"generated_waste_heat": "0"}]}, "5"),
+        )
+        power = [{"quantity": "10", "factor": ".5"}]
+        for standard, header, separate, amount in cases:
+            for via in ("desktop", "excel"):
+                with self.subTest(standard=standard, via=via):
+                    self.complete_accounting(standard, HEADER | header, separate, via=via,
+                                             problem="补充企业边界活动明细")
+                    self.complete_accounting(standard, HEADER | header,
+                                             separate | {"bought_power": power, "sold_power": power},
+                                             via=via, expected="0", disclosure=amount)
 
     def test_production_intensity_rule_is_frozen_after_success_only(self):
         tables = {VERIFIED: [{"main": "8"}]}

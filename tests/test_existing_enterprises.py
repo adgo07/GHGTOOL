@@ -185,6 +185,26 @@ class ExistingEnterpriseTests(unittest.TestCase):
         self.assertEqual(Decimal(saved["secondary_results"][0]["amount"]),462)
         self.assertEqual(saved["separate_items"]["waste_note"],"另报废弃物")
 
+    def test_cement_annex_e_rejects_duplicate_scope_and_invalid_percentage(self):
+        common = {"material_name": "废橡胶", "quantity": "1", "factor": "1", "non_biogenic_pct": "30"}
+        heat = common | {"ncv": "2"}
+        for mass in (common, common | {"production_line": "一线"}):
+            with self.assertRaisesRegex(ValueError, "重复填报"):
+                calculate(8, {"alternative_fuel_heat": [heat], "alternative_fuel_mass": [mass]})
+        with self.assertRaisesRegex(ValueError, "非生物质碳含量"):
+            calculate(8, {"alternative_fuel_mass": [common | {"non_biogenic_pct": "101"}]})
+
+    def test_cement_can_open_older_input_without_annex_e_tables(self):
+        implementation = method(8)
+        header = {"year": "2026", "scope_confirmed": True, "waste_note": "历史报告备注"}
+        old = implementation.prepare_enterprise(header, POWER)
+        for key in implementation.FORM_SPEC["legacy_omitted_tables"]:
+            del old["tables"][key]
+        result = implementation.calculate_enterprise(old)
+        self.assertEqual(Decimal(result["total_tco2e"]), Decimal("2"))
+        self.assertEqual(result["separate_items"]["waste_note"], "历史报告备注")
+        self.assertNotIn("separate_information", result)
+
     def test_raw_source_ownership_and_historical_snapshots_survive_caller_edits(self):
         impl=method(41)
         tables={"bought_power":[{"id":"网电甲","quantity":10,"factor":".5","source_note":"版本甲"}]}

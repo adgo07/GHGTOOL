@@ -112,6 +112,8 @@ _SNAPSHOT_LABELS = {
     "products_and_process": "主要产品/工艺流程",
     "emission_source_identification": "排放源识别说明",
     "other_report_information": "其他报告说明",
+    "purchased_green_usage": "外购绿电使用情况",
+    "purchased_green_mwh": "外购绿电使用量（MWh）",
     "activity_evidence": "活动数据来源证据",
     "measured_factor_evidence": "实测因子证据",
     "applies_to": "适用范围",

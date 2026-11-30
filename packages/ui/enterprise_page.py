@@ -1,4 +1,5 @@
 """Annual enterprise inputs, saved canonical projects and append-only calculation."""
+import json
 from uuid import uuid4
 from pathlib import Path
 
@@ -411,6 +412,15 @@ class EnterpriseAccountingPage(BasePage):
             return
         total=display_amount(outcome.result.total_amount)
         text=("年度排放量" if formal else "预览 · 年度排放量")+f"　{total} {outcome.result.total_unit}"
+        if outcome.evidence is not None:
+            trace = json.loads(outcome.evidence.trace_snapshot_json)
+            disclosures = trace.get("separate_information", ())
+            if disclosures:
+                lines = [
+                    f"{row['label']}　{row['value']} {row['unit']}".rstrip()
+                    for row in disclosures
+                ]
+                text += "\n单独报告事项\n" + "\n".join(lines)
         if outcome.problems:
             text+="\n"+"\n".join(p.message for p in outcome.problems)
         if formal:

@@ -88,6 +88,7 @@ from packages.core import (
     PeriodType,
 )
 from packages.standards.carbon_material import (
+    PURCHASED_GREEN_REPORT_FIELDS,
     ALGORITHM_VERSION,
     STANDARD_ID,
     STANDARD_VERSION,
@@ -1054,10 +1055,17 @@ class CarbonMaterialAccountingPage(BasePage):
             ("products_and_process", "主要产品/工艺流程"),
             ("emission_source_identification", "排放源识别说明"),
             ("other_report_information", "其他报告说明"),
+            ("purchased_green_usage", "外购绿电使用情况"),
+            ("purchased_green_mwh", "已确认外购绿电使用量（MWh）"),
         ):
             edit = QLineEdit(self.report_data_details)
             edit.setObjectName(f"report_{key}")
-            edit.setPlaceholderText("可留空；作为本次输入和新记录的报告资料快照")
+            if key == "purchased_green_mwh":
+                edit.setPlaceholderText("已确认的本期用量，可留空或填 0")
+            elif key == "purchased_green_usage":
+                edit.setPlaceholderText("可留空，或填写本期使用情况及来源说明")
+            else:
+                edit.setPlaceholderText("可留空；作为本次输入和新记录的报告资料快照")
             self.reporting_fields[key] = edit
             report_form.addRow(label, edit)
         report_layout.addWidget(report_heading("报告资料与主体说明", "report"))
@@ -3063,6 +3071,9 @@ class CarbonMaterialAccountingPage(BasePage):
                 wrapper_fields = {item.name for item in dataclass_fields(value)}
                 is_value_wrapper = "value" in wrapper_fields and bool(wrapper_fields & {"unit", "source_kind"})
                 for data_field in dataclass_fields(value):
+                    if (report_payload and data_field.name in PURCHASED_GREEN_REPORT_FIELDS
+                            and getattr(value, data_field.name) is None):
+                        continue
                     if root and data_field.name == "external_co2" and getattr(value, data_field.name) is None:
                         # PR52 projects have no supplement field; absence remains absence.
                         continue
@@ -3089,6 +3100,8 @@ class CarbonMaterialAccountingPage(BasePage):
                 is_value_wrapper = "value" in value and bool({"unit", "source_kind"} & set(value))
                 for key, item in value.items():
                     key_text = str(key)
+                    if report_payload and key_text in PURCHASED_GREEN_REPORT_FIELDS and item is None:
+                        continue
                     if root and key_text == "external_co2" and item is None:
                         continue
                     if root and key_text == "input_id":
