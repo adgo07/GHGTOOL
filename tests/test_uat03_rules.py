@@ -53,6 +53,7 @@ from packages.standards.carbon_material import (
     fuel_mass_emission,
     fuel_volume_emission,
 )
+from tests.carbon_national_fixture import retired_catalog_resolver
 
 
 STANDARD_ID = "gbt_32151_34_2024"
@@ -68,7 +69,7 @@ class UAT03RuleTests(unittest.TestCase):
         build_catalog_database(output_path=cls.catalog_path)
         cls.repository = SQLiteCatalogRepository(cls.catalog_path)
         cls.catalog = CatalogQueryService(cls.repository)
-        cls.resolver = create_g06_parameter_resolver(cls.repository)
+        cls.resolver = retired_catalog_resolver(cls.repository)
         cls.queries = UAT03ParameterQueries(cls.catalog, cls.resolver)
 
     @classmethod
@@ -179,11 +180,8 @@ class UAT03RuleTests(unittest.TestCase):
             outcome=CarbonMaterialCalculator(parameter_resolver=self.resolver).calculate(
                 input_value,calculated_at=SNAPSHOT_AT,
             )
-            self.assertTrue(outcome.successful,(option.table_number,outcome.problems))
-            formal_snapshot=next(item for item in outcome.parameter_snapshots if item.detail_id==detail.detail_id)
-            self.assertEqual(formal_snapshot.factor_id,option.factor.factor_id)
-            self.assertEqual(formal_snapshot.parameter_id,option.factor.parameter_id)
-            self.assertEqual(formal_snapshot.source_id,option.factor.source_id)
+            self.assertTrue(outcome.blocked,(option.table_number,outcome.problems))
+            self.assertFalse(any(item.detail_id==detail.detail_id for item in outcome.parameter_snapshots))
 
     def test_fuel_and_carbonate_candidates_follow_verified_canonical_bindings(self) -> None:
         fuel_options = {item.subject_id: item for item in self.queries.fuel_options()}
@@ -542,7 +540,7 @@ class UAT03RuleTests(unittest.TestCase):
                     if binding.asset_id not in provincial_assets
                 )
 
-        resolver = create_g06_parameter_resolver(RepositoryWithoutProvincialBindings(self.repository))
+        resolver = retired_catalog_resolver(RepositoryWithoutProvincialBindings(self.repository))
         resolution = resolver.resolve(
             ParameterResolutionContext(
                 parameter_id=PROVINCIAL_ELECTRICITY_PARAMETER_ID,
@@ -667,7 +665,7 @@ class UAT03RuleTests(unittest.TestCase):
         self.assertEqual(resolution.snapshot.selection_method,ParameterSelectionMethod.MANUAL_OVERRIDE)
         self.assertEqual(resolution.snapshot.value_used,Decimal("0.7"))
 
-    def test_exported_electricity_selected_factor_keeps_catalog_snapshot_provenance(self) -> None:
+    def test_historical_exported_electricity_factor_identity_does_not_admit_new_record(self) -> None:
         option = self.queries.electricity_options("宁夏", PERIOD)[0]
         factor = option.factor
         parameter_value = ParameterValue(
@@ -696,16 +694,8 @@ class UAT03RuleTests(unittest.TestCase):
             calculated_at=SNAPSHOT_AT,
         )
 
-        self.assertTrue(outcome.successful, outcome.problems)
-        snapshot = next(item for item in outcome.parameter_snapshots if item.detail_id == "power.out.nz")
-        self.assertEqual(snapshot.factor_id, factor.factor_id)
-        self.assertEqual(snapshot.parameter_id, PROVINCIAL_ELECTRICITY_PARAMETER_ID)
-        self.assertEqual(snapshot.source_id, "SRC-ELEC-2023-47")
-        self.assertEqual(snapshot.factor_year, 2023)
-        self.assertEqual(snapshot.selection_method, ParameterSelectionMethod.USER_SELECTED_LIBRARY_VALUE)
-        self.assertEqual(snapshot.selection_reason, parameter_value.selection_reason)
-        output_line = next(line for line in outcome.result.lines if line.line_id == "CAR-FLD-POWER-EXPORTED-RESULT.power.out.nz")
-        self.assertEqual(output_line.amount, Decimal("0.6187"))
+        self.assertTrue(outcome.blocked, outcome.problems)
+        self.assertFalse(any(item.detail_id == "power.out.nz" for item in outcome.parameter_snapshots))
 
     def test_exported_electricity_user_value_is_not_marked_measured_or_catalogued(self) -> None:
         factor = ParameterValue(

@@ -8,8 +8,9 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 from packages.core.models import AccountingPeriod, PeriodType
-from packages.application.carbon_accounting import CarbonAccountingUseCase
+from packages.application.carbon_accounting import CarbonAccountingUseCase, create_g06_parameter_resolver
 from packages.persistence.in_memory_records import InMemoryRecordRepository
+from packages.persistence import SQLiteCatalogRepository, build_catalog_database
 from packages.persistence.records_repository import RecordRepositoryError, SQLiteRecordRepository
 from packages.standards.carbon_material import (
     ActivityDataEvidence,
@@ -34,6 +35,7 @@ from packages.standards.carbon_material import (
     SOURCE_GRAPHITIZATION,
     verify_record_aggregation,
 )
+from tests.carbon_national_fixture import PROCESS_SCOPES, patch_carbon_factors
 
 _PRESENTATION = runpy.run_path(str(Path(__file__).resolve().parents[1] / "packages" / "ui" / "record_experience.py"))
 SnapshotState = _PRESENTATION["SnapshotState"]
@@ -160,11 +162,13 @@ class RS02RecordEvidenceTests(unittest.TestCase):
 
     def test_multi_instance_trace_keeps_stable_process_identity_and_subtotals(self) -> None:
         repository = SQLiteRecordRepository(Path(tempfile.mkdtemp()) / "records.sqlite")
-        use_case = CarbonAccountingUseCase(CarbonMaterialCalculator(), repository)
-        result = use_case.calculate(_input(calcinations=(
-            CalcinationInput(gc="100", wfc="0.008", cc="70", ucc="5", du="1", wfc_c="0.002", wvar="0.10", wvar_c="0.02", k1="0.35", instance_id="calcination-a"),
-            CalcinationInput(gc="80", wfc="0.009", cc="60", ucc="4", du="1", wfc_c="0.003", wvar="0.08", wvar_c="0.02", k1="0.35", instance_id="calcination-b"),
-        )), calculated_at=NOW)
+        with tempfile.TemporaryDirectory() as directory, patch_carbon_factors(PROCESS_SCOPES[0]):
+            catalog = SQLiteCatalogRepository(build_catalog_database(output_path=Path(directory) / "catalog.sqlite"))
+            calculator = CarbonMaterialCalculator(parameter_resolver=create_g06_parameter_resolver(catalog))
+            result = CarbonAccountingUseCase(calculator, repository).calculate(_input(calcinations=(
+                CalcinationInput(gc="100", wfc="0.008", cc="70", ucc="5", du="1", wfc_c="0.002", wvar="0.10", wvar_c="0.02", instance_id="calcination-a"),
+                CalcinationInput(gc="80", wfc="0.009", cc="60", ucc="4", du="1", wfc_c="0.003", wvar="0.08", wvar_c="0.02", instance_id="calcination-b"),
+            )), calculated_at=NOW)
         self.assertTrue(result.successful)
         trace = repository.get_trace_snapshot(result.record.record_id)
         instances = {
@@ -179,21 +183,22 @@ class RS02RecordEvidenceTests(unittest.TestCase):
         repository = SQLiteRecordRepository(Path(tempfile.mkdtemp()) / "records.sqlite")
         first = GraphitizationInput(
             gpm="0", gpmfc="0", gta="0", gtafc="0", gwt="0", gp="0", gpfc="0", gpmvar="0",
-            k3=ParameterValue("CAR-PAR-K3", "0.35", "ratio", source_location="附录C.3"),
             instance_id="graph-1",
         )
         second = GraphitizationInput(
             gpm="0", gpmfc="0", gta="0", gtafc="0", gwt="0", gp="0", gpfc="0", gpmvar="0",
-            k3=ParameterValue("CAR-PAR-K3", "0.40", "ratio", source_location="附录C.3"),
             instance_id="graph-10",
         )
-        outcome = CarbonAccountingUseCase(CarbonMaterialCalculator(), repository).calculate(
-            _input(
-                graphitizations=(first, second),
-                source_states=(EmissionSourceState(SOURCE_GRAPHITIZATION, EmissionSourceStatus.INVOLVED),),
-            ),
-            calculated_at=NOW,
-        )
+        with tempfile.TemporaryDirectory() as directory, patch_carbon_factors(PROCESS_SCOPES[2]):
+            catalog = SQLiteCatalogRepository(build_catalog_database(output_path=Path(directory) / "catalog.sqlite"))
+            calculator = CarbonMaterialCalculator(parameter_resolver=create_g06_parameter_resolver(catalog))
+            outcome = CarbonAccountingUseCase(calculator, repository).calculate(
+                _input(
+                    graphitizations=(first, second),
+                    source_states=(EmissionSourceState(SOURCE_GRAPHITIZATION, EmissionSourceStatus.INVOLVED),),
+                ),
+                calculated_at=NOW,
+            )
         self.assertTrue(outcome.successful, outcome.problems)
         trace = repository.get_trace_snapshot(outcome.record.record_id)
         steps = {

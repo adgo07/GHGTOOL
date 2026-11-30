@@ -387,6 +387,29 @@ class G03ShellTest(unittest.TestCase):
         self.assertIs(presentation.adapter.parse_path(selector.currentData()), FuelPath.MASS)
         self.assertTrue(retry.isEnabled())
 
+    def test_b8_other_source_requires_evidence_before_repreview(self) -> None:
+        from packages.excel.ingress import ImportMessage
+
+        self.shell.navigate(AppRoute.EXCEL_IMPORT)
+        presentation = self.shell.pages[AppRoute.EXCEL_IMPORT].excel_presentation
+        location = "B.8!D3"
+        error = ImportMessage("EXB01_ELECTRICITY_SOURCE_RECONFIRM", "选择采用来源", location, "电力排放因子", "test.factor")
+        presentation.show_choices(SimpleNamespace(units=(SimpleNamespace(errors=(error,)),)))
+        selector = presentation.choices[location]
+        self.assertFalse(presentation.choices_ready())
+        selector.setCurrentIndex(selector.findText("采用本次国家库候选"))
+        self.assertTrue(presentation.choices_ready())
+        selector.setCurrentIndex(selector.findText("使用有据的其他合法来源"))
+        self.assertFalse(presentation.choices_ready())
+        evidence = presentation.factor_evidence_inputs[location]
+        self.assertFalse(evidence.isHidden())
+        evidence.setText("合成购电来源及适用依据 E-01")
+        self.assertTrue(presentation.choices_ready())
+        presentation.apply_choices()
+        context = presentation.context_values()
+        self.assertEqual(context["factor_source_references"], {location: "合成购电来源及适用依据 E-01"})
+        self.assertEqual(context["factor_library_confirmations"], {})
+
     def test_logo_and_main_content_resize_rules(self) -> None:
         shell = self.shell
         logo = shell.findChild(QLabel, "brandLogo")

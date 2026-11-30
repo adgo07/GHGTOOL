@@ -5,7 +5,7 @@ from decimal import Decimal
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from packages.application.carbon_accounting import CarbonAccountingUseCase, create_g06_parameter_resolver
 from packages.application.catalog_queries import CatalogQueryService
@@ -15,7 +15,9 @@ from packages.core.parameter_resolution import ElectricityConsumptionDetail
 from packages.persistence import SQLiteCatalogRepository, SQLiteRecordRepository, build_catalog_database
 from packages.standards.carbon_material import CarbonMaterialCalculator, CarbonMaterialInput
 from packages.standards.carbon_material_business_policy import electricity_source_context, evaluate_fuel_power_field
+from packages.standards.national_default_factors import _bindings
 from tests.test_pr46_baseline_integration import NOW, PERIOD
+from tests.carbon_national_fixture import retired_catalog_resolver
 
 TABLE5 = "electricity_national_fossil_2023_01"
 
@@ -44,8 +46,8 @@ class ElectricityTable5PolicyTests(unittest.TestCase):
         context = electricity_source_context(resolver, result.result, direction="PURCHASED", attribute="CONVENTIONAL")
         return result, context, evaluate_fuel_power_field("electricity.factor", {**context, "business_source": "STANDARD_DEFAULT"})
 
-    def test_explicit_table5_is_ready_and_100_mwh_is_82_73_without_relabeling_ordinary(self):
-        resolver = create_g06_parameter_resolver(self.catalog)
+    def test_historical_table5_remains_traceable_and_cannot_supply_new_accounting(self):
+        resolver = retired_catalog_resolver(self.catalog)
         detail = self.detail()
         resolved, context, policy = self.adopted(resolver, detail)
         self.assertEqual(policy["status"], "READY", policy["problems"])
@@ -55,10 +57,12 @@ class ElectricityTable5PolicyTests(unittest.TestCase):
         self.assertEqual(resolved.snapshot.factor_id, TABLE5)
         self.assertEqual(resolved.snapshot.value_used, Decimal("0.8273"))
         records = SQLiteRecordRepository(self.root / "table5-records.sqlite")
-        formal = CarbonAccountingUseCase(CarbonMaterialCalculator(parameter_resolver=resolver), records)
+        live = create_g06_parameter_resolver(self.catalog)
+        formal = CarbonAccountingUseCase(CarbonMaterialCalculator(parameter_resolver=live), records)
         outcome = formal.calculate(CarbonMaterialInput("table5", "enterprise.power", None, PERIOD, boundary_confirmed=True, electricity_details=(detail,)), calculated_at=NOW)
-        self.assertTrue(outcome.successful, outcome.problems)
-        self.assertEqual(outcome.record.calculation_result.total_amount, Decimal("82.73"))
+        self.assertTrue(outcome.blocked, outcome.problems)
+        self.assertIsNone(outcome.record)
+        self.assertEqual(records.list_all(), ())
 
     def test_table5_missing_wrong_parameter_and_expired_binding_cannot_grant_field_qualification(self):
         for defect in ("missing", "wrong-parameter", "expired"):
@@ -99,11 +103,14 @@ class ElectricityTable5PolicyTests(unittest.TestCase):
         self.assertEqual(evaluate_fuel_power_field("electricity.factor", {**other, "business_source": "OTHER"})["status"], "BLOCKED")
         with self.assertRaises(DomainValidationError):
             self.detail(attribute=ElectricityAttribute.NONFOSSIL)
-        overlay = Mock(wraps=self.catalog)
-        overlay.list_factors.return_value = tuple(factor for factor in self.catalog.list_factors() if factor.factor_id != "electricity_national_average_2023")
-        unavailable = create_g06_parameter_resolver(overlay)
-        default = unavailable.resolve_electricity_details((self.detail(selected_factor_id=None, factor_selection_reason=None),), snapshot_at=NOW)[0]
-        self.assertTrue(default.blocked)
-        self.assertIsNone(default.snapshot)
-        queries = UAT03ParameterQueries(CatalogQueryService(overlay), unavailable)
-        self.assertEqual(queries.electricity_options(None, PERIOD), ())
+        no_selection = self.detail(selected_factor_id=None, factor_selection_reason=None)
+        default = resolver.resolve_electricity_details((no_selection,), snapshot_at=NOW)[0]
+        self.assertFalse(default.blocked)
+        self.assertEqual(default.snapshot.factor_id, "ncsc-2026-elec-2023-national-average")
+        queries = UAT03ParameterQueries(CatalogQueryService(self.catalog), resolver)
+        fossil_only = {key: factors for key, factors in _bindings().items() if key[1].endswith("_national_fossil")}
+        with patch("packages.standards.national_default_factors._bindings", return_value=fossil_only):
+            unavailable = resolver.resolve_electricity_details((no_selection,), snapshot_at=NOW)[0]
+            self.assertTrue(unavailable.blocked)
+            self.assertIsNone(unavailable.snapshot)
+            self.assertEqual(queries.electricity_options(None, PERIOD), ())

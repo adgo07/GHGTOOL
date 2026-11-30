@@ -241,8 +241,8 @@ class G05MultiElectricityTests(unittest.TestCase):
         self.assertIsNone(result.result.recommended)
 
     def test_catalog_official_electricity_factor_keeps_its_own_period_filter(self) -> None:
-        from packages.application.carbon_accounting import create_g06_parameter_resolver
         from packages.persistence import SQLiteCatalogRepository, build_catalog_database
+        from tests.carbon_national_fixture import retired_catalog_resolver
 
         before = AccountingPeriod(PeriodType.ANNUAL, date(2024, 1, 1), date(2024, 12, 31))
         after = AccountingPeriod(PeriodType.ANNUAL, date(2026, 1, 1), date(2026, 12, 31))
@@ -251,7 +251,7 @@ class G05MultiElectricityTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             catalog_path = Path(directory) / "catalog.sqlite"
             build_catalog_database(output_path=catalog_path)
-            resolver = create_g06_parameter_resolver(SQLiteCatalogRepository(catalog_path))
+            resolver = retired_catalog_resolver(SQLiteCatalogRepository(catalog_path))
             for label, period in (("before_factor_validity", before), ("after_factor_validity", after)):
                 detail = replace(
                     _detail(

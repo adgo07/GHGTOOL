@@ -5,6 +5,7 @@ from datetime import date, datetime, timezone
 from decimal import Decimal, ROUND_HALF_EVEN, ROUND_HALF_UP, getcontext, localcontext
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
@@ -12,6 +13,8 @@ from packages.core import AccountingPeriod, PeriodType
 from packages.core.decimal_policy import DecimalPolicy
 from packages.core.errors import DomainValidationError
 from packages.core.units import UnitService
+from packages.application.carbon_accounting import create_g06_parameter_resolver
+from packages.persistence import SQLiteCatalogRepository, build_catalog_database
 import packages.standards.carbon_material as carbon_material
 from packages.standards._numeric_authority import (
     ORIGINAL_CALCULATE,
@@ -39,6 +42,7 @@ from packages.standards.carbon_material import (
     superheated_steam_enthalpy,
     total_emission,
 )
+from tests.carbon_national_fixture import PROCESS_SCOPES, patch_carbon_factors
 
 ROOT = Path(__file__).resolve().parents[1]
 VECTOR_PATH = ROOT / "conformance" / "numeric" / "qz.carbon_accounting" / "gbt32151_34_n01c.json"
@@ -83,7 +87,6 @@ def _full_profile_input() -> CarbonMaterialInput:
             wfc_c="0.002",
             wvar="0.10",
             wvar_c="0.02",
-            k1="0.35",
         ),
         baking=BakingInput(
             bpm="10",
@@ -95,7 +98,6 @@ def _full_profile_input() -> CarbonMaterialInput:
             bpfc="0.006",
             bpmvar="0.10",
             bgvar="0.02",
-            k2="0.35",
         ),
         graphitization=GraphitizationInput(
             gpm="10",
@@ -106,7 +108,6 @@ def _full_profile_input() -> CarbonMaterialInput:
             gp="95",
             gpfc="0.006",
             gpmvar="0.10",
-            k3="0.35",
         ),
         fume_incineration=FumeIncinerationInput(
             q="1000",
@@ -192,9 +193,16 @@ def _representative_formulae():
     }
 
 
+def _calculate_full_profile(policy):
+    with TemporaryDirectory() as directory, patch_carbon_factors(*PROCESS_SCOPES):
+        catalog = SQLiteCatalogRepository(build_catalog_database(output_path=Path(directory) / "catalog.sqlite"))
+        calculator = CarbonMaterialCalculator(policy=policy, parameter_resolver=create_g06_parameter_resolver(catalog))
+        return calculator.calculate(_full_profile_input(), calculated_at=SNAPSHOT_AT)
+
+
 def _full_calculator_values(precision: int, rounding: str = ROUND_HALF_UP) -> dict[str, Decimal]:
     policy = DecimalPolicy(precision=precision, rounding=rounding)
-    outcome = CarbonMaterialCalculator(policy=policy).calculate(_full_profile_input(), calculated_at=SNAPSHOT_AT)
+    outcome = _calculate_full_profile(policy)
     if not outcome.successful or outcome.result is None:
         raise AssertionError(f"R1 full profile calculation failed: {outcome.problems!r}")
     line_map = {line.line_id: line.amount for line in outcome.result.lines}
@@ -316,9 +324,7 @@ class N01CNumericPolicyCoverageTests(unittest.TestCase):
             with ExitStack() as stack:
                 for name in target_names:
                     stack.enter_context(patch.object(physics if name=="evaluate_if97_steam" else carbon_material, name, side_effect=make_probe(name)))
-                outcome = CarbonMaterialCalculator(
-                    policy=DecimalPolicy(precision=precision, rounding=ROUND_HALF_UP)
-                ).calculate(_full_profile_input(), calculated_at=SNAPSHOT_AT)
+                outcome = _calculate_full_profile(DecimalPolicy(precision=precision, rounding=ROUND_HALF_UP))
             self.assertTrue(outcome.successful)
             self.assertTrue(set(target_names).issubset({entry[0] for entry in seen}))
             for name, active_precision, active_rounding, context_precision, context_rounding in seen:

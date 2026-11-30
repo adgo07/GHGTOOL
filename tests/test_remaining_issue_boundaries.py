@@ -22,9 +22,11 @@ from packages.application.standard_registry import StandardRuntime
 from packages.infrastructure.reporting.word_renderer import render_report_docx
 from packages.persistence import SQLiteRecordRepository
 from packages.persistence.projects_repository import SQLiteProjectWorkspaceRepository
+from packages.standards.industry_factor_policy import FACTOR_BASIS_SUFFIX, annual_factor_form
 from packages.standards.industry_wood_enterprise import GREEN_DEDUCTION, GREEN_PRODUCTION, GREEN_PURCHASE, WOOD_ID
 from packages.standards.remaining_enterprise import COATINGS, LANDFILL, VERIFIED
 from packages.ui.enterprise_page import EnterpriseAccountingPage
+from tests.annual_source_fixture import reviewed_test_input, isolated_source_bindings
 
 
 HEADER = {"year": "2027", "enterprise_name": "年度边界合成测试", "scope_confirmed": True}
@@ -53,7 +55,13 @@ class RemainingIssueBoundariesTests(unittest.TestCase):
         self.addCleanup(page.deleteLater)
         return page
 
+    def reviewed(self, standard, header, tables, spec):
+        case, bindings = reviewed_test_input(standard, {"header": header, "tables": tables}, spec)
+        self.enterContext(isolated_source_bindings(bindings))
+        return case["header"], case["tables"]
+
     def enter(self, standard, header, tables):
+        header, tables = self.reviewed(standard, header, tables, industry_module(standard).FORM_SPEC)
         page = self.page(standard)
         for key, value in header.items():
             if key == "scope_confirmed":
@@ -71,23 +79,32 @@ class RemainingIssueBoundariesTests(unittest.TestCase):
         return page
 
     def workbook(self, standard, header, tables, *, legacy=False):
-        spec = industry_module(standard).FORM_SPEC
+        formula_spec = industry_module(standard).FORM_SPEC
+        spec = formula_spec if legacy else annual_factor_form(standard, formula_spec)
+        header, tables = self.reviewed(standard, header, tables, formula_spec)
         path = self.root / f"{standard}.xlsx"
-        write_enterprise_template(path, standard, spec)
+        write_enterprise_template(path, standard, formula_spec)
         book = load_workbook(path)
         try:
             for index, (field, _, _) in enumerate((*COMMON_FIELDS, *spec["headers"]), 2):
                 if field in header:
                     book["企业信息"].cell(index, 2, "是" if header[field] is True else header[field])
-            if legacy and standard == WOOD_ID:
+            if legacy:
                 book["_template"]["A1"] = LEGACY_ENTERPRISE_TEMPLATE
             if legacy and standard == COATINGS:
                 book["企业信息"].delete_rows(book["企业信息"].max_row)
             for key, title, _, fields in template_tables(spec):
-                if legacy and standard == WOOD_ID and key in (GREEN_PURCHASE, GREEN_PRODUCTION):
+                if legacy and key in spec.get("legacy_omitted_tables", ()):
                     del book[title]
                     continue
+                if legacy and book[title].max_column > len(fields):
+                    book[title].delete_cols(len(fields) + 1, book[title].max_column - len(fields))
                 for row in tables.get(key, ()):
+                    if legacy:
+                        prior_notes = [value for field, value in row.items()
+                                       if field.endswith(FACTOR_BASIS_SUFFIX) and not value.startswith("国家库")]
+                        if len(prior_notes) == 1:
+                            row = row | {"source_note": prior_notes[0]}
                     book[title].append([row.get(field) for field, _, _ in fields])
                 if legacy and key in ("wastewater", "landfill_methane", VERIFIED) and key in spec["legacy_table_fields"]:
                     legacy_keys = {field for field, _, _ in spec["legacy_table_fields"][key]}
@@ -219,7 +236,7 @@ class RemainingIssueBoundariesTests(unittest.TestCase):
         for page in pages:
             self.passes(page, "49", "年度台账")
             record = self.repo.get(page.links[-1])
-            self.assertTrue(record.algorithm_version.endswith("-ENTERPRISE-3"))
+            self.assertTrue(record.algorithm_version.endswith("-ENTERPRISE-3-NCSC1"))
             self.assertIn(GREEN_DEDUCTION, self.repo.get_trace_snapshot(record.record_id)["rule_ids"])
             model = build_saved_record_report(self.repo, record)
             tables_by_id = {table.table_id: table for section in model.sections for table in section.tables}
@@ -260,9 +277,12 @@ class RemainingIssueBoundariesTests(unittest.TestCase):
                 self.blocked(self.enter(WOOD_ID, HEADER, tables), message)
                 self.blocked(self.load_workbook(WOOD_ID, self.workbook(WOOD_ID, HEADER, tables)), message)
 
-    def test_wood_legacy_workbook_with_no_green_tables_calculates_gross_electricity(self):
+    def test_wood_legacy_workbook_requires_review_before_calculating_gross_electricity(self):
         path = self.workbook(WOOD_ID, HEADER, {"power_in": [{"amount": "100", "factor": "0.5"}]}, legacy=True)
-        self.passes(self.load_workbook(WOOD_ID, path), "50")
+        old = self.load_workbook(WOOD_ID, path)
+        self.blocked(old, "旧缺省值")
+        reviewed = self.enter(WOOD_ID, HEADER, {"power_in": [{"amount": "100", "factor": "0.5"}]})
+        self.passes(reviewed, "50")
 
     def test_wood_explicit_zero_purchase_is_disclosed(self):
         tables = {

@@ -318,6 +318,7 @@ def create_g06_parameter_resolver(repository: CatalogRepository) -> ParameterRes
         REGIONAL_ELECTRICITY_PARAMETER_ID,
     )
     from packages.standards.carbon_material import STANDARD_ID
+    from packages.standards.carbon_material_national_defaults import CarbonMaterialParameterResolver
 
     common, industry = default_g05_rules()
     verified_bindings = _verified_fuel_power_bindings(repository, include_fgd=True, include_heat=True)
@@ -386,7 +387,7 @@ def create_g06_parameter_resolver(repository: CatalogRepository) -> ParameterRes
         if previous is None:
             seen_applicability[factor_record.factor_id] = candidate
             applicability.append(candidate)
-    return ParameterResolver(
+    return CarbonMaterialParameterResolver(
         CatalogParameterRepository(repository),
         common_rules=common,
         industry_rules=(*industry, *_catalog_parameter_rules(repository)),

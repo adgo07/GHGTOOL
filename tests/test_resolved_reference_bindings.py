@@ -32,7 +32,9 @@ class ResolvedReferenceBindingTests(unittest.TestCase):
 
     def test_fuel_context_is_produced_from_actual_resolver_not_claimed_ids(self):
         from packages.standards.carbon_material_business_policy import fuel_source_context, evaluate_fuel_power_field
-        resolver = create_g06_parameter_resolver(self.catalog)
+        from tests.carbon_national_fixture import retired_catalog_resolver
+
+        resolver = retired_catalog_resolver(self.catalog)
         context = fuel_source_context("fuel.fch", resolver=resolver, origin="CATALOG", subject_id="natural_gas", accounting_period=PERIOD)
         self.assertEqual(context["binding_status"], "VERIFIED")
         self.assertEqual(context["parameter_id"], "natural_gas_carbon_content")
@@ -41,7 +43,7 @@ class ResolvedReferenceBindingTests(unittest.TestCase):
         expired.list_reference_data_bindings.return_value = tuple(
             replace(item, valid_to=date(2025,12,31)) if item.binding_id == "binding-natural_gas_carbon_content_gbt32151_34_c1" else item
             for item in self.catalog.list_reference_data_bindings())
-        unavailable = fuel_source_context("fuel.fch", resolver=create_g06_parameter_resolver(expired), origin="CATALOG", subject_id="natural_gas", accounting_period=PERIOD)
+        unavailable = fuel_source_context("fuel.fch", resolver=retired_catalog_resolver(expired), origin="CATALOG", subject_id="natural_gas", accounting_period=PERIOD)
         self.assertEqual(unavailable["binding_status"], "ABSENT")
         wrong = fuel_source_context("fuel.fch", resolver=resolver, origin="CATALOG", subject_id="unknown", accounting_period=PERIOD)
         self.assertEqual(wrong["binding_status"], "PENDING")

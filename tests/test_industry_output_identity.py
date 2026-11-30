@@ -9,6 +9,7 @@ import unittest
 from packages.application.enterprise_accounting import EnterpriseCalculator, EnterpriseInput, INDUSTRIES, industry_module
 from packages.application.formal_accounting import FormalAccountingUseCase
 from packages.persistence import SQLiteRecordRepository
+from tests.annual_source_fixture import reviewed_test_input, isolated_source_bindings
 
 CASES = Path(__file__).resolve().parents[1] / "conformance" / "regional"
 CO2_TOTALS = {1, 3, 6, 7, 8, 9, 13, 14, 15, 18, 19, 21, 28, 30, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 51, 52, 54}
@@ -32,8 +33,10 @@ class AnnualOutputIdentityTests(unittest.TestCase):
         cases = fixtures()
         for sid, example in cases.items():
             with self.subTest(sid=sid):
+                example, bindings = reviewed_test_input(sid, example, industry_module(sid).FORM_SPEC)
                 value = EnterpriseInput.make(sid, "unit.numeric-audit", example["header"], example["tables"])
-                outcome = EnterpriseCalculator(sid).calculate(value)
+                with isolated_source_bindings(bindings):
+                    outcome = EnterpriseCalculator(sid).calculate(value)
                 self.assertTrue(outcome.successful, outcome.problems)
                 trace = json.loads(outcome.evidence.trace_snapshot_json)
                 self.assertEqual(trace["numeric_contract_version"], "v1")
@@ -44,9 +47,10 @@ class AnnualOutputIdentityTests(unittest.TestCase):
             database = Path(directory) / "records.sqlite"
             repo = SQLiteRecordRepository(database)
             sid = "gbt_32151_39_2025"
-            example = cases[sid]
+            example, bindings = reviewed_test_input(sid, cases[sid], industry_module(sid).FORM_SPEC)
             value = EnterpriseInput.make(sid, "unit.numeric-audit", example["header"], example["tables"])
-            outcome = FormalAccountingUseCase(EnterpriseCalculator(sid), repo).calculate(value)
+            with isolated_source_bindings(bindings):
+                outcome = FormalAccountingUseCase(EnterpriseCalculator(sid), repo).calculate(value)
             self.assertIsNotNone(outcome.record)
             reopened = SQLiteRecordRepository(database)
             record = reopened.get(outcome.record.record_id)

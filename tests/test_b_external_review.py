@@ -115,7 +115,11 @@ class ExternalReviewTests(unittest.TestCase):
     def test_other_standard_gui_warning_allows_record_and_uses_business_message(self):
         expected = '本次炭素核算可继续；其他行业活动或运输应按相应标准另行核算，符合条件的外部CO₂可单独补充。'
         with self.page() as (gui, projects, root, shell, records):
-            heat.HeatQtTests.prepare(gui)
+            from packages.standards.carbon_material import HeatFactorMode
+
+            row = heat.HeatQtTests.prepare(gui)
+            row.heat_factor_mode.setCurrentIndex(row.heat_factor_mode.findData(HeatFactorMode.MEASURED))
+            row.measured_heat_factor.setText(".14")
             gui.other_activity_present.setChecked(True)
             gui.transport_present.setChecked(True)
             gui._run_calculation()

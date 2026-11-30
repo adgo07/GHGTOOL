@@ -21,6 +21,11 @@ from packages.ui.record_experience import build_record_report_model
 
 
 class FrozenBusinessTableTests(unittest.TestCase):
+    def setUp(self):
+        from tests.carbon_national_fixture import GAS_SCOPES, patch_carbon_factors
+
+        self.enterContext(patch_carbon_factors(*GAS_SCOPES))
+
     @classmethod
     def setUpClass(cls):
         cls.directory=tempfile.TemporaryDirectory()
@@ -44,8 +49,10 @@ class FrozenBusinessTableTests(unittest.TestCase):
                 ))
                 self.assertFalse(resolution.blocked, resolution.warnings)
                 factor = resolution.recommended.factor
+                kind = (ParameterSourceKind.STANDARD_DEFAULT if parameter_type is ParameterType.LOWER_HEATING_VALUE
+                        else ParameterSourceKind.OFFICIAL_PUBLISHED)
                 return ParameterValue(
-                    factor.parameter_id, factor.value, factor.unit, ParameterSourceKind.STANDARD_DEFAULT,
+                    factor.parameter_id, factor.value, factor.unit, kind,
                     factor_id=factor.factor_id, source_id=factor.source_id,
                     source_version=factor.version, source_location=factor.source_location,
                     factor_year=factor.factor_year,
@@ -113,8 +120,9 @@ class FrozenBusinessTableTests(unittest.TestCase):
         word=build_saved_record_report(repository,record)
         self.assertEqual(view.sections,word.sections)
         b2=next(s for s in view.sections if s.section_id=="b2").tables[0]
-        self.assertEqual(b2.rows[0].cells[7].source,"GB/T32151.34—2024 附录C")
+        self.assertEqual(b2.rows[0].cells[7].source,"官方发布值")
         self.assertIn("选择方式",b2.rows[0].cells[7].source_detail)
+        self.assertIn("测试设定条目 1",b2.rows[0].cells[7].source_detail)
         self.assertIn("<table",report_html(view))
         self.assertIn("冻结燃料名称",report_text(view))
         self.assertEqual(len(repository.list_all()),1)

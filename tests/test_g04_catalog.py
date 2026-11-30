@@ -553,12 +553,12 @@ class G04CatalogTests(unittest.TestCase):
         )
         self.application.processEvents()
         self.assertTrue(all(
-            page.search_result_table.item(row, 3).text() == "排放因子"
+            page.search_result_table.item(row, 3).text() in {"排放因子", "历史缺省", "国家库条目"}
             for row in range(page.search_result_table.rowCount())
         ))
         heat_row = next(
             row for row in range(page.search_result_table.rowCount())
-            if page.search_result_table.item(row, 3).text() == "排放因子"
+            if page.search_result_table.item(row, 3).text() == "历史缺省"
             and "外购热力" in page.search_result_table.item(row, 0).text()
         )
         page.search_result_table.selectRow(heat_row)
@@ -848,7 +848,7 @@ class G04CatalogTests(unittest.TestCase):
             self.application.processEvents()
             heat_row = next(
                 row for row in range(page.search_result_table.rowCount())
-                if page.search_result_table.item(row, 3).text() == "排放因子"
+                if page.search_result_table.item(row, 3).text() == "历史缺省"
                 and "外购热力" in page.search_result_table.item(row, 0).text()
             )
             page.search_result_table.selectRow(heat_row)

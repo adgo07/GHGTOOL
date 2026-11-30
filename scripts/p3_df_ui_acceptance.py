@@ -257,15 +257,15 @@ def main() -> int:
         # D — full-library search and a real registered parameter detail.
         search_mode = factors.view_mode_filter.findData("search")
         factors.view_mode_filter.setCurrentIndex(1 if search_mode < 0 else search_mode)
-        factors.search_input.setText("0.11")
+        factors.search_input.setText("389.31")
         settle()
         search_table = factors.search_result_table
         check(search_table.rowCount() > 0, "D：全库搜索返回真实结果")
-        heat_row = _find_row(
+        fuel_row = _find_row(
             search_table,
-            lambda values: values[0] == "参数值" and "外购热力" in values[1],
+            lambda values: values[3] == "参数值" and "天然气" in values[0],
         )
-        search_table.selectRow(heat_row)
+        search_table.selectRow(fuel_row)
         settle()
         check(
             search_table.editTriggers() == QAbstractItemView.EditTrigger.NoEditTriggers,
@@ -281,8 +281,8 @@ def main() -> int:
             settle()
         check(trace_toggle is not None and trace_toggle.isChecked(), "D：完整来源追溯可展开")
         detail_text = "\n".join(label.text() for label in factors.findChildren(QLabel) if label.isVisible())
-        check("0.11" in detail_text and "tCO₂/GJ" in detail_text, "D：详情显示真实数值和单位")
-        check("7.5.6" in detail_text and "表C.3" in detail_text, "D：详情显示真实来源定位")
+        check("389.31" in detail_text and "GJ/10⁴Nm³" in detail_text, "D：详情显示真实数值和单位")
+        check("C.1" in detail_text and "天然气" in detail_text, "D：详情显示真实来源定位")
         check(
             not (detail_host.findChildren(QLineEdit) if detail_host is not None else ()),
             "D：详情没有可编辑输入框",
@@ -319,7 +319,7 @@ def main() -> int:
         check(not accounting.quality_card.isVisible(), "F：未计算时问题区域隐藏")
         status_bar = accounting.findChild(QWidget, "calculationStatusBar")
         check(status_bar is not None and status_bar.isVisible(), "F：未计算时状态栏可见")
-        check("计算排放量" in accounting.calculation_status_hint.text(), "F：未计算时操作提示真实可见")
+        check("计算通过后自动新增正式记录" in accounting.calculation_status_hint.text(), "F：未计算时操作提示真实可见")
         shell.main_scroll_area.verticalScrollBar().setValue(0)
         capture("f-empty")
 
@@ -348,6 +348,7 @@ def main() -> int:
         check(add_electricity is not None, "F：新增电力明细入口存在")
         assert add_electricity is not None
         add_electricity.click()
+        accounting.source_directory.select("fuel", restore_scroll=False)
         settle()
         check(len(accounting._fuel_rows) >= 2, "F：多个燃料明细真实生成")
         check(len(accounting._energy_family_rows["electricity"]) >= 2, "F：多个电力明细真实生成")
@@ -388,6 +389,8 @@ def main() -> int:
         fuel.carbon_basis.setCurrentIndex(fuel.carbon_basis.findData("DIRECT"))
         fuel.carbon_direct.setText("0.2")
         fuel.direct_carbon_source.setCurrentIndex(fuel.direct_carbon_source.findData("MEASURED"))
+        fuel.oxidation_source.setCurrentIndex(fuel.oxidation_source.findData("MEASURED"))
+        fuel.oxidation.setText("98.1")
         fuel.source_reference.setText("燃料检测报告-P3-DF")
 
         electricity_toggle = accounting._source_toggle_buttons[
@@ -399,6 +402,9 @@ def main() -> int:
         electricity.line_id.setText("p3-df-grid-ordinary")
         electricity.amount.setText("20")
         electricity.attribute.setCurrentIndex(electricity.attribute.findData("ORDINARY"))
+        electricity.factor_mode.setCurrentIndex(electricity.factor_mode.findData("MANUAL"))
+        electricity.manual_factor.setText("0.4236")
+        electricity.electricity_source.setText("合成企业购电依据 P3-DF-I01")
         settle()
 
         fixture_input = accounting._input()

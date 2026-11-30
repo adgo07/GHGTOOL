@@ -14,6 +14,8 @@ import unicodedata
 
 from .standard_registry import StandardRegistry, default_standard_registry
 from packages.core.models import OfficialStatus, ParameterType, ReviewStatus, SourceType, ValueType
+from packages.core.parameter_resolution import OFFICIAL_ELECTRICITY_PARAMETER_IDS
+from packages.standards.national_default_factors import CARBON_MATERIAL_PROCESS_DEFAULTS, national_factor_reference_view
 from packages.standards.catalog import (
     CatalogRepository,
     EmptyCatalogRepository,
@@ -86,6 +88,22 @@ VALUE_CATEGORY_LABELS = {
     CatalogValueCategory.OTHER_APPLICABLE: "其他适用值",
     CatalogValueCategory.HISTORICAL: "历史值",
 }
+NATIONAL_REFERENCE_SOURCE_ID = "national-library-reference"
+NATIONAL_REFERENCE_SOURCE_LABEL = "国家温室气体排放因子数据库"
+RETIRED_DEFAULT_NOTE = "历史缺省，仅供追溯。新核算按适用的已核验国家库条目或标准允许的其他取值依据处理。"
+
+
+def is_retired_default(parameter_id: str, value_type: ValueType) -> bool:
+    if parameter_id in OFFICIAL_ELECTRICITY_PARAMETER_IDS:
+        return value_type is ValueType.GOVERNMENT_PUBLISHED
+    return value_type is ValueType.STANDARD_DEFAULT and (
+        parameter_id in CARBON_MATERIAL_PROCESS_DEFAULTS or parameter_id == "heat_emission_factor_default"
+        or parameter_id.endswith(("_carbon_content", "_oxidation_rate"))
+    )
+
+
+def national_reference_status(bound: bool) -> str:
+    return "已核验来源 · 已登记适用范围" if bound else "已核验来源 · 本软件范围暂无适用绑定"
 
 
 def _normalized_text(value: object) -> str:
@@ -128,14 +146,10 @@ def status_for(standard: StandardCatalogRecord, as_of: date) -> CatalogStatus:
 
 
 def value_category_for(factor: FactorCatalogRecord) -> CatalogValueCategory:
-    """Map only source-declared metadata to a display category.
+    """Describe a value for browsing. The Resolver selects for a calculation context."""
 
-    This is not a context-driven recommendation resolver. It keeps
-    coexisting values visibly distinct without selecting a value for a
-    calculation context.
-    """
-
-    if factor.value_type is ValueType.HISTORICAL or factor.review_status is ReviewStatus.DEPRECATED:
+    if (factor.value_type is ValueType.HISTORICAL or factor.review_status is ReviewStatus.DEPRECATED
+            or is_retired_default(factor.parameter_id, factor.value_type)):
         return CatalogValueCategory.HISTORICAL
     if factor.value_type is ValueType.STANDARD_DEFAULT:
         return CatalogValueCategory.RECOMMENDED
@@ -477,6 +491,28 @@ class CatalogQueryService:
         reader = getattr(self._repository, "list_reference_data_bindings", None)
         return tuple(reader()) if callable(reader) else ()
 
+    def source_table_retired_parameters(self, source_table_id: str) -> tuple[str, ...]:
+        asset_ids = {
+            item.asset_id for item in self.list_reference_data_bindings()
+            if item.source_table_id == source_table_id
+        }
+        parameter_ids = {
+            asset.parameter_id for asset in self.list_reference_data_assets()
+            if asset.asset_id in asset_ids and is_retired_default(asset.parameter_id, asset.value_type)
+        }
+        parameters = {
+            PARAMETER_TYPE_LABELS[item.parameter_type] for item in self._repository.list_parameters()
+            if item.parameter_id in parameter_ids
+        }
+        return tuple(sorted(parameters))
+
+    def national_reference_entries(self):
+        active_ids = (
+            tuple(item.standard_id for item in self._standard_registry.implementations)
+            if self._standard_registry is not None else None
+        )
+        return national_factor_reference_view(active_ids)
+
     def get_source_table_view(self, source_table_id: str) -> tuple[tuple[str, ...], tuple[tuple[str, ...], ...], str] | None:
         table = next((item for item in self.list_source_tables() if item.source_table_id == source_table_id), None)
         if table is None:
@@ -573,6 +609,19 @@ class CatalogQueryService:
     def search_reference_library(
         self, query: str = "", *, source_id: str | None = None
     ) -> tuple[ReferenceLibrarySearchResult, ...]:
+        results: list[ReferenceLibrarySearchResult] = []
+        if source_id in (None, NATIONAL_REFERENCE_SOURCE_ID):
+            for entry, bound in self.national_reference_entries():
+                status = national_reference_status(bound)
+                if _matches(query, (NATIONAL_REFERENCE_SOURCE_LABEL, entry.source_location, entry.applicability,
+                                    status, entry.value_text, entry.original_unit)):
+                    results.append(ReferenceLibrarySearchResult(
+                        "national_factor", entry.verification_id, entry.source_location.partition("。")[0],
+                        status, entry.value_text, entry.original_unit,
+                        national_entry=entry, national_entry_bound=bound,
+                    ))
+            if source_id == NATIONAL_REFERENCE_SOURCE_ID:
+                return tuple(results)
         sources = {item.source_id: item for item in self._repository.list_sources()}
         tables = self.list_source_tables(source_id)
         table_by_id = {item.source_table_id: item for item in self.list_source_tables()}
@@ -583,7 +632,6 @@ class CatalogQueryService:
         for binding in all_bindings:
             if source_id is None or table_by_id.get(binding.source_table_id, None) is not None and table_by_id[binding.source_table_id].source_id == source_id:
                 bindings_by_asset.setdefault(binding.asset_id, []).append(binding)
-        results: list[ReferenceLibrarySearchResult] = []
         for standard in self._repository.list_standards():
             if source_id is not None and standard.official_source_id != source_id:
                 continue
@@ -644,10 +692,11 @@ class CatalogQueryService:
                 source_text.extend((binding.region or "", binding.source_location, binding.notes, table.title if table else "", table.display_number if table else ""))
                 if source:
                     source_text.extend((source.document_no, source.document_name, source.publisher))
+            retired_note = RETIRED_DEFAULT_NOTE if is_retired_default(asset.parameter_id, asset.value_type) else ""
             if not _matches(query, (
                 parameter.name if parameter else "", parameter.canonical_unit if parameter else "",
                 subject.name if subject else "", *(subject.aliases if subject else ()),
-                asset.value, asset.unit, asset.value_type.value, asset.notes, *source_text,
+                asset.value, asset.unit, asset.value_type.value, asset.notes, retired_note, *source_text,
             )):
                 continue
             source_labels = tuple(dict.fromkeys(
@@ -665,7 +714,7 @@ class CatalogQueryService:
                 "asset", f"{asset.asset_id}@{asset.asset_version}", title, subtitle,
                 format(asset.value, "f"), asset.unit, asset=asset, bindings=asset_bindings,
             ))
-        type_order = {"standard": 0, "source": 1, "table": 2, "asset": 3}
+        type_order = {"national_factor": 0, "standard": 1, "source": 2, "table": 3, "asset": 4}
         results.sort(key=lambda item: (type_order.get(item.result_type, 9), item.title, item.key))
         return tuple(results)
 

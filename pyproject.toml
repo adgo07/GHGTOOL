@@ -40,4 +40,4 @@ resources = [
 
 
 "packages.application.reporting" = ["*.json"]
-"packages.standards" = ["grid_2015_parameters.json", "energy_gwp_parameters.json", "regional_gwp_parameters.json"]
+"packages.standards" = ["grid_2015_parameters.json", "energy_gwp_parameters.json", "regional_gwp_parameters.json", "national_default_factors.json"]

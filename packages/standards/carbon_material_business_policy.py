@@ -144,6 +144,10 @@ def fuel_source_context(field_id, *, resolver, origin, subject_id, accounting_pe
     binding = association.binding
     if binding is None:
         return {**context, "binding_status": "ABSENT" if association.status == "ABSENT" else "PENDING"}
+    from .carbon_material_national_defaults import national_binding_for
+    if national_binding_for(resolver, resolution) is not None:
+        return {**context, "binding_status": "VERIFIED", "parameter_id": binding.parameter_id,
+                "binding_id": binding.binding_id, "binding_provider": "NCSC"}
     # Association must also satisfy the exact adopted field condition; a valid
     # binding for some other table or concept does not grant this field a default.
     exact = any(tags["parameter_id"] == binding.parameter_id and tags["binding_id"] == binding.binding_id

@@ -126,6 +126,7 @@ from packages.standards.carbon_material_normalization import (
 )
 from packages.core.decimal_policy import DecimalPolicy
 from packages.core.models import AccountingPeriod, RecordStatus, ReviewStatus, ValueType
+from packages.standards.carbon_material_national_defaults import PROCESS_DEFAULTS, national_binding_for
 from packages.core.parameter_resolution import (
     NATIONAL_ELECTRICITY_PARAMETER_ID,
     REGIONAL_ELECTRICITY_PARAMETER_ID,
@@ -626,7 +627,7 @@ class _UnifiedEnergyRow(QWidget):
         self.enthalpy_field = labeled_field("已知焓值", self.enthalpy, "kJ/kg")
         self.heat_factor_mode = QComboBox(self.heat_details)
         self.heat_factor_mode.setObjectName(f"energyHeatFactorMode{index}")
-        self.heat_factor_mode.addItem("缺省值", HeatFactorMode.STANDARD_DEFAULT)
+        self.heat_factor_mode.addItem("国家因子库缺省值", HeatFactorMode.STANDARD_DEFAULT)
         self.heat_factor_mode.addItem("实测值", HeatFactorMode.MEASURED)
         self.heat_factor_mode_choices = SegmentedChoiceControl(
             self.heat_factor_mode, values={HeatFactorMode.STANDARD_DEFAULT, HeatFactorMode.MEASURED}
@@ -3803,7 +3804,8 @@ class CarbonMaterialAccountingPage(BasePage):
         try:
             period = self._period()
             queries = self._uat03_parameter_queries
-            regions_by_level = queries.electricity_regions_by_level(period) if queries is not None else {}
+            direction = "exported" if row.kind.currentData() == "exported_electricity" else "purchased"
+            regions_by_level = queries.electricity_regions_by_level(period, direction=direction) if queries is not None else {}
         except (AttributeError, DomainValidationError, TypeError, ValueError):
             regions_by_level = {}
         choices = tuple(regions_by_level.get(level, ())) if level != "全国" else ()
@@ -3835,7 +3837,8 @@ class CarbonMaterialAccountingPage(BasePage):
         try:
             period = self._period()
             queries = self._uat03_parameter_queries
-            options = queries.electricity_catalog_options(level, region, period) if queries is not None else ()
+            direction = "exported" if row.kind.currentData() == "exported_electricity" else "purchased"
+            options = queries.electricity_catalog_options(level, region, period, direction=direction) if queries is not None else ()
         except (AttributeError, DomainValidationError, TypeError, ValueError):
             options = ()
         blocker = QSignalBlocker(selector)
@@ -4070,6 +4073,16 @@ class CarbonMaterialAccountingPage(BasePage):
                           if result is not None else "自动焓：" + (problems[0].message if problems else "请核对蒸汽状态。"))
             except (ValueError, DomainValidationError, ArithmeticError):
                 status = "自动焓：请核对蒸汽压力（绝压）和过热蒸汽温度。"
+        if (_enum(row.heat_factor_mode.currentData(), HeatFactorMode) is HeatFactorMode.STANDARD_DEFAULT
+                and not (purchased and row.heat_boundary.currentData() == "INSIDE_ENTERPRISE"
+                         and row.heat_fuel_accounted.currentData() is True)):
+            factor = self._canonical_default_factor(
+                "heat_emission_factor_default", energy_direction="purchased_heat" if purchased else "exported_heat",
+            )
+            if factor is None:
+                status += " 本期无适用的国家因子库热力缺省值。"
+            else:
+                status += f" 国家因子库：{factor.value} {factor.unit}。"
         row.status.setText(status)
 
     def _energy_source_is_enabled(self, source_id: str) -> bool:
@@ -4445,30 +4458,22 @@ class CarbonMaterialAccountingPage(BasePage):
         self._refresh_source_cards()
         self._schedule_layout_refresh()
 
-    def _canonical_default_factor(self, parameter_id: str, *, value_type: ValueType = ValueType.STANDARD_DEFAULT) -> object | None:
+    def _canonical_default_factor(self, parameter_id: str, *, energy_direction: str = "purchased_heat") -> object | None:
         parameter_id = parameter_id.lower()
+        resolver = getattr(self.calculator, "parameter_resolver", None)
+        if resolver is None:
+            return None
         try:
-            factors = tuple(self.catalog_service.repository.list_factors())
-            period = self._period()
+            context = self._heat_resolution_context(energy_direction=energy_direction)
+            if parameter_id in PROCESS_DEFAULTS:
+                context = ParameterResolutionContext(
+                    parameter_id=parameter_id, standard_id=STANDARD_ID, accounting_period=self._period(),
+                    subject_id=PROCESS_DEFAULTS[parameter_id][1], parameter_type=ParameterType.PROCESS_DEFAULT_PARAMETER,
+                )
+            resolution = resolver.resolve(context)
         except (AttributeError, TypeError, ValueError, DomainValidationError):
             return None
-        candidates = [
-            factor for factor in factors
-            if factor.parameter_id == parameter_id
-            and STANDARD_ID in factor.applicable_standard_ids
-            and factor.review_status is ReviewStatus.VERIFIED
-            and factor.value_type is value_type
-            and not (
-                (factor.valid_from is not None and factor.valid_from > period.end)
-                or (factor.valid_to is not None and factor.valid_to < period.start)
-                or (
-                    period.period_type is PeriodType.CUSTOM
-                    and ((factor.valid_from is not None and period.start < factor.valid_from)
-                         or (factor.valid_to is not None and period.end > factor.valid_to))
-                )
-            )
-        ]
-        return sorted(candidates, key=lambda factor: factor.factor_id)[0] if candidates else None
+        return resolution.recommended.factor if national_binding_for(resolver, resolution) is not None else None
 
     @staticmethod
     def _parameter_value_from_factor(factor: object, reason: str) -> ParameterValue:
@@ -4478,7 +4483,7 @@ class CarbonMaterialAccountingPage(BasePage):
             factor.unit,
             _parameter_source_kind(factor.value_type),
             factor.source_id,
-            str(factor.factor_year),
+            getattr(factor, "version", str(factor.factor_year)),
             factor.source_location,
             reason,
             factor.factor_id,
@@ -4733,7 +4738,7 @@ class CarbonMaterialAccountingPage(BasePage):
             not direct and expected_path is not None and path in {FuelPath.VOLUME, FuelPath.MASS}
             and path is not expected_path
         )
-        mismatch_message = "当前计量单位与该燃料的 C.1 缺省口径不同，请核实单位或选择直接实测。"
+        mismatch_message = "当前计量单位与低位发热量的计量基准不同，请核实单位或选择直接实测。"
         row.activity.setToolTip(mismatch_message if unit_mismatch else "")
         if not direct:
             try:
@@ -4760,12 +4765,14 @@ class CarbonMaterialAccountingPage(BasePage):
         )
         if direct:
             row.parameter_summary.setText("直接实测单位活动量含碳量；氧化率采用可用缺省值或按需填写。")
-        elif factors is None:
-            row.parameter_summary.setText("当前燃料/周期无已解析的 C.1 缺省项；请补充可追溯的实测数据。")
+        elif factors is None or any(
+                mode == "STANDARD_DEFAULT" and default_values[key] is None
+                for key, mode in zip(("lhv", "carbon", "oxidation"), effective_modes)):
+            row.parameter_summary.setText("本期有燃料参数缺少适用缺省值，请补充对应实测数据。")
         elif all(mode == "STANDARD_DEFAULT" for mode in effective_modes):
-            row.parameter_summary.setText("C.1 缺省参数已按核算期从参数库解析。")
+            row.parameter_summary.setText("已取得适用低位发热量和国家因子库燃料参数。")
         else:
-            row.parameter_summary.setText("单位热值含碳量来自参数库；热值和氧化率按所选来源记录。")
+            row.parameter_summary.setText("按各项所选来源采用燃料参数。")
         row.parameter_source = "STANDARD_DEFAULT" if all(mode in {"STANDARD_DEFAULT", None} for mode in effective_modes) and "STANDARD_DEFAULT" in effective_modes else (
             "MEASURED" if "MEASURED" in effective_modes else "USER_DEFINED" if "USER_DEFINED" in effective_modes else "AUTO"
         )
@@ -6377,9 +6384,9 @@ class CarbonMaterialAccountingPage(BasePage):
         default_parameter_id, _default_clause = _PROCESS_DEFAULT_PARAMETERS[prefix]
         default_factor = self._canonical_default_factor(default_parameter_id)
         default_summary = (
-            f"挥发分折算系数：{default_factor.value}（标准一般取值，依据{_default_clause}；用于本过程物料计算）"
+            f"挥发分折算系数：{default_factor.value}（国家因子库；按{_default_clause}用于本过程物料计算）"
             if default_factor is not None
-            else "当前目录暂无已核验的标准缺省参数；计算时会提示并阻断。"
+            else "本期没有适用的已核验国家因子库挥发分折算系数。"
         )
         parameter_summary = QLabel(default_summary, metadata)
         parameter_summary.setObjectName(f"{prefix}{suffix}_parameterSummary")
@@ -6620,11 +6627,11 @@ class CarbonMaterialAccountingPage(BasePage):
             "固定碳字段性质：固定碳（由字段定义自动确定）。",
             "挥发分字段性质：挥发分（由字段定义自动确定）。",
             (
-                f"标准默认参数：{default_factor.value}（比例）；参数 ID：{parameter_id}；"
+                f"国家因子库采用值：{default_factor.value}（比例）；参数 ID：{parameter_id}；"
                 f"标准条款：{default_clause}；参数来源：{default_factor.source_id}；"
                 f"版本：{default_factor.factor_year}；定位：{default_factor.source_location}。"
                 if default_factor is not None
-                else f"标准默认参数：缺少已核验Catalog值；参数 ID：{parameter_id}；标准条款：{default_clause}。"
+                else f"本期缺少适用的国家因子库挥发分折算系数；标准条款：{default_clause}。"
             ),
         ]
         for field in field_names:
@@ -6941,10 +6948,12 @@ class CarbonMaterialAccountingPage(BasePage):
         enthalpy_mode.addItem("手动填写焓值", "MANUAL")
         factor_mode = QComboBox(container)
         factor_mode.setObjectName(f"{prefix}FactorMode_{line_id}" if not first else ("heatFactorModeSelector" if prefix == "heat" else "exportedHeatFactorModeSelector"))
-        default_factor = self._canonical_default_factor("heat_emission_factor_default")
+        default_factor = self._canonical_default_factor(
+            "heat_emission_factor_default", energy_direction="exported_heat" if prefix == "exported_heat" else "purchased_heat",
+        )
         factor_value = getattr(default_factor, "value", None)
         factor_display = self.calculator.policy.format_for_display(factor_value, 2) if factor_value is not None else "暂无"
-        factor_mode.addItem(f"标准缺省值（{factor_display} tCO₂/GJ）", HeatFactorMode.STANDARD_DEFAULT)
+        factor_mode.addItem(f"国家因子库缺省值（{factor_display} tCO₂/GJ）", HeatFactorMode.STANDARD_DEFAULT)
         factor_mode.addItem("使用实测值", HeatFactorMode.MEASURED)
         measured = QLineEdit(container)
         measured_name = (
@@ -6955,7 +6964,7 @@ class CarbonMaterialAccountingPage(BasePage):
         if prefix == "heat" and not first:
             measured_name = f"heatMeasuredFactor_{line_id}"
         measured.setObjectName(measured_name)
-        measured.setPlaceholderText("例如：0.11")
+        measured.setPlaceholderText("填写该热力来源的实测因子")
         factor_source = QLineEdit(container)
         factor_source_name = (
             "heatFactorSourceReferenceInput" if prefix == "heat" and first else
@@ -7222,15 +7231,15 @@ class CarbonMaterialAccountingPage(BasePage):
         self._refresh_heat_factor_default_labels()
         factor_id = self.heat_factor_selector.currentData()
         if factor_id is None or factor_id not in self._heat_factor_records:
-            self.heat_factor_metadata.setText("推荐热力因子：暂无可用的标准参数；填写热力数据时会明确提示。")
+            self.heat_factor_metadata.setText("当前没有可用的热力缺省因子。")
             if hasattr(self, "parameter_selection_status"):
-                self.parameter_selection_status.setText("采用依据：当前没有可用的标准热力参数。")
+                self.parameter_selection_status.setText("请核对适用的国家库条目或填报实测依据。")
             return
         record = self._heat_factor_records[factor_id]
         category = self.catalog_service.value_category(record)
         category_label = self.catalog_service.value_category_label(category)
         self.heat_factor_metadata.setText(
-            f"推荐热力因子：{record.normalized_value} {record.normalized_unit} · "
+            f"资料记录的热力值：{record.normalized_value} {record.normalized_unit} · "
             f"{category_label} · {_review_status_label(record.review_status)}"
         )
         professional_lines = (
@@ -7252,16 +7261,18 @@ class CarbonMaterialAccountingPage(BasePage):
                     self.heat_factor_selection_reason.setText(resolution.selection_reason)
                 status = f"采用依据：按当前核算期间自动推荐的{category_label}。"
             else:
-                status = "采用依据：当前选择不是自动推荐值；请在高级参数选择中填写理由。"
+                status = "历史缺省仅供追溯。请核对适用的国家库条目或填报实测依据。"
             if hasattr(self, "parameter_selection_status"):
                 self.parameter_selection_status.setText(status)
 
     def _refresh_heat_factor_default_labels(self) -> None:
-        factor = self._canonical_default_factor("heat_emission_factor_default")
-        value = getattr(factor, "value", None)
-        display = self.calculator.policy.format_for_display(value, 2) if value is not None else "暂无适用值"
-        label = f"标准缺省值（{display} tCO₂/GJ）"
-        for rows in self._heat_rows.values():
+        for prefix, rows in self._heat_rows.items():
+            factor = self._canonical_default_factor(
+                "heat_emission_factor_default", energy_direction="exported_heat" if prefix == "exported_heat" else "purchased_heat",
+            )
+            value = getattr(factor, "value", None)
+            display = f"{self.calculator.policy.format_for_display(value, 2)} tCO₂/GJ" if value is not None else "暂无适用值"
+            label = f"国家因子库缺省值（{display}）"
             for row in rows:
                 selector = row.get("factor_mode")
                 if not isinstance(selector, QComboBox):
@@ -7903,7 +7914,8 @@ class CarbonMaterialAccountingPage(BasePage):
                         "请重新确认燃料以采用当前缺省值，或选择真实的计算值/实测值来源。原保存值仍保留。"
                     )
             reason = row._default_selection_reasons.get(suffix) or (
-                "采用当前核算期经参数解析器选出的 GB/T 32151.34—2024 附录 C.1 缺省值。"
+                "采用当前核算期适用的低位发热量。" if suffix == "lhv"
+                else "采用当前核算期适用的国家因子库燃料参数。"
             )
             return CarbonMaterialAccountingPage._parameter_value_from_factor(factor, reason) if factor is not None else None
         if source_kind not in {"CALCULATED", "MEASURED", "USER_DEFINED"} or value is None:
@@ -8175,7 +8187,7 @@ class CarbonMaterialAccountingPage(BasePage):
             factor = self._canonical_default_factor(default_parameter_id)
             parameter_name = {"calcination": "k1", "baking": "k2", "graphitization": "k3"}[prefix]
             values[parameter_name] = (
-                self._parameter_value_from_factor(factor, "未提供企业实测值，采用GB/T 32151.34—2024标准一般取值。")
+                self._parameter_value_from_factor(factor, "采用当前期间及工序适用的国家因子库挥发分折算系数。")
                 if factor is not None else None
             )
         controls_key = row.get("controls_key", prefix)
@@ -8481,7 +8493,7 @@ class CarbonMaterialAccountingPage(BasePage):
             if factor_mode is HeatFactorMode.MEASURED:
                 measured = row.measured_heat_factor.text().strip()
                 if not measured:
-                    raise DomainValidationError("请填写本条热力来源的实测排放因子，或选择标准缺省因子。")
+                    raise DomainValidationError("请填写本条热力来源的实测排放因子，或选择适用的国家因子库缺省值。")
                 factor = ParameterValue(
                     "heat_emission_factor_measured",
                     measured,
@@ -8853,11 +8865,7 @@ class CarbonMaterialAccountingPage(BasePage):
         if code == "CAR-VAL-FACTOR-SOURCE" and getattr(getattr(problem, "level", None), "value", "") == "WARNING":
             return "企业参数来源说明未提供；本次仍按已录入的数值计算，建议补充资料以便追溯。"
         if code == "CAR-VAL-HEAT-FACTOR-DEFAULT":
-            factor = self._canonical_default_factor("heat_emission_factor_default")
-            if factor is not None:
-                value = self.calculator.policy.format_for_display(factor.value, 2)
-                return f"当前无法读取热力参数服务；标准缺省值 {value} tCO₂/GJ 暂不可供本次计算使用，请检查参数服务后重试。"
-            return "当前无法取得适用的热力标准缺省值，请检查核算期间和标准参数目录，或提供有依据的实测因子。"
+            return "当前无法读取适用的国家因子库热力缺省值，请核对核算期间，或提供有依据的实测因子。"
         if code == "CAR-VAL-STEAM-STATE":
             message = str(getattr(problem,"message",""))
             if "版本" in message or "实现不可用" in message:

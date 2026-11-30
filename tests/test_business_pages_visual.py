@@ -19,7 +19,7 @@ from PySide6.QtGui import QFontMetrics, QFontDatabase
 from PySide6.QtWidgets import QApplication, QAbstractItemView, QLabel, QPushButton, QToolButton, QWidget
 from apps.carbon_accounting_desktop.app import create_main_window
 from apps.carbon_accounting_desktop.config import AppConfig
-from packages.application.catalog_queries import CatalogQueryService
+from packages.application.catalog_queries import CatalogQueryService, NATIONAL_REFERENCE_SOURCE_ID, NATIONAL_REFERENCE_SOURCE_LABEL
 from packages.application.project_workspaces import ProjectWorkspaceService
 from packages.persistence import (SQLiteCatalogRepository, SQLiteRecordRepository,
     SQLiteProjectWorkspaceRepository, SQLiteSettingsRepository, build_catalog_database)
@@ -288,28 +288,31 @@ class BusinessPageVisualTests(unittest.TestCase):
         page = self.page(AppRoute.FACTORS)
         page.view_mode_filter.setCurrentIndex(1)
         page.search_input.setText("0.11")
-        for width in (1440, 1180):
-            self.window.resize(width, 800)
-            self.flush()
-            for row in range(page.search_result_table.rowCount()):
-                table = page.search_result_table
+        table = page.search_result_table
+
+        def assert_result_rows_fit():
+            self.assertGreater(table.rowCount(), 0)
+            for row in range(table.rowCount()):
                 self.assertGreaterEqual(table.rowHeight(row), table.sizeHintForRow(row))
                 item = table.item(row, 0)
                 metrics = QFontMetrics(item.font().resolve(table.font()))
                 wrapped = metrics.boundingRect(QRect(0, 0, table.columnWidth(0) - 20, 10000),
                     int(Qt.TextFlag.TextWordWrap), item.text()).height()
                 self.assertGreaterEqual(table.rowHeight(row), wrapped + 16)
+
+        for width in (1440, 1180):
+            self.window.resize(width, 800)
+            self.flush()
+            assert_result_rows_fit()
         for query in ("7.5.6", "0.11"):
             page.search_input.setText(query)
             self.flush()
-            self.assertGreater(page.search_result_table.rowCount(), 0)
-            for row in range(page.search_result_table.rowCount()):
-                table = page.search_result_table
-                item = table.item(row, 0)
-                metrics = QFontMetrics(item.font().resolve(table.font()))
-                wrapped = metrics.boundingRect(QRect(0, 0, table.columnWidth(0) - 20, 10000),
-                    int(Qt.TextFlag.TextWordWrap), item.text()).height()
-                self.assertGreaterEqual(table.rowHeight(row), wrapped + 16)
+            assert_result_rows_fit()
+        larger_font = table.font()
+        larger_font.setPixelSize(QFontMetrics(larger_font).height() + 8)
+        table.setFont(larger_font)
+        self.flush()
+        assert_result_rows_fit()
         asset_row = next(index for index, result in enumerate(page._search_results) if result.asset is not None)
         page.search_result_table.selectRow(asset_row)
         self.flush()
@@ -416,12 +419,13 @@ class BusinessPageVisualTests(unittest.TestCase):
         self.flush()
         self.assertTrue(page.search_source_list.wordWrap())
         self.assertEqual(page.search_source_list.horizontalScrollBarPolicy(), Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        sources = {source.source_id: source for source in self.catalog.list_sources()}
+        names = {source.source_id: source.document_name for source in self.catalog.list_sources()}
+        names[NATIONAL_REFERENCE_SOURCE_ID] = NATIONAL_REFERENCE_SOURCE_LABEL
         for index in range(1, page.search_source_list.count()):
             item = page.search_source_list.item(index)
-            source = sources[item.data(Qt.ItemDataRole.UserRole)]
-            self.assertIn(source.document_name, item.text())
-            self.assertIn(source.document_name, item.toolTip())
+            name = names[item.data(Qt.ItemDataRole.UserRole)]
+            self.assertIn(name, item.text())
+            self.assertIn(name, item.toolTip())
         page.search_input.setText("没有对应的资料词条")
         self.flush()
         self.assertEqual(len(page._search_results), 0)

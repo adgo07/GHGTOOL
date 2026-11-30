@@ -164,9 +164,12 @@ def main() -> int:
         excel.import_boundary_confirmed.setChecked(True)
         from tests.exb01_fixture_helper import write_valid_appendix_b_workbook
         from openpyxl import load_workbook
-        sample = write_valid_appendix_b_workbook(Path(directory) / "synthetic-complete.xlsx", all_sources=True)
+        sample = write_valid_appendix_b_workbook(Path(directory) / "synthetic-direct-fuel.xlsx")
         workbook = load_workbook(sample)
-        workbook["B.2"]["A4"] = "天然气"
+        fuel = workbook["B.2"]
+        for cell, value in {"A14": "天然气", "B14": 1.3, "C14": "10⁴Nm³", "D14": 0.514,
+                            "E14": "实测值", "I14": 97.5, "J14": "实测值"}.items():
+            fuel[cell] = value
         workbook.save(sample)
         workbook.close()
         excel._preview_workbook(sample)

@@ -31,6 +31,9 @@ class FuelConsumerTests(unittest.TestCase):
         cls.directory.cleanup()
 
     def setUp(self):
+        from tests.carbon_national_fixture import GAS_SCOPES, patch_carbon_factors
+
+        self.enterContext(patch_carbon_factors(*GAS_SCOPES))
         self.records = InMemoryRecordRepository()
         self.page = CarbonMaterialAccountingPage(catalog_service=self.catalog, record_repository=self.records)
         self.row = self.page._fuel_rows[0]
@@ -124,7 +127,7 @@ class FuelConsumerTests(unittest.TestCase):
         self.assertEqual(self.row.carbon.text(), "")
         self.row.carbon.setText("0.0161234567890123456789")
         self.source(self.row.carbon_source, "STANDARD_DEFAULT")
-        self.assertEqual(self.row.carbon.text(), "0.0153")
+        self.assertEqual(self.row.carbon.text(), "0.0138")
         state = json.loads(json.dumps(self.page._capture_form_state()))
         self.page._restore_form_state(state)
         self.row = self.page._fuel_rows[0]

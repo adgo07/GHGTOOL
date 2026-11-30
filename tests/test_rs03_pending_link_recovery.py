@@ -29,6 +29,7 @@ from packages.persistence import (
 )
 from packages.reference_data import DEFAULT_SOURCE_PATH
 from packages.ui.view_models import AppRoute
+from tests.carbon_national_fixture import GAS_SCOPES, patch_carbon_factors
 
 
 class Rs03PendingLinkRecoveryTests(unittest.TestCase):
@@ -37,6 +38,7 @@ class Rs03PendingLinkRecoveryTests(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
 
     def setUp(self) -> None:
+        self.enterContext(patch_carbon_factors(*GAS_SCOPES))
         self.directory = tempfile.TemporaryDirectory()
         self.root = Path(self.directory.name)
         catalog_path = build_catalog_database(DEFAULT_SOURCE_PATH, self.root / "catalog.sqlite")

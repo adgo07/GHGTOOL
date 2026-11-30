@@ -35,6 +35,7 @@ from packages.standards.carbon_material_normalization import MaterialRole
 from packages.ui.carbon_material_page import CarbonMaterialAccountingPage
 from packages.ui.responsive_fields import ResponsiveFieldGrid
 from packages.ui.compact_choices import SegmentedChoiceControl
+from tests.carbon_national_fixture import GAS_SCOPES, POWER_SCOPES, patch_carbon_factors
 from tests.ui_tree_helpers import dispose_test_widget
 
 
@@ -130,6 +131,7 @@ class UAT03AccountingPageV2Tests(unittest.TestCase):
         self.assertEqual(result.exported_electricity[0].region, output.region.currentData())
 
     def test_electricity_geography_uses_formal_five_table_candidates_and_saves_selection(self) -> None:
+        self.enterContext(patch_carbon_factors(*POWER_SCOPES))
         catalog = CatalogQueryService(SQLiteCatalogRepository(self.catalog_path))
         page = CarbonMaterialAccountingPage(catalog_service=catalog)
         try:
@@ -278,21 +280,20 @@ class UAT03AccountingPageV2Tests(unittest.TestCase):
         self.assertFalse(first.remove_button.isVisible())
 
     def test_direct_carbon_path_keeps_heat_defaults_and_full_decimal_precision(self) -> None:
-        # Default qualification is proven by the real Catalog/Resolver, never
-        # by a SimpleNamespace pretending to be an official factor.
+        self.enterContext(patch_carbon_factors(*GAS_SCOPES))
         self.page.close()
         self.page = CarbonMaterialAccountingPage(catalog_service=CatalogQueryService(SQLiteCatalogRepository(self.catalog_path)))
         row = self.page._fuel_rows[0]
         row.fuel_type.setCurrentIndex(row.fuel_type.findData(FuelType.NATURAL_GAS))
         row.path.setCurrentIndex(row.path.findData(FuelPath.VOLUME))
         self.assertEqual(row.lower_heating_value.text(), "389.31")
-        self.assertEqual(row.carbon.text(), "0.0153")
-        self.assertIn("5.96", row.calculated_carbon_label.text())
+        self.assertEqual(row.carbon.text(), "0.0138")
+        self.assertIn("5.37", row.calculated_carbon_label.text())
         row.carbon_basis.setCurrentIndex(row.carbon_basis.findData("DIRECT"))
         row.carbon_direct.setText("0.001234567890123")
         self.page._refresh_fuel_row(row)
         self.assertEqual(row.lower_heating_value.text(), "389.31")
-        self.assertEqual(row.carbon.text(), "0.0153")
+        self.assertEqual(row.carbon.text(), "0.0138")
         self.assertEqual(row.lhv_source.currentData(), "STANDARD_DEFAULT")
         self.assertEqual(row.direct_carbon_source.currentData(), "MEASURED")
         direct = self.page._fuel()[0]
@@ -304,9 +305,9 @@ class UAT03AccountingPageV2Tests(unittest.TestCase):
         self.page._refresh_fuel_row(row)
         calculation = self.page._fuel()[0]
         self.assertEqual(calculation.lower_heating_value.value, Decimal("389.31"))
-        self.assertEqual(calculation.carbon_content.value, Decimal("0.0153"))
+        self.assertEqual(calculation.carbon_content.value, Decimal("0.0138"))
         self.assertEqual(row.lower_heating_value.text(), "389.31")
-        self.assertEqual(row.carbon.text(), "0.0153")
+        self.assertEqual(row.carbon.text(), "0.0138")
 
     def test_project_unit_controls_are_attached_and_folded_by_default(self) -> None:
         self.assertTrue(self.page.project_unit_card.isHidden())
@@ -391,6 +392,7 @@ class UAT03AccountingPageV2Tests(unittest.TestCase):
         self.assertEqual(state["line_id"], "legacy-fossil-line")
 
     def test_real_catalog_fuel_defaults_and_direct_measurement_keep_provenance(self) -> None:
+        self.enterContext(patch_carbon_factors(*GAS_SCOPES))
         page = CarbonMaterialAccountingPage(
             catalog_service=CatalogQueryService(SQLiteCatalogRepository(self.catalog_path))
         )
@@ -407,9 +409,11 @@ class UAT03AccountingPageV2Tests(unittest.TestCase):
             self.assertEqual(selected.lower_heating_value.unit, "GJ/10⁴Nm³")
             self.assertIs(selected.lower_heating_value.source_kind, ParameterSourceKind.STANDARD_DEFAULT)
             self.assertIsNotNone(selected.lower_heating_value.factor_id)
-            self.assertEqual(selected.carbon_content.value, Decimal("0.0153"))
+            self.assertEqual(selected.carbon_content.value, Decimal("0.0138"))
             self.assertEqual(selected.carbon_content.unit, "tC/GJ")
-            self.assertEqual(selected.oxidation_rate.value, Decimal("0.99"))
+            self.assertEqual(selected.oxidation_rate.value, Decimal("0.986"))
+            self.assertIs(selected.carbon_content.source_kind, ParameterSourceKind.OFFICIAL_PUBLISHED)
+            self.assertEqual(selected.carbon_content.factor_id, "test.factor.1")
             from packages.ui.compact_choices import SegmentedChoiceControl
             choices = next(control for control in row.findChildren(SegmentedChoiceControl)
                            if control.combo is row.oxidation_source)
@@ -430,7 +434,7 @@ class UAT03AccountingPageV2Tests(unittest.TestCase):
             self.assertIsNone(direct.carbon_content.source_id)
             row.carbon_basis.setCurrentIndex(row.carbon_basis.findData("HEAT_CONTENT"))
             self.assertEqual(row.lower_heating_value.text(), "389.31")
-            self.assertEqual(row.carbon.text(), "0.0153")
+            self.assertEqual(row.carbon.text(), "0.0138")
         finally:
             page.close()
             self.app.processEvents()
@@ -615,7 +619,7 @@ class UAT03AccountingPageV2Tests(unittest.TestCase):
             row.path.setCurrentIndex(row.path.findData(FuelPath.MASS))
             self.assertEqual(row.activity.text(), "")
             self.assertEqual(row._activity_drafts[f"{natural_gas.label}|VOLUME"], "1.2500")
-            self.assertIn("计量单位与该燃料", row.activity.toolTip())
+            self.assertIn("计量单位与低位发热量", row.activity.toolTip())
             row.path.setCurrentIndex(row.path.findData(FuelPath.VOLUME))
             self.assertFalse(row.restore_activity_button.isHidden())
             row.restore_activity_button.click()
@@ -743,6 +747,7 @@ class UAT03AccountingPageV2Tests(unittest.TestCase):
 
     def test_catalog_fch_can_be_edited_with_explicit_calculated_or_measured_source(self) -> None:
         from packages.standards.carbon_material_input_policy import InputOrigin
+        self.enterContext(patch_carbon_factors(*GAS_SCOPES))
         self.page.close()
         self.page = CarbonMaterialAccountingPage(
             catalog_service=CatalogQueryService(SQLiteCatalogRepository(self.catalog_path))

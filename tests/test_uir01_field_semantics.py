@@ -248,17 +248,20 @@ class UIR01FieldSemanticsTests(unittest.TestCase):
         self.assertIsNone(ui_to_domain_value(spec, None))
 
     def test_same_legal_input_maps_to_equal_domain_and_equal_result(self) -> None:
+        from packages.application.carbon_accounting import create_g06_parameter_resolver
+        from tests.carbon_national_fixture import PROCESS_SCOPES, patch_carbon_factors
+
+        self.enterContext(patch_carbon_factors(PROCESS_SCOPES[0]))
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         catalog_path = Path(directory.name) / "catalog.sqlite"
         build_catalog_database(DEFAULT_SOURCE_PATH, catalog_path)
-        service = CatalogQueryService(
-            SQLiteCatalogRepository(catalog_path),
-            as_of=date(2026, 9, 12),
-        )
+        repository = SQLiteCatalogRepository(catalog_path)
+        service = CatalogQueryService(repository, as_of=date(2026, 9, 12))
+        resolver = create_g06_parameter_resolver(repository)
         page = CarbonMaterialAccountingPage(
             catalog_service=service,
-            calculator=CarbonMaterialCalculator(),
+            calculator=CarbonMaterialCalculator(parameter_resolver=resolver),
         )
         page.enterprise_name.setText("UIR01 等价企业")
         page.boundary_confirmed.setChecked(True)
@@ -315,7 +318,7 @@ class UIR01FieldSemanticsTests(unittest.TestCase):
             calcinations=(expected_process,),
         )
         ui_outcome = page.calculator.calculate(ui_input)
-        expected_outcome = CarbonMaterialCalculator().calculate(direct_input)
+        expected_outcome = CarbonMaterialCalculator(parameter_resolver=resolver).calculate(direct_input)
         self.assertTrue(ui_outcome.successful, ui_outcome.problems)
         self.assertTrue(expected_outcome.successful, expected_outcome.problems)
         self.assertEqual(ui_outcome.result.total_amount, expected_outcome.result.total_amount)

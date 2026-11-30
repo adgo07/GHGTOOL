@@ -22,6 +22,8 @@ HOME_CANVAS_GRADIENT = (
 )
 COMPACT_PAGE_MARGIN = 22
 WIDE_PAGE_MARGIN = 48
+TABLE_CELL_HORIZONTAL_PADDING = 10
+TABLE_CELL_VERTICAL_PADDING = 8
 
 SIDEBAR_BACKGROUND = (
     "qlineargradient(x1:0, y1:0, x2:0, y2:1, "
@@ -155,7 +157,7 @@ def application_stylesheet() -> str:
         QTabBar::tab {{ min-height:33px; max-height:33px; padding:0 16px; border:0; border-bottom:3px solid transparent; font-size:13px; font-weight:600; color:#526A7D; }}
         QTabBar::tab:selected {{ color:#116FAE; border-bottom:2px solid #197CC2; padding-bottom:1px; }}
         QTabBar::tab:hover {{ background:#EDF6FD; }}
-        QTableWidget::item {{ padding:8px 10px; }}
+        QTableWidget::item {{ padding:{TABLE_CELL_VERTICAL_PADDING}px {TABLE_CELL_HORIZONTAL_PADDING}px; }}
         QLabel#recordFrozenTotal {{ font-size:26px; font-weight:600; }}
         QLabel#recordFrozenIdentity, QLabel#recordResultCount, QLabel#exportDirectoryStatus {{ font-size:13px; color:#526A7D; }}
         QLabel#recordDetailHeading {{ font-size:16px; font-weight:600; }}

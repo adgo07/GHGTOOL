@@ -18,12 +18,14 @@ from packages.reference_data import DEFAULT_SOURCE_PATH
 from packages.ui.view_models import AppRoute
 from packages.excel.templates import ExcelTemplateService
 from packages.standards.carbon_material_normalization import MaterialRole as Role, MaterialDataSource as Source
+from tests.carbon_national_fixture import PROCESS_SCOPES, patch_carbon_factors
 
 class MaterialGuiExcelTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):cls.app=QApplication.instance() or QApplication([])
 
     def test_gui_excel_dry_parity_drafts_identity_sqlite_and_upgrade_cancel(self):
+        self.enterContext(patch_carbon_factors(PROCESS_SCOPES[0]))
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory)
             catalog=build_catalog_database(DEFAULT_SOURCE_PATH,root/'catalog.sqlite')
@@ -141,6 +143,8 @@ class MaterialGuiExcelTests(unittest.TestCase):
                 old_preview=page.excel_adapter.import_preview(old_path,context)
                 self.assertEqual(old_preview.provenance.template_version,'2.3.0')
                 self.assertIsNone(old_preview.provenance.template_master_sha256)
+                self.assertFalse(old_preview.units[0].can_calculate)
+                self.assertTrue(any(item.code == 'EXB01_ELECTRICITY_SOURCE_RECONFIRM' for item in old_preview.units[0].errors))
                 self.assertEqual(len(records.list_all()),2)
                 broken_book=load_workbook(BytesIO(ExcelTemplateService.default().read_bytes()))
                 broken_book['B.4']['I3']='任意新增表头';broken_path=root/'非受控结构.xlsx';broken_book.save(broken_path);broken_book.close()

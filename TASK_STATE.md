@@ -1,3 +1,9 @@
+# 国家因子库逐条核验与离线替换
+
+两版原表、共 500 张行业视图及市场场景的[核验依据](docs/governance/ncsc-source/COVERAGE.md)已入仓。生产库现有 991 条资料、2,018 个匹配绑定。哪些能出记录、哪些需要实测、哪些为缺项或口径不符，可查[53 版逐项清单](docs/governance/NCSC_FINAL_MATCHING_CATALOG.md)。原生程序已验日用陶瓷购电与工业硅碳酸钙的记录、重启或导出路径。最终成品的全量 Windows 检查见 [PR #71](https://github.com/adgo07/GHGTOOL/pull/71)。
+
+正式采用条件见 GHG-POL-NCSC-001。旧草稿与 Excel 在重新核算时检查当前来源，历史正式记录沿用冻结快照。
+
 # 木材加工企业总量与各版次单列披露
 
 基线为主线 13afcf3。先核验影响企业总量的输入边界，再核验各版次的单列披露、旧项目与历史记录。木材加工的自发自用绿电单独披露，可以生成正式记录；外购绿电按原购电行核对扣减。逐项范围见 [53 项支持清单](docs/USER_STANDARD_SUPPORT.md)，验证命令和证据见 [实施报告](IMPLEMENTATION_REPORT.md)。

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from packages.application.catalog_queries import CatalogQueryService
 from packages.core.errors import IssueLevel
-from packages.core.models import AccountingPeriod, ElectricityAttribute, ParameterType, ReviewStatus
+from packages.core.models import AccountingPeriod, ElectricityAttribute, Factor, ParameterType, ReviewStatus
 from packages.core.parameter_resolution import (
     NATIONAL_ELECTRICITY_PARAMETER_ID,
     NONFOSSIL_ELECTRICITY_PARAMETER_ID,
@@ -15,6 +15,8 @@ from packages.core.parameter_resolution import (
 )
 from packages.standards.carbon_material import FuelType, STANDARD_ID
 from packages.standards.carbon_material_business_policy import electricity_catalogue_parameters
+from packages.standards.carbon_material_national_defaults import CarbonMaterialParameterResolver, national_binding_for
+from packages.standards.national_default_factors import national_default_regions
 from packages.standards.catalog import FactorCatalogRecord, ReferenceDataBindingCatalogRecord
 
 
@@ -28,7 +30,7 @@ class UAT03FuelOption:
 
 @dataclass(frozen=True, slots=True)
 class UAT03ResolvedFactor:
-    factor: FactorCatalogRecord
+    factor: FactorCatalogRecord | Factor
     selection_reason: str
 
 
@@ -43,7 +45,7 @@ class UAT03FuelDefaults:
 class UAT03FactorOption:
     subject_id: str
     label: str
-    factor: FactorCatalogRecord
+    factor: FactorCatalogRecord | Factor
     selection_reason: str
     region: str | None = None
     aliases: tuple[str, ...] = ()
@@ -236,6 +238,16 @@ class UAT03ParameterQueries:
         resolved: dict[ParameterType, UAT03ResolvedFactor | None] = {}
         for parameter_type in self._PARAMETER_TYPES:
             parameter_id = self._subject_parameter_id(subject_id, parameter_type)
+            if parameter_id and parameter_type is not ParameterType.LOWER_HEATING_VALUE:
+                resolution = self.resolver.resolve(ParameterResolutionContext(
+                    parameter_id=parameter_id, standard_id=STANDARD_ID, accounting_period=period,
+                    subject_id=subject_id, parameter_type=parameter_type,
+                ))
+                if national_binding_for(self.resolver, resolution) is not None:
+                    resolved[parameter_type] = UAT03ResolvedFactor(
+                        resolution.recommended.factor, resolution.selection_reason,
+                    )
+                    continue
             allowed = self._bound_factor_ids(
                 table_number="C.1", parameter_id=parameter_id, subject_id=subject_id
             ) if parameter_id else frozenset()
@@ -304,10 +316,23 @@ class UAT03ParameterQueries:
         self,
         period: AccountingPeriod,
         geographic_level: str = "省级",
+        *,
+        direction: str = "purchased",
     ) -> tuple[str, ...]:
         """Keep the provincial default; group identities come from adopted policy."""
         if geographic_level not in {"区域", "省级"}:
             return ()
+        if isinstance(self.resolver, CarbonMaterialParameterResolver):
+            flow = {"purchased": "purchase", "exported": "export"}[direction]
+            regions = dict.fromkeys(
+                region for _, parameter_id in self._electricity_parameters_for_level(geographic_level)
+                for region in national_default_regions(
+                    STANDARD_ID, f"electricity.factor.{parameter_id}", "purchased_electricity", direction=flow,
+                )
+            )
+            return tuple(region for region in regions if self.electricity_catalog_options(
+                geographic_level, region, period, direction=direction,
+            ))
         regions = dict.fromkeys(
             binding.region
             for table, parameter_id in self._electricity_parameters_for_level(geographic_level)
@@ -321,12 +346,12 @@ class UAT03ParameterQueries:
             if self.electricity_catalog_options(geographic_level, region, period)
         )
 
-    def electricity_regions_by_level(self, period: AccountingPeriod) -> dict[str, tuple[str, ...]]:
+    def electricity_regions_by_level(self, period: AccountingPeriod, *, direction: str = "purchased") -> dict[str, tuple[str, ...]]:
         """Expose current geography choices in the UI's national/region/province order."""
         return {
-            "全国": ("全国",) if self.electricity_catalog_options("全国", None, period) else (),
-            "区域": self.electricity_regions(period, "区域"),
-            "省级": self.electricity_regions(period, "省级"),
+            "全国": ("全国",) if self.electricity_catalog_options("全国", None, period, direction=direction) else (),
+            "区域": self.electricity_regions(period, "区域", direction=direction),
+            "省级": self.electricity_regions(period, "省级", direction=direction),
         }
 
     def preferred_electricity_region(self, period: AccountingPeriod) -> str | None:
@@ -339,15 +364,17 @@ class UAT03ParameterQueries:
         self,
         region: str | None,
         period: AccountingPeriod,
+        *,
+        direction: str = "purchased",
     ) -> tuple[UAT03FactorOption, ...]:
         """Compatibility default choices; special national bases never fill a gap."""
         if region in (None, "全国"):
             return tuple(
-                option for option in self.electricity_catalog_options("全国", None, period)
+                option for option in self.electricity_catalog_options("全国", None, period, direction=direction)
                 if option.factor.parameter_id == NATIONAL_ELECTRICITY_PARAMETER_ID
             )
-        regional = self.electricity_catalog_options("区域", region, period)
-        provincial = self.electricity_catalog_options("省级", region, period)
+        regional = self.electricity_catalog_options("区域", region, period, direction=direction)
+        provincial = self.electricity_catalog_options("省级", region, period, direction=direction)
         if bool(regional) == bool(provincial):
             return ()
         return regional or provincial
@@ -357,6 +384,8 @@ class UAT03ParameterQueries:
         geographic_level: str,
         region: str | None,
         period: AccountingPeriod,
+        *,
+        direction: str = "purchased",
     ) -> tuple[UAT03FactorOption, ...]:
         """Return only verified table bindings that the formal Resolver accepts."""
         table_parameters = self._electricity_parameters_for_level(geographic_level)
@@ -375,6 +404,22 @@ class UAT03ParameterQueries:
 
         options: list[UAT03FactorOption] = []
         for table_number, parameter_id in table_parameters:
+            if isinstance(self.resolver, CarbonMaterialParameterResolver):
+                selection = self.resolver.resolve(ParameterResolutionContext(
+                    parameter_id=parameter_id, standard_id=STANDARD_ID, accounting_period=period,
+                    region=resolver_region, subject_id="purchased_electricity",
+                    parameter_type=ParameterType.ELECTRICITY_EMISSION_FACTOR,
+                    electricity_attribute=ElectricityAttribute.ORDINARY,
+                    extra_context=(("energy_direction", direction),),
+                ))
+                if national_binding_for(self.resolver, selection) is not None:
+                    factor = selection.recommended.factor
+                    options.append(UAT03FactorOption(
+                        subject_id=factor.subject_id, label=f"{geographic_level} · 国家因子库",
+                        factor=factor, selection_reason=selection.selection_reason, region=resolver_region,
+                        table_number=table_number, source_document_name="国家温室气体排放因子库",
+                    ))
+                continue
             bindings = tuple(
                 binding for binding in self._electricity_table_bindings(table_number)
                 if binding.region in binding_regions

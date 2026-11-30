@@ -14,6 +14,11 @@ from tests.test_b_material_draft_scope import MaterialDraftScopeTests
 
 
 class HeatQtTests(unittest.TestCase):
+    def setUp(self):
+        from tests.carbon_national_fixture import HEAT_SCOPES, patch_carbon_factors
+
+        self.enterContext(patch_carbon_factors(*HEAT_SCOPES))
+
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
@@ -53,7 +58,7 @@ class HeatQtTests(unittest.TestCase):
             self.assertEqual(len(records.list_all()), 0)
             result = CarbonAccountingUseCase(gui.calculator, records).calculate(value)
             self.assertTrue(result.successful, result.problems)
-            self.assertEqual(result.result.total_amount, Decimal("0.308"))
+            self.assertEqual(result.result.total_amount, Decimal("0.392"))
             again = CarbonAccountingUseCase(gui.calculator, records).calculate(value)
             self.assertTrue(again.successful)
             self.assertEqual(len(records.list_all()), 2)
@@ -77,7 +82,7 @@ class HeatQtTests(unittest.TestCase):
                 with ZipFile(BytesIO(word)) as archive:
                     xml = archive.read("word/document.xml").decode()
             self.assertIn("2800", xml)
-            self.assertIn("0.11", xml)
+            self.assertIn("0.14", xml)
             self.assertNotIn("附录C.4", xml)
 
     def test_internal_no_unrelated_values_and_boundary_conflict(self):
@@ -159,10 +164,10 @@ class HeatExcelTests(HeatQtTests):
             page=shell.pages[AppRoute.EXCEL_IMPORT]
             context=page.excel_adapter.context(period=gui._period(),boundary_confirmed=True,enterprise_name="热力整链")
             cases=(
-                ("default",{"B3":"饱和蒸汽","C3":1,"F3":2800,"H3":"已知焓","I3":"缺省值","J3":"边界外","D3":"unused invalid draft"},True,Decimal("0.308")),
+                ("default",{"B3":"饱和蒸汽","C3":1,"F3":2800,"H3":"已知焓","I3":"缺省值","J3":"边界外","D3":"unused invalid draft"},True,Decimal("0.392")),
                 ("measured-blank",{"B3":"饱和蒸汽","C3":1,"F3":2800,"H3":"已知焓","I3":"实测值","J3":"边界外"},False,None),
                 ("measured-zero",{"B3":"饱和蒸汽","C3":1,"F3":2800,"G3":0,"H3":"已知焓","I3":"实测值","J3":"边界外"},True,Decimal("0")),
-                ("measured-equal-default",{"B3":"饱和蒸汽","C3":1,"F3":2800,"G3":0.11,"H3":"已知焓","I3":"实测值","J3":"边界外"},True,Decimal("0.308")),
+                ("measured-equal-default",{"B3":"饱和蒸汽","C3":1,"F3":2800,"G3":0.14,"H3":"已知焓","I3":"实测值","J3":"边界外"},True,Decimal("0.392")),
                 ("unknown",{"B3":"饱和蒸汽","C3":1,"F3":2800,"H3":"已知焓","I3":"缺省值","J3":"待核实"},False,None),
                 ("internal",{"J3":"边界内","K3":"已计入","G3":"unused invalid draft"},True,Decimal("0")),
                 ("internal-unknown",{"J3":"边界内","K3":"待核实"},False,None),
@@ -218,9 +223,9 @@ class HeatExcelTests(HeatQtTests):
             outcome=CarbonAccountingUseCase(gui.calculator,records).calculate(reopened.units[0].canonical_input,
                 ingress_provenance=reopened.units[0].ingress_provenance)
             self.assertTrue(outcome.successful,outcome.problems)
-            self.assertEqual(outcome.result.total_amount,Decimal("0.154")) #.308 purchase-.154 export once
+            self.assertEqual(outcome.result.total_amount,Decimal("0.126")) # .392 purchase - .266 export once
             self.assertEqual({x.emission_source_id:x.amount for x in outcome.result.lines if x.emission_source_id in {SOURCE_PURCHASED_HEAT,SOURCE_EXPORTED_HEAT}},
-                             {SOURCE_PURCHASED_HEAT:Decimal("0.308"),SOURCE_EXPORTED_HEAT:Decimal("0.154")})
+                             {SOURCE_PURCHASED_HEAT:Decimal("0.392"),SOURCE_EXPORTED_HEAT:Decimal("0.266")})
             rid=outcome.record.record_id
             saved=SQLiteRecordRepository(root/"records.sqlite")
             with patch.object(type(gui.calculator),"calculate",side_effect=AssertionError("frozen")),patch.object(gui._parameter_resolver,"resolve",side_effect=AssertionError("frozen")):
@@ -232,7 +237,8 @@ class HeatExcelTests(HeatQtTests):
                 word=render_report_docx(model)
                 with ZipFile(BytesIO(word)) as archive:xml=archive.read("word/document.xml").decode()
                 self.assertIn("2800",xml)
-                self.assertIn("0.11",xml)
+                self.assertIn("0.14",xml)
+                self.assertIn("0.19",xml)
                 self.assertNotIn("附录C.4",xml)
             self.assertEqual(len(records.list_all()),1)
 
@@ -273,7 +279,7 @@ class HeatExcelTests(HeatQtTests):
             result=CarbonAccountingUseCase(gui.calculator,records).calculate(reopened.units[0].canonical_input)
             self.assertTrue(result.successful,result.problems)
             self.assertEqual(result.result.total_amount,expected.result.total_amount)
-            self.assertEqual(result.record.algorithm_version,"CAR-SM01-2026-10-20-EXTERNAL.1")
+            self.assertEqual(result.record.algorithm_version,"CAR-SM01-2026-11-30-NCSC.1")
             rid=result.record.record_id
             trace=json.dumps(records.get_trace_snapshot(rid),ensure_ascii=False)
             for key in ("property_library_output_j_per_kg_lexeme","property_working_pressure_pa_lexeme","property_working_temperature_k_lexeme","actual_phase","GHGTOOL_COOLPROP_IF97_PROPERTY_V1"):

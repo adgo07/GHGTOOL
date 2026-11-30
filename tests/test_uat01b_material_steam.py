@@ -7,9 +7,11 @@ import unittest
 
 from packages.core import AccountingPeriod, PeriodType
 from packages.core.decimal_policy import DecimalPolicy
-from packages.application.carbon_accounting import CarbonAccountingUseCase
+from packages.application.carbon_accounting import CarbonAccountingUseCase, create_g06_parameter_resolver
 from packages.application.canonical_input_codec import decode_canonical_input, encode_canonical_input
 from packages.persistence.in_memory_records import InMemoryRecordRepository
+from packages.standards.catalog import EmptyCatalogRepository
+from tests.carbon_national_fixture import PROCESS_SCOPES, patch_carbon_factors
 from packages.standards.carbon_material import (
     BakingInput,
     ALGORITHM_VERSION,
@@ -129,12 +131,13 @@ class UAT01BMaterialNormalizationTests(unittest.TestCase):
         self.assertEqual(gv["gwt"], Decimal("2.00"))
         self.assertEqual(gv["gtafc"], Decimal("0.7333333333333333333333333333333333333333"))
 
-        calculator = CarbonMaterialCalculator()
+        self.enterContext(patch_carbon_factors(*PROCESS_SCOPES))
+        calculator = CarbonMaterialCalculator(parameter_resolver=create_g06_parameter_resolver(EmptyCatalogRepository()))
         outcome = calculator.calculate(
             _input(
-                calcination=CalcinationInput(k1="0.35", material_rows=calcination_rows),
-                baking=BakingInput(k2="0.35", material_rows=baking_rows),
-                graphitization=GraphitizationInput(k3="0.35", material_rows=graphitization_rows),
+                calcination=CalcinationInput(material_rows=calcination_rows),
+                baking=BakingInput(material_rows=baking_rows),
+                graphitization=GraphitizationInput(material_rows=graphitization_rows),
             ),
             calculated_at=CALCULATED_AT,
         )
@@ -149,11 +152,11 @@ class UAT01BMaterialNormalizationTests(unittest.TestCase):
         with localcontext() as context:
             context.prec = 40
             expected_calc = (cv["gc"] * cv["wfc"] - (cv["cc"] + cv["ucc"] + cv["du"]) * cv["wfc_c"]) * Decimal(44) / Decimal(12)
-            expected_calc += (cv["gc"] * cv["wvar"] - cv["cc"] * cv["wvar_c"]) * Decimal("0.35") * Decimal(44) / Decimal(16)
+            expected_calc += (cv["gc"] * cv["wvar"] - cv["cc"] * cv["wvar_c"]) * Decimal("0.272") * Decimal(44) / Decimal(16)
             expected_bake = (bv["bpm"] * bv["bpmfc"] + bv["bg"] * bv["bgfc"] - bv["bwt"] - bv["bp"] * bv["bpfc"]) * Decimal(44) / Decimal(12)
-            expected_bake += (bv["bpm"] * bv["bpmvar"] + bv["bg"] * bv["bgvar"]) * Decimal("0.35") * Decimal(44) / Decimal(16)
+            expected_bake += (bv["bpm"] * bv["bpmvar"] + bv["bg"] * bv["bgvar"]) * Decimal("0.268") * Decimal(44) / Decimal(16)
             expected_graph = (gv["gpm"] * gv["gpmfc"] + gv["gta"] * gv["gtafc"] - gv["gwt"] - gv["gp"] * gv["gpfc"]) * Decimal(44) / Decimal(12)
-            expected_graph += gv["gpm"] * gv["gpmvar"] * Decimal("0.35") * Decimal(44) / Decimal(16)
+            expected_graph += gv["gpm"] * gv["gpmvar"] * Decimal("0.286") * Decimal(44) / Decimal(16)
         self.assertEqual(result_by_source["CAR-SRC-CALCINATION-001"], expected_calc)
         self.assertEqual(result_by_source["CAR-SRC-BAKING-001"], expected_bake)
         self.assertEqual(result_by_source["CAR-SRC-GRAPHITIZATION-001"], expected_graph)

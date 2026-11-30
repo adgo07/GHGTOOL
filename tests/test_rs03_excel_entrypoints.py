@@ -37,6 +37,7 @@ from packages.persistence import (
 )
 from packages.reference_data import DEFAULT_SOURCE_PATH
 from packages.ui.view_models import AppRoute
+from tests.carbon_national_fixture import GAS_SCOPES, patch_carbon_factors
 
 
 FIXED_CALCULATED_AT = datetime(2024, 12, 31, 12, 34, 56, tzinfo=timezone.utc)
@@ -62,6 +63,7 @@ class Rs03ExcelEntrypointTests(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
 
     def setUp(self) -> None:
+        self.enterContext(patch_carbon_factors(*GAS_SCOPES))
         self.directory = tempfile.TemporaryDirectory()
         self.root = Path(self.directory.name)
         self.catalog = build_catalog_database(DEFAULT_SOURCE_PATH, self.root / "catalog.sqlite")
@@ -267,7 +269,7 @@ class Rs03ExcelEntrypointTests(unittest.TestCase):
         )
         self.assertIn("B.1 温室气体排放量汇总", visible_text)
         self.assertIn("B.9 购入和输出热力", visible_text)
-        self.assertEqual(parsed.tables[1].rows[-1].cells[2].text, "27.03")
+        self.assertEqual(parsed.tables[1].rows[-1].cells[2].text, "24.28")
         self.assertEqual(parsed.tables[1].rows[0].cells[2].text, "排放量ᵇ\ntCO₂")
         report_after = build_saved_record_report(
             self.repository,

@@ -51,6 +51,7 @@ from scripts.inspect_release import (
     PREVIOUS_TEMPLATE_PATH,
     PREVIOUS_TEMPLATE_SHA256,
     REPORT_LAYOUT_PATH,
+    NATIONAL_DEFAULT_FACTORS_PATH,
     inspect_release,
 )
 from scripts.verify_release_archive import verify_release_archive
@@ -380,10 +381,14 @@ class G08DeliveryTests(unittest.TestCase):
             layout_path.parent.mkdir(parents=True)
             source_layout_path = PROJECT_ROOT / REPORT_LAYOUT_PATH
             layout_path.write_bytes(source_layout_path.read_bytes())
+            national_factors = artifact / NATIONAL_DEFAULT_FACTORS_PATH
+            national_factors.parent.mkdir(parents=True)
+            national_factors.write_bytes((PROJECT_ROOT / NATIONAL_DEFAULT_FACTORS_PATH).read_bytes())
 
             with (PROJECT_ROOT / "pyproject.toml").open("rb") as stream:
                 package_data = tomllib.load(stream)["tool"]["setuptools"]["package-data"]
             self.assertIn("*.json", package_data["packages.application.reporting"])
+            self.assertIn(NATIONAL_DEFAULT_FACTORS_PATH.name, package_data["packages.standards"])
             actual_templates = tuple((PROJECT_ROOT / "resources/excel_templates").glob("*.xlsx"))
             self.assertTrue(actual_templates)
             for actual in actual_templates:
@@ -422,6 +427,7 @@ class G08DeliveryTests(unittest.TestCase):
             manifest = json.loads((artifact / "build-manifest.json").read_text(encoding="utf-8"))
             manifest_paths = {entry["path"] for entry in manifest["files"]}
             self.assertIn(REPORT_LAYOUT_PATH.as_posix(), manifest_paths)
+            self.assertIn(NATIONAL_DEFAULT_FACTORS_PATH.as_posix(), manifest_paths)
             self.assertIn(APPROVED_TEMPLATE_PATH.as_posix(), manifest_paths)
             self.assertIn(PREVIOUS_TEMPLATE_PATH.as_posix(), manifest_paths)
             self.assertIn(COMPATIBILITY_TEMPLATE_PATH.as_posix(), manifest_paths)
@@ -434,6 +440,10 @@ class G08DeliveryTests(unittest.TestCase):
                 COMPATIBILITY_TEMPLATE_SHA256,
             )
             self.assertEqual(inspect_release(artifact), ())
+            national_content = national_factors.read_bytes()
+            national_factors.write_bytes(b"{}")
+            self.assertIn("missing or inconsistent verified national emission factor data", inspect_release(artifact))
+            national_factors.write_bytes(national_content)
             self.assertFalse((artifact / "docs").exists())
 
             original_workbook = artifact / "docs" / layout["approved_template"]
@@ -475,6 +485,9 @@ class G08DeliveryTests(unittest.TestCase):
             reporting_layout = artifact / REPORT_LAYOUT_PATH
             reporting_layout.parent.mkdir(parents=True, exist_ok=True)
             reporting_layout.write_bytes((PROJECT_ROOT / REPORT_LAYOUT_PATH).read_bytes())
+            national_factors = artifact / NATIONAL_DEFAULT_FACTORS_PATH
+            national_factors.parent.mkdir(parents=True, exist_ok=True)
+            national_factors.write_bytes((PROJECT_ROOT / NATIONAL_DEFAULT_FACTORS_PATH).read_bytes())
             templates = artifact / "docx" / "templates"
             templates.mkdir(parents=True)
             (templates / "default.docx").write_bytes(b"runtime-template")
@@ -501,6 +514,7 @@ class G08DeliveryTests(unittest.TestCase):
             self.assertIn(PREVIOUS_TEMPLATE_PATH.as_posix(), manifest_paths)
             self.assertIn(COMPATIBILITY_TEMPLATE_PATH.as_posix(), manifest_paths)
             self.assertIn(REPORT_LAYOUT_PATH.as_posix(), manifest_paths)
+            self.assertIn(NATIONAL_DEFAULT_FACTORS_PATH.as_posix(), manifest_paths)
             compatibility_entry = next(
                 entry for entry in manifest["files"]
                 if entry["path"] == COMPATIBILITY_TEMPLATE_PATH.as_posix()

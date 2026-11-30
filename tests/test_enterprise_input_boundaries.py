@@ -13,6 +13,7 @@ from openpyxl import load_workbook
 from packages.application.enterprise_accounting import EnterpriseCalculator, EnterpriseInput, industry_module
 from packages.application.enterprise_workbook import read_enterprise_template, template_tables, write_enterprise_template
 from tests.exb01_fixture_helper import rewrite_worksheet_dimension
+from tests.annual_source_fixture import reviewed_test_input, isolated_source_bindings
 
 GRID = "gbt_32151_2_2015"
 
@@ -76,11 +77,14 @@ class EnterpriseInputBoundaries(unittest.TestCase):
     def test_period_warning_preserves_exact_total_and_common_standard_is_companion(self):
         from packages.application.standard_registry import default_standard_registry
         path = Path(__file__).resolve().parents[1] / "conformance/regional/energy_enterprise_forms.json"
-        case = json.loads(path.read_text(encoding="utf-8"))[GRID]
+        case, bindings = reviewed_test_input(
+            GRID, json.loads(path.read_text(encoding="utf-8"))[GRID], industry_module(GRID).FORM_SPEC,
+        )
         header = {**case["header"], "year": "2025"}
         value = EnterpriseInput.make(GRID, "annual", header, case["tables"])
-        current = EnterpriseCalculator(GRID, date(2025, 1, 1)).calculate(value)
-        transition = EnterpriseCalculator(GRID, date(2025, 7, 1)).calculate(value)
+        with isolated_source_bindings(bindings):
+            current = EnterpriseCalculator(GRID, date(2025, 1, 1)).calculate(value)
+            transition = EnterpriseCalculator(GRID, date(2025, 7, 1)).calculate(value)
         self.assertEqual(current.result.total_amount, Decimal("105.6"))
         self.assertEqual(current.result.total_amount, transition.result.total_amount)
         self.assertNotIn("IND-STANDARD-PERIOD", {p.code for p in current.problems})

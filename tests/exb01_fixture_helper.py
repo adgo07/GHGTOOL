@@ -26,6 +26,8 @@ def appendix_b_context(*, year: int = 2025, region: str | None = None,
         period=AccountingPeriod(PeriodType.ANNUAL, date(year, 1, 1), date(year, 12, 31)),
         boundary_confirmed=True, enterprise_name=enterprise_name, region=region,
         fuel_path_overrides=fuel_path_overrides or {"B.2!B4": FuelPath.VOLUME},
+        factor_source_overrides=frozenset({"B.8!D4"}),
+        factor_source_references={"B.8!D4": "合成测试电力来源说明"},
     )
 
 

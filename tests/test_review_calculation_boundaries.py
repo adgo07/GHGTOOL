@@ -13,6 +13,7 @@ from PySide6.QtCore import QCoreApplication, QEvent
 from PySide6.QtWidgets import QApplication, QTableWidgetItem
 
 from packages.application.catalog_queries import CatalogQueryService
+from packages.application.enterprise_accounting import industry_module
 from packages.application.enterprise_workbook import COMMON_FIELDS, template_tables
 from packages.application.project_workspaces import ProjectWorkspaceService
 from packages.application.standard_registry import StandardRuntime
@@ -20,6 +21,7 @@ from packages.persistence import SQLiteRecordRepository
 from packages.persistence.projects_repository import SQLiteProjectWorkspaceRepository
 from packages.standards.remaining_enterprise import VERIFIED
 from packages.ui.enterprise_page import EnterpriseAccountingPage
+from tests.annual_source_fixture import reviewed_test_input, isolated_source_bindings
 
 
 HEADER = {"year": 2026, "scope_confirmed": True, "enterprise_name": "合成验算企业"}
@@ -39,7 +41,11 @@ class ReviewCalculationBoundaryTests(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
 
     def complete_accounting(self, standard, header, tables, *, via, expected=None, problem=None, disclosure=None):
-        with tempfile.TemporaryDirectory() as tmp:
+        case, bindings = reviewed_test_input(
+            standard, {"header": header, "tables": tables}, industry_module(standard).FORM_SPEC,
+        )
+        header, tables = case["header"], case["tables"]
+        with tempfile.TemporaryDirectory() as tmp, isolated_source_bindings(bindings):
             folder = Path(tmp)
             records = SQLiteRecordRepository(folder / "records.sqlite")
             projects = ProjectWorkspaceService(SQLiteProjectWorkspaceRepository(folder / "projects.sqlite"))

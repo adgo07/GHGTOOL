@@ -31,7 +31,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from packages.application.catalog_queries import CatalogQueryService
+from packages.application.catalog_queries import (
+    CatalogQueryService, NATIONAL_REFERENCE_SOURCE_ID, NATIONAL_REFERENCE_SOURCE_LABEL,
+    RETIRED_DEFAULT_NOTE, is_retired_default, national_reference_status,
+)
 from packages.application.source_display import format_source_reference, strip_source_page_numbers
 from packages.core.models import ParameterType, ReviewStatus
 from packages.core.models import ValueType
@@ -819,6 +822,10 @@ class ParameterFactorLibraryPage(BasePage):
         self.add_header("参数与因子库", "只读")
         from .business_page_style import InfoTip
         self.header_actions.addWidget(InfoTip("参数与因子库说明", "全库搜索与按来源浏览使用同一份只读登记数据；来源资料可在详情中展开。", self))
+        self.national_notice = QLabel(self)
+        self.national_notice.setWordWrap(True)
+        self.national_notice.setTextFormat(Qt.TextFormat.PlainText)
+        self.body_layout.addWidget(self.national_notice)
 
         mode_card, mode_layout = surface("", self, "referenceLibraryModeBar")
         mode_layout.setContentsMargins(0, 0, 0, 0)
@@ -962,7 +969,7 @@ class ParameterFactorLibraryPage(BasePage):
         self.search_results_splitter = QSplitter(Qt.Orientation.Vertical, self.search_results_panel)
         self.search_results_splitter.setObjectName("referenceLibraryResultsSplitter")
         self.search_results_splitter.setChildrenCollapsible(False)
-        self.search_result_table = ReadableTable(self.search_results_splitter, row_padding=12)
+        self.search_result_table = ReadableTable(self.search_results_splitter, row_padding=12, wrapped_text_column=0)
         _configure_table(
             self.search_result_table,
             ("参数名称", "数值", "单位", "类别"),
@@ -1084,6 +1091,19 @@ class ParameterFactorLibraryPage(BasePage):
                     f"{source.document_no} · {source.document_name} · {source.publisher}",
                     Qt.ItemDataRole.ToolTipRole,
                 )
+        for source_selector in (self.source_filter, self.search_source_filter):
+            index = source_selector.count()
+            source_selector.addItem(NATIONAL_REFERENCE_SOURCE_LABEL, NATIONAL_REFERENCE_SOURCE_ID)
+            source_selector.setItemData(index, NATIONAL_REFERENCE_SOURCE_LABEL, Qt.ItemDataRole.ToolTipRole)
+        national_item = QListWidgetItem(NATIONAL_REFERENCE_SOURCE_LABEL)
+        national_item.setData(Qt.ItemDataRole.UserRole, NATIONAL_REFERENCE_SOURCE_ID)
+        national_item.setToolTip(NATIONAL_REFERENCE_SOURCE_LABEL)
+        self.search_source_list.addItem(national_item)
+        has_bindings = any(bound for _, bound in self._service.national_reference_entries())
+        self.national_notice.setText(
+            "新核算按活动、期间和地域匹配已核验国家库条目。历史缺省仅供追溯。"
+            if has_bindings else "本软件范围暂无已核验的适用绑定。历史缺省仅供追溯。"
+        )
         self.search_source_filter.blockSignals(False)
         self.search_source_list.setCurrentRow(0)
         self.search_source_list.blockSignals(False)
@@ -1118,6 +1138,8 @@ class ParameterFactorLibraryPage(BasePage):
         source_id = self.source_filter.currentData()
         self.table_filter.blockSignals(True)
         self.table_filter.clear()
+        if source_id == NATIONAL_REFERENCE_SOURCE_ID:
+            self.table_filter.addItem("已核验原始条目", NATIONAL_REFERENCE_SOURCE_ID)
         for table in self._service.list_source_tables(source_id if isinstance(source_id, str) else None):
             index = self.table_filter.count()
             self.table_filter.addItem(f"{table.display_number} · {table.title}", table.source_table_id)
@@ -1140,6 +1162,24 @@ class ParameterFactorLibraryPage(BasePage):
         table_id = self.table_filter.currentData()
         if not isinstance(table_id, str):
             return
+        if table_id == NATIONAL_REFERENCE_SOURCE_ID:
+            entries = self._service.national_reference_entries()
+            self._show_reference_rows(
+                ("原始条目", "原值及单位", "核算用途", "适用范围"),
+                ((entry.source_location.partition("。")[0], f"{entry.value_text} {entry.original_unit}",
+                  national_reference_status(bound), entry.applicability) for entry, bound in entries),
+            )
+            self.factor_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+            for column, width in enumerate((184, 124, 150, 230)):
+                self.factor_table.setColumnWidth(column, width)
+            self.factor_table.resizeRowsToContents()
+            self.browse_table_title.setText(f"国家库已核验原始条目 · {len(entries)} 项")
+            self.browse_table_note.setText(
+                "还没有已核验的原始条目。" if not entries
+                else "在全库搜索中选择条目，可查看官方链接和原文定位。"
+            )
+            self.browse_table_note.setToolTip("")
+            return
         table = next((item for item in self._service.list_source_tables() if item.source_table_id == table_id), None)
         view = self._service.get_source_table_view(table_id)
         if table is None or view is None:
@@ -1154,6 +1194,23 @@ class ParameterFactorLibraryPage(BasePage):
             if source is not None
             else "标准资料"
         )
+        self.factor_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        self._show_reference_rows(headers, rows, source_name, table.display_number)
+        self.browse_table_title.setText(f"{table.display_number} · {table.title} · {len(rows)} 行")
+        short_reference = format_source_reference(
+            table.source_location,
+            source_name,
+            table_number=table.display_number,
+        )
+        visible_note = f"来源：{short_reference}。{strip_source_page_numbers(table.notes)}".strip()
+        retired = self._service.source_table_retired_parameters(table_id)
+        if retired:
+            visible_note += "\n" + "、".join(retired) + "的" + RETIRED_DEFAULT_NOTE
+        self.browse_table_note.setText(visible_note)
+        self.browse_table_note.setToolTip(note)
+
+    def _show_reference_rows(self, headers, rows, source_name=None, table_number=None):
+        rows = tuple(rows)
         self.factor_table.clear()
         self.factor_table.setColumnCount(len(headers))
         self.factor_table.setHorizontalHeaderLabels(headers)
@@ -1162,11 +1219,11 @@ class ParameterFactorLibraryPage(BasePage):
             for column, value in enumerate(values):
                 raw_value = str(value)
                 display_value = raw_value
-                if "定位" in headers[column]:
+                if source_name and "定位" in headers[column]:
                     display_value = format_source_reference(
                         raw_value,
                         source_name,
-                        table_number=table.display_number,
+                        table_number=table_number,
                     )
                 item = QTableWidgetItem(display_value)
                 item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
@@ -1177,15 +1234,6 @@ class ParameterFactorLibraryPage(BasePage):
                 )
                 self.factor_table.setItem(row_number, column, item)
         self.factor_table.resizeRowsToContents()
-        self.browse_table_title.setText(f"{table.display_number} · {table.title} · {len(rows)} 行")
-        short_reference = format_source_reference(
-            table.source_location,
-            source_name,
-            table_number=table.display_number,
-        )
-        visible_note = f"来源：{short_reference}。{strip_source_page_numbers(table.notes)}".strip()
-        self.browse_table_note.setText(visible_note)
-        self.browse_table_note.setToolTip(note)
 
     def _asset_display_name(self, result: object) -> str:
         asset = getattr(result, "asset", None)
@@ -1235,6 +1283,8 @@ class ParameterFactorLibraryPage(BasePage):
         return "；".join(parts) or "—"
 
     def _reference_category(self, result: object) -> str:
+        if result.result_type == "national_factor":
+            return "factor"
         if getattr(result, "result_type", "") != "asset":
             return "reference"
         asset = getattr(result, "asset", None)
@@ -1287,6 +1337,10 @@ class ParameterFactorLibraryPage(BasePage):
                 if self._reference_category(result) == "factor"
                 else "参数值"
             )
+            if result.national_entry is not None:
+                category = "国家库条目"
+            elif result.asset is not None and is_retired_default(result.asset.parameter_id, result.asset.value_type):
+                category = "历史缺省"
             display_name = (
                 self._asset_display_name(result)
                 if result.result_type == "asset"
@@ -1351,7 +1405,22 @@ class ParameterFactorLibraryPage(BasePage):
         heading.setObjectName("parameterDetailName")
         heading.setWordWrap(True)
         self.factor_detail_layout.addWidget(heading)
-        if result.standard is not None:
+        if result.national_entry is not None:
+            entry = result.national_entry
+            rows = (
+                ("来源", NATIONAL_REFERENCE_SOURCE_LABEL),
+                ("核算用途", national_reference_status(result.national_entry_bound)),
+                ("原值", f"{entry.value_text} {entry.original_unit}"),
+                ("适用范围", entry.applicability),
+                ("原文定位", entry.source_location),
+                ("因子基准年度", str(entry.factor_year) if entry.factor_year is not None else "官方条目未标明"),
+            )
+            self.factor_detail_layout.addWidget(_detail_section("国家库原始条目", self.factor_detail_host, rows))
+            button = QPushButton("打开官方来源页面", self.factor_detail_host)
+            button.setObjectName("openOfficialReferenceButton")
+            button.clicked.connect(lambda _checked=False, target=entry.source_url: QDesktopServices.openUrl(QUrl(target)))
+            self.factor_detail_layout.addWidget(button)
+        elif result.standard is not None:
             standard = result.standard
             source = next((item for item in self._service.list_sources()
                            if item.source_id == standard.official_source_id), None)
@@ -1447,6 +1516,7 @@ class ParameterFactorLibraryPage(BasePage):
                 *((("地区", "、".join(dict.fromkeys(binding.region for binding in result.bindings if binding.region))),) if any(binding.region for binding in result.bindings) else ()),
                 ("适用条件", self._asset_condition_text(result)),
                 ("数据类型", self._service.value_type_label(asset.value_type)),
+                *((("核算用途", RETIRED_DEFAULT_NOTE),) if is_retired_default(asset.parameter_id, asset.value_type) else ()),
                 ("说明", strip_source_page_numbers(asset_notes) or "—", asset_notes),
             )
             self.factor_detail_layout.addWidget(_detail_section("参数值", self.factor_detail_host, rows))

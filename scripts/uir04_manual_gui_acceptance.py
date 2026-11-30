@@ -7,6 +7,7 @@ and leaves no database outside the temporary directory.
 
 from __future__ import annotations
 
+from decimal import Decimal
 import os
 import sys
 import tempfile
@@ -124,7 +125,8 @@ def _scenario_a(application: QApplication, catalog_service: CatalogQueryService,
         fuel.carbon_basis.setCurrentIndex(fuel.carbon_basis.findData("DIRECT"))
         fuel.activity.setText("10")
         fuel.direct_carbon_source.setCurrentIndex(fuel.direct_carbon_source.findData("MEASURED"))
-        fuel.carbon_direct.setText("0.0153")
+        fuel.carbon_direct.setText("0.0142")
+        fuel.source_reference.setText("合成燃料检测报告 UIR04-F01")
         oxidation_source_index = fuel.oxidation_source.findData("MEASURED")
         assert oxidation_source_index >= 0, "碳氧化率来源缺少允许的实测值选项"
         fuel.oxidation_source.setCurrentIndex(oxidation_source_index)
@@ -134,13 +136,19 @@ def _scenario_a(application: QApplication, catalog_service: CatalogQueryService,
         row.line_id.setText("grid-ordinary")
         row.amount.setText("20")
         row.attribute.setCurrentIndex(row.attribute.findData(ElectricityAttribute.ORDINARY))
+        row.factor_mode.setCurrentIndex(row.factor_mode.findData("MANUAL"))
+        row.manual_factor.setText("0.4236")
+        row.electricity_source.setText("合成企业因子依据 UIR04-I01")
         page._run_calculation()
         assert page.result_card.isVisible(), {
             "validation": _validation_text(page),
         }
         assert len(repository.list_all()) == 1
+        factors = repository.list_all()[0].parameter_snapshots
+        assert any(item.detail_id == "grid-ordinary" and item.value_used == Decimal("0.4236")
+                   and item.factor_id is None for item in factors)
         return (
-            f"场景A PASS：燃料直接含碳量+购入常规电力完成计算；结果={page.result_total.text()}；"
+            f"场景A PASS：实测燃料含碳量和其他来源购电因子完成计算；结果={page.result_total.text()}；"
             f"记录数={len(repository.list_all())}；状态={page.result_status.text()}"
         )
     finally:
@@ -167,8 +175,18 @@ def _scenario_b(application: QApplication, catalog_service: CatalogQueryService,
         product["mass"].setText("70")
         product["fixed_carbon"].setText("25")
         product["volatile_matter"].setText("2")
+        current = page._input().calcinations[0]
+        assert current.mass_basis is MaterialBasis.RECEIVED
+        assert current.composition_basis is MaterialBasis.RECEIVED
+        assert current.gc.value == Decimal("100") and current.cc.value == Decimal("70")
         page._run_calculation()
-        assert page.result_card.isVisible(), _validation_text(page)
+        messages = _validation_text(page)
+        if current.k1 is None:
+            assert page.result_card.isHidden(), messages
+            assert "国家因子库挥发分折算系数" in messages, messages
+            assert not repository.list_all()
+            return "场景B PASS：原料煅烧物料按收到基归集。缺少适用折算系数时阻断且不生成记录。"
+        assert page.result_card.isVisible(), messages
         assert len(repository.list_all()) == 1
         return f"场景B PASS：原料煅烧物料行按收到基默认口径完成；{page.result_status.text()}"
     finally:

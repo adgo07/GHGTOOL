@@ -144,8 +144,53 @@ jobs:
           if ($manifest.tested_merge_sha -ne $env:EXPECTED_TESTED_MERGE_SHA) { throw "tested_merge_sha mismatch" }
           if ($manifest.source_commit -ne $env:EXPECTED_PR_HEAD_SHA) { throw "source_commit is not exact PR head" }
 
-      - name: Smoke-test standalone startup
-        run: python scripts/smoke_standalone.py dist/QingzhouCarbonAccounting
+      - name: Smoke-test the standalone accounting chain with app egress blocked
+        shell: pwsh
+        run: |
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows') {
+            throw 'The offline smoke requires a GitHub-hosted Windows runner.'
+          }
+          $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+          $principal = [Security.Principal.WindowsPrincipal]::new($identity)
+          if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+            throw 'The runner lacks permission to create the scoped offline firewall rule.'
+          }
+          $artifact = (Resolve-Path -LiteralPath 'dist/QingzhouCarbonAccounting').ProviderPath
+          $app = Get-Item -LiteralPath (Join-Path $artifact 'QingzhouCarbonAccounting.exe')
+          if ($app.PSIsContainer -or (Get-Service -Name MpsSvc).Status -ne 'Running') {
+            throw 'The candidate executable or a running Windows Firewall service is missing.'
+          }
+          $profiles = @(Get-NetConnectionProfile | ForEach-Object {
+            if ($_.NetworkCategory -eq 'DomainAuthenticated') { 'Domain' } else { [string]$_.NetworkCategory }
+          } | Sort-Object -Unique)
+          if (-not $profiles) { throw 'The runner has no active network profile to verify.' }
+          foreach ($profile in $profiles) {
+            $firewallProfile = Get-NetFirewallProfile -PolicyStore ActiveStore -Name $profile
+            if ($firewallProfile.Enabled -ne 'True' -or $firewallProfile.AllowLocalFirewallRules -eq 'False') {
+              throw "Windows Firewall cannot enforce a local block on active profile $profile."
+            }
+          }
+          $ruleName = "QingzhouOfflineSmoke-$([guid]::NewGuid())"
+          $ruleInstalled = $false
+          try {
+            New-NetFirewallRule -PolicyStore PersistentStore -Name $ruleName -DisplayName $ruleName `
+              -Program $app.FullName -Enabled True -Profile Any -Direction Outbound -Action Block | Out-Null
+            $ruleInstalled = $true
+            $rule = Get-NetFirewallRule -PolicyStore ActiveStore -Name $ruleName
+            $filters = @($rule | Get-NetFirewallApplicationFilter)
+            if ($rule.Enabled -ne 'True' -or $rule.Profile -ne 'Any' -or $rule.Direction -ne 'Outbound' -or
+                $rule.Action -ne 'Block' -or $filters.Count -ne 1 -or $filters[0].Program -ne $app.FullName) {
+              throw "ActiveStore does not enforce the expected program block for $($app.FullName)."
+            }
+            Write-Host "Offline baseline verified in ActiveStore for $($app.FullName) on $($profiles -join ', ')."
+            python scripts/smoke_standalone.py $artifact
+            if ($LASTEXITCODE -ne 0) { throw "Standalone offline smoke failed with exit code $LASTEXITCODE." }
+          } finally {
+            if ($ruleInstalled) {
+              Remove-NetFirewallRule -Name $ruleName -PolicyStore PersistentStore
+              Write-Host "Removed temporary offline rule $ruleName."
+            }
+          }
 
       - name: Upload standalone candidate
         if: success()

@@ -1,4 +1,5 @@
 """电力五表跨入口采用值、方向与来源的独立回归。仅使用离屏Qt。"""
+from dataclasses import replace
 from decimal import Decimal
 from io import BytesIO
 from pathlib import Path
@@ -17,10 +18,14 @@ from packages.excel.templates import ExcelTemplateService
 from packages.persistence import SQLiteCatalogRepository, SQLiteRecordRepository, build_catalog_database
 from packages.standards.carbon_material import CarbonMaterialCalculator, EmissionSourceStatus, SOURCE_EXPORTED_ELECTRICITY, SOURCE_PURCHASED_ELECTRICITY
 from packages.ui.carbon_material_page import CarbonMaterialAccountingPage
-from tests.test_pr46_baseline_integration import CASES, NOW, PERIOD
+from tests.test_pr46_baseline_integration import NOW, PERIOD
+from tests.carbon_national_fixture import POWER_CASES, POWER_SCOPES, patch_carbon_factors
 
 
 class ElectricityChannelTests(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch_carbon_factors(*POWER_SCOPES))
+
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
@@ -53,12 +58,19 @@ class ElectricityChannelTests(unittest.TestCase):
             workbook["B.8"]["A3"] = "输出" if output else "购入"
             workbook["B.8"]["B3"] = None if output else "电网电力"
             workbook["B.8"]["C3"] = Decimal("100")
-            workbook["B.8"]["D3"] = Decimal(case[5])
+            workbook["B.8"]["D3"] = Decimal(case[4])
             path = self.root / f"{case[2]}-{output}.xlsx"
             workbook.save(path)
         finally:
             workbook.close()
-        preview = self.importer.import_preview(path, context=AppendixBImportContext(period=PERIOD, boundary_confirmed=True, enterprise_name="电力跨入口验证", region=case[1]))
+        context = AppendixBImportContext(period=PERIOD, boundary_confirmed=True, enterprise_name="电力跨入口验证", region=case[1])
+        unconfirmed, = self.importer.import_preview(path, context=context).units
+        self.assertFalse(unconfirmed.can_calculate)
+        suggestion, = [error for error in unconfirmed.errors if error.code == "EXB01_ELECTRICITY_SOURCE_RECONFIRM"]
+        factor_index = POWER_CASES.index(case) + 1 + (len(POWER_CASES) if output else 0)
+        factor_id = f"test.factor.{factor_index}"
+        self.assertEqual(suggestion.suggested_factor_id, factor_id)
+        preview = self.importer.import_preview(path, context=replace(context, factor_library_confirmations={"B.8!D3": factor_id}))
         self.assertEqual(len(preview.units), 1)
         unit = preview.units[0]
         self.assertTrue(unit.can_calculate, unit.errors)
@@ -73,12 +85,12 @@ class ElectricityChannelTests(unittest.TestCase):
             try:
                 row = page._energy_family_rows["electricity"][0]
                 row.kind.setCurrentIndex(row.kind.findData("exported_electricity" if output else "purchased_electricity"))
-                for case in CASES:
+                for index, case in enumerate(POWER_CASES, 1):
                     with self.subTest(output=output, table=case[2]):
                         row.geographic_level.setCurrentIndex(row.geographic_level.findData(case[0]))
                         row.region.setCurrentIndex(row.region.findData(case[1]))
-                        index = next(i for i in range(row.factor_selector.count()) if getattr(row.factor_selector.itemData(i), "table_number", None) == case[2])
-                        row.factor_selector.setCurrentIndex(index)
+                        option_index = next(i for i in range(row.factor_selector.count()) if getattr(row.factor_selector.itemData(i), "table_number", None) == case[2])
+                        row.factor_selector.setCurrentIndex(option_index)
                         row.amount.setText("100")
                         gui_input = page._input(increment=False, render_electricity=False)
                         excel_input = self.workbook_input(case, output)
@@ -90,13 +102,14 @@ class ElectricityChannelTests(unittest.TestCase):
                                 self.assertTrue(result.successful, result.problems)
                                 record = records.get(result.record.record_id)
                                 lines = [line.amount for line in record.calculation_result.lines if line.emission_source_id == expected_source]
-                                self.assertEqual(lines, [Decimal(case[6])])
-                                self.assertEqual(record.calculation_result.total_amount, Decimal(case[6]) * (-1 if output else 1))
-                                snapshots = [snapshot for snapshot in record.parameter_snapshots if snapshot.factor_id == case[4]]
+                                self.assertEqual(lines, [Decimal(case[5])])
+                                self.assertEqual(record.calculation_result.total_amount, Decimal(case[5]) * (-1 if output else 1))
+                                factor_index = index + (len(POWER_CASES) if output else 0)
+                                snapshots = [snapshot for snapshot in record.parameter_snapshots if snapshot.factor_id == f"test.factor.{factor_index}"]
                                 self.assertEqual(len(snapshots), 1)
                                 snapshot = snapshots[0]
-                                self.assertEqual((snapshot.parameter_id, snapshot.value_used, snapshot.factor_year, snapshot.source_id), (case[3], Decimal(case[5]), 2023, "SRC-ELEC-2023-47"))
-                                self.assertIn(case[2], snapshot.source_location)
+                                self.assertEqual((snapshot.parameter_id, snapshot.value_used, snapshot.factor_year, snapshot.source_id), (case[3], Decimal(case[4]), 2024, "test.source"))
+                                self.assertEqual(snapshot.source_location, f"测试设定条目 {factor_index}")
                         self.assertEqual(len(records.list_all()), before + 2)
             finally:
                 page._project_dirty = False
@@ -109,14 +122,14 @@ class ElectricityChannelTests(unittest.TestCase):
         records = SQLiteRecordRepository(self.root / "frozen-word-records.sqlite")
         formal = CarbonAccountingUseCase(self.calculator, records)
         frozen = []
-        for case in CASES:
+        for case in POWER_CASES:
             input_value = self.workbook_input(case, False)
             outcome = formal.calculate(input_value, calculated_at=NOW)
             self.assertTrue(outcome.successful, outcome.problems)
             record = records.get(outcome.record.record_id)
             model = build_saved_record_report(records, record, supplementary_info={"prepared_on": PERIOD.end.isoformat()})
             table = next(section for section in model.sections if section.section_id == "b8").tables[0]
-            self.assertEqual(table.rows[0].cells[-1].value, case[6])
+            self.assertEqual(table.rows[0].cells[-1].value, case[5])
             frozen.append((record.record_id, model))
         with patch.object(SQLiteCatalogRepository, "list_factors", side_effect=AssertionError("报告不得查询实时因子")), patch.object(CarbonMaterialCalculator, "calculate", side_effect=AssertionError("报告不得重新计算")):
             for record_id, model in frozen:

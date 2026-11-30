@@ -2,6 +2,8 @@
 
 from dataclasses import replace
 from decimal import Decimal
+from hashlib import sha256
+from importlib.resources import files
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -16,22 +18,24 @@ from packages.application.standard_profiles import BUILDING_GYPSUM_IDENTITY, sta
 from packages.application.standard_registry import StandardRuntime
 from packages.infrastructure.reporting import render_report_docx
 from packages.persistence import SQLiteProjectWorkspaceRepository, SQLiteRecordRepository
+from packages.standards.national_default_factors import ASSET_NAME
 from packages.persistence.catalog_queries_factory import create_catalog_query_service
 
 
 ENTERPRISE = "建筑石膏核算验证企业"
-EXPECTED_TOTAL = Decimal("10.10")
+EXPECTED_TOTAL = Decimal("5.30")
 
 
-def _fill_template(path: Path, spec: dict) -> None:
-    # 5 tCO₂ (fuel) + 12 MWh × 0.4 + 3 GJ × 0.1 = 10.10 tCO₂.
+def _fill_template(path: Path, spec: dict, *, legacy_electricity: bool = False) -> None:
+    # 5 tCO₂ (fuel) + 3 GJ × an explicitly measured 0.1 = 5.30 tCO₂.
     # The 7 MWh output must appear in its own disclosure without reducing the total.
     inputs = {
-        "verified_components": {"fuel": 5},
-        "power_in": {"amount": 12, "factor": 0.4},
-        "heat_in": {"amount": 3, "factor": 0.1},
+        "verified_components": {"fuel": 5, "fuel_factor_basis": "核算报告：合成燃料报告｜燃料表第1行｜合成检测及计算明细"},
+        "heat_in": {"amount": 3, "factor": 0.1, "factor_factor_basis": "实测：合成供热计量报告及批次"},
         "reported_exports": {"electricity": 7},
     }
+    if legacy_electricity:
+        inputs["power_in"] = {"amount": 12, "factor": 0.4}
     workbook = load_workbook(path)
     try:
         header = workbook["企业信息"]
@@ -63,6 +67,14 @@ def verify_gypsum(report_path: Path) -> dict:
         project = projects.new_workspace("石膏验证项目", standard_id=standard_id, standard_version=version)
         unit, = project.units
         workbook_path = root / "石膏案例.xlsx"
+        old_workbook = root / "石膏旧因子案例.xlsx"
+        adapter.write_template(old_workbook)
+        _fill_template(old_workbook, adapter.spec, legacy_electricity=True)
+        rejected = adapter.import_preview(old_workbook, unit.unit_id)
+        if (not rejected.blocked or rejected.record is not None or records.list_all()
+                or not any("取值依据" in problem.message and "购入电力" in problem.message
+                           for problem in rejected.problems)):
+            raise RuntimeError(f"石膏独立包未正确阻止无来源的旧购电因子：{rejected.problems}")
         adapter.write_template(workbook_path)
         _fill_template(workbook_path, adapter.spec)
         preview = adapter.import_preview(workbook_path, unit.unit_id)
@@ -107,4 +119,6 @@ def verify_gypsum(report_path: Path) -> dict:
         "total": str(record.calculation_result.total_amount),
         "unit": record.calculation_result.total_unit,
         "word": report_path.name,
+        "unverified_legacy_power_blocked": True,
+        "national_factors_sha256": sha256(files("packages.standards").joinpath(ASSET_NAME).read_bytes()).hexdigest(),
     }

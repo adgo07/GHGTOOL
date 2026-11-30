@@ -7,13 +7,16 @@ from decimal import Decimal
 from pathlib import Path
 
 from openpyxl import load_workbook
-from packages.application.enterprise_accounting import EnterpriseInput, industry_module
-from packages.application.enterprise_workbook import read_enterprise_template, write_enterprise_template, template_tables
+from packages.application.enterprise_accounting import COMMON_FIELDS, EnterpriseInput, industry_module
+from packages.application.enterprise_workbook import (
+    LEGACY_ENTERPRISE_TEMPLATE, read_enterprise_template, write_enterprise_template, template_tables,
+)
 from packages.application.canonical_input_codec import encode_canonical_input,decode_canonical_input
 from packages.application.standard_registry import StandardRuntime
 from packages.application.catalog_queries import CatalogQueryService
 from packages.application.reporting.service import build_saved_record_report
 from packages.persistence import SQLiteRecordRepository
+from packages.standards.industry_factor_policy import annual_factor_form
 
 GRID="gbt_32151_2_2015"
 
@@ -25,11 +28,12 @@ class EnterpriseWorkflowTests(unittest.TestCase):
             path=base/"宁夏电网.xlsx"
             spec=industry_module(GRID).FORM_SPEC
             write_enterprise_template(path,GRID,spec)
-            header={"year":2025,"enterprise_name":"合成测试","scope_confirmed":"是","province":"宁夏",
-                    "on_grid_mwh":1000,"imports_mwh":120,"exports_mwh":70,"sales_mwh":1010,"electricity_factor":0.25}
+            header={"year":2022,"enterprise_name":"合成测试","scope_confirmed":"是","province":"宁夏",
+                    "on_grid_mwh":1000,"imports_mwh":120,"exports_mwh":70,"sales_mwh":1010,
+                    "electricity_factor_factor_basis":"国家库","factor_region":"西北"}
+            expected = Decimal("119.0280")
             book=load_workbook(path)
-            from packages.application.enterprise_accounting import COMMON_FIELDS
-            for i,(key,_,_) in enumerate((*COMMON_FIELDS,*spec["headers"]),2):
+            for i,(key,_,_) in enumerate((*COMMON_FIELDS,*annual_factor_form(GRID, spec)["headers"]),2):
                 if key in header:
                     book["企业信息"].cell(i,2,header[key])
             titles = [title for _, title, _, _ in template_tables(spec)]
@@ -43,10 +47,10 @@ class EnterpriseWorkflowTests(unittest.TestCase):
             repo=SQLiteRecordRepository(base/"records.sqlite")
             runtime=StandardRuntime(CatalogQueryService.empty(),record_repository=repo)
             adapter = runtime.excel(GRID)
-            self.assertEqual(adapter.import_preview(path, "district1").result.total_amount, Decimal("105.6"))
+            self.assertEqual(adapter.import_preview(path, "district1").result.total_amount, expected)
             self.assertFalse(repo.list_all())
             _,formal,preview=runtime.services(GRID)
-            self.assertEqual(preview.calculate(canonical).result.total_amount,Decimal("105.6"))
+            self.assertEqual(preview.calculate(canonical).result.total_amount, expected)
             self.assertEqual(len(repo.list_all()),0)
             bad=EnterpriseInput.make(GRID,"district1",{**inputs,"on_grid_mwh":""},tables)
             self.assertTrue(formal.calculate(bad).blocked)
@@ -55,10 +59,50 @@ class EnterpriseWorkflowTests(unittest.TestCase):
             second=formal.calculate(canonical)
             self.assertNotEqual(first.record.record_id,second.record.record_id)
             self.assertEqual(len(repo.list_all()),2)
-            self.assertEqual(first.record.calculation_result.total_amount,Decimal("105.6"))
+            self.assertEqual(first.record.calculation_result.total_amount, expected)
             reloaded=SQLiteRecordRepository(base/"records.sqlite")
             saved=reloaded.get(first.record.record_id)
             report=build_saved_record_report(reloaded,saved)
             self.assertIn("电网", report.standard_name)
-            self.assertIn("105.6",str(report.sections))
+            self.assertIn("119.03", str(report.sections))
             self.assertIn("23900",str(report.sections))
+            rate_rows = [
+                tuple(cell.value for cell in row.cells)
+                for section in report.sections for table in section.tables for row in table.rows
+                if "所在区域年平均供电排放因子" in row.cells[0].value
+            ]
+            self.assertEqual(len(rate_rows), 1)
+            self.assertEqual(rate_rows[0][1:3], ("0.5857", "tCO₂/MWh"))
+            self.assertIn("西北／2022 年数据详情", rate_rows[0][3])
+
+    def test_legacy_grid_workbook_opens_and_explains_missing_factor_evidence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "旧版宁夏电网.xlsx"
+            spec = industry_module(GRID).FORM_SPEC
+            write_enterprise_template(path, GRID, spec)
+            header = {
+                "year": 2022, "enterprise_name": "旧项目", "scope_confirmed": "是", "province": "宁夏",
+                "on_grid_mwh": 1000, "imports_mwh": 120, "exports_mwh": 70, "sales_mwh": 1010,
+                "electricity_factor": 0.25,
+            }
+            with_legacy_fields = (*COMMON_FIELDS, *spec["headers"])
+            book = load_workbook(path)
+            try:
+                info = book["企业信息"]
+                info.delete_rows(len(with_legacy_fields) + 2, info.max_row)
+                for row, (key, _, _) in enumerate(with_legacy_fields, 2):
+                    if key in header:
+                        info.cell(row, 2, header[key])
+                book["_template"]["A1"] = LEGACY_ENTERPRISE_TEMPLATE
+                book.save(path)
+            finally:
+                book.close()
+            repo = SQLiteRecordRepository(Path(directory) / "records.sqlite")
+            adapter = StandardRuntime(CatalogQueryService.empty(), record_repository=repo).excel(GRID)
+            saved_value = adapter.read_input(path, "legacy-grid").unpack()["header"]["electricity_factor"]
+            self.assertEqual(saved_value, "0.25")
+            outcome = adapter.import_preview(path, "legacy-grid")
+            self.assertTrue(outcome.blocked)
+            self.assertIn("所在区域年平均供电排放因子", outcome.problems[0].message)
+            self.assertIn("旧缺省值或来源不明的数字须重新核对", outcome.problems[0].message)
+            self.assertFalse(repo.list_all())
