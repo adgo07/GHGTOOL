@@ -1,5 +1,6 @@
 """Compare registered values with the original table transcriptions."""
 
+import csv
 from datetime import date
 import json
 from pathlib import Path
@@ -104,7 +105,7 @@ class NationalReferenceTranscriptTests(TestCase):
         self.assertEqual(sum(bound for _, bound in agriculture), 92)
         qualified = [entry for entry, bound in references
                      if entry.verification_id.startswith("ncsc-2025-historical-process-") and bound]
-        self.assertEqual(len(qualified), 26)
+        self.assertEqual(len(qualified), 22)
         self.assertTrue(all(entry.available_from == date(2025, 1, 10) and not entry.published_at for entry in qualified))
 
     def test_industry_view_conflicts_are_scoped_and_cv_only_diff_stays_distinct(self):
@@ -112,7 +113,7 @@ class NationalReferenceTranscriptTests(TestCase):
         other_views = [entry for entry, _ in references if entry.source_version == "NCSC-2026-INDUSTRY-DETAIL"]
         self.assertEqual(len(other_views), 19)
         self.assertTrue(all(entry.reference_only for entry in other_views))
-        master = [entry for entry, _ in references if entry.excluded_binding_standard_ids]
+        master = [entry for entry, _ in references if entry.edition_year == 2026 and entry.excluded_binding_standard_ids]
         self.assertEqual(sum(len(entry.excluded_binding_standard_ids) for entry in master), 18)
         nitrate, = [entry for entry, _ in references
                     if entry.verification_id == "ncsc-2026-process-nitric-acid-dual-pressure"]
@@ -139,3 +140,49 @@ class NationalReferenceTranscriptTests(TestCase):
                 _parse_asset(json.dumps(asset))
             binding["standard_id"] = "test.other-authorized-standard"
             _parse_asset(json.dumps(asset))
+
+    def test_first_edition_generic_use_disputes_cannot_reenter_the_resolver(self):
+        expected = {
+            "ncsc-2025-historical-process-904d969d48bca974": "0.522",
+            "ncsc-2025-historical-process-b0f9efe58380a882": "0.595",
+            "ncsc-2025-historical-process-f745c7d91ff52efd": "0.318",
+            "ncsc-2025-historical-process-df99c3ae0b46f769": "0.298",
+        }
+        entries = {entry.verification_id: (entry, bound) for entry, bound in national_factor_reference_view()}
+        path = Path(__file__).resolve().parents[1] / "packages/standards/national_default_factors.json"
+        source = json.loads(path.read_text(encoding="utf-8"))
+        raw = {entry["verification_id"]: entry for entry in source["entries"]}
+        for identifier, value in expected.items():
+            with self.subTest(identifier=identifier):
+                entry, bound = entries[identifier]
+                self.assertEqual(entry.value_text, value)
+                self.assertTrue(entry.reference_only)
+                self.assertFalse(bound)
+                attempted = {"asset_version": "test-conflict-2025", "entries": [raw[identifier]],
+                             "bindings": [{"verification_id": identifier}]}
+                with self.assertRaisesRegex(ValueError, "只供指定场景查阅"):
+                    _parse_asset(json.dumps(attempted))
+
+    def test_first_edition_industry_transcripts_keep_separate_source_scopes(self):
+        entries = national_factor_reference_view()
+        cases = (
+            ("industry-alias-conflicts-2025.csv", "NCSC-2025-INDUSTRY-CONFLICT", 6, "行业表值", "行业表单位", False),
+            ("industry-carbonates-confirmed-2025.csv", "NCSC-2025-INDUSTRY-CARBONATE", 8, "行业值", "单位", True),
+        )
+        for filename, scope, count, value_key, unit_key, allowed in cases:
+            with (GOVERNANCE / "ncsc-source" / filename).open(encoding="utf-8-sig", newline="") as stream:
+                rows = list(csv.DictReader(stream))
+            scoped = [(entry, bound) for entry, bound in entries if entry.source_version == scope]
+            self.assertEqual(len(scoped), count)
+            for entry, bound in scoped:
+                with self.subTest(entry=entry.verification_id):
+                    row, = [row for row in rows if f'／{row["行业原表路径"]}／{row["对象"]}。' in entry.source_location]
+                    self.assertEqual((entry.value_text, entry.original_unit), (row[value_key], row[unit_key]))
+                    self.assertEqual(bound, allowed)
+                    self.assertEqual(entry.reference_only, not allowed)
+                    self.assertEqual(entry.available_from, date(2025, 1, 10))
+                    self.assertIsNone(entry.published_at)
+                    detail = row.get("行业详情数值")
+                    if detail:
+                        self.assertIn(f"行业详情值 {detail}。", entry.source_location)
+                        self.assertIn(row["行业详情来源说明"], entry.source_location)

@@ -458,6 +458,63 @@ class NationalIndustrialProcessTests(TestCase):
         params = json.loads(historical.evidence.provenance_snapshot_json)["parameters"]
         self.assertTrue(any(item.get("verification_id") == "ncsc-2025-historical-process-f22bac8437043eff" for item in params))
 
+    def test_first_edition_conflict_blocks_generic_industrial_use_without_affecting_2026(self):
+        standard = "gbt_32151_35_2025"
+        header = {"year": "2025", "scope_confirmed": True}
+        row = {"mass": "100", "fraction": "25", "decomposed": "80", "carbonate_species": "MgCO3",
+               "factor_factor_basis": "国家库"}
+        value = EnterpriseInput.make(standard, "test.historical-industry-conflict", header, {"carbonate": [row]})
+        records = InMemoryRecordRepository()
+        formal = FormalAccountingUseCase(EnterpriseCalculator(standard), records)
+        self.assertTrue(formal.calculate(value, calculated_at=datetime(2025, 12, 31, tzinfo=timezone.utc)).blocked)
+        self.assertEqual(records.list_all(), ())
+        latest = formal.calculate(value, calculated_at=DATE)
+        self.assertTrue(latest.successful, latest.problems)
+        self.assertEqual(latest.result.total_amount, Decimal("10.44"))
+        old_selection = row | {
+            "factor_factor_basis": "国家库：ncsc-2025-historical-process-904d969d48bca974",
+        }
+        reopened = EnterpriseInput.make(standard, "test.historical-explicit", header, {"carbonate": [old_selection]})
+        self.assertTrue(formal.calculate(reopened, calculated_at=DATE).blocked)
+        self.assertEqual(len(records.list_all()), 1)
+
+    def test_first_edition_carbonation_scope_remains_independent_of_material_use(self):
+        standard = "gbt_32151_28_2024"
+        header = {"year": "2025", "scope_confirmed": True}
+        inputs = {
+            "carbonate_decomposition": [{
+                "quantity": "100", "purity": "25", "decomposition": "80", "carbonate_species": "MgCO3",
+                "co2_fraction_factor_basis": "国家库", "decomposition_factor_basis": "实测：验收情景分解率资料",
+            }],
+            "carbonation": [{
+                "quantity": "10", "purity": "25", "carbonate_species": "MgCO3", "co2_fraction_factor_basis": "国家库",
+            }],
+        }
+        value = EnterpriseInput.make(standard, "test.historical-carbonation", header, inputs)
+        outcome = EnterpriseCalculator(standard).calculate(value, calculated_at=datetime(2025, 12, 31, tzinfo=timezone.utc))
+        self.assertTrue(outcome.successful, outcome.problems)
+        self.assertEqual(outcome.result.total_amount, Decimal("9.135"))
+        entries = json.loads(outcome.evidence.provenance_snapshot_json)["parameters"]
+        adopted, = [entry for entry in entries if entry.get("role") == "carbonation.co2_fraction"]
+        self.assertEqual(adopted["verification_id"], "ncsc-2025-historical-process-c9b7d62e8b90df66")
+        released, = [entry for entry in entries if entry.get("role") == "carbonate_decomposition.co2_fraction"]
+        self.assertTrue(released["verification_id"].startswith("ncsc-2025-industry-"))
+        self.assertIn("采矿企业", released["location"])
+
+    def test_first_edition_retains_an_independently_verified_chemical_scope(self):
+        header = HEADER | {"year": "2025"}
+        row = CARBONATE | {"carbonate_species": "MgCO3"}
+        old = datetime(2025, 12, 31, tzinfo=timezone.utc)
+        value = EnterpriseInput.make(CHEMICAL, "test.historical-chemical-scope", header, {"carbonate": [row]})
+        outcome = self.formal.calculate(value, calculated_at=old)
+        self.assertTrue(outcome.successful, outcome.problems)
+        self.assertEqual(outcome.result.total_amount, Decimal("4.176"))
+        entries = json.loads(outcome.evidence.provenance_snapshot_json)["parameters"]
+        adopted, = [entry for entry in entries if entry.get("verification_id")]
+        self.assertTrue(adopted["verification_id"].startswith("ncsc-2025-industry-"))
+        self.assertIn("化工生产企业", adopted["location"])
+        self.assertEqual(adopted["source_edition_year"], 2025)
+
     def test_first_edition_process_factor_uses_its_own_date_and_freezes_record(self):
         current_id = "ncsc-2026-process-carbonates-use-caco3"
         first_id = "ncsc-2025-historical-process-bf1969ab5b48acfd"
