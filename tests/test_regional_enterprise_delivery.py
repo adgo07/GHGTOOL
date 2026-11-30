@@ -61,7 +61,7 @@ class RegionalDeliveryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             self.check_enterprise(sid, case, Path(directory), transform_workbook=stale_dimensions)
 
-    def check_enterprise(self,sid,case,root,*,transform_workbook=None):
+    def check_enterprise(self,sid,case,root,*,transform_workbook=None,disclosure_cells=()):
         spec=industry_module(sid).FORM_SPEC
         expected=Decimal(case["expected"])
         path=root/"业务人员输入.xlsx"
@@ -101,6 +101,8 @@ class RegionalDeliveryTests(unittest.TestCase):
                         text = ("是" if raw else "否") if isinstance(raw, bool) else str(raw)
                         page.table.setItem(target, column, QTableWidgetItem(text))
             page.preview()
+            if disclosure_cells:
+                self.assertIn("单独报告事项", page.feedback.text())
             manually_entered = page.calculator.calculate(page.canonical())
             self.assertTrue(manually_entered.successful, manually_entered.problems)
             self.assertEqual(manually_entered.result.total_amount, expected)
@@ -134,6 +136,8 @@ class RegionalDeliveryTests(unittest.TestCase):
             cells=[c.text for t in doc.tables for row in t.rows for c in row.cells]
             self.assertIn("企业合计",cells)
             self.assertIn(str(expected.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),cells)
+            for value in disclosure_cells:
+                self.assertIn(value, cells)
             self.assertTrue(model.standard_name.startswith(INDUSTRIES[sid][0]))
         finally:
             page.deleteLater()

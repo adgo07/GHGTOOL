@@ -15,13 +15,14 @@ from PySide6.QtWidgets import QApplication, QTableWidgetItem
 
 from packages.application.catalog_queries import CatalogQueryService
 from packages.application.enterprise_accounting import COMMON_FIELDS, industry_module
-from packages.application.enterprise_workbook import template_tables, write_enterprise_template
+from packages.application.enterprise_workbook import LEGACY_ENTERPRISE_TEMPLATE, template_tables, write_enterprise_template
 from packages.application.project_workspaces import ProjectWorkspaceService
 from packages.application.reporting.service import build_saved_record_report
 from packages.application.standard_registry import StandardRuntime
 from packages.infrastructure.reporting.word_renderer import render_report_docx
 from packages.persistence import SQLiteRecordRepository
 from packages.persistence.projects_repository import SQLiteProjectWorkspaceRepository
+from packages.standards.industry_wood_enterprise import GREEN_DEDUCTION, GREEN_PRODUCTION, GREEN_PURCHASE, WOOD_ID
 from packages.standards.remaining_enterprise import COATINGS, LANDFILL, VERIFIED
 from packages.ui.enterprise_page import EnterpriseAccountingPage
 
@@ -78,9 +79,14 @@ class RemainingIssueBoundariesTests(unittest.TestCase):
             for index, (field, _, _) in enumerate((*COMMON_FIELDS, *spec["headers"]), 2):
                 if field in header:
                     book["企业信息"].cell(index, 2, "是" if header[field] is True else header[field])
+            if legacy and standard == WOOD_ID:
+                book["_template"]["A1"] = LEGACY_ENTERPRISE_TEMPLATE
             if legacy and standard == COATINGS:
                 book["企业信息"].delete_rows(book["企业信息"].max_row)
             for key, title, _, fields in template_tables(spec):
+                if legacy and standard == WOOD_ID and key in (GREEN_PURCHASE, GREEN_PRODUCTION):
+                    del book[title]
+                    continue
                 for row in tables.get(key, ()):
                     book[title].append([row.get(field) for field, _, _ in fields])
                 if legacy and key in ("wastewater", "landfill_methane", VERIFIED) and key in spec["legacy_table_fields"]:
@@ -188,3 +194,83 @@ class RemainingIssueBoundariesTests(unittest.TestCase):
         self.passes(self.load_workbook(LANDFILL, path), "201.6", "WASTE-01")
         zero = {**GENERATION, **dict.fromkeys(("generated", "flared", "power", "heat", "purified"), "0")}
         self.passes(self.enter(LANDFILL, HEADER, {"landfill_methane": [zero]}), "0", "WASTE-01")
+
+
+    def test_wood_gui_and_excel_share_gross_purchase_deduction_and_frozen_reporting(self):
+        tables = {
+            "power_in": [
+                {"id": "power-a", "accounting_unit": "甲", "amount": "100", "factor": "0.5"},
+                {"id": "power-b", "accounting_unit": "乙", "amount": "25", "factor": "0.4"},
+                {"id": "power-c", "accounting_unit": "乙", "amount": "10", "factor": "0"},
+            ],
+            "power_out": [{"id": "export-a", "accounting_unit": "甲", "amount": "4", "factor": "0.5"}],
+            VERIFIED: [{"accounting_unit": "甲", "process": "3"}],
+            GREEN_PURCHASE: [
+                {"purchase_id": "power-a", "amount": "20", "included_in_gross": "是", "source_note": "年度台账"},
+                {"purchase_id": "power-b", "amount": "5", "included_in_gross": "是", "source_note": "年度台账"},
+                {"purchase_id": "power-c", "amount": "2", "included_in_gross": "是"},
+            ],
+            GREEN_PRODUCTION: [{"generated": "12", "own_use": "8", "exported": "4", "export_id": "export-a"}],
+        }
+        pages = [
+            self.enter(WOOD_ID, HEADER, tables),
+            self.load_workbook(WOOD_ID, self.workbook(WOOD_ID, HEADER, tables)),
+        ]
+        for page in pages:
+            self.passes(page, "49", "年度台账")
+            record = self.repo.get(page.links[-1])
+            self.assertTrue(record.algorithm_version.endswith("-ENTERPRISE-3"))
+            self.assertIn(GREEN_DEDUCTION, self.repo.get_trace_snapshot(record.record_id)["rule_ids"])
+            model = build_saved_record_report(self.repo, record)
+            tables_by_id = {table.table_id: table for section in model.sections for table in section.tables}
+            summary = [(row.cells[0].value, Decimal(row.cells[1].value)) for row in tables_by_id["results"].rows]
+            self.assertIn(("企业合计", Decimal("49")), summary)
+            self.assertEqual(
+                [value for label, value in summary if "外购使用绿电对应排放扣减" in label],
+                [Decimal("-10"), Decimal("-2"), Decimal("0")],
+            )
+            doc = Document(io.BytesIO(render_report_docx(model)))
+            rows = [[cell.text for cell in row.cells] for table in doc.tables for row in table.rows]
+            for label, value in (("外购使用绿电量", "20"), ("绿色电力发电量", "12"),
+                                 ("自发自用绿电量", "8"), ("绿色电力外送量", "4")):
+                self.assertTrue(any(row[0].endswith(label) and Decimal(row[1]) == Decimal(value) for row in rows))
+
+    def test_wood_self_generated_self_use_is_disclosed_with_no_extra_deduction(self):
+        production = {GREEN_PRODUCTION: [{"generated": "20", "own_use": "20", "exported": "0"}]}
+        self.passes(self.enter(WOOD_ID, HEADER, production), "0")
+        self.passes(self.enter(WOOD_ID, HEADER, production | {VERIFIED: [{"fuel": "5"}]}), "5")
+
+    def test_wood_guards_purchase_limit_gross_confirmations_duplicates_and_production_balance(self):
+        power = {"id": "buy", "amount": "100", "factor": "0.5"}
+        claim = {"purchase_id": "buy", "amount": "20", "included_in_gross": "是"}
+        output = {"id": "export", "amount": "4", "factor": "0.5"}
+        for tables, message in (
+            ({"power_in": [power], GREEN_PURCHASE: [claim | {"amount": "100.00000000000000000000000000000000000000001"}]}, "超过对应购电"),
+            ({"power_in": [power], GREEN_PURCHASE: [claim | {"included_in_gross": "否"}]}, "未预先扣减"),
+            ({"power_in": [power], GREEN_PURCHASE: [claim, claim]}, "已用于扣减"),
+            ({VERIFIED: [{"power_in": "50"}], GREEN_PURCHASE: [claim]}, "已按式（9）计入"),
+            ({"power_out": [output],
+              GREEN_PRODUCTION: [{"generated": "5", "own_use": "2", "exported": "4", "export_id": "export"}]},
+             "超过绿色电力发电量"),
+            ({"power_out": [output],
+              GREEN_PRODUCTION: [{"generated": "8", "own_use": "2", "exported": "5", "export_id": "export"}]},
+             "与对应输出电力明细不符"),
+        ):
+            with self.subTest(message=message):
+                self.blocked(self.enter(WOOD_ID, HEADER, tables), message)
+                self.blocked(self.load_workbook(WOOD_ID, self.workbook(WOOD_ID, HEADER, tables)), message)
+
+    def test_wood_legacy_workbook_with_no_green_tables_calculates_gross_electricity(self):
+        path = self.workbook(WOOD_ID, HEADER, {"power_in": [{"amount": "100", "factor": "0.5"}]}, legacy=True)
+        self.passes(self.load_workbook(WOOD_ID, path), "50")
+
+    def test_wood_explicit_zero_purchase_is_disclosed(self):
+        tables = {
+            "power_in": [{"id": "buy", "amount": "20", "factor": "0.5"}],
+            GREEN_PURCHASE: [{"purchase_id": "buy", "amount": "0", "included_in_gross": "是"}],
+        }
+        page = self.load_workbook(WOOD_ID, self.workbook(WOOD_ID, HEADER, tables))
+        self.passes(page, "10")
+        trace = self.repo.get_trace_snapshot(page.links[-1])
+        self.assertIn(("外购使用绿电量", "0", "MWh"),
+                      [(row["label"], row["value"], row["unit"]) for row in trace["separate_information"]])

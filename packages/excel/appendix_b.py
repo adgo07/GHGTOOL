@@ -91,6 +91,7 @@ class AppendixBImportContext:
     enterprise_id: str | None = None
     region: str | None = None
     fuel_path_overrides: Mapping[str, FuelPath] = field(default_factory=dict)
+    reporting_data: CarbonReportingData = CarbonReportingData()
 
     def __post_init__(self) -> None:
         if not isinstance(self.period, AccountingPeriod):
@@ -103,6 +104,8 @@ class AppendixBImportContext:
                 raise ValueError(f"{name} 不能是空白文字。")
             if value is not None:
                 object.__setattr__(self, name, value.strip())
+        if not isinstance(self.reporting_data, CarbonReportingData):
+            raise ValueError("导入报告资料格式无效。")
         overrides = dict(self.fuel_path_overrides)
         for location, path in overrides.items():
             if not isinstance(location, str) or not re.fullmatch(r"B\.2!B\d+", location):
@@ -336,6 +339,7 @@ class AppendixBWorkbookImporter:
                 exported_electricity=tuple(exported_power),
                 purchased_heat=tuple(purchased_heat),
                 exported_heat=tuple(exported_heat),
+                reporting_data=context.reporting_data,
                 external_co2=external,
                 other_activity_present=other_activity,
                 transport_present=transport,

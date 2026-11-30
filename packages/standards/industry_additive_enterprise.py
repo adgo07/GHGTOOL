@@ -44,7 +44,7 @@ class AdditiveEnterprise(IndustryEnterprise):
     def __init__(
         self, standard_id, title, formulas, postings, *, co2_postings=(),
         fixed_parameters=None, table_extensions=None, extension_headers=(),
-        separate_rules=None, reported_exports=False,
+        separate_rules=None, reported_exports=False, disclosures=(),
     ):
         rules = {rule.key: rule for rule in formulas}
         total, = (rule for rule in rules.values() if rule.key in TOTAL_METHODS)
@@ -88,7 +88,7 @@ class AdditiveEnterprise(IndustryEnterprise):
                 ("electricity", "输出电量", "MWh"), ("heat", "输出热量", "GJ"), UNIT_COLUMN))
         headers = (("output_value", "本年度产值（计算强度时填）", "万元"),) if "production_value_intensity" in rules else ()
         super().__init__(standard_id, title, total.unit, rules, tables,
-                         headers=headers + extension_headers, special=self._account)
+                         headers=headers + extension_headers, special=self._account, disclosures=disclosures)
         if self.heat_terminals:
             self.algorithm_version = standard_id.upper().replace("_", "-") + "-ENTERPRISE-2"
             self.FORM_SPEC["field_choices"] = {"heat_method": tuple(HEAT_METHODS)}
@@ -101,6 +101,9 @@ class AdditiveEnterprise(IndustryEnterprise):
         pass
 
     def _check_disclosure_boundary(self, ctx, row, unit, amount, quantities):
+        pass
+
+    def _apply_industry_adjustments(self, ctx):
         pass
 
     def _activity_emissions(self, ctx, row, terminal):
@@ -219,6 +222,8 @@ class AdditiveEnterprise(IndustryEnterprise):
                 "kind": "boundary", "label": unit or "企业", "amount": str(amount), "unit": self.unit, "clause": self.total_rule.clause,
                 "components": {key: str(value) for key, value in values.items()},
             })
+
+        self._apply_industry_adjustments(ctx)
 
         for key, rule in self.separate_rules.items():
             for row in ctx.tables[key]:

@@ -3,11 +3,17 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from io import BytesIO
 import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 
 from docx import Document
-from packages.application.enterprise_accounting import EnterpriseCalculator, EnterpriseInput, enterprise_report
+from openpyxl import load_workbook
+from packages.application.enterprise_accounting import COMMON_FIELDS, EnterpriseCalculator, EnterpriseInput, enterprise_report, industry_module
+from packages.application.enterprise_workbook import (
+    LEGACY_ENTERPRISE_TEMPLATE, read_enterprise_template, template_tables, write_enterprise_template,
+)
 from packages.core.models import ParameterSelectionMethod
 from packages.infrastructure.reporting.word_renderer import render_report_docx
 
@@ -29,6 +35,88 @@ def frozen_report(standard, header, tables):
 
 
 class FrozenIndustryBriefTests(unittest.TestCase):
+    def test_existing_cement_stamping_and_sulfuric_acid_workbooks_remain_readable(self):
+        cases = ("gbt_32151_8_2023", "gbt_32151_51_2025", "gbt_32151_54_2025")
+        for standard in cases:
+            with self.subTest(standard=standard), TemporaryDirectory() as folder:
+                spec = industry_module(standard).FORM_SPEC
+                path = Path(folder) / "既有年度模板.xlsx"
+                write_enterprise_template(path, standard, spec)
+                book = load_workbook(path)
+                try:
+                    book["_template"]["A1"] = LEGACY_ENTERPRISE_TEMPLATE
+                    for index, (field, _, _) in enumerate((*COMMON_FIELDS, *spec["headers"]), 2):
+                        value = {"year": "2026", "scope_confirmed": "是"}.get(field)
+                        if value is not None:
+                            book["企业信息"].cell(index, 2, value)
+                    for key, title, _, fields in template_tables(spec):
+                        if key in spec["legacy_omitted_tables"]:
+                            del book[title]
+                        elif key in ("bought_power", "power_in"):
+                            values = {"quantity": "6", "amount": "6", "factor": ".5"}
+                            book[title].append([values.get(field) for field, _, _ in fields])
+                            for column, (field, _, _) in enumerate(fields, 1):
+                                if field == "power_category":
+                                    book[title].delete_cols(column)
+                                    break
+                    book.save(path)
+                finally:
+                    book.close()
+                header, tables = read_enterprise_template(path, standard, spec)
+                case = EnterpriseInput.make(standard, "old.template", header, tables)
+                result = EnterpriseCalculator(standard).calculate(case)
+                self.assertTrue(result.successful, result.problems)
+                self.assertEqual(result.result.total_amount, Decimal("3"))
+
+    def test_stamping_and_sulfuric_acid_require_zero_for_declared_eligible_purchases(self):
+        cases = (
+            ("gbt_32151_51_2025", "符合条件的市场化非化石购电", {"value": "4"}),
+            ("gbt_32151_54_2025", "购入电量采用适用绿证", {"value": "4", "description": "已核对结算电量"}),
+        )
+        for standard, category, disclosure in cases:
+            with self.subTest(standard=standard):
+                ordinary = {"amount": "6", "factor": ".5", "power_category": "常规网电"}
+                qualified = {"amount": "4", "factor": "0", "power_category": category}
+                tables = {"power_in": [ordinary, qualified], "disclosure_green_power": [disclosure]}
+                result, _ = frozen_report(standard, {}, tables)
+                self.assertEqual(result.result.total_amount, Decimal("3"))
+                self.assertTrue(any(item.value_used == 0 and item.unit_used == "tCO₂/MWh"
+                                    for item in result.parameter_snapshots))
+                for mixed, message in (
+                    ([ordinary, qualified | {"factor": ".5"}], "使用零因子"),
+                    ([ordinary | {"factor": "0"}], "常规网电"),
+                    ([qualified | {"power_category": "自产自用"}], "自产自用电量无需作为购入"),
+                ):
+                    case = EnterpriseInput.make(standard, "test.reject", {"year": "2026", "scope_confirmed": True},
+                                                tables | {"power_in": mixed})
+                    blocked = EnterpriseCalculator(standard).calculate(case)
+                    self.assertFalse(blocked.successful)
+                    self.assertIn(message, str(blocked.problems))
+                missing_category, _ = frozen_report(standard, {}, tables | {"power_in": [ordinary]})
+                self.assertEqual(missing_category.result.total_amount, Decimal("3"))
+                self.assertTrue(any("请核对" in str(problem) for problem in missing_category.problems))
+
+    def test_cement_alternative_fuels_are_frozen_and_reported_separately(self):
+        standard = "gbt_32151_8_2023"
+        result, rows = frozen_report(standard, {"alternative_fuel_note": "交接备注"}, {
+            "bought_power": [{"quantity": "4", "factor": ".5"}],
+            "alternative_fuel_heat": [{"material_name": "旧轮胎", "quantity": "2", "ncv": "8",
+                                       "factor": ".5", "non_biogenic_pct": "25", "source_note": "化验记录 RH-1"}],
+            "alternative_fuel_mass": [
+                {"material_name": "协同处理甲", "production_line": "一线", "quantity": "4",
+                 "factor": "1", "non_biogenic_pct": "25"},
+                {"material_name": "污泥乙", "quantity": "6", "factor": "2", "non_biogenic_pct": "0"},
+            ],
+        })
+        self.assertEqual(result.result.total_amount, Decimal("2"))
+        for label, value in (("替代燃料和协同处置废弃物燃烧排放合计", "3"),
+                             ("旧轮胎", "2"), ("一线 · 协同处理甲", "1"), ("污泥乙", "0")):
+            self.assertTrue(any(row[0] == label and Decimal(row[1]) == Decimal(value) for row in rows), rows)
+        self.assertTrue(any("RH-1" in cell for row in rows for cell in row))
+        self.assertTrue(any("E.1" in cell for row in rows for cell in row))
+        self.assertTrue(any("交接备注" in row for row in rows))
+        self.assertEqual(result.evidence.effective_rule_ids[-2:], ("alternative_fuel_heat", "alternative_fuel_mass"))
+
     def test_chemical_units_and_green_power_visible_but_not_counted_twice(self):
         result,rows=frozen_report("gbt_32151_10_2023",{"nitric_activity":"否"},{
             "power_in":[dict(unit_id="车间甲",amount=10,factor=".3",source_note="laboratory"),

@@ -15,6 +15,10 @@ from .enterprise_accounting import COMMON_FIELDS, EnterpriseInput, industry_modu
 from .industry_workbook import save_workbook
 
 
+LEGACY_ENTERPRISE_TEMPLATE = "ghgtool.enterprise.v1"
+EXTENDED_ENTERPRISE_TEMPLATE = "ghgtool.enterprise.v2"
+
+
 def _label(field):
     _, label, unit = field
     return f"{label}（{unit}）" if unit else label
@@ -60,7 +64,8 @@ def write_enterprise_template(path, standard_id, spec):
                 sheet.cell(2,i).font=Font(bold=True,color="295E76")
                 sheet.column_dimensions[get_column_letter(i)].width=min(62,max(20,len(_label(field))*2))
         meta=book.create_sheet("_template")
-        meta.append(["ghgtool.enterprise.v1",standard_id])
+        version = EXTENDED_ENTERPRISE_TEMPLATE if spec.get("legacy_omitted_tables") else LEGACY_ENTERPRISE_TEMPLATE
+        meta.append([version, standard_id])
         meta.sheet_state="hidden"
         save_workbook(book,Path(path))
     finally:
@@ -102,8 +107,18 @@ def read_enterprise_template(path,standard_id,spec):
     except (BadZipFile,InvalidFileException,KeyError) as exc:
         raise ValueError("无法读取企业输入工作簿。") from exc
     try:
-        names={"企业信息","_template",*(s[1] for s in template_tables(spec))}
-        if set(book.sheetnames)!=names or tuple(book["_template"].values)!= (("ghgtool.enterprise.v1",standard_id),):
+        base_sheets = {"企业信息", "_template"}
+        if not base_sheets.issubset(book.sheetnames):
+            raise ValueError("企业模板的标准、版本或工作表不匹配。")
+        declared = tuple(book["_template"].values)
+        sheets = list(template_tables(spec))
+        omitted = set(spec.get("legacy_omitted_tables", ()))
+        legacy = declared == ((LEGACY_ENTERPRISE_TEMPLATE, standard_id),)
+        if legacy:
+            sheets = [sheet for sheet in sheets if sheet[0] not in omitted]
+        elif not omitted or declared != ((EXTENDED_ENTERPRISE_TEMPLATE, standard_id),):
+            raise ValueError("企业模板的标准、版本或工作表不匹配。")
+        if set(book.sheetnames) != base_sheets | {sheet[1] for sheet in sheets}:
             raise ValueError("企业模板的标准、版本或工作表不匹配。")
         main=iter(book["企业信息"].iter_rows())
         first=next(main,())
@@ -112,7 +127,7 @@ def read_enterprise_template(path,standard_id,spec):
         header={}
         for field in (*COMMON_FIELDS,*spec["headers"]):
             row=next(main,())
-            if not row and field[0] in spec.get("legacy_omitted_headers", ()):
+            if legacy and not row and field[0] in spec.get("legacy_omitted_headers", ()):
                 header[field[0]] = ""
                 continue
             if not row or row[0].value!=_label(field) or any(c.value is not None for c in row[2:]):
@@ -124,11 +139,12 @@ def read_enterprise_template(path,standard_id,spec):
             raise ValueError("边界确认请填写是或否。")
         header["scope_confirmed"]=header["scope_confirmed"]=="是"
         tables={}
-        for key,title,label,fields in template_tables(spec):
+        for key,title,label,fields in sheets:
             sheet=iter(book[title].iter_rows())
             first=next(sheet,())
             headings=next(sheet,())
-            fields = _matching_fields(headings, fields, spec.get("legacy_table_fields", {}).get(key))
+            legacy_fields = spec.get("legacy_table_fields", {}).get(key) if legacy else None
+            fields = _matching_fields(headings, fields, legacy_fields)
             if (not first or first[0].value != label or any(cell.value is not None for cell in first[1:])
                     or fields is None):
                 raise ValueError(f"{title} 的表头或单位不匹配。")

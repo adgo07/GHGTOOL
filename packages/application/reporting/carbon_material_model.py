@@ -327,6 +327,16 @@ def _build_carbon_material_report_model(
             "evidence-register", "记录内保存的数据来源信息", ("信息类型", "适用业务", "来源/编号", "方法与质量信息", "说明"), evidence_rows, landscape=True,
         ),), ("本节内容来自该核算记录保存的报告信息快照。",)))
 
+    green_usage = _text(reporting.get("purchased_green_usage")).strip()
+    green_mwh = _display_amount(reporting.get("purchased_green_mwh"))
+    green_rows = tuple((label, value, unit) for label, value, unit in (
+        ("使用情况", green_usage, ""), ("本期外购绿电使用量", green_mwh, "MWh"),
+    ) if value != "")
+    if green_rows:
+        sections.append(ReportSection("purchased-green-power", "外购绿色电力使用情况",
+                                      (_table("purchased-green-power", "第 7.6 节报告信息",
+                                              ("项目", "内容或数值", "单位"), green_rows),)))
+
     notices: list[str] = []
     for problem in (*record.problems, *record.calculation_result.problems):
         if getattr(getattr(problem, "level", None), "value", "") == "WARNING" and getattr(problem, "message", ""):

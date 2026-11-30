@@ -2053,6 +2053,10 @@ class ExcelImportPage(BasePage):
             return
         try:
             context = self._build_import_context()
+        except ValueError as error:
+            self._show_preview_failure(path, str(error))
+            return
+        try:
             preview = self.excel_adapter.import_preview(path, context=context)
             preview_context_key = self._import_context_key()
         except WorkbookFatalError as error:

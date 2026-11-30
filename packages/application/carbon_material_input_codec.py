@@ -28,6 +28,7 @@ from packages.core.models import (
 )
 from packages.core.parameter_resolution import ElectricityConsumptionDetail, UserProvidedParameterValue
 from packages.standards.carbon_material import (
+    PURCHASED_GREEN_REPORT_FIELDS,
     ActivityDataEvidence,
     BakingInput,
     CarbonMaterialInput,
@@ -160,6 +161,8 @@ def _encode_value(value: object) -> object:
             "fields": {
                 field.name: _encode_value(getattr(value, field.name))
                 for field in fields(value)
+                if not (isinstance(value, CarbonReportingData) and field.name in PURCHASED_GREEN_REPORT_FIELDS
+                        and getattr(value, field.name) is None)
             },
         }
     raise CanonicalInputCodecError(f"unsupported canonical input value: {type(value).__name__}")
@@ -241,6 +244,7 @@ def _decode_value(value: object) -> object:
             "graphitization_input": {"instance_name"},
             "fuel_input": {"origin", "catalog_subject_id"},
             "carbonate_component": {"origin", "component_id"},
+            "carbon_reporting_data": PURCHASED_GREEN_REPORT_FIELDS,
             "carbon_material_input": {"material_execution_version", "fume_segments", "fume_execution_version", "external_co2"},
             "material_input_line": {"mass_basis", "composition_basis", "moisture_received_percent",
                                     "conversion_method", "fixed_carbon_unit", "volatile_matter_unit"},

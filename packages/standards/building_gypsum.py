@@ -1,6 +1,7 @@
 """GB/T 32151.39—2025 建筑石膏生产企业年度核算与分项试算。"""
 from .industry_additive_enterprise import AdditiveEnterprise
 from .industry_annual_energy import building_energy_only
+from .industry_reported_items import upstream
 
 
 BUILDING_GYPSUM_ID = "gbt_32151_39_2025"
@@ -14,6 +15,7 @@ POSTINGS = {
 }
 ENTERPRISE = AdditiveEnterprise(
     BUILDING_GYPSUM_ID, BUILDING_GYPSUM_TITLE, FORMULAS, POSTINGS, reported_exports=True,
+    disclosures=(upstream("5.1.4、8.6"),),
 )
 
 calculate_enterprise = ENTERPRISE.calculate_enterprise
