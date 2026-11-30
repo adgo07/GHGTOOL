@@ -218,7 +218,8 @@ class BusinessPageVisualTests(unittest.TestCase):
     def test_import_tab_order_follows_visible_business_grid(self):
         page = self.page(AppRoute.EXCEL_IMPORT)
         ordered = (page.import_enterprise_name, page.import_period_type, page.import_period_start,
-                   page.import_period_end, page.import_region, page.import_boundary_confirmed)
+                   page.import_period_end, page.import_region, page.excel_presentation.green_usage,
+                   page.excel_presentation.green_mwh, page.import_boundary_confirmed)
         ordered[0].setFocus()
         self.flush()
         for current, following in zip(ordered, ordered[1:]):
