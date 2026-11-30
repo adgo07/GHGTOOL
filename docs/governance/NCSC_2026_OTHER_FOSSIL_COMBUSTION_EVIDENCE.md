@@ -1,6 +1,6 @@
 # 2026 年国家库化石燃料燃烧原表核对
 
-核验范围为行业企业排放因子、其他核算场景、按排放源类别、能源活动、化石燃料燃烧。数据发布年份显示为 2026。记录依据为 Edge InPrivate 原生窗口 `2296444` 的官方页面工具回执。下表的数值按该回执记录的燃料、因子列及行业分类逐项转录，共九张原表、108 项。所有列入数值的原表变异系数均显示 `--`。回执未提供这些因子的单项详情、提供方或活动数据年份。[国家温室气体排放因子数据库](https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other)
+核验范围为行业企业排放因子、其他核算场景、按排放源类别、能源活动、化石燃料燃烧。数据发布年份显示为 2026。下表数值由 Edge InPrivate 原生窗口 `2296444` 的官方页面工具回执按燃料、因子列及行业分类逐行转录，共九张原表、108 项。原表变异系数均显示 `--`。2026-11-30 补充逐项打开 108 条详情，来源为《2006 年 IPCC 清单指南》，提供方为国家应对气候变化战略研究和国际合作中心摘录，活动数据年未显示。连同[煤炭 CO₂ 表 11 项](NCSC_2026_OTHER_COAL_CO2_EVIDENCE.md)，详情回执保存在本地 `.accept-tmp/ncsc-evidence/combustion-119-details-2026.csv`，SHA-256 为 `16cdb3afedfd2a901b5f4e6568f8ebd5b1847b149edf7d565605fd08f2ba26cd`。[国家温室气体排放因子数据库](https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other)
 
 ## 煤炭
 

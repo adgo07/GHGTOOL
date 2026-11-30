@@ -144,7 +144,8 @@ class P3DFFactorTests(unittest.TestCase):
                 page.search_result_table.selectRow(index)
                 QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
                 labels = "\n".join(label.text() for label in page.factor_detail_host.findChildren(QLabel))
-                self.assertIn("未核验该项详情或因子提供方", labels)
+                self.assertIn("2006年IPCC清单指南", labels)
+                self.assertIn("国家应对气候变化战略研究和国际合作中心摘录", labels)
                 self.assertNotIn("火电企业实测数据", labels)
 
     def test_no_verified_source_has_an_explicit_browse_empty_state(self):

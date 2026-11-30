@@ -1,5 +1,5 @@
 {
-  "asset_version": "ncsc-verified-v5",
+  "asset_version": "ncsc-verified-v6",
   "entries": [
     {
       "verification_id": "NCSC-2026-OTHER-COAL-POWER-CO2",
@@ -9,9 +9,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／二氧化碳／电煤／因子。来源说明：本土化数据，经核查的全国碳排放权交易市场火电企业实测数据。因子提供方：国家应对气候变化战略研究和国际合作中心。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／二氧化碳／电煤／因子。本土化数据，经核查的全国碳排放权交易市场火电企业实测数据。提供方为国家应对气候变化战略研究和国际合作中心。",
       "factor_year": null,
-      "applicability": "电煤燃烧 CO₂，分母为燃料热量 TJ，变异系数 3.4%。目录发布年份为 2026。条目未注明活动数据所属年，未建立行业公式绑定。"
+      "applicability": "电煤燃烧 CO₂，分母为燃料热量 TJ，变异系数 3.4%。目录发布年份为 2026。条目未注明活动数据所属年，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-ANTHRACITE-CO2",
@@ -21,9 +25,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／二氧化碳／无烟煤／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／二氧化碳／无烟煤／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "无烟煤燃烧 CO₂，分母为燃料热量 TJ。目录发布年份为 2026。表中未标明活动数据所属年，未建立行业公式绑定。"
+      "applicability": "无烟煤燃烧 CO₂，分母为燃料热量 TJ。目录发布年份为 2026。表中未标明活动数据所属年，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-COKING-BITUMINOUS-CO2",
@@ -33,9 +41,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／二氧化碳／炼焦烟煤／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／二氧化碳／炼焦烟煤／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "炼焦烟煤燃烧 CO₂，分母为燃料热量 TJ。目录发布年份为 2026。表中未标明活动数据所属年，未建立行业公式绑定。"
+      "applicability": "炼焦烟煤燃烧 CO₂，分母为燃料热量 TJ。目录发布年份为 2026。表中未标明活动数据所属年，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-GENERAL-BITUMINOUS-CO2",
@@ -45,9 +57,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／二氧化碳／一般烟煤／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／二氧化碳／一般烟煤／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "一般烟煤燃烧 CO₂，分母为燃料热量 TJ。目录发布年份为 2026。表中未标明活动数据所属年，未建立行业公式绑定。"
+      "applicability": "一般烟煤燃烧 CO₂，分母为燃料热量 TJ。目录发布年份为 2026。表中未标明活动数据所属年，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-LIGNITE-CO2",
@@ -57,9 +73,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／二氧化碳／褐煤／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／二氧化碳／褐煤／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "褐煤燃烧 CO₂，分母为燃料热量 TJ。目录发布年份为 2026。表中未标明活动数据所属年，未建立行业公式绑定。"
+      "applicability": "褐煤燃烧 CO₂，分母为燃料热量 TJ。目录发布年份为 2026。表中未标明活动数据所属年，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-COAL-PRODUCTS-CO2",
@@ -69,9 +89,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／二氧化碳／煤制品／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／二氧化碳／煤制品／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "煤制品燃烧 CO₂，分母为燃料热量 TJ。目录发布年份为 2026。表中未标明活动数据所属年，未建立行业公式绑定。"
+      "applicability": "煤制品燃烧 CO₂，分母为燃料热量 TJ。目录发布年份为 2026。表中未标明活动数据所属年，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-COKE-CO2",
@@ -81,9 +105,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／二氧化碳／焦炭／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／二氧化碳／焦炭／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "焦炭燃烧 CO₂，分母为燃料热量 TJ。目录发布年份为 2026。表中未标明活动数据所属年，未建立行业公式绑定。"
+      "applicability": "焦炭燃烧 CO₂，分母为燃料热量 TJ。目录发布年份为 2026。表中未标明活动数据所属年，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-COKE-OVEN-GAS-CO2",
@@ -93,9 +121,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／二氧化碳／焦炉煤气／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／二氧化碳／焦炉煤气／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "焦炉煤气燃烧 CO₂，分母为燃料热量 TJ。目录发布年份为 2026。表中未标明活动数据所属年，未建立行业公式绑定。"
+      "applicability": "焦炉煤气燃烧 CO₂，分母为燃料热量 TJ。目录发布年份为 2026。表中未标明活动数据所属年，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-BLAST-FURNACE-GAS-CO2",
@@ -105,9 +137,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／二氧化碳／高炉煤气／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／二氧化碳／高炉煤气／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "高炉煤气燃烧 CO₂，分母为燃料热量 TJ。目录发布年份为 2026。表中未标明活动数据所属年，未建立行业公式绑定。"
+      "applicability": "高炉煤气燃烧 CO₂，分母为燃料热量 TJ。目录发布年份为 2026。表中未标明活动数据所属年，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-CONVERTER-GAS-CO2",
@@ -117,9 +153,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／二氧化碳／转炉煤气／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／二氧化碳／转炉煤气／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "转炉煤气燃烧 CO₂，分母为燃料热量 TJ。目录发布年份为 2026。表中未标明活动数据所属年，未建立行业公式绑定。"
+      "applicability": "转炉煤气燃烧 CO₂，分母为燃料热量 TJ。目录发布年份为 2026。表中未标明活动数据所属年，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-OTHER-COAL-GAS-CO2",
@@ -129,9 +169,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／二氧化碳／其他煤气／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／二氧化碳／其他煤气／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "其他煤气燃烧 CO₂，分母为燃料热量 TJ。目录发布年份为 2026。表中未标明活动数据所属年，未建立行业公式绑定。"
+      "applicability": "其他煤气燃烧 CO₂，分母为燃料热量 TJ。目录发布年份为 2026。表中未标明活动数据所属年，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-CH4-ENERGY-ANTHRACITE",
@@ -141,9 +185,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／能源工业／无烟煤／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／能源工业／无烟煤／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "无烟煤化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为能源工业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "无烟煤化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为能源工业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-CH4-ENERGY-COKING-BITUMINOUS",
@@ -153,9 +201,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／能源工业／炼焦烟煤／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／能源工业／炼焦烟煤／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "炼焦烟煤化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为能源工业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "炼焦烟煤化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为能源工业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-CH4-ENERGY-GENERAL-BITUMINOUS",
@@ -165,9 +217,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／能源工业／一般烟煤／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／能源工业／一般烟煤／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "一般烟煤化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为能源工业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "一般烟煤化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为能源工业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-CH4-ENERGY-LIGNITE",
@@ -177,9 +233,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／能源工业／褐煤／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／能源工业／褐煤／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "褐煤化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为能源工业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "褐煤化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为能源工业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-CH4-ENERGY-COAL-PRODUCTS",
@@ -189,9 +249,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／能源工业／煤制品／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／能源工业／煤制品／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "煤制品化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为能源工业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "煤制品化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为能源工业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-CH4-ENERGY-COKE",
@@ -201,9 +265,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／能源工业／焦炭／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／能源工业／焦炭／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "焦炭化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为能源工业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "焦炭化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为能源工业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-CH4-ENERGY-COKE-OVEN-GAS",
@@ -213,9 +281,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／能源工业／焦炉煤气／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／能源工业／焦炉煤气／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "焦炉煤气化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为能源工业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "焦炉煤气化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为能源工业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-CH4-ENERGY-BLAST-FURNACE-GAS",
@@ -225,9 +297,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／能源工业／高炉煤气／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／能源工业／高炉煤气／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "高炉煤气化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为能源工业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "高炉煤气化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为能源工业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-CH4-ENERGY-CONVERTER-GAS",
@@ -237,9 +313,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／能源工业／转炉煤气／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／能源工业／转炉煤气／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "转炉煤气化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为能源工业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "转炉煤气化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为能源工业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-CH4-ENERGY-OTHER-COAL-GAS",
@@ -249,9 +329,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／能源工业／其他煤气／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／能源工业／其他煤气／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "其他煤气化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为能源工业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "其他煤气化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为能源工业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-CH4-MANUFACTURING-CONSTRUCTION-ANTHRACITE",
@@ -261,9 +345,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／制造业和建筑业／无烟煤／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／制造业和建筑业／无烟煤／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "无烟煤化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为制造业和建筑业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "无烟煤化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为制造业和建筑业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-CH4-MANUFACTURING-CONSTRUCTION-COKING-BITUMINOUS",
@@ -273,9 +361,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／制造业和建筑业／炼焦烟煤／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／制造业和建筑业／炼焦烟煤／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "炼焦烟煤化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为制造业和建筑业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "炼焦烟煤化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为制造业和建筑业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-CH4-MANUFACTURING-CONSTRUCTION-GENERAL-BITUMINOUS",
@@ -285,9 +377,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／制造业和建筑业／一般烟煤／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／制造业和建筑业／一般烟煤／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "一般烟煤化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为制造业和建筑业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "一般烟煤化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为制造业和建筑业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-CH4-MANUFACTURING-CONSTRUCTION-LIGNITE",
@@ -297,9 +393,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／制造业和建筑业／褐煤／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／制造业和建筑业／褐煤／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "褐煤化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为制造业和建筑业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "褐煤化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为制造业和建筑业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-CH4-MANUFACTURING-CONSTRUCTION-COAL-PRODUCTS",
@@ -309,9 +409,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／制造业和建筑业／煤制品／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／制造业和建筑业／煤制品／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "煤制品化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为制造业和建筑业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "煤制品化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为制造业和建筑业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-CH4-MANUFACTURING-CONSTRUCTION-COKE",
@@ -321,9 +425,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／制造业和建筑业／焦炭／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／制造业和建筑业／焦炭／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "焦炭化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为制造业和建筑业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "焦炭化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为制造业和建筑业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-CH4-MANUFACTURING-CONSTRUCTION-COKE-OVEN-GAS",
@@ -333,9 +441,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／制造业和建筑业／焦炉煤气／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／制造业和建筑业／焦炉煤气／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "焦炉煤气化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为制造业和建筑业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "焦炉煤气化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为制造业和建筑业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-CH4-MANUFACTURING-CONSTRUCTION-BLAST-FURNACE-GAS",
@@ -345,9 +457,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／制造业和建筑业／高炉煤气／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／制造业和建筑业／高炉煤气／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "高炉煤气化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为制造业和建筑业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "高炉煤气化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为制造业和建筑业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-CH4-MANUFACTURING-CONSTRUCTION-CONVERTER-GAS",
@@ -357,9 +473,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／制造业和建筑业／转炉煤气／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／制造业和建筑业／转炉煤气／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "转炉煤气化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为制造业和建筑业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "转炉煤气化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为制造业和建筑业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-CH4-MANUFACTURING-CONSTRUCTION-OTHER-COAL-GAS",
@@ -369,9 +489,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／制造业和建筑业／其他煤气／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／制造业和建筑业／其他煤气／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "其他煤气化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为制造业和建筑业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "其他煤气化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为制造业和建筑业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-CH4-COMMERCIAL-INSTITUTIONAL-ANTHRACITE",
@@ -381,9 +505,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／商业、机构／无烟煤／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／商业、机构／无烟煤／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "无烟煤化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为商业、机构。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "无烟煤化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为商业、机构。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-CH4-COMMERCIAL-INSTITUTIONAL-COKING-BITUMINOUS",
@@ -393,9 +521,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／商业、机构／炼焦烟煤／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／商业、机构／炼焦烟煤／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "炼焦烟煤化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为商业、机构。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "炼焦烟煤化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为商业、机构。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-CH4-COMMERCIAL-INSTITUTIONAL-GENERAL-BITUMINOUS",
@@ -405,9 +537,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／商业、机构／一般烟煤／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／商业、机构／一般烟煤／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "一般烟煤化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为商业、机构。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "一般烟煤化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为商业、机构。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-CH4-COMMERCIAL-INSTITUTIONAL-LIGNITE",
@@ -417,9 +553,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／商业、机构／褐煤／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／商业、机构／褐煤／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "褐煤化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为商业、机构。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "褐煤化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为商业、机构。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-CH4-COMMERCIAL-INSTITUTIONAL-COAL-PRODUCTS",
@@ -429,9 +569,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／商业、机构／煤制品／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／商业、机构／煤制品／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "煤制品化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为商业、机构。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "煤制品化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为商业、机构。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-CH4-COMMERCIAL-INSTITUTIONAL-COKE",
@@ -441,9 +585,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／商业、机构／焦炭／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／商业、机构／焦炭／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "焦炭化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为商业、机构。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "焦炭化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为商业、机构。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-CH4-COMMERCIAL-INSTITUTIONAL-COKE-OVEN-GAS",
@@ -453,9 +601,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／商业、机构／焦炉煤气／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／商业、机构／焦炉煤气／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "焦炉煤气化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为商业、机构。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "焦炉煤气化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为商业、机构。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-CH4-COMMERCIAL-INSTITUTIONAL-BLAST-FURNACE-GAS",
@@ -465,9 +617,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／商业、机构／高炉煤气／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／商业、机构／高炉煤气／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "高炉煤气化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为商业、机构。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "高炉煤气化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为商业、机构。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-CH4-COMMERCIAL-INSTITUTIONAL-CONVERTER-GAS",
@@ -477,9 +633,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／商业、机构／转炉煤气／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／商业、机构／转炉煤气／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "转炉煤气化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为商业、机构。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "转炉煤气化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为商业、机构。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-CH4-COMMERCIAL-INSTITUTIONAL-OTHER-COAL-GAS",
@@ -489,9 +649,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／商业、机构／其他煤气／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／商业、机构／其他煤气／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "其他煤气化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为商业、机构。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "其他煤气化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为商业、机构。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-CH4-RESIDENTIAL-AGRICULTURE-ANTHRACITE",
@@ -501,9 +665,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／住宅、农林牧渔／无烟煤／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／住宅、农林牧渔／无烟煤／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "无烟煤化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为住宅、农林牧渔。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "无烟煤化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为住宅、农林牧渔。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-CH4-RESIDENTIAL-AGRICULTURE-COKING-BITUMINOUS",
@@ -513,9 +681,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／住宅、农林牧渔／炼焦烟煤／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／住宅、农林牧渔／炼焦烟煤／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "炼焦烟煤化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为住宅、农林牧渔。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "炼焦烟煤化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为住宅、农林牧渔。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-CH4-RESIDENTIAL-AGRICULTURE-GENERAL-BITUMINOUS",
@@ -525,9 +697,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／住宅、农林牧渔／一般烟煤／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／住宅、农林牧渔／一般烟煤／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "一般烟煤化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为住宅、农林牧渔。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "一般烟煤化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为住宅、农林牧渔。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-CH4-RESIDENTIAL-AGRICULTURE-LIGNITE",
@@ -537,9 +713,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／住宅、农林牧渔／褐煤／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／住宅、农林牧渔／褐煤／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "褐煤化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为住宅、农林牧渔。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "褐煤化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为住宅、农林牧渔。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-CH4-RESIDENTIAL-AGRICULTURE-COAL-PRODUCTS",
@@ -549,9 +729,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／住宅、农林牧渔／煤制品／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／住宅、农林牧渔／煤制品／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "煤制品化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为住宅、农林牧渔。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "煤制品化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为住宅、农林牧渔。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-CH4-RESIDENTIAL-AGRICULTURE-COKE",
@@ -561,9 +745,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／住宅、农林牧渔／焦炭／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／住宅、农林牧渔／焦炭／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "焦炭化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为住宅、农林牧渔。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "焦炭化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为住宅、农林牧渔。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-CH4-RESIDENTIAL-AGRICULTURE-COKE-OVEN-GAS",
@@ -573,9 +761,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／住宅、农林牧渔／焦炉煤气／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／住宅、农林牧渔／焦炉煤气／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "焦炉煤气化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为住宅、农林牧渔。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "焦炉煤气化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为住宅、农林牧渔。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-CH4-RESIDENTIAL-AGRICULTURE-BLAST-FURNACE-GAS",
@@ -585,9 +777,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／住宅、农林牧渔／高炉煤气／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／住宅、农林牧渔／高炉煤气／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "高炉煤气化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为住宅、农林牧渔。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "高炉煤气化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为住宅、农林牧渔。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-CH4-RESIDENTIAL-AGRICULTURE-CONVERTER-GAS",
@@ -597,9 +793,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／住宅、农林牧渔／转炉煤气／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／住宅、农林牧渔／转炉煤气／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "转炉煤气化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为住宅、农林牧渔。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "转炉煤气化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为住宅、农林牧渔。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-CH4-RESIDENTIAL-AGRICULTURE-OTHER-COAL-GAS",
@@ -609,9 +809,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／住宅、农林牧渔／其他煤气／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／甲烷／住宅、农林牧渔／其他煤气／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "其他煤气化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为住宅、农林牧渔。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "其他煤气化石燃料燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为住宅、农林牧渔。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-N2O-ANTHRACITE",
@@ -621,9 +825,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／氧化亚氮／无烟煤／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／氧化亚氮／无烟煤／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "无烟煤化石燃料燃烧的N₂O因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "无烟煤化石燃料燃烧的N₂O因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-N2O-COKING-BITUMINOUS",
@@ -633,9 +841,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／氧化亚氮／炼焦烟煤／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／氧化亚氮／炼焦烟煤／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "炼焦烟煤化石燃料燃烧的N₂O因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "炼焦烟煤化石燃料燃烧的N₂O因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-N2O-GENERAL-BITUMINOUS",
@@ -645,9 +857,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／氧化亚氮／一般烟煤／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／氧化亚氮／一般烟煤／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "一般烟煤化石燃料燃烧的N₂O因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "一般烟煤化石燃料燃烧的N₂O因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-N2O-LIGNITE",
@@ -657,9 +873,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／氧化亚氮／褐煤／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／氧化亚氮／褐煤／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "褐煤化石燃料燃烧的N₂O因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "褐煤化石燃料燃烧的N₂O因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-N2O-COAL-PRODUCTS",
@@ -669,9 +889,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／氧化亚氮／煤制品／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／氧化亚氮／煤制品／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "煤制品化石燃料燃烧的N₂O因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "煤制品化石燃料燃烧的N₂O因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-N2O-COKE",
@@ -681,9 +905,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／氧化亚氮／焦炭／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／氧化亚氮／焦炭／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "焦炭化石燃料燃烧的N₂O因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "焦炭化石燃料燃烧的N₂O因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-N2O-COKE-OVEN-GAS",
@@ -693,9 +921,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／氧化亚氮／焦炉煤气／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／氧化亚氮／焦炉煤气／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "焦炉煤气化石燃料燃烧的N₂O因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "焦炉煤气化石燃料燃烧的N₂O因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-N2O-BLAST-FURNACE-GAS",
@@ -705,9 +937,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／氧化亚氮／高炉煤气／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／氧化亚氮／高炉煤气／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "高炉煤气化石燃料燃烧的N₂O因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "高炉煤气化石燃料燃烧的N₂O因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-N2O-CONVERTER-GAS",
@@ -717,9 +953,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／氧化亚氮／转炉煤气／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／氧化亚氮／转炉煤气／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "转炉煤气化石燃料燃烧的N₂O因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "转炉煤气化石燃料燃烧的N₂O因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-COAL-N2O-OTHER-COAL-GAS",
@@ -729,9 +969,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／氧化亚氮／其他煤气／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／煤炭／氧化亚氮／其他煤气／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "其他煤气化石燃料燃烧的N₂O因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "其他煤气化石燃料燃烧的N₂O因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CO2-CRUDE-OIL",
@@ -741,9 +985,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／二氧化碳／原油／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／二氧化碳／原油／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "原油化石燃料燃烧的CO₂因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "原油化石燃料燃烧的CO₂因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CO2-GASOLINE",
@@ -753,9 +1001,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／二氧化碳／汽油／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／二氧化碳／汽油／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "汽油化石燃料燃烧的CO₂因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "汽油化石燃料燃烧的CO₂因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CO2-AVIATION-GASOLINE",
@@ -765,9 +1017,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／二氧化碳／航空汽油／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／二氧化碳／航空汽油／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "航空汽油化石燃料燃烧的CO₂因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "航空汽油化石燃料燃烧的CO₂因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CO2-KEROSENE",
@@ -777,9 +1033,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／二氧化碳／煤油／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／二氧化碳／煤油／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "煤油化石燃料燃烧的CO₂因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "煤油化石燃料燃烧的CO₂因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CO2-JET-KEROSENE",
@@ -789,9 +1049,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／二氧化碳／喷气煤油(航空煤油)／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／二氧化碳／喷气煤油(航空煤油)／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "喷气煤油(航空煤油)化石燃料燃烧的CO₂因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "喷气煤油(航空煤油)化石燃料燃烧的CO₂因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CO2-DIESEL",
@@ -801,9 +1065,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／二氧化碳／柴油／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／二氧化碳／柴油／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "柴油化石燃料燃烧的CO₂因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "柴油化石燃料燃烧的CO₂因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CO2-FUEL-OIL",
@@ -813,9 +1081,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／二氧化碳／燃料油／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／二氧化碳／燃料油／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "燃料油化石燃料燃烧的CO₂因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "燃料油化石燃料燃烧的CO₂因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CO2-NAPHTHA",
@@ -825,9 +1097,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／二氧化碳／石脑油／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／二氧化碳／石脑油／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "石脑油化石燃料燃烧的CO₂因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "石脑油化石燃料燃烧的CO₂因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CO2-LUBRICANTS",
@@ -837,9 +1113,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／二氧化碳／润滑油／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／二氧化碳／润滑油／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "润滑油化石燃料燃烧的CO₂因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "润滑油化石燃料燃烧的CO₂因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CO2-PARAFFIN-WAX",
@@ -849,9 +1129,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／二氧化碳／石蜡／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／二氧化碳／石蜡／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "石蜡化石燃料燃烧的CO₂因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "石蜡化石燃料燃烧的CO₂因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CO2-SOLVENT-OIL",
@@ -861,9 +1145,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／二氧化碳／溶剂油／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／二氧化碳／溶剂油／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "溶剂油化石燃料燃烧的CO₂因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "溶剂油化石燃料燃烧的CO₂因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CO2-BITUMEN",
@@ -873,9 +1161,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／二氧化碳／石油沥青／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／二氧化碳／石油沥青／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "石油沥青化石燃料燃烧的CO₂因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "石油沥青化石燃料燃烧的CO₂因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CO2-PETROLEUM-COKE",
@@ -885,9 +1177,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／二氧化碳／石油焦／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／二氧化碳／石油焦／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "石油焦化石燃料燃烧的CO₂因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "石油焦化石燃料燃烧的CO₂因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CO2-LPG",
@@ -897,9 +1193,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／二氧化碳／液化石油气／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／二氧化碳／液化石油气／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "液化石油气化石燃料燃烧的CO₂因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "液化石油气化石燃料燃烧的CO₂因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CO2-REFINERY-DRY-GAS",
@@ -909,9 +1209,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／二氧化碳／炼厂干气／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／二氧化碳／炼厂干气／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "炼厂干气化石燃料燃烧的CO₂因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "炼厂干气化石燃料燃烧的CO₂因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CO2-OTHER-OIL-PRODUCTS",
@@ -921,9 +1225,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／二氧化碳／其他石油制品／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／二氧化碳／其他石油制品／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "其他石油制品化石燃料燃烧的CO₂因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "其他石油制品化石燃料燃烧的CO₂因子，分母为燃料热量 TJ。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CH4-ENERGY-CRUDE-OIL",
@@ -933,9 +1241,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／能源工业／原油／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／能源工业／原油／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "原油固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为能源工业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "原油固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为能源工业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CH4-ENERGY-GASOLINE",
@@ -945,9 +1257,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／能源工业／汽油／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／能源工业／汽油／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "汽油固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为能源工业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "汽油固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为能源工业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CH4-ENERGY-KEROSENE",
@@ -957,9 +1273,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／能源工业／煤油／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／能源工业／煤油／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "煤油固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为能源工业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "煤油固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为能源工业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CH4-ENERGY-DIESEL",
@@ -969,9 +1289,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／能源工业／柴油／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／能源工业／柴油／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "柴油固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为能源工业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "柴油固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为能源工业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CH4-ENERGY-FUEL-OIL",
@@ -981,9 +1305,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／能源工业／燃料油／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／能源工业／燃料油／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "燃料油固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为能源工业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "燃料油固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为能源工业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CH4-ENERGY-NAPHTHA",
@@ -993,9 +1321,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／能源工业／石脑油／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／能源工业／石脑油／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "石脑油固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为能源工业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "石脑油固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为能源工业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CH4-ENERGY-LUBRICANTS",
@@ -1005,9 +1337,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／能源工业／润滑油／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／能源工业／润滑油／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "润滑油固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为能源工业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "润滑油固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为能源工业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CH4-ENERGY-PARAFFIN-WAX",
@@ -1017,9 +1353,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／能源工业／石蜡／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／能源工业／石蜡／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "石蜡固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为能源工业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "石蜡固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为能源工业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CH4-ENERGY-SOLVENT-OIL",
@@ -1029,9 +1369,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／能源工业／溶剂油／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／能源工业／溶剂油／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "溶剂油固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为能源工业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "溶剂油固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为能源工业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CH4-ENERGY-BITUMEN",
@@ -1041,9 +1385,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／能源工业／石油沥青／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／能源工业／石油沥青／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "石油沥青固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为能源工业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "石油沥青固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为能源工业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CH4-ENERGY-PETROLEUM-COKE",
@@ -1053,9 +1401,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／能源工业／石油焦／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／能源工业／石油焦／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "石油焦固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为能源工业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "石油焦固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为能源工业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CH4-ENERGY-LPG",
@@ -1065,9 +1417,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／能源工业／液化石油气／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／能源工业／液化石油气／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "液化石油气固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为能源工业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "液化石油气固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为能源工业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CH4-ENERGY-REFINERY-DRY-GAS",
@@ -1077,9 +1433,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／能源工业／炼厂干气／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／能源工业／炼厂干气／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "炼厂干气固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为能源工业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "炼厂干气固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为能源工业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CH4-ENERGY-OTHER-OIL-PRODUCTS",
@@ -1089,9 +1449,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／能源工业／其他石油制品／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／能源工业／其他石油制品／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "其他石油制品固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为能源工业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "其他石油制品固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为能源工业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CH4-MANUFACTURING-CONSTRUCTION-CRUDE-OIL",
@@ -1101,9 +1465,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／制造业和建筑业／原油／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／制造业和建筑业／原油／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "原油固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为制造业和建筑业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "原油固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为制造业和建筑业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CH4-MANUFACTURING-CONSTRUCTION-GASOLINE",
@@ -1113,9 +1481,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／制造业和建筑业／汽油／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／制造业和建筑业／汽油／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "汽油固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为制造业和建筑业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "汽油固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为制造业和建筑业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CH4-MANUFACTURING-CONSTRUCTION-KEROSENE",
@@ -1125,9 +1497,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／制造业和建筑业／煤油／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／制造业和建筑业／煤油／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "煤油固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为制造业和建筑业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "煤油固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为制造业和建筑业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CH4-MANUFACTURING-CONSTRUCTION-DIESEL",
@@ -1137,9 +1513,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／制造业和建筑业／柴油／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／制造业和建筑业／柴油／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "柴油固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为制造业和建筑业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "柴油固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为制造业和建筑业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CH4-MANUFACTURING-CONSTRUCTION-FUEL-OIL",
@@ -1149,9 +1529,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／制造业和建筑业／燃料油／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／制造业和建筑业／燃料油／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "燃料油固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为制造业和建筑业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "燃料油固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为制造业和建筑业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CH4-MANUFACTURING-CONSTRUCTION-NAPHTHA",
@@ -1161,9 +1545,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／制造业和建筑业／石脑油／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／制造业和建筑业／石脑油／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "石脑油固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为制造业和建筑业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "石脑油固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为制造业和建筑业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CH4-MANUFACTURING-CONSTRUCTION-LUBRICANTS",
@@ -1173,9 +1561,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／制造业和建筑业／润滑油／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／制造业和建筑业／润滑油／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "润滑油固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为制造业和建筑业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "润滑油固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为制造业和建筑业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CH4-MANUFACTURING-CONSTRUCTION-PARAFFIN-WAX",
@@ -1185,9 +1577,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／制造业和建筑业／石蜡／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／制造业和建筑业／石蜡／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "石蜡固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为制造业和建筑业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "石蜡固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为制造业和建筑业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CH4-MANUFACTURING-CONSTRUCTION-SOLVENT-OIL",
@@ -1197,9 +1593,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／制造业和建筑业／溶剂油／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／制造业和建筑业／溶剂油／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "溶剂油固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为制造业和建筑业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "溶剂油固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为制造业和建筑业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CH4-MANUFACTURING-CONSTRUCTION-BITUMEN",
@@ -1209,9 +1609,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／制造业和建筑业／石油沥青／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／制造业和建筑业／石油沥青／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "石油沥青固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为制造业和建筑业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "石油沥青固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为制造业和建筑业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CH4-MANUFACTURING-CONSTRUCTION-PETROLEUM-COKE",
@@ -1221,9 +1625,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／制造业和建筑业／石油焦／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／制造业和建筑业／石油焦／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "石油焦固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为制造业和建筑业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "石油焦固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为制造业和建筑业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CH4-MANUFACTURING-CONSTRUCTION-LPG",
@@ -1233,9 +1641,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／制造业和建筑业／液化石油气／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／制造业和建筑业／液化石油气／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "液化石油气固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为制造业和建筑业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "液化石油气固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为制造业和建筑业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CH4-MANUFACTURING-CONSTRUCTION-REFINERY-DRY-GAS",
@@ -1245,9 +1657,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／制造业和建筑业／炼厂干气／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／制造业和建筑业／炼厂干气／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "炼厂干气固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为制造业和建筑业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "炼厂干气固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为制造业和建筑业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CH4-MANUFACTURING-CONSTRUCTION-OTHER-OIL-PRODUCTS",
@@ -1257,9 +1673,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／制造业和建筑业／其他石油制品／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／制造业和建筑业／其他石油制品／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "其他石油制品固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为制造业和建筑业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "其他石油制品固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为制造业和建筑业。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CH4-COMMERCIAL-INSTITUTIONAL-CRUDE-OIL",
@@ -1269,9 +1689,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／商业、机构／原油／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／商业、机构／原油／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "原油固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为商业、机构。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "原油固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为商业、机构。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CH4-COMMERCIAL-INSTITUTIONAL-GASOLINE",
@@ -1281,9 +1705,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／商业、机构／汽油／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／商业、机构／汽油／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "汽油固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为商业、机构。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "汽油固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为商业、机构。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CH4-COMMERCIAL-INSTITUTIONAL-KEROSENE",
@@ -1293,9 +1721,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／商业、机构／煤油／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／商业、机构／煤油／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "煤油固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为商业、机构。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "煤油固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为商业、机构。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CH4-COMMERCIAL-INSTITUTIONAL-DIESEL",
@@ -1305,9 +1737,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／商业、机构／柴油／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／商业、机构／柴油／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "柴油固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为商业、机构。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "柴油固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为商业、机构。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CH4-COMMERCIAL-INSTITUTIONAL-FUEL-OIL",
@@ -1317,9 +1753,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／商业、机构／燃料油／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／商业、机构／燃料油／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "燃料油固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为商业、机构。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "燃料油固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为商业、机构。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CH4-COMMERCIAL-INSTITUTIONAL-NAPHTHA",
@@ -1329,9 +1769,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／商业、机构／石脑油／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／商业、机构／石脑油／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "石脑油固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为商业、机构。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "石脑油固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为商业、机构。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CH4-COMMERCIAL-INSTITUTIONAL-LUBRICANTS",
@@ -1341,9 +1785,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／商业、机构／润滑油／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／商业、机构／润滑油／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "润滑油固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为商业、机构。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "润滑油固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为商业、机构。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CH4-COMMERCIAL-INSTITUTIONAL-PARAFFIN-WAX",
@@ -1353,9 +1801,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／商业、机构／石蜡／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／商业、机构／石蜡／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "石蜡固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为商业、机构。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "石蜡固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为商业、机构。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CH4-COMMERCIAL-INSTITUTIONAL-SOLVENT-OIL",
@@ -1365,9 +1817,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／商业、机构／溶剂油／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／商业、机构／溶剂油／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "溶剂油固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为商业、机构。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "溶剂油固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为商业、机构。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CH4-COMMERCIAL-INSTITUTIONAL-BITUMEN",
@@ -1377,9 +1833,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／商业、机构／石油沥青／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／商业、机构／石油沥青／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "石油沥青固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为商业、机构。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "石油沥青固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为商业、机构。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CH4-COMMERCIAL-INSTITUTIONAL-PETROLEUM-COKE",
@@ -1389,9 +1849,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／商业、机构／石油焦／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／商业、机构／石油焦／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "石油焦固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为商业、机构。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "石油焦固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为商业、机构。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CH4-COMMERCIAL-INSTITUTIONAL-LPG",
@@ -1401,9 +1865,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／商业、机构／液化石油气／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／商业、机构／液化石油气／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "液化石油气固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为商业、机构。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "液化石油气固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为商业、机构。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CH4-COMMERCIAL-INSTITUTIONAL-REFINERY-DRY-GAS",
@@ -1413,9 +1881,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／商业、机构／炼厂干气／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／商业、机构／炼厂干气／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "炼厂干气固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为商业、机构。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "炼厂干气固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为商业、机构。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "NCSC-2026-OTHER-OIL-CH4-COMMERCIAL-INSTITUTIONAL-OTHER-OIL-PRODUCTS",
@@ -1425,9 +1897,13 @@
       "source_id": "NCSC-FACTOR-DB",
       "source_version": "NCSC-2026",
       "source_url": "https://data.ncsc.org.cn/factories/indexMod/indexModIlibrary?templateName=行业企业排放因子&templateId=3&scenario=other",
-      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／商业、机构／其他石油制品／因子。已核对官网原表，未核验该项详情或因子提供方。",
+      "source_location": "其他核算场景／按排放源类别／能源活动／化石燃料燃烧／石油／甲烷／固定源燃烧／商业、机构／其他石油制品／因子。数据来源于《2006年IPCC清单指南》。提供方为国家应对气候变化战略研究和国际合作中心摘录。",
       "factor_year": null,
-      "applicability": "其他石油制品固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为商业、机构。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。"
+      "applicability": "其他石油制品固定源燃烧的CH₄因子，分母为燃料热量 TJ。原表行业为商业、机构。原表变异系数显示 --。数据发布年份为 2026，活动数据所属年未显示，未建立行业公式绑定。",
+      "edition_year": 2026,
+      "available_from": "2026-03-01",
+      "database_release_source_url": "https://www.mee.gov.cn/ywgz/ydqhbh/wsqtkz/202603/t20260301_1145117.shtml",
+      "checked_at": "2026-11-30"
     },
     {
       "verification_id": "ncsc-2025-elec-2021-national-average",
