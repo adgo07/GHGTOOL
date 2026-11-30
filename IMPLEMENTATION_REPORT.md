@@ -15,3 +15,9 @@
 
 - `python -m unittest tests.test_annual_disclosures tests.test_regional_enterprise_delivery tests.test_independent_hosts tests.test_remaining_enterprise_desktop` 首轮 61 项通过。
 - `python -m unittest discover -s tests -p test_remaining_issue_boundaries.py -v` 首轮 14 项通过，包含越界、零、重复和自发自用绿电。
+
+## 逐版验收与 Windows 成品
+
+本地 `python -m unittest tests.test_regional_enterprise_delivery tests.test_regional_catalog_integrity docs.rs04.acceptance_g08 tests.test_independent_hosts` 共 57 项全部通过，覆盖通则、炭素与 51 个年度版次。炭素 G08 对照桌面和 Excel 的十项排放源、项目重开、预览、正式记录与历史 Word。年度披露与独立宿主最终专项 7 项通过。木材及相关边界 14 项通过，炭素 GUI/Excel/Word 整链 1 项、附录 B 导入 39 项、项目编解码 11 项、记录证据 9 项通过。水泥、冲压和工业硫酸等定向 23 项通过，覆盖 v1 工作簿、零因子条件与报告。
+
+本机以业务提交 `338392526702d047ca401f7e85035d0d0e0bbdee` 执行 `python scripts/build_standalone.py --output-root dist/review-3383925`，构建成功。Windows 原生交互、GitHub Actions 全量以及最终合并提交由 [PR #70 验收回执](https://github.com/adgo07/GHGTOOL/pull/70) 记录。
