@@ -2,7 +2,7 @@
 
 import json
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, localcontext
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
@@ -17,7 +17,7 @@ from packages.application.enterprise_workbook import (
 )
 from packages.application.industry_review import formulas_for
 from packages.application.industry_workbook import read_industry_workbook, write_industry_template
-from packages.standards.national_default_factors import NationalDefaultFactor
+from packages.standards.national_default_factors import NationalDefaultFactor, _check_conversion, _load_asset
 
 
 GYPSUM = "gbt_32151_39_2025"
@@ -100,6 +100,52 @@ class NationalAnnualFactors(TestCase):
             outcome = self.calculate(GYPSUM, "heat_in", row)
         self.assertTrue(outcome.blocked)
         self.assertIn("未找到", outcome.problems[0].message)
+
+    def test_tj_factor_conversion_preserves_gas_and_activity_dimension(self):
+        with localcontext() as context:
+            context.prec = 2
+            _check_conversion(Decimal("96.2"), "tCO₂/TJ", Decimal("0.0962"), "tCO₂/GJ")
+            for value, unit in (("0.962", "tCO₂/GJ"), ("0.0962", "tC/GJ"), ("0.0962", "tCO₂/t")):
+                with self.subTest(value=value, unit=unit), self.assertRaises(ValueError):
+                    _check_conversion(Decimal("96.2"), "tCO₂/TJ", Decimal(value), unit)
+
+    def test_cement_alternative_fuel_looks_up_the_actual_material(self):
+        standard = "gbt_32151_8_2023"
+        table = "alternative_fuel_heat"
+        row = {"material_name": "旧轮胎", "quantity": "2", "ncv": "8", "non_biogenic_pct": "25"}
+        asset = {
+            "asset_version": "test-only",
+            "entries": [{
+                "verification_id": "test.tyres", "factor_id": "factor.test.tyres",
+                "value": "100", "unit": "tCO₂/TJ", "source_id": "source.test", "source_version": "test.version",
+                "source_url": "https://example.invalid/factor/tyres", "source_location": "合成测试记录",
+                "factor_year": None, "applicability": "仅用于替代燃料合成测试",
+            }],
+            "bindings": [{
+                "verification_id": "test.tyres", "standard_id": standard, "role": f"{table}.factor",
+                "subject_id": "旧轮胎", "valid_from": None, "valid_to": None, "direction": None,
+                "region": None, "value": "0.1", "unit": "tCO₂/GJ", "applicability_evidence": "合成测试适用性依据",
+            }],
+        }
+        with patch("packages.standards.national_default_factors._bindings", return_value=_load_asset(json.dumps(asset))):
+            mismatch = self.calculate(standard, table, row | {"factor_factor_basis": "国家库：煤制品"})
+            self.assertTrue(mismatch.blocked)
+            self.assertIn("与本行申报的替代燃料或废弃物名称不一致", mismatch.problems[0].message)
+            unknown = self.calculate(standard, table, row | {"material_name": "废旧轮胎", "factor_factor_basis": "国家库"})
+            self.assertTrue(unknown.blocked)
+            self.assertIn("未找到", unknown.problems[0].message)
+            for basis in ("国家库", "国家库：旧轮胎"):
+                with self.subTest(basis=basis):
+                    result = self.calculate(standard, table, row | {"factor_factor_basis": basis})
+                    self.assertTrue(result.successful, result.problems)
+                    self.assertEqual(result.result.total_amount, Decimal(0))
+                    trace = json.loads(result.evidence.trace_snapshot_json)["separate_information"]
+                    material, = [item for item in trace if item["label"] == "旧轮胎"]
+                    self.assertEqual(Decimal(material["value"]), Decimal("0.4"))
+                    evidence = json.loads(result.evidence.provenance_snapshot_json)["parameters"]
+                    adopted, = [item for item in evidence if item.get("verification_id") == "test.tyres"]
+                    self.assertEqual(adopted["subject"], "旧轮胎")
+                    self.assertEqual(adopted["original_unit"], "tCO₂/TJ")
 
     def test_unverified_header_and_inspection_only_factors_stop(self):
         outcome = self.calculate("gbt_32151_45_2024", "ore", {

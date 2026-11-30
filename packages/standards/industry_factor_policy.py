@@ -15,6 +15,7 @@ from .national_default_factors import resolve_national_default
 GRID = "gbt_32151_2_2015"
 COAL = "gbt_32151_11_2026"
 PHOSPHATE = "gbt_32151_45_2024"
+ALTERNATIVE_FUEL_HEAT = "alternative_fuel_heat"
 ELECTRIC_UNITS = {"tCO₂/MWh", "tCO₂e/MWh"}
 DIRECTIONAL_UTILITY_TABLES = {
     "water_steam", "power_metered", "heat_metered", "heat_hot_water", "heat_steam_known",
@@ -22,7 +23,7 @@ DIRECTIONAL_UTILITY_TABLES = {
 }
 FACTOR_BASIS_SUFFIX = "_factor_basis"
 FACTOR_BASIS_HELP = (
-    "国家库条目填写“国家库”。非电热因子还需填写“国家库：条目适用对象”。"
+    "电热因子和水泥替代燃料按热量计算的因子填写“国家库”。其他因子填写“国家库：条目适用对象”。"
     "标准允许实测时，填写“实测：对应检测报告及批次”。"
     "自行计算因子填写“计算：公式或方法｜底层取值及出处”。"
     "外部已核分项填写“核算报告：报告编号｜分项明细位置｜底层因子及出处”。"
@@ -218,6 +219,10 @@ def _national(standard, table, field, unit, row, detail, period):
     elif _is_heat_table(table):
         subject = "heat"
         direction = _direction(table, row)
+    elif table == ALTERNATIVE_FUEL_HEAT:
+        subject = _text(row.get("material_name"), "实际替代燃料或协同处置废弃物名称", required=True)
+        if detail and detail != subject:
+            raise ValueError("国家库对象与本行申报的替代燃料或废弃物名称不一致。")
     if table in DIRECTIONAL_UTILITY_TABLES and direction is None:
         raise ValueError("请先选择电热活动方向。")
     factor = resolve_national_default(
@@ -246,7 +251,7 @@ def _select(standard, table, field, unit, row, basis, period):
     source = _text(basis, "取值依据")
     mode, *details = re.split("[：:]", source, maxsplit=1)
     mode, detail = mode.strip(), details[0].strip() if details else ""
-    can_infer_subject = unit in ELECTRIC_UNITS or _is_heat_table(table)
+    can_infer_subject = unit in ELECTRIC_UNITS or _is_heat_table(table) or table == ALTERNATIVE_FUEL_HEAT
     if mode not in modes or (not detail and not (mode == "国家库" and can_infer_subject)):
         choices = "、".join(modes)
         if "实测" in modes:

@@ -50,6 +50,7 @@ _DEFAULT_UNITS = (
     UnitDefinition("MWh", "MWh", "energy", Decimal("3600000")),
     UnitDefinition("kJ", "kJ", "energy", Decimal("1")),
     UnitDefinition("GJ", "GJ", "energy", Decimal("1000000")),
+    UnitDefinition("TJ", "TJ", "energy", Decimal("1000000000")),
     UnitDefinition("Nm3", "Nm³", "volume", Decimal("1"), ("Nm³",)),
     UnitDefinition(
         "ten_thousand_Nm3",
