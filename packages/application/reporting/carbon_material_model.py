@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation
 import re
@@ -283,7 +282,7 @@ def _build_carbon_material_report_model(
         ("其他说明", chosen("supplementary_note")),
     )
 
-    from .appendix_b import build_appendix_b_sections, APPROVED_TEMPLATE_SHA256, LAYOUT_ID, _LAYOUT
+    from .appendix_b import build_appendix_b_sections, APPROVED_TEMPLATE_SHA256, LAYOUT_ID
 
     sections: list[ReportSection] = [
         ReportSection("basic", "企业及核算基本情况", (_table("basic-info", "报告基本信息", ("项目", "内容"), basic_rows),)),

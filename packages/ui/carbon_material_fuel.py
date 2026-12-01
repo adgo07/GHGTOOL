@@ -2,7 +2,7 @@
 from collections.abc import Callable
 from uuid import uuid4
 from PySide6.QtCore import Qt, QEvent, QSignalBlocker
-from PySide6.QtWidgets import QWidget, QLabel, QLineEdit, QComboBox, QCompleter, QPushButton, QHBoxLayout, QVBoxLayout, QGridLayout
+from PySide6.QtWidgets import QWidget, QLabel, QLineEdit, QComboBox, QPushButton, QHBoxLayout, QVBoxLayout, QGridLayout
 from packages.standards.carbon_material import FuelPath
 from packages.standards.carbon_material_input_policy import InputOrigin, parameter_source_policy
 from .compact_choices import TwoChoiceControl, SegmentedChoiceControl
@@ -99,8 +99,6 @@ class _FuelRow(QWidget):
         self.row_key = uuid4().hex
         self._fuel_options = tuple(fuel_options)
         self._default_selection_reasons: dict[str, str] = {}
-        self._legacy_default_values: tuple[str, str, str] | None = None
-        self._legacy_source = "AUTO"
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 4, 0, 4)
         outer.setSpacing(5)
@@ -287,7 +285,6 @@ class _FuelRow(QWidget):
         # Preserve those choices as hidden compatibility metadata.
         self._legacy_source_modes: dict[str, str] = {}
         self._active_source_modes: dict[str, str | None] = {}
-        self._parameter_source_drafts: dict[tuple[str, str], str] = {}
         self.parameter_drafts = FuelParameterDrafts()
         self.parameter_source = "AUTO"
         self.remove_button.setText("删除此燃料")

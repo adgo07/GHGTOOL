@@ -228,11 +228,10 @@ def _cross_validate(catalog: Mapping[str, Any]) -> list[str]:
     factors = _unique_ids(list(catalog.get("factors", [])), "factor_id", "factors", errors)
     source_tables = _unique_ids(list(catalog.get("source_tables", [])), "source_table_id", "source_tables", errors)
     assets = _unique_ids(list(catalog.get("reference_data_assets", [])), "asset_id", "reference_data_assets", errors)
-    bindings = _unique_ids(list(catalog.get("reference_data_bindings", [])), "binding_id", "reference_data_bindings", errors)
-    conversions = _unique_ids(
+    _unique_ids(list(catalog.get("reference_data_bindings", [])), "binding_id", "reference_data_bindings", errors)
+    _unique_ids(
         list(catalog.get("conversion_rules", [])), "conversion_id", "conversion_rules", errors
     )
-    del conversions
 
     for row_number, source in enumerate(catalog.get("sources", [])):
         _validate_g01_enum(

@@ -144,7 +144,7 @@ def main() -> int:
             "heat",
         )
         for group_id in source_groups:
-            page._source_toggle_buttons[group_id].click()
+            page.source_directory.buttons[group_id].click()
 
         for _ in range(4):
             page._add_fuel_row()

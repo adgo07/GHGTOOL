@@ -250,7 +250,7 @@ def main() -> int:
         settle()
         accounting = shell.pages[AppRoute.NEW_ACCOUNTING]
         check(not accounting.result_card.isVisible(), "F：未计算时结果区域为空态")
-        check(not accounting.process_card.isVisible(), "F：未计算时过程区域隐藏")
+        check(accounting.findChild(QWidget, "calculationTrace") is None, "F：计算追溯不占用录入页")
         check(not accounting.quality_card.isVisible(), "F：未计算时问题区域隐藏")
         status_bar = accounting.findChild(QWidget, "calculationStatusBar")
         check(status_bar is not None and status_bar.isVisible(), "F：未计算时状态栏可见")
@@ -275,7 +275,7 @@ def main() -> int:
             "CAR-SRC-FUEL-001",
             "CAR-SRC-PURCHASED-ELECTRICITY-001",
         ):
-            group_button = accounting._source_toggle_buttons[SOURCE_IDS[source_id]]
+            group_button = accounting.source_directory.buttons[SOURCE_IDS[source_id]]
             if not accounting._source_is_enabled(source_id):
                 group_button.click()
         accounting.add_fuel_button.click()
@@ -312,7 +312,7 @@ def main() -> int:
         accounting.enterprise_name.setText("P3-DF真实计算测试企业")
         accounting.period_year.setValue(2026)
         accounting.boundary_confirmed.setChecked(True)
-        fuel_toggle = accounting._source_toggle_buttons[SOURCE_IDS["CAR-SRC-FUEL-001"]]
+        fuel_toggle = accounting.source_directory.buttons[SOURCE_IDS["CAR-SRC-FUEL-001"]]
         if not accounting._source_is_enabled("CAR-SRC-FUEL-001"):
             fuel_toggle.click()
         fuel = accounting._fuel_rows[0]
@@ -328,7 +328,7 @@ def main() -> int:
         fuel.oxidation.setText("98.1")
         fuel.source_reference.setText("燃料检测报告-P3-DF")
 
-        electricity_toggle = accounting._source_toggle_buttons[
+        electricity_toggle = accounting.source_directory.buttons[
             SOURCE_IDS["CAR-SRC-PURCHASED-ELECTRICITY-001"]
         ]
         if not accounting._source_is_enabled("CAR-SRC-PURCHASED-ELECTRICITY-001"):

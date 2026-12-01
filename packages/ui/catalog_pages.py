@@ -179,7 +179,6 @@ class StandardLibraryPage(BasePage):
         self._standard_registry = standard_registry if standard_registry is not None else StandardRegistry(())
         self._standard_presentations = standard_presentations if standard_presentations is not None else {}
         self.selected_standard_id: str | None = None
-        self._standards_by_id: dict[str, StandardCatalogRecord] = {}
         self._saved_list_scroll: tuple[int | None, int, int] | None = None
         self._build_page()
         self._refresh()
@@ -322,9 +321,6 @@ class StandardLibraryPage(BasePage):
             self.search_input.text(),
             status=status if isinstance(status, CatalogStatus) else CatalogStatus.ALL,
         )
-        self._standards_by_id = {
-            standard.standard_id: standard for standard, _, _ in results
-        }
         self.selected_standard_id = None
         self.standard_table.setRowCount(0)
         self._hovered_standard_cell = None

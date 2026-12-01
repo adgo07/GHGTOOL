@@ -87,15 +87,13 @@ class UAT02GeometryTests(unittest.TestCase):
         self.assertEqual(self.shell.scroll_host.height(), expected_height)
 
     def test_dynamic_fuel_rows_resize_scroll_host_across_source_toggle(self) -> None:
-        toggle = self.page.findChild(type(self.page._source_toggle_buttons["fuel"]), "sourceToggle_fuel")
-        self.assertIsNotNone(toggle)
-        assert toggle is not None
-        toggle.click()
+        directory = self.page.source_directory
+        directory.buttons["fuel"].click()
         self._process_layout_events()
 
         card = self.page._source_cards["CAR-SRC-FUEL-001"]
         scrollbar = self.shell.main_scroll_area.verticalScrollBar()
-        self.assertIn("已启用", toggle.text())
+        self.assertIn("已启用", directory.buttons["fuel"].text())
         self.assertTrue(card.isVisible())
         self.assertEqual(len(self.page._fuel_rows), 1)
         self._assert_scroll_geometry_matches_page()
@@ -122,7 +120,9 @@ class UAT02GeometryTests(unittest.TestCase):
         self.assertLess(self.shell.scroll_host.height(), expanded_height)
         self.assertGreater(scrollbar.maximum(), 0)
 
-        toggle.click()
+        header_switch = self.page._source_header_buttons["fuel"][0]
+        self.assertTrue(header_switch.isVisible())
+        header_switch.click()
         self._process_layout_events()
         collapsed_height = self.shell.scroll_host.height()
         collapsed_scroll_range = scrollbar.maximum()
@@ -130,7 +130,9 @@ class UAT02GeometryTests(unittest.TestCase):
         self.assertLess(collapsed_height, expanded_height)
         self.assertLess(collapsed_scroll_range, expanded_scroll_range)
 
-        toggle.click()
+        enable_switch = directory.enable_buttons["fuel"]
+        self.assertTrue(enable_switch.isVisible())
+        enable_switch.click()
         self._process_layout_events()
         self.assertTrue(card.isVisible())
         self.assertEqual(self.page._fuel_rows[0].activity.text(), "123.45")

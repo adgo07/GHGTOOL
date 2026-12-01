@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from decimal import Decimal, InvalidOperation, localcontext
+from decimal import Decimal, InvalidOperation
 from enum import Enum
 import re
 from typing import Any
 
-from packages.core.decimal_policy import DecimalPolicy
-from packages.core.models import AccountingRecord, PeriodType
+from packages.core.models import AccountingRecord
 from packages.standards.carbon_material import (
     SOURCE_BAKING,
     SOURCE_CALCINATION,
@@ -51,7 +50,6 @@ SELECTION_LABELS = {
     "USER_SELECTED_LIBRARY_VALUE": "用户选择目录值", "ENTERPRISE_MEASURED": "企业实测",
     "MANUAL_OVERRIDE": "人工指定", "INTERPOLATED": "插值结果", "DERIVED": "推导值",
 }
-PERIOD_LABELS = {PeriodType.ANNUAL: "年度", PeriodType.MONTHLY: "月度", PeriodType.CUSTOM: "自定义期间"}
 REPORT_FIELD_LABELS = {
     "activity": "活动数据", "path": "计量路径", "lower_heating_value": "低位发热量", "carbon_content": "单位热值含碳量/含碳量",
     "oxidation_rate": "碳氧化率", "gc": "待煅烧原料总量", "wfc": "原料固定碳含量",
@@ -74,73 +72,18 @@ REPORT_FIELD_LABELS = {
     "unit": "单位",
 }
 
-INSTANCE_FIELDS = {
-    "instance_id", "fuel_id", "detail_id", "line_id", "input_id", "enterprise_id",
-    "evidence_ref_ids", "source_id", "source_version", "parameter_id", "factor_id",
-    "factor_year", "source_location", "detail_id", "selection_reason", "formula_id",
-}
-
-
 from packages.ui.record_presentation import (
     SNAPSHOT_STATE_LABELS,
     SnapshotState,
-    _has_content,
     build_record_report_model,
     format_amount,
     snapshot_state,
-    snapshot_state_text,
     status_label,
 )
 
 
 def standard_label(standard_id: str) -> str:
     return "GB/T 32151.34—2024" if standard_id == STANDARD_ID else "标准名称未记录"
-
-
-def period_label(record: AccountingRecord) -> str:
-    period = record.input_snapshot.period
-    if period.period_type is PeriodType.ANNUAL:
-        return f"{period.start.year}年度"
-    if period.period_type is PeriodType.MONTHLY:
-        return f"{period.start.year}年{period.start.month:02d}月"
-    return f"自定义期间 {period.start.isoformat()} 至 {period.end.isoformat()}"
-
-
-def _plain_value(value: object, evidence_names: Mapping[str, str] | None = None) -> str:
-    if isinstance(value, Mapping):
-        if "value" in value and "unit" in value:
-            value_unit = {"tCO2": "tCO₂"}.get(str(value.get("unit")), value.get("unit"))
-            result = f"{value.get('value')} {value_unit}".strip()
-            source_kind = value.get("source_kind")
-            source_type = value.get("source_type")
-            extras = []
-            if source_kind:
-                extras.append(SOURCE_KIND_LABELS.get(str(source_kind), "已记录来源类型"))
-            if source_type:
-                extras.append(SOURCE_TYPE_LABELS.get(str(source_type), "已记录数据来源"))
-            if value.get("source_reference"):
-                extras.append(f"来源说明：{value['source_reference']}")
-            evidence_ids = value.get("evidence_ref_ids", ())
-            if isinstance(evidence_ids, (tuple, list)) and evidence_ids:
-                names = [
-                    (evidence_names or {}).get(str(item), "相关来源证据")
-                    for item in evidence_ids
-                ]
-                extras.append("引用：" + "、".join(dict.fromkeys(names)))
-            return "；".join((result, *extras))
-        if "evidence_id" in value:
-            return ""
-        return "；".join(
-            f"{REPORT_FIELD_LABELS.get(str(key), '相关信息')}：{_plain_value(item, evidence_names)}"
-            for key, item in value.items()
-            if str(key) not in INSTANCE_FIELDS and item not in (None, "", [], {})
-        )
-    if isinstance(value, (tuple, list)):
-        return "；".join(_plain_value(item, evidence_names) for item in value if item not in (None, "", [], {}))
-    if isinstance(value, bool):
-        return "是" if value else "否"
-    rendered = str(value)
-    return SOURCE_KIND_LABELS.get(rendered, SOURCE_TYPE_LABELS.get(rendered, rendered))
 
 
 def _evidence_names(reporting: object) -> dict[str, str]:
@@ -163,18 +106,6 @@ def evidence_names_for(reporting: object) -> dict[str, str]:
     """Return business labels for evidence references saved with one record."""
 
     return _evidence_names(reporting)
-
-
-def _raw_items(raw: object, plural: str, legacy: str | None = None) -> tuple[Mapping[str, Any], ...]:
-    if not isinstance(raw, Mapping):
-        return ()
-    entries = raw.get(plural)
-    if not isinstance(entries, (tuple, list)) and legacy:
-        single = raw.get(legacy)
-        entries = [single] if isinstance(single, Mapping) else []
-    if not isinstance(entries, (tuple, list)):
-        return ()
-    return tuple(item for item in entries if isinstance(item, Mapping))
 
 
 def _trace_steps(trace: object) -> tuple[Mapping[str, Any], ...]:
@@ -454,18 +385,3 @@ def build_calculation_basis_view(
     else:
         output.append("\n以上为保存时的完整业务数值；历史记录不会重新核算。")
     return "\n".join(output)
-
-
-def build_home_record_label(record: AccountingRecord) -> str:
-    return " · ".join((
-        record.input_snapshot.enterprise_name or "未填写企业",
-        period_label(record),
-        standard_label(record.standard_id),
-        format_amount(record.calculation_result.total_amount, record.calculation_result.total_unit),
-        status_label(record.status),
-    ))
-
-
-def build_record_list_label(record: AccountingRecord) -> str:
-    return build_home_record_label(record)
-

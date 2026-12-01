@@ -91,7 +91,7 @@ def _involve(page, source_id: str) -> None:
         "CAR-SRC-EXPORTED-HEAT-001": "heat",
     }
     if not page._source_is_enabled(source_id):
-        page._source_toggle_buttons[groups[source_id]].click()
+        page.source_directory.buttons[groups[source_id]].click()
 def _validation_text(page) -> str:
     """Collect all user-facing validation labels from the grouped tree."""
 

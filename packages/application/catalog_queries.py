@@ -24,7 +24,6 @@ from packages.standards.catalog import (
     CatalogStatus,
     CatalogValueCategory,
     FactorCatalogRecord,
-    ParameterCatalogRecord,
     ParameterFactorResult,
     ParameterViewMode,
     ReferenceDataAssetCatalogRecord,

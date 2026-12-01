@@ -179,17 +179,17 @@ class FuelConfirmationTests(unittest.TestCase):
         self.assertEqual(row.lower_heating_value.text(), "")
         row.lower_heating_value.setText("388.123456789")
         self.assertEqual(self.page._fuel()[0].lower_heating_value.value, __import__('decimal').Decimal("388.123456789"))
-    def test_header_and_top_switch_share_state_and_keep_input(self):
+    def test_header_switch_and_directory_share_state_and_keep_input(self):
         group_id=self.page._source_toggle_groups[0][0]
-        top=self.page._source_toggle_buttons[group_id]
+        directory=self.page.source_directory
         header=self.page._source_header_buttons[group_id][0]
         self.row.activity.setText("123.456789")
         before=header.label.text()
         header.click()
         self.assertNotEqual(header.label.text(),before)
-        self.assertEqual(top.state_label.text().replace("✓ ",""),header.label.text())
+        self.assertEqual(directory.buttons[group_id].accessibleDescription(),header.label.text())
         self.assertEqual(self.row.activity.text(),"123.456789")
-        top.click()
+        directory.enable_buttons[group_id].click()
         self.assertEqual(header.label.text(),before)
         self.assertEqual(self.row.activity.text(),"123.456789")
 

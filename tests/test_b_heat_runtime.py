@@ -1,4 +1,5 @@
 """B-HEAT正式领域链：真实目录、边界和不可变记录保护。"""
+from contextlib import contextmanager
 from dataclasses import replace
 from decimal import Decimal
 from datetime import date
@@ -18,6 +19,17 @@ from packages.standards.carbon_material import (
 )
 from scripts.project_heat_rules import verify_heat_projection
 from tests.test_b1_fuel_lifecycle import fuel_input, parameter
+
+
+@contextmanager
+def forbid_old_steam_tables():
+    with (
+        patch("packages.standards.carbon_material.saturated_steam_enthalpy",
+              side_effect=AssertionError("不得回退到 C.4")),
+        patch("packages.standards.carbon_material.superheated_steam_enthalpy",
+              side_effect=AssertionError("不得回退到 C.5")),
+    ):
+        yield
 
 
 def heat(**changes):
@@ -70,7 +82,12 @@ class HeatRuntimeTests(unittest.TestCase):
         def resolve(context):
             contexts.append(context)
             return original(context)
-        with patch.object(self.resolver, "resolve", side_effect=resolve), patch.object(self.calc, "_steam_reference", side_effect=AssertionError("known must not query auto")):
+        with (
+            patch.object(self.resolver, "resolve", side_effect=resolve),
+            patch("packages.standards.carbon_material_steam_if97.evaluate_if97_steam",
+                  side_effect=AssertionError("已知焓值不得调用 IF97")),
+            forbid_old_steam_tables(),
+        ):
             outcome = self.formal.calculate(input_with(heat(pressure_mpa="999")))
         self.assertTrue(outcome.successful, outcome.problems)
         # Independent arithmetic: 1t * 2800kJ/kg = 2.8GJ; 2.8*.14=.392.
@@ -122,7 +139,12 @@ class HeatRuntimeTests(unittest.TestCase):
 
     def test_known_nonpositive_warning_freezes_original_and_adopted_values(self):
         for raw in ("0", "-1"):
-            with self.subTest(raw=raw), patch.object(self.calc, "_steam_reference", side_effect=AssertionError("known independent")):
+            with (
+                self.subTest(raw=raw),
+                patch("packages.standards.carbon_material_steam_if97.evaluate_if97_steam",
+                      side_effect=AssertionError("已知焓值不得调用 IF97")),
+                forbid_old_steam_tables(),
+            ):
                 outcome = self.formal.calculate(input_with(heat(enthalpy=raw)))
                 self.assertTrue(outcome.successful, outcome.problems)
                 warning = next(p for p in outcome.problems if p.code == "CAR-VAL-STEAM-MANUAL-RANGE")
@@ -154,7 +176,7 @@ class HeatRuntimeTests(unittest.TestCase):
     def test_auto_no_old_table_and_known_missing_no_fallback(self):
         for line in (heat(enthalpy=None, manual_enthalpy=False, pressure_mpa="1000"),
                      heat(enthalpy=None, manual_enthalpy=True, pressure_mpa="1")):
-            with patch.object(self.calc, "_steam_reference", side_effect=AssertionError("no old fallback")):
+            with forbid_old_steam_tables():
                 result = self.formal.calculate(input_with(line))
             self.assertFalse(result.successful)
         self.assertEqual(len(self.records.list_all()), 0)
@@ -250,7 +272,11 @@ class HeatRuntimeTests(unittest.TestCase):
     def test_failed_auto_dependency_cannot_block_independent_known_or_fall_back(self):
         from packages.core.errors import DomainValidationError
         from packages.standards.carbon_material import SteamKind
-        with patch("packages.standards.carbon_material_steam_if97._runtime",side_effect=DomainValidationError("synthetic unavailable")),patch.object(self.calc,"_steam_reference",side_effect=AssertionError("no fallback")):
+        with (
+            patch("packages.standards.carbon_material_steam_if97._runtime",
+                  side_effect=DomainValidationError("synthetic unavailable")),
+            forbid_old_steam_tables(),
+        ):
             bad=self.formal.calculate(input_with(heat(enthalpy=None,manual_enthalpy=False,pressure_mpa=".0035",temperature_c="26.85",steam_kind=SteamKind.SUPERHEATED)))
             self.assertFalse(bad.successful)
             self.assertEqual(len(self.records.list_all()),0)

@@ -739,9 +739,6 @@ class AppShell(QWidget):
         target = self._scroll_positions.get(active_route, scrollbar.minimum())
         scrollbar.setValue(max(scrollbar.minimum(), min(target, scrollbar.maximum())))
 
-    def _reset_content_scroll_position(self) -> None:
-        self._restore_content_scroll_position()
-
     def update_content_geometry(self) -> None:
         if not hasattr(self, "page_stack"):
             return

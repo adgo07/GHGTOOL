@@ -265,7 +265,7 @@ class UIR01FieldSemanticsTests(unittest.TestCase):
         )
         page.enterprise_name.setText("UIR01 等价企业")
         page.boundary_confirmed.setChecked(True)
-        page._source_toggle_buttons["calcination"].click()
+        page.source_directory.enable_buttons["calcination"].click()
         process_row = page._process_rows["calcination"][0]
         feed = next(
             item for item in process_row["materials"]
