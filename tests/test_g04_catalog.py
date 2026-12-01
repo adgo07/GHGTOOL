@@ -23,7 +23,7 @@ from packages.application.catalog_queries import CatalogQueryService
 from packages.core.models import ReviewStatus, ValueType
 from packages.persistence import SQLiteCatalogRepository, build_catalog_database
 from packages.reference_data import DEFAULT_SOURCE_PATH
-from packages.standards.carbon_material import STANDARD_ID
+from packages.standards.carbon_material import STANDARD_ID, steam_reference_table_rows
 from packages.standards.catalog import (
     CatalogStatus,
     CatalogValueCategory,
@@ -542,27 +542,38 @@ class G04CatalogTests(unittest.TestCase):
         self.assertEqual(page.national_search.text(), identifier)
         self.assertEqual(page.result_table.rowCount(), 1)
 
-    def test_registered_source_tables_keep_dynamic_layout_and_calculator_providers(self) -> None:
-        tables = self.service.list_source_tables("SRC-32151-34-2024")
-        self.assertEqual({item.display_number for item in tables if item.display_number.startswith("C.")},
-                         {"C.1", "C.2", "C.3", "C.4", "C.5"})
-        c1 = next(item for item in tables if item.display_number == "C.1")
-        c1_headers, c1_rows, _ = self.service.get_source_table_view(c1.source_table_id)
-        self.assertEqual(len(c1_headers), 5)
-        self.assertEqual(len(c1_rows), 26)
-        self.assertEqual(c1_headers, ("燃料", "计量单位", "低位发热量", "单位热值含碳量", "碳氧化率"))
-        c2 = next(item for item in tables if item.display_number == "C.2")
-        self.assertEqual(len(self.service.get_source_table_view(c2.source_table_id)[1]), 11)
+    def test_registered_source_tables_keep_bindings_and_calculator_steam_tables(self) -> None:
+        tables = {
+            item.display_number: item for item in self.service.list_source_tables("SRC-32151-34-2024")
+            if item.display_number.startswith("C.")
+        }
+        self.assertEqual(set(tables), {"C.1", "C.2", "C.3", "C.4", "C.5"})
+        c1 = tables["C.1"]
+        self.assertEqual(c1.layout, "parameter_matrix")
+        self.assertEqual(tuple(column.label for column in c1.columns),
+                         ("燃料", "计量单位", "低位发热量", "单位热值含碳量", "碳氧化率"))
+        assets = {asset.asset_id: asset for asset in self.service.list_reference_data_assets()}
+        bindings = self.service.list_reference_data_bindings()
+        c1_subjects = {
+            assets[binding.asset_id].subject_id for binding in bindings
+            if binding.source_table_id == c1.source_table_id and binding.binding_type == "FACTOR_SOURCE"
+        }
+        self.assertEqual(len(c1_subjects), 26)
+        c2_assets = {
+            binding.asset_id for binding in bindings
+            if binding.source_table_id == tables["C.2"].source_table_id and binding.binding_type == "FACTOR_SOURCE"
+        }
+        self.assertEqual(len(c2_assets), 11)
 
-        for table in tables:
-            if table.display_number in {"C.4", "C.5"}:
-                headers, rows, note = self.service.get_source_table_view(table.source_table_id)
-                self.assertGreater(len(rows), 0)
-                self.assertGreaterEqual(len(headers), 2)
-                self.assertIn("版本化计算器", note)
-                if table.display_number == "C.4":
-                    self.assertIn("1.70", note)
-                    self.assertIn("1.80", note)
+        for number, width in (("C.4", 2), ("C.5", 3)):
+            table = tables[number]
+            self.assertIn("蒸汽", table.title)
+            self.assertEqual(table.provider_id, f"CARBON_MATERIAL_{number.replace('.', '')}")
+            rows = steam_reference_table_rows(number)
+            self.assertTrue(rows)
+            self.assertTrue(all(len(row) == width for row in rows))
+        pressures = {row[0] for row in steam_reference_table_rows("C.4")}
+        self.assertTrue({Decimal("1.70"), Decimal("1.80")} <= pressures)
 
     def test_multi_version_values_have_explicit_categories_in_the_registry(self) -> None:
         service = CatalogQueryService(
@@ -585,30 +596,24 @@ class G04CatalogTests(unittest.TestCase):
                 "liquefied_natural_gas_lhv_gbt32151_34_c1": CatalogValueCategory.RECOMMENDED,
             },
         )
-    def test_reference_search_deduplicates_shared_assets_and_finds_steam_tables(self) -> None:
-        heat = [item for item in self.service.search_reference_library("0.11")
-                if item.result_type == "asset" and item.asset is not None
-                and item.asset.parameter_id == "heat_emission_factor_default"]
-        self.assertEqual(len(heat), 1)
-        self.assertEqual(heat[0].asset.asset_id, "asset-heat_default_2025")
-        self.assertEqual(len(heat[0].bindings), 2)
-        locators = {binding.source_location for binding in heat[0].bindings}
-        self.assertEqual(len(locators), 2)
 
-        steam_tables = [item for item in self.service.search_reference_library("蒸汽")
-                        if item.result_type == "table" and item.table is not None]
-        self.assertEqual({item.table.display_number for item in steam_tables}, {"C.4", "C.5"})
+    def test_historical_heat_asset_keeps_two_source_bindings(self) -> None:
+        heat, = [asset for asset in self.service.list_reference_data_assets()
+                 if asset.parameter_id == "heat_emission_factor_default" and asset.value == Decimal("0.11")]
+        self.assertEqual(heat.asset_id, "asset-heat_default_2025")
+        bindings = [binding for binding in self.service.list_reference_data_bindings()
+                    if binding.asset_id == heat.asset_id]
+        self.assertEqual(len(bindings), 2)
+        self.assertEqual(len({binding.source_location for binding in bindings}), 2)
 
-        conversion_tables = [item for item in self.service.search_reference_library("kWh")
-                             if item.result_type == "table" and item.table is not None]
-        self.assertTrue(any(item.table.source_table_id == "tab-qz-unit-policy" for item in conversion_tables))
-
-        source_results = [item for item in self.service.search_reference_library("QZ-UNIT-POLICY")
-                          if item.result_type == "source" and item.source is not None]
-        self.assertTrue(any(item.source.document_no == "QZ-UNIT-POLICY" for item in source_results))
-        standard_results = [item for item in self.service.search_reference_library("GB/T 32151.34")
-                            if item.result_type == "standard" and item.standard is not None]
-        self.assertTrue(any(item.standard.standard_id == "gbt_32151_34_2024" for item in standard_results))
+    def test_standard_search_and_unit_source_are_available_through_their_catalogs(self) -> None:
+        self.assertTrue(any(standard.standard_id == STANDARD_ID
+                            for standard, _, _ in self.service.search_standards("GB/T 32151.34")))
+        source, = [source for source in self.service.list_sources() if source.document_no == "QZ-UNIT-POLICY"]
+        self.assertTrue(any(table.source_table_id == "tab-qz-unit-policy"
+                            for table in self.service.list_source_tables(source.source_id)))
+        self.assertTrue(any(rule.source_id == source.source_id and "kWh" in (rule.from_unit, rule.to_unit)
+                            for rule in self.repository.list_conversion_rules()))
 
     def test_source_locators_remain_available_for_business_rules_and_traces(self) -> None:
         tables = self.service.list_source_tables("SRC-32151-34-2024")

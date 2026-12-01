@@ -11,6 +11,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QLabel
 
 from packages.application.catalog_queries import CatalogQueryService
+from packages.application.factor_library import FactorLibraryQuery
 from packages.application.carbon_accounting import create_g06_parameter_resolver
 from packages.core.models import AccountingPeriod, ElectricityAcquisitionMode, ElectricityAttribute, PeriodType
 from packages.persistence import SQLiteCatalogRepository, build_catalog_database
@@ -63,29 +64,35 @@ class Electricity2023CatalogTests(unittest.TestCase):
                 self.assertEqual(factor['normalized_value'], factor['source_value'])
                 self.assertIn(binding['region'], binding['source_location'])
 
-    def test_source_table_projection_keeps_five_categories_and_row_order(self):
+    def test_source_tables_keep_five_categories_and_official_rows(self):
         tables = self.service.list_source_tables(SOURCE)
-        self.assertEqual(len(tables), 5)
+        self.assertEqual([table.source_table_id for table in tables],
+                         [f'tab-elec-2025-47-{number}' for number in range(1, 6)])
+        assets = {asset.asset_id: asset for asset in self.service.list_reference_data_assets()}
+        bindings = self.service.list_reference_data_bindings()
         for table, expected in zip(tables, EXPECTED):
-            headers, rows, _ = self.service.get_source_table_view(table.source_table_id)
-            self.assertIn('地区', headers)
-            pairs = tuple((r[headers.index('地区')], r[headers.index('数值')]) for r in rows)
-            self.assertEqual(pairs, expected)
+            self.assertIn('地区', tuple(column.label for column in table.columns))
+            pairs = [(binding.region, format(assets[binding.asset_id].source_value, 'f'))
+                     for binding in bindings if binding.source_table_id == table.source_table_id]
+            self.assertCountEqual(pairs, expected)
         self.assertIn('不包括市场化交易', tables[3].title)
         self.assertIn('化石能源', tables[4].title)
 
-    def test_region_search_titles_and_source_filter_are_unambiguous(self):
-        for region in ('北京', '华北', '宁夏'):
-            assets = [x for x in self.service.search_reference_library(region, source_id=SOURCE)
-                      if x.result_type == 'asset']
-            self.assertEqual(len(assets), 1)
-            self.assertIn(region, assets[0].title)
-            self.assertEqual({b.region for b in assets[0].bindings}, {region})
-        assets = [x for x in self.service.search_reference_library('全国', source_id=SOURCE)
-                  if x.result_type == 'asset']
-        self.assertEqual(len(assets), 3)
-        self.assertEqual({x.value_text for x in assets}, {'0.5306', '0.6096', '0.8273'})
-        self.assertEqual(len({x.title for x in assets}), 3)
+    def test_national_directory_region_search_distinguishes_the_five_categories(self):
+        query = FactorLibraryQuery(self.service)
+        filters = {'release_year': 2026, 'source_category': '净购入电力与热力'}
+        for region, expected in (('北京', '0.5554'), ('华北', '0.6361'), ('宁夏', '0.6187')):
+            with self.subTest(region=region):
+                row, = query.national_entries(region, **filters)
+                self.assertIn(region, row.name)
+                self.assertEqual(row.entry.value_text, expected)
+                self.assertEqual(row.entry.factor_year, 2023)
+        nationwide = query.national_entries('全国', **filters)
+        self.assertCountEqual(
+            [row.entry.value_text for row in nationwide], ['0.5306', '0.6096', '0.8273'],
+        )
+        self.assertEqual(len({row.name for row in nationwide}), 3)
+        self.assertTrue(all(row.entry.factor_year == 2023 for row in nationwide))
 
     def test_old_national_factor_remains_in_registry_without_being_adopted(self):
         factors = self.service.list_parameter_factors('electricity_emission_factor_national')

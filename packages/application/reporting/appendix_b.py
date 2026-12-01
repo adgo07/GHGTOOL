@@ -8,7 +8,7 @@ import json
 import re
 from importlib.resources import files
 from dataclasses import replace
-from decimal import Decimal, ROUND_HALF_UP, localcontext
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP, localcontext
 from typing import Mapping
 
 from packages.core.decimal_policy import DecimalPolicy
@@ -38,30 +38,23 @@ def _units(value, source, target):
     return format(UnitService(DecimalPolicy(precision=max(50, digits + 16), rounding=ROUND_HALF_UP)).convert(text, source, target), 'f')
 
 
-def _display_number(value):
-    text=_text(value)
-    try:
-        number=Decimal(text)
-        if not number.is_finite():return text
-    except Exception:
-        return text
-    displayed=_display_amount(number)
-    if number != 0 and Decimal(displayed)==0:
-        with localcontext(DecimalPolicy().context()):
-            return format(number,'.2E')
-    return displayed
-
-
 def _display_cell(value, *, source=None, detail=None, unit=None):
-    exact=_text(value)
-    displayed=_display_number(exact)
-    explanation=detail
+    exact = _text(value)
     try:
-        if Decimal(displayed)!=Decimal(exact):
-            explanation='；'.join(part for part in (detail,f"展示前完整值：{exact} {unit or ''}".strip()) if part)
-    except Exception:
-        pass
-    return ReportCell(displayed,source=source,source_detail=explanation)
+        number = Decimal(exact)
+    except InvalidOperation:
+        return ReportCell(exact, source=source, source_detail=detail)
+    if not number.is_finite():
+        return ReportCell(exact, source=source, source_detail=detail)
+
+    displayed = _display_amount(number)
+    if number and Decimal(displayed) == 0:
+        with localcontext(DecimalPolicy().context()):
+            displayed = format(number, '.2E')
+    if Decimal(displayed) != number:
+        full_value = f"展示前完整值：{exact} {unit or ''}".strip()
+        detail = f"{detail}；{full_value}" if detail else full_value
+    return ReportCell(displayed, source=source, source_detail=detail)
 
 
 def _value(value, *, unit=None, percent=False):

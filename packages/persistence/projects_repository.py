@@ -22,6 +22,7 @@ from packages.application.project_workspaces import (
     ProjectRecordAssociationError,
     ProjectWorkspace,
     ProjectWorkspaceConflictError,
+    ProjectWorkspaceDataError,
     ProjectWorkspaceRepositoryError,
 )
 
@@ -46,7 +47,7 @@ def _load(value: str, field: str) -> Any:
     try:
         return json.loads(value, object_pairs_hook=object_without_duplicate_keys)
     except (json.JSONDecodeError, ValueError) as exc:
-        raise ProjectWorkspaceRepositoryError(f"invalid project JSON in {field}") from exc
+        raise ProjectWorkspaceDataError(f"invalid project JSON in {field}") from exc
 
 
 def _validate_plain_json(value: object, field: str = "ingress_provenance") -> None:
@@ -86,11 +87,11 @@ def _dump_ingress_provenance(value: dict[str, object] | None) -> str | None:
 def _load_ingress_provenance(value: str, field: str) -> dict[str, object]:
     payload = _load(value, field)
     if not isinstance(payload, dict):
-        raise ProjectWorkspaceRepositoryError(f"invalid project JSON in {field}: expected an object")
+        raise ProjectWorkspaceDataError(f"invalid project JSON in {field}: expected an object")
     try:
         _validate_plain_json(payload, field)
     except TypeError as exc:
-        raise ProjectWorkspaceRepositoryError(f"invalid project JSON in {field}: {exc}") from exc
+        raise ProjectWorkspaceDataError(f"invalid project JSON in {field}: {exc}") from exc
     return payload
 
 
@@ -343,6 +344,12 @@ class SQLiteProjectWorkspaceRepository:
         )
         self._recover_pending_links()
 
+    def _connect(self) -> sqlite3.Connection:
+        try:
+            return sqlite3.connect(self.path)
+        except sqlite3.Error as exc:
+            raise ProjectWorkspaceRepositoryError("cannot open project database") from exc
+
     def save(self, workspace: ProjectWorkspace) -> ProjectWorkspace:
         return self._save(workspace)
 
@@ -356,7 +363,7 @@ class SQLiteProjectWorkspaceRepository:
         """Check and write against a single SQLite write transaction."""
 
         now = datetime.now(timezone.utc).isoformat()
-        connection = sqlite3.connect(self.path)
+        connection = self._connect()
         try:
             connection.execute("PRAGMA foreign_keys = ON")
             connection.execute("BEGIN IMMEDIATE")
@@ -553,7 +560,7 @@ class SQLiteProjectWorkspaceRepository:
                 ) from exc
 
     def get(self, project_id: str) -> ProjectWorkspace | None:
-        connection = sqlite3.connect(self.path)
+        connection = self._connect()
         try:
             connection.execute("BEGIN")
             project = connection.execute(
@@ -569,7 +576,7 @@ class SQLiteProjectWorkspaceRepository:
             connection.close()
 
     def list_all(self) -> tuple[ProjectWorkspace, ...]:
-        connection = sqlite3.connect(self.path)
+        connection = self._connect()
         try:
             connection.execute("BEGIN")
             projects = connection.execute(
@@ -614,7 +621,7 @@ class SQLiteProjectWorkspaceRepository:
             connection.close()
 
     def delete(self, project_id: str) -> bool:
-        connection = sqlite3.connect(self.path)
+        connection = self._connect()
         try:
             connection.execute("PRAGMA foreign_keys = ON")
             with connection:

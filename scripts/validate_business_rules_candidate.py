@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from packages.application.business_rules_candidate import main as candidate_main
+from scripts.business_rules_candidate import main as candidate_main
 
 # This whitelist limits the optional audit snapshot to the three R11 review values.
 _SNAPSHOT_FIELDS = ("fgd.ratio", "fgd.conversion", "heat.factor")

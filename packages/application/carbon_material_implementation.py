@@ -100,21 +100,6 @@ class CarbonMaterialExcel:
         except (TypeError, ValueError):
             return None
 
-def steam_reference_view(table, source_label):
-    from packages.standards.carbon_material import ALGORITHM_VERSION, steam_reference_table_rows
-    values = steam_reference_table_rows(table.display_number)
-    if table.provider_id == "CARBON_MATERIAL_C4":
-        rows = tuple((format(pressure, "f"), format(enthalpy, "f")) for pressure, enthalpy in values)
-        headers = tuple(column.label for column in table.columns)
-    else:
-        temperatures = tuple(sorted({row[0] for row in values}))
-        pressures = tuple(sorted({row[1] for row in values}))
-        lookup = {(temperature, pressure): enthalpy for temperature, pressure, enthalpy in values}
-        headers = (table.columns[0].label, *(f"{pressure:g} MPa" for pressure in pressures))
-        rows = tuple((format(temperature, "f"), *(format(lookup[(temperature, pressure)], "f") for pressure in pressures)) for temperature in temperatures)
-    note = f"来源：{source_label} {table.source_location}。只读数据来自版本化计算器（{ALGORITHM_VERSION}）。{table.notes}"
-    return headers, rows, note
-
 def create_report(*args, **kwargs):
     from .reporting.carbon_material_model import _build_carbon_material_report_model
     return _build_carbon_material_report_model(*args, **kwargs)
@@ -134,5 +119,4 @@ CARBON_MATERIAL_IMPLEMENTATION = StandardImplementation(
     calculator_factory=create_calculator, excel_factory=CarbonMaterialExcel, report_factory=create_report, accepts_input=accepts_input, input_codec_factory=input_codec,
     draft_versions=(1,),
     offline_capabilities=((OfflineEdition.DESKTOP_FULL, DESKTOP_PROJECT_CAPABILITIES | {OfflineCapability.DRAFT}),),
-    reference_providers=(("CARBON_MATERIAL_C4", steam_reference_view), ("CARBON_MATERIAL_C5", steam_reference_view)),
 )

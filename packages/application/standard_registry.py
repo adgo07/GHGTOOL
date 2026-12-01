@@ -43,7 +43,6 @@ class StandardImplementation:
     editor_key: str
     calculator_factory: Callable[[Any], Any]
     excel_factory: Callable[[Any, Any], Any] | None = None
-    reference_providers: tuple[tuple[str, Callable], ...] = ()
     report_factory: Callable | None = None
     accepts_input: Callable[[object], bool] | None = None
     input_codec_factory: Callable | None = None
@@ -119,17 +118,6 @@ class StandardRegistry:
     @property
     def default_standard_id(self) -> str:
         return self.default_implementation.standard_id
-
-    def reference_view(self, table, source_label):
-        selected = None
-        for item in self._items.values():
-            for provider_id, provider in item.reference_providers:
-                if provider_id != table.provider_id:
-                    continue
-                if selected is not None and selected is not provider:
-                    raise ValueError("该参考资料对应多个实现，请核对标准资料配置。")
-                selected = provider
-        return selected(table, source_label) if selected is not None else None
 
 
 def default_standard_registry() -> StandardRegistry:

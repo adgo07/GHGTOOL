@@ -15,6 +15,10 @@ class ProjectWorkspaceRepositoryError(RuntimeError):
     """Raised when a project workspace cannot be safely read or written."""
 
 
+class ProjectWorkspaceDataError(ProjectWorkspaceRepositoryError):
+    """Saved project content could not be decoded."""
+
+
 class ProjectWorkspaceConflictError(ProjectWorkspaceRepositoryError):
     """The requested change started from a different saved project revision."""
 
