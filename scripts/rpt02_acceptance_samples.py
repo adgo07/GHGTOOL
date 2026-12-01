@@ -321,7 +321,11 @@ def _json_value(value: object) -> object:
     if isinstance(value, (date, datetime)):
         return value.isoformat()
     if is_dataclass(value) and not isinstance(value, type):
-        return {item.name: _json_value(getattr(value, item.name)) for item in fields(value)}
+        result = {item.name: _json_value(getattr(value, item.name)) for item in fields(value)}
+        if isinstance(value, ParameterSnapshot) and value.national_factor is None:
+            # Older evidence bundles predate the optional national-library identity.
+            result.pop("national_factor")
+        return result
     if isinstance(value, Mapping):
         return {str(key): _json_value(item) for key, item in value.items()}
     if isinstance(value, (tuple, list)):
