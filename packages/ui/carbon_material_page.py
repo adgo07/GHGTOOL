@@ -15,11 +15,11 @@ from packages.standards.carbon_material_fume_segments import FumeMonitoringSegme
 from packages.standards.carbon_material_business_policy import resolve_fgd_field
 
 from packages.standards.carbon_material_business_policy import fuel_source_context
-from packages.standards.carbon_material_input_policy import InputOrigin, parameter_source_policy, fuel_input_policy, catalog_defaults_allowed, STEAM_KIND_LABELS, SUPPORTED_STEAM_KINDS, FUEL_QUANTITIES, match_fuel_option
+from packages.standards.carbon_material_input_policy import InputOrigin, parameter_source_policy, fuel_input_policy, STEAM_KIND_LABELS, SUPPORTED_STEAM_KINDS, FUEL_QUANTITIES, match_fuel_option
 
 from collections.abc import Callable, Mapping
 from datetime import date, datetime, timezone
-from dataclasses import dataclass, fields as dataclass_fields, is_dataclass, replace
+from dataclasses import fields as dataclass_fields, is_dataclass, replace
 from decimal import Decimal, InvalidOperation, localcontext
 from enum import Enum
 import hashlib
@@ -92,7 +92,6 @@ from packages.core import (
 )
 from packages.standards.carbon_material import (
     PURCHASED_GREEN_REPORT_FIELDS,
-    ALGORITHM_VERSION,
     STANDARD_ID,
     STANDARD_VERSION,
     BakingInput,
@@ -139,7 +138,7 @@ from packages.core.parameter_resolution import (
 )
 from packages.core.repositories import RecordRepository
 
-from .pages import BasePage, Navigate, _card
+from .pages import BasePage, _card
 from .carbon_material_fuel import _FuelRow
 from .carbon_material_legacy_state import legacy_fuel_type,legacy_fuel_path,legacy_carbon_basis
 from packages.standards.carbon_material_process_inputs import PROCESS_MATERIAL_ROLES as _PROCESS_MATERIAL_ROLES, PROCESS_MATERIAL_DEFAULT_CATEGORY_INDICES as _PROCESS_MATERIAL_DEFAULT_CATEGORY_INDICES, PROCESS_MATERIAL_DEFAULT_ROLE as _PROCESS_MATERIAL_DEFAULT_ROLE
@@ -157,7 +156,7 @@ from .input_fields import labeled_field
 from .responsive_fields import ResponsiveFieldGrid, AdaptiveFieldLayout
 from .typed_inputs import NumericLineEdit, create_read_only_parameter, create_typed_input
 from .view_models import AppRoute
-from .design_tokens import BORDER, CARD_BACKGROUND, PRIMARY_BRAND, PRIMARY_TEXT, SECONDARY_TEXT, SURFACE_MUTED, accounting_sample_stylesheet
+from .design_tokens import BORDER, PRIMARY_BRAND, SECONDARY_TEXT, SURFACE_MUTED, accounting_sample_stylesheet
 
 
 _LOGGER = logging.getLogger(__name__)
@@ -364,52 +363,6 @@ class _ElectricityRow(QWidget):
         form.addRow("证明状态", self.proof_status)
         layout.addLayout(form)
         layout.addWidget(remove_button, 0, Qt.AlignmentFlag.AlignRight)
-
-        detail_panel = QWidget(self)
-        detail_layout = QVBoxLayout(detail_panel)
-        detail_layout.setContentsMargins(0, 0, 0, 0)
-        self.parameter_status = QLabel("电力因子：待录入", detail_panel)
-        self.parameter_status.setObjectName(f"electricityParameterStatus{index}")
-        self.parameter_status.setWordWrap(True)
-        self.parameter_factor = QLabel("电力因子：尚未确定", detail_panel)
-        self.parameter_factor.setObjectName(f"electricityParameterFactor{index}")
-        self.parameter_factor.setWordWrap(True)
-        self.parameter_source = QLabel("来源说明：尚未确定", detail_panel)
-        self.parameter_source.setObjectName(f"electricityParameterSource{index}")
-        self.parameter_source.setWordWrap(True)
-        self.parameter_reason = QLabel("采用依据：尚未确定", detail_panel)
-        self.parameter_reason.setObjectName(f"electricityParameterReason{index}")
-        self.parameter_reason.setWordWrap(True)
-        self.professional_details = QLabel("", detail_panel)
-        self.professional_details.setObjectName(f"electricityProfessionalDetails{index}")
-        self.professional_details.setWordWrap(True)
-        self.professional_details.setVisible(False)
-        for widget in (
-            self.parameter_status,
-            self.parameter_factor,
-            self.parameter_source,
-            self.parameter_reason,
-            self.professional_details,
-        ):
-            detail_layout.addWidget(widget)
-        layout.addWidget(detail_panel)
-
-    def show_parameter_state(
-        self,
-        status: str,
-        factor: str,
-        source: str,
-        reason: str,
-        professional_details: str = "",
-    ) -> None:
-        self.parameter_status.setText(status)
-        self.parameter_factor.setText(factor)
-        self.parameter_source.setText(source)
-        self.parameter_reason.setText(reason)
-        self.professional_details.setText(professional_details)
-
-    def set_professional_details_visible(self, visible: bool) -> None:
-        self.professional_details.setVisible(visible)
 
     def build(self, enterprise_id: str, period: AccountingPeriod) -> ElectricityConsumptionDetail | None:
         amount = _value(self.amount)
@@ -753,12 +706,10 @@ class CarbonMaterialAccountingPage(BasePage):
         self._process_row_serials = {key: 0 for key in self._process_rows}
         self._process_rows_layout: dict[str, QVBoxLayout] = {}
         self._process_sections: dict[str, tuple[str, tuple[str, ...]]] = {}
-        self._business_row_serial = 0
         self._output_electricity_row_serial = 0
         self._output_electricity_rows: list[dict[str, object]] = []
         self._heat_row_serials = {"heat": 1, "exported_heat": 1}
         self._heat_rows: dict[str, list[dict[str, object]]] = {"heat": [], "exported_heat": []}
-        self._electricity_factor_records = {}
         self._source_statuses: dict[str, QComboBox] = {}
         self._source_cards: dict[str, SourceCard] = {}
         self._source_toggle_buttons: dict[str, QPushButton] = {}
@@ -777,8 +728,6 @@ class CarbonMaterialAccountingPage(BasePage):
         self._fields: dict[str, QLineEdit] = {}
         self._material_controls: dict[str, dict[str, QWidget]] = {}
         self._heat_factor_records = {}
-        self._legacy_heat_controls: dict[str, QWidget] = {}
-        self._professional_detail_widgets: list[QWidget] = []
         # Presentation-only feedback from the existing G05/Domain paths.
         # These caches never become part of CarbonMaterialInput or persistence.
         self._electricity_resolution_states: dict[str, str] = {}
@@ -792,7 +741,6 @@ class CarbonMaterialAccountingPage(BasePage):
         self._active_unit_index = 0
         self._project_dirty = False
         self._restoring_workspace = False
-        self._unit_outcomes: dict[str, dict[str, object]] = {}
         self._geometry_refresh_pending = False
         self._application_event_filter_installed = False
         self._build_page()
@@ -1213,7 +1161,7 @@ class CarbonMaterialAccountingPage(BasePage):
         self.trace_professional_details.setObjectName("calculationTraceProfessionalDetails")
         self.trace_professional_details.setWordWrap(True)
         process_layout.addWidget(self.trace_professional_details)
-        self._register_professional_details(self.trace_professional_details)
+        self.trace_professional_details.hide()
         process_card.setVisible(False)
         self.body_layout.addWidget(process_card)
 
@@ -3274,20 +3222,6 @@ class CarbonMaterialAccountingPage(BasePage):
             return True
         return self._confirm_save_discard_cancel("关闭软件")
 
-    def _register_professional_details(self, widget: QWidget) -> None:
-        self._professional_detail_widgets.append(widget)
-        widget.hide()
-
-    def _set_professional_details_visible(self, visible: bool) -> None:
-        for widget in self._professional_detail_widgets:
-            widget.hide()
-        for row in self._electricity_rows:
-            row.set_professional_details_visible(False)
-        for controls in self._material_controls.values():
-            details = controls.get("professional_details")
-            if details is not None:
-                details.hide()
-
     def _toggle_result_line_details(self) -> None:
         visible = not self.result_line_details.isVisible()
         self.result_line_details.setVisible(visible)
@@ -3959,12 +3893,6 @@ class CarbonMaterialAccountingPage(BasePage):
     def _clear_legacy_measured_factor_on_edit(row: _UnifiedEnergyRow) -> None:
         row.legacy_measured_factor = False
 
-    def _clear_legacy_energy_attribute(self, row: _UnifiedEnergyRow) -> None:
-        if row.legacy_attribute is None:
-            return
-        row.legacy_attribute = None
-        self._refresh_unified_energy_row(row)
-
     def _energy_direction_fields(self, row: _UnifiedEnergyRow) -> dict[str, object]:
         option = row.factor_selector.currentData()
         factor_id = getattr(getattr(option, "factor", None), "factor_id", None) or getattr(row, "_unavailable_selected_factor_id", None)
@@ -4631,14 +4559,6 @@ class CarbonMaterialAccountingPage(BasePage):
             return
         for row in getattr(self, "_fuel_rows", ()):
             self._refresh_fuel_row(row)
-
-    @staticmethod
-    def _set_fuel_default_option(combo: QComboBox, available: bool) -> None:
-        index = combo.findData("STANDARD_DEFAULT")
-        model = combo.model()
-        item = model.item(index) if index >= 0 and hasattr(model, "item") else None
-        if item is not None:
-            item.setEnabled(available)
 
     @staticmethod
     def _apply_source_policy(combo: QComboBox, control: QWidget, policy: object) -> None:
@@ -5615,15 +5535,6 @@ class CarbonMaterialAccountingPage(BasePage):
             return None
         name = str(component.get("confirmed_name", ""))
         return self._carbonate_option_for_text(name)
-
-    @staticmethod
-    def _fgd_component_index(component: dict[str, object]) -> int:
-        unit = component.get("unit")
-        siblings = unit.get("components", []) if isinstance(unit, dict) else []
-        try:
-            return next(i for i, item in enumerate(siblings) if item is component)
-        except StopIteration:
-            return -1
 
     def _build_fume_segment_controls(self, row, layout, host):
         row["segment_id"] = uuid4().hex
@@ -6623,7 +6534,7 @@ class CarbonMaterialAccountingPage(BasePage):
             elif isinstance(widget, QLineEdit):
                 widget.textChanged.connect(lambda _text, _key=controls_key: self._refresh_material_basis_display(_key))
             self._wire_dirty_tracking(widget)
-        self._register_professional_details(professional_details)
+        professional_details.hide()
         parent_layout.addWidget(metadata)
         metadata.hide()
         self._refresh_material_basis_display(controls_key)
@@ -6635,15 +6546,6 @@ class CarbonMaterialAccountingPage(BasePage):
             MaterialBasis.RECEIVED: "收到基",
             MaterialBasis.DRY: "干燥基",
             MaterialBasis.OTHER_DOCUMENTED: "其他有证基准",
-        }[value]
-
-    @staticmethod
-    def _component_kind_label(value: MaterialComponentKind) -> str:
-        return {
-            MaterialComponentKind.UNKNOWN: "未确认",
-            MaterialComponentKind.FIXED_CARBON: "固定碳",
-            MaterialComponentKind.VOLATILE_MATTER: "挥发分",
-            MaterialComponentKind.TOTAL_CARBON: "总碳",
         }[value]
 
     def _material_basis_value(
@@ -6801,7 +6703,6 @@ class CarbonMaterialAccountingPage(BasePage):
             row_key=row_key,
         )
         self._electricity_rows.append(row)
-        row.set_professional_details_visible(False)
         self.electricity_rows_layout.addWidget(row)
         row.detail_id.textChanged.connect(lambda _text: self._refresh_electricity_rows())
         row.amount.textChanged.connect(lambda _text: self._refresh_electricity_rows())
@@ -6927,8 +6828,6 @@ class CarbonMaterialAccountingPage(BasePage):
 
     def _populate_factor_combo(self, selector: QComboBox, parameter_id: str) -> None:
         factors = sorted(self.catalog_service.list_parameter_factors(parameter_id), key=lambda item: (-(item.factor_year or 0), item.factor_id))
-        if parameter_id == "electricity_emission_factor_national":
-            self._electricity_factor_records = {item.factor_id: item for item in factors}
         for item in factors:
             selector.addItem(f"{item.normalized_value} {item.normalized_unit} · {item.factor_id}", item.factor_id)
 
@@ -6942,7 +6841,6 @@ class CarbonMaterialAccountingPage(BasePage):
         parent_layout.addWidget(self.heat_rows_host)
         self._heat_rows["heat"].append(row)
         self._bind_heat_aliases("heat")
-        self._heat_steam_kind = row["steam"]
         self.heat_measured_factor = row["measured"]
         self.heat_factor_source_reference = row["source"]
         add_button = QPushButton("新增购入热力来源", self)
@@ -6964,7 +6862,6 @@ class CarbonMaterialAccountingPage(BasePage):
         parent_layout.addWidget(self.exported_heat_rows_host)
         self._heat_rows["exported_heat"].append(row)
         self._bind_heat_aliases("exported_heat")
-        self._exported_heat_steam_kind = row["steam"]
         self.exported_heat_measured_factor = row["measured"]
         self.exported_heat_factor_source_reference = row["source"]
         self._build_legacy_heat_parameter_controls("exported_heat", row["widget"])
@@ -6980,7 +6877,6 @@ class CarbonMaterialAccountingPage(BasePage):
         """Keep legacy factor controls hidden so saved Project state still restores."""
         compatibility = QWidget(parent)
         compatibility.setObjectName(f"{prefix}LegacyParameterControls")
-        compatibility_layout = QVBoxLayout(compatibility)
         if prefix == "heat":
             self.heat_factor_selector = QComboBox(compatibility)
             self.heat_factor_selector.setObjectName("heatFactorSelector")
@@ -6994,8 +6890,6 @@ class CarbonMaterialAccountingPage(BasePage):
             self.heat_factor_selection_reason = QLineEdit(compatibility)
             self.heat_factor_selection_reason.setObjectName("heatFactorSelectionReasonInput")
             self.heat_factor_advanced_panel = compatibility
-            self._heat_factor_advanced_panel = compatibility
-            self.heat_factor_edit_button = QPushButton("", compatibility)
         else:
             self.exported_heat_factor_selector = QComboBox(compatibility)
             self.exported_heat_factor_selector.setObjectName("exportedHeatFactorSelector")
@@ -7004,7 +6898,6 @@ class CarbonMaterialAccountingPage(BasePage):
         for widget in compatibility.findChildren(QWidget):
             self._wire_dirty_tracking(widget)
         compatibility.hide()
-        self._legacy_heat_controls[prefix] = compatibility
 
     def _populate_heat_combo(self, selector: QComboBox) -> None:
         selector.clear()
@@ -7394,11 +7287,6 @@ class CarbonMaterialAccountingPage(BasePage):
                 if index >= 0:
                     selector.setItemText(index, label)
 
-    def _toggle_heat_parameter_advanced(self) -> None:
-        visible = not self._heat_factor_advanced_panel.isVisible()
-        self._heat_factor_advanced_panel.setVisible(visible)
-        self.heat_factor_edit_button.setText("收起参数选择" if visible else "更改参数")
-
     def _on_period_choice_changed(self, index: int) -> None:
         is_custom = index == 13
         self.custom_period_row.setVisible(is_custom)
@@ -7600,12 +7488,6 @@ class CarbonMaterialAccountingPage(BasePage):
 
     def _field_has_value(self, key: str) -> bool:
         return self._input_has_value(self._fields.get(key))
-
-    def _field_has_error(self, key: str) -> bool:
-        widget = self._fields.get(key)
-        if not isinstance(widget, QLineEdit) or not widget.text().strip():
-            return False
-        return not widget.hasAcceptableInput()
 
     def _process_card_profile(self, prefix: str, fields: tuple[str, ...]) -> tuple[bool, bool, bool]:
         active = 0
@@ -7898,29 +7780,6 @@ class CarbonMaterialAccountingPage(BasePage):
                         or bool(row.measured_heat_factor.text().strip()) and row.measured_heat_factor.hasAcceptableInput())
         return enthalpy_ready and factor_ready
 
-    @staticmethod
-    def _heat_row_profile_complete(row: dict[str, object]) -> bool:
-        enthalpy_mode = row.get("enthalpy_mode")
-        manual = isinstance(enthalpy_mode, QComboBox) and enthalpy_mode.currentData() == "MANUAL"
-        steam = row.get("steam")
-        try:
-            steam_kind = _enum(steam.currentData(), SteamKind) if isinstance(steam, QComboBox) else None
-        except ValueError:
-            steam_kind = None
-        is_saturated = steam_kind is SteamKind.SATURATED
-        enthalpy_ready = (
-            bool(_value(row.get("enthalpy"))) if manual
-            else bool(_value(row.get("pressure"))) and (is_saturated or bool(_value(row.get("temperature"))))
-        )
-        factor_mode = row.get("factor_mode")
-        try:
-            selected_factor_mode = _enum(factor_mode.currentData(), HeatFactorMode) if isinstance(factor_mode, QComboBox) else None
-        except ValueError:
-            selected_factor_mode = None
-        measured = selected_factor_mode is HeatFactorMode.MEASURED
-        factor_ready = bool(_value(row.get("measured"))) if measured else True
-        return enthalpy_ready and factor_ready
-
     def _refresh_source_cards(self, *_args: object) -> None:
         if not self._source_cards or not hasattr(self, "heat_factor_selector"):
             return
@@ -7988,24 +7847,6 @@ class CarbonMaterialAccountingPage(BasePage):
             self.calculation_status_hint.setText("结果已生成；如修改输入，请重新计算以形成新的记录。")
         else:
             self.calculation_status_hint.setText("计算通过后自动新增正式记录。")
-
-    def _fuel_row_uses_standard_defaults(self, row: _FuelRow) -> bool:
-        # A supplied enterprise source is an explicit measured-data choice even
-        # when its values happen to equal the standard defaults.
-        if row.parameter_source == "MEASURED" or row.source_reference.text().strip():
-            return False
-        factors = self._fuel_default_factors(row)
-        if factors is None:
-            return False
-        lhv_factor, carbon_factor, oxidation_factor = factors
-        try:
-            lhv = row.lower_heating_value.text().strip()
-            carbon = Decimal(row.carbon.text().strip())
-            oxidation = ui_to_domain_value(get_field_spec("fuel_oxidation"), row.oxidation.text().strip())
-            expected_lhv = "" if lhv_factor is None else str(lhv_factor.value)
-            return lhv == expected_lhv and carbon == carbon_factor.value and Decimal(str(oxidation)) == oxidation_factor.value
-        except (InvalidOperation, TypeError, ValueError):
-            return False
 
     @staticmethod
     def _fuel_parameter(
@@ -8518,63 +8359,6 @@ class CarbonMaterialAccountingPage(BasePage):
                 message = getattr(problem, "message", "当前明细未形成可用参数快照")
                 row.status.setText(f"电力因子：需要处理 · {message}")
 
-    def _selected_heat_parameter_value_for(self, selector: QComboBox, reason_widget: QWidget, *, energy_direction: str) -> ParameterValue | None:
-        factor_id = selector.currentData()
-        if not isinstance(factor_id, str) or factor_id not in self._heat_factor_records:
-            return None
-        if self._parameter_resolver is None:
-            return ParameterValue(
-                "unresolved_heat_emission_factor", Decimal("0"), "tCO2/GJ",
-                ParameterSourceKind.USER_DEFINED, None, None, None,
-                "当前选择的热力参数无法解析，请检查参数服务和来源资料。",
-            )
-
-        base_resolution = self._parameter_resolver.resolve(self._heat_resolution_context(energy_direction=energy_direction))
-        selected_reason = _value(reason_widget) or ""
-        if base_resolution.recommended is not None and base_resolution.recommended.factor_id == factor_id and not base_resolution.blocked:
-            resolution = base_resolution
-        elif not selected_reason:
-            factor_record = self._heat_factor_records.get(factor_id)
-            return ParameterValue(
-                getattr(factor_record, "parameter_id", "unconfirmed_heat_emission_factor"),
-                getattr(factor_record, "value", Decimal("0")),
-                _domain_unit(getattr(factor_record, "unit", "tCO2/GJ")),
-                _parameter_source_kind(getattr(factor_record, "value_type", ValueType.STANDARD_DEFAULT)),
-                None, None, None,
-                "选择非推荐热力参数时需要填写采用理由。",
-            )
-        else:
-            resolution = self._parameter_resolver.resolve(
-                self._heat_resolution_context(
-                    energy_direction=energy_direction,
-                    confirmed_factor_id=factor_id,
-                    confirmation_reason=selected_reason,
-                )
-            )
-        if resolution.blocked or resolution.recommended is None:
-            factor_record = self._heat_factor_records.get(factor_id)
-            return ParameterValue(
-                getattr(factor_record, "parameter_id", "unresolved_heat_emission_factor"),
-                getattr(factor_record, "value", Decimal("0")),
-                _domain_unit(getattr(factor_record, "unit", "tCO2/GJ")),
-                _parameter_source_kind(getattr(factor_record, "value_type", ValueType.STANDARD_DEFAULT)),
-                None, None, None,
-                "当前热力参数无法形成可用来源快照，请检查参数资料。",
-            )
-        factor = resolution.recommended.factor
-        return ParameterValue(
-            parameter_id=factor.parameter_id,
-            value=factor.value,
-            unit=_domain_unit(factor.unit),
-            source_kind=_parameter_source_kind(factor.value_type),
-            source_id=factor.source_id,
-            source_version=factor.version,
-            source_location=factor.source_location,
-            selection_reason=resolution.selection_reason,
-            factor_id=factor.factor_id,
-            factor_year=factor.factor_year,
-        )
-
     def _heat(self, prefix: str) -> tuple[HeatInput, ...]:
         expected_kind = "purchased_heat" if prefix == "heat" else "exported_heat"
         direction = expected_kind
@@ -8948,15 +8732,6 @@ class CarbonMaterialAccountingPage(BasePage):
         """Compatibility hook; navigation and close retain in-memory input without prompting."""
 
         return True
-
-    @staticmethod
-    def _problem_level_label(problem: object) -> str:
-        level = getattr(getattr(problem, "level", None), "value", "ERROR")
-        return {
-            "ERROR": "错误",
-            "WARNING": "提示",
-            "INFO": "信息",
-        }.get(str(level), "提示")
 
     @classmethod
     def _sanitize_business_message(cls, message: str) -> str:

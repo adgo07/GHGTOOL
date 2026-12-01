@@ -271,12 +271,6 @@ class AppendixBWorkbookImporter:
         self.preview_use_case = preview_use_case
         self.catalog_service = catalog_service
         self.template_service = template_service or ExcelTemplateService.default()
-        try:
-            self._template_numeric_lexemes = read_worksheet_numeric_lexemes(
-                self.template_service.read_bytes(STANDARD_ID)
-            )
-        except (AttributeError, TypeError, ValueError):
-            self._template_numeric_lexemes = {}
         self.resolver = getattr(getattr(preview_use_case, "calculator", None), "parameter_resolver", None)
         self.queries = UAT03ParameterQueries(catalog_service, self.resolver) if self.resolver else None
         try:
@@ -1207,11 +1201,6 @@ class AppendixBWorkbookImporter:
             label = str(label)
         return ExternalCO2Input(included=include == "纳入", amount_lexeme=amount, label=label), *declarations
 
-    def _is_template_numeric_seed(self, reader, sheet: str, cell_ref: str) -> bool:
-        expected = self._template_numeric_lexemes.get((sheet, cell_ref))
-        actual = reader.numeric_lexemes.get((sheet, cell_ref))
-        return expected is not None and actual == expected
-
     def _parse_heat(self, workbook, context, reader, errors, warnings, purchased, exported, involved, unit_id, *, template_version="1.0.0"):
         if template_capabilities(template_version).heat_sources:
             return self._parse_heat_v28(workbook, context, reader, errors, warnings, purchased, exported, involved, unit_id)
@@ -1565,16 +1554,6 @@ class AppendixBWorkbookImporter:
             else:
                 output.append(measurement)
         return len(errors) == error_count
-
-    def _carbonate_option(self, label, period):
-        if self.queries is None:
-            return None
-        import unicodedata
-        normalize = lambda value: "".join(unicodedata.normalize("NFKC", str(value)).split()).casefold()
-        target = normalize(label)
-        matches = [item for item in self.queries.carbonate_options(period)
-                   if target in {normalize(item.label), *(normalize(alias) for alias in item.aliases)}]
-        return matches[0] if len(matches) == 1 else None
 
     def _parse_fgd(self, workbook, context, reader, errors, warnings, output, involved, unit_id, *, template_version="1.0.0"):
         ws = workbook["B.7"]

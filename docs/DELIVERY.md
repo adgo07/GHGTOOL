@@ -71,8 +71,8 @@ dist\QingzhouCarbonAccounting\build-manifest.json
 
 ## 当前能力边界
 
-- 计算链只覆盖 GB/T 32150—2025 通用规则和 GB/T 32151.34—2024 炭素材料生产企业模块。
-- 其余计划标准只有目录与状态信息，不实现计算规则。
+- 全目录配置含 53 项标准目录条目，包括 1 项通则和 52 个提供核算入口的行业版次。逐版次适用工况、填报要求和暂缓事项见[标准核算范围与填报清单](USER_STANDARD_SUPPORT.md)。
+- 参考标准仍为 GB/T 32151.34—2024 炭素材料生产企业，配套通则为 GB/T 32150—2025。正式支持状态以[项目说明](../README.md)为准。
 - 当前正式下载资源为 `resources/excel_templates/gb_t_32151_34_2024_appendix_b_v11.xlsx`（模板版本 `2.9.0`），SHA256 `b1e843a1eb8980c5a9bf4ee11d5b2369abcb89ebf4ca5b8659d8cccaefd166c4`；当前登记与锁定机制见下节，初始批准母版及去公式差异见 `docs/exb01/APPENDIX_B_INPUT_DESIGN.md`。下载复制受控字节，不重存。整工作簿经共享业务内核预览、明确保存Canonical项目、正式核算后追加Record；历史R2项目和记录可读，新R2文件导入取消。核算结果Excel导出取消，Word报告保留RPT02/PR39批准表式与分页，PR40联合验证。企业档案、层级、审批、.qzproj与云端不属于本包。
 - 其他行业活动与上下游运输不猜算、不套算，不并入本标准ES/EI/ET；Issue016/PR53允许边界内其他活动的外部CO₂结果以用户明确选择作为独立软件补充，不新增行业算法、不自动纳入、不重算历史Record。
 - 历史G08本地证据曾在 Windows 11 专业版 x64（版本 10.0.26200，Build 26200）完成 standalone 构建、审计和双启动验证；GitHub Actions 使用的 windows-latest 实际为 Windows Server 2025，仅作为 Windows/Python 3.12 CI，不宣称为 Windows 11 证据。Windows 10 22H2 未具备独立实机环境，未宣称已验证。

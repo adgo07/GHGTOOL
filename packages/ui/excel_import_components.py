@@ -10,7 +10,6 @@ from PySide6.QtWidgets import (
     QFrame,
     QHeaderView,
     QLabel,
-    QSizePolicy,
     QTableWidget,
     QTableWidgetItem,
     QTextEdit,
@@ -21,7 +20,6 @@ from PySide6.QtWidgets import (
 from .design_tokens import (
     BORDER,
     CARD_BACKGROUND,
-    CARD_BORDER,
     PRIMARY_TEXT,
     SECONDARY_TEXT,
     STATUS_ABOLISHED,
@@ -29,29 +27,6 @@ from .design_tokens import (
     STATUS_UPCOMING,
     SURFACE_MUTED,
 )
-
-
-def create_excel_import_section(
-    object_name: str,
-    title: str,
-    parent: QWidget,
-) -> tuple[QFrame, QVBoxLayout]:
-    """Create a compact, consistently styled task region for Excel import."""
-
-    section = QFrame(parent)
-    section.setObjectName(object_name)
-    section.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-    section.setStyleSheet(
-        f"QFrame#{object_name} {{ background: {CARD_BACKGROUND}; border: 1px solid {CARD_BORDER}; border-radius: 8px; }}\n"
-        "QLabel#excelImportSectionTitle { font-size: 15px; font-weight: 600; }"
-    )
-    layout = QVBoxLayout(section)
-    layout.setContentsMargins(14, 10, 14, 12)
-    layout.setSpacing(8)
-    heading = QLabel(title, section)
-    heading.setObjectName("excelImportSectionTitle")
-    layout.addWidget(heading)
-    return section, layout
 
 
 class ExcelImportPreviewPanel(QFrame):
@@ -153,4 +128,4 @@ class ExcelImportPreviewPanel(QFrame):
         self.details.setPlainText(text)
 
 
-__all__ = ["ExcelImportPreviewPanel", "create_excel_import_section"]
+__all__ = ["ExcelImportPreviewPanel"]

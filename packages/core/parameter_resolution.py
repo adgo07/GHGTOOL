@@ -617,8 +617,6 @@ def _is_historical(factor: Factor, context: ParameterResolutionContext) -> bool:
     return bool(period and factor.valid_to and factor.valid_to < period.start)
 
 
-_NONFOSSIL_ELECTRICITY_TYPES = frozenset({"nonfossil", "marketized_nonfossil", "self_consumed_nonfossil", "marketized_green", "self_consumed_green"})
-
 def _is_nonfossil_context(context: ParameterResolutionContext) -> bool:
     return context.electricity_attribute is ElectricityAttribute.NONFOSSIL
 

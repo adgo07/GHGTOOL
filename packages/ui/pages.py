@@ -90,7 +90,7 @@ from .design_tokens import (
     HOME_PAGE_SIDE_MARGIN,
     WIDE_PAGE_MARGIN,
 )
-from .excel_import_components import ExcelImportPreviewPanel, create_excel_import_section
+from .excel_import_components import ExcelImportPreviewPanel
 from .icons import load_tinted_icon, VectorIconLabel
 from .view_models import AppRoute, ShellViewModel
 
