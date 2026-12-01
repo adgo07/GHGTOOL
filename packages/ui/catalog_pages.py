@@ -32,7 +32,7 @@ from PySide6.QtWidgets import (
 
 from packages.application.catalog_queries import CatalogQueryService, national_reference_status
 from packages.application.factor_library import (
-    AnnualFactorLibraryAssetError, FactorLibraryQuery, NationalLibraryRow, StandardLibraryRow,
+    NO_MATCH, AnnualFactorLibraryAssetError, FactorLibraryQuery, NationalLibraryRow, StandardLibraryRow,
 )
 from packages.application.standard_registry import OfflineCapability, OfflineEdition, StandardRegistry
 from packages.standards.national_default_factors import NationalFactorAssetError, VerifiedNationalFactorEntry
@@ -826,7 +826,11 @@ class ParameterFactorLibraryPage(BasePage):
 
     def _build_page(self, current_year: int) -> None:
         self.body_layout.setSpacing(14)
-        self.add_header("参数与因子库")
+        self.add_header(
+            "参数与因子库",
+            "缺省排放因子采用同口径的国家因子库条目。实测、供方数据、合规零因子、标准规定的 GWP（全球变暖潜势）"
+            "与固定系数按条款取值。国家库缺项时按标准核对其他取值路径，历史缺省仅供追溯。",
+        )
         self.return_to_accounting_button = QPushButton("返回核算", self)
         self.return_to_accounting_button.setObjectName("factorLibraryReturnToAccounting")
         self.return_to_accounting_button.clicked.connect(self._on_return_to_accounting)
@@ -936,6 +940,10 @@ class ParameterFactorLibraryPage(BasePage):
         self.detail_button.setEnabled(False)
         toolbar.addWidget(self.detail_button)
         results_layout.addLayout(toolbar)
+        self.selection_basis = self._label("", results, "factorLibrarySelectionBasis")
+        self.selection_basis.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.selection_basis.hide()
+        results_layout.addWidget(self.selection_basis)
 
         self.result_table = _FactorResultTable(results, row_padding=8, wrapped_text_column=0)
         self.result_table.setAccessibleName("参数与因子查询结果")
@@ -1052,6 +1060,8 @@ class ParameterFactorLibraryPage(BasePage):
                 border-color:{PRIMARY_BRAND}; outline:1px solid {PRIMARY_BRAND}; }}
             QLabel#referenceLibrarySummary, QLabel#secondaryText {{
                 color:{SECONDARY_TEXT}; }}
+            QLabel#factorLibrarySelectionBasis {{
+                color:{PRIMARY_TEXT}; background:{SURFACE_MUTED}; border-radius:6px; padding:8px 10px; }}
             QLabel#parameterReferenceValue {{ color:{PRIMARY_TEXT}; font-size:24px; font-weight:600; }}
             QLabel#parameterDetailName {{ color:{PRIMARY_TEXT}; font-size:18px; font-weight:600; }}
             QScrollArea#parameterDetailScroll, QWidget#factorLibraryDetailHost {{
@@ -1231,10 +1241,10 @@ class ParameterFactorLibraryPage(BasePage):
                     for result in self._visible_results
                 )
             else:
-                headers = ("参数或取值项", "活动", "值及单位", "取值状态")
+                headers = ("参数或取值项", "活动", "值及单位", "状态与来源")
                 rows = (
                     (result.parameter, result.activity, f"{result.value} {result.unit}".strip() if result.value else "—",
-                     result.status)
+                     self._standard_result_status(result))
                     for result in self._visible_results
                 )
             _configure_table(table, headers)
@@ -1264,8 +1274,33 @@ class ParameterFactorLibraryPage(BasePage):
         self.previous_button.setEnabled(self._page_number > 0)
         self.next_button.setEnabled(self._page_number + 1 < page_count)
 
+    @staticmethod
+    def _standard_result_status(result: StandardLibraryRow) -> str:
+        source = "国家因子库" if result.national_entry_key is not None else result.source
+        return f"{result.status}\n{source}" if source else result.status
+
     def _update_detail_button(self) -> None:
-        self.detail_button.setEnabled(bool(self.result_table.selectionModel().selectedRows()))
+        indexes = self.result_table.selectionModel().selectedRows()
+        self.detail_button.setEnabled(bool(indexes))
+        basis = ""
+        if indexes and not self._is_release_search():
+            result = self._visible_results[indexes[0].row()]
+            if not result.national_entry_key:
+                basis = self._standard_selection_basis(result)
+        self.selection_basis.setText(basis)
+        self.selection_basis.setVisible(bool(basis))
+
+    @staticmethod
+    def _standard_selection_basis(result: StandardLibraryRow) -> str:
+        location = result.source_location
+        if result.source:
+            location = " · ".join(
+                part for part in (result.source, location if location not in result.source else "") if part
+            )
+        explanation = result.evidence or result.notes
+        if result.status == NO_MATCH:
+            explanation = "当前工况没有匹配的国家库条目。请按所选标准核对是否允许其他取值路径。"
+        return "\n".join(filter(None, (location, explanation)))
 
     def eventFilter(self, watched: object, event: object) -> bool:  # type: ignore[override]
         if watched is self.result_table and event.type() == QEvent.Type.KeyPress:

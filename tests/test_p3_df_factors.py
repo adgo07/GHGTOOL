@@ -15,9 +15,11 @@ from PySide6.QtWidgets import QApplication, QAbstractItemView, QComboBox, QDialo
 from apps.carbon_accounting_desktop.config import AppConfig
 from apps.carbon_accounting_desktop.product import create_shell
 from packages.application.catalog_queries import CatalogQueryService
+from packages.application.factor_library_context import FactorLibraryContext
 from packages.core.models import NationalFactorSnapshot, ParameterSelectionMethod, ParameterSnapshot
 from packages.persistence import SQLiteCatalogRepository, build_catalog_database
 from packages.reference_data import DEFAULT_SOURCE_PATH
+from packages.standards.industry_electricity_scope import MARKET_POWER
 from packages.standards.national_default_factors import _check_conversion, _parse_asset, national_factor_binding_history
 from packages.ui.catalog_pages import ParameterFactorLibraryPage
 from packages.ui.record_factor_details import show_record_national_references
@@ -60,6 +62,71 @@ class P3DFFactorTests(unittest.TestCase):
                 cell = page.result_table.item(row, col)
                 self.assertEqual(cell.toolTip(), cell.text())
                 self.assertFalse(cell.flags() & Qt.ItemFlag.ItemIsEditable)
+
+    def test_first_screen_explains_country_database_precedence_and_exceptions(self):
+        page = self.page
+        notice = page.findChild(QLabel, "pageDescription")
+        self.assertTrue(notice.isVisible())
+        self.assertTrue(page.national_mode_button.isChecked())
+        for phrase in ("同口径的国家因子库", "实测", "供方数据", "合规零因子", "全球变暖潜势", "固定系数", "历史缺省仅供追溯"):
+            self.assertIn(phrase, notice.text())
+        page.standard_mode_button.click()
+        self.assertTrue(notice.isVisible())
+
+    def test_market_zero_shows_standard_source_and_evidence_before_details(self):
+        page = self.page
+        conditions = {"power_accounting_scope": MARKET_POWER}
+        context = FactorLibraryContext("gbt_32151_51_2025", "2025", 2026, "power_in", conditions)
+        page.set_context(context)
+        page.result_table.selectRow(0)
+        self.assertIn("需提供取值依据", page.result_table.item(0, 3).text())
+        self.assertTrue(page.selection_basis.isVisible())
+
+        proof = "合同｜结算凭证｜绿证"
+        page.set_context(FactorLibraryContext(
+            context.standard_id, context.standard_version, context.accounting_year, context.activity,
+            conditions | {"power_scope_evidence": proof},
+        ))
+        index = next(i for i, result in enumerate(page._visible_results) if result.value == "0")
+        row = page._visible_results[index]
+        self.assertIsNone(row.national_entry_key)
+        self.assertIn(row.source, page.result_table.item(index, 3).text())
+        self.assertNotIn("国家因子库", page.result_table.item(index, 3).text())
+        page.result_table.selectRow(index)
+        self.assertIs(page.view_stack.currentWidget(), page.list_page)
+        self.assertTrue(page.selection_basis.isVisible())
+        self.assertIn(proof, page.selection_basis.text())
+        self.assertIn(row.source_location, page.selection_basis.text())
+
+    def test_missing_national_factor_and_required_measurement_have_distinct_guidance(self):
+        page = self.page
+        page.set_context(FactorLibraryContext(
+            "gbt_32151_52_2025", "2025", 2026, "power_in", {"factor_region": "宁夏"},
+        ))
+        page.result_table.selectRow(0)
+        self.assertIn("本条件下无适用值", page.result_table.item(0, 3).text())
+        self.assertIn("没有匹配的国家库条目", page.selection_basis.text())
+        self.assertIn("是否允许其他取值路径", page.selection_basis.text())
+
+        page.set_context(FactorLibraryContext("gbt_32151_45_2024", "2024", 2026, "ore"))
+        page.result_table.selectRow(0)
+        self.assertIn("需实测", page.result_table.item(0, 3).text())
+        self.assertIn("GB/T 1876", page.selection_basis.text())
+        self.assertNotIn("是否允许其他取值路径", page.selection_basis.text())
+
+    def test_fixed_gwp_shows_the_standard_table_before_details(self):
+        page = self.page
+        page.standard_mode_button.click()
+        page.standard_filter.setCurrentIndex(page.standard_filter.findData("gbt_32151_17_2023"))
+        page.standard_search.setText("HFC-134a")
+        index = next(i for i, result in enumerate(page._visible_results) if result.value == "1300")
+        result = page._visible_results[index]
+        page.result_table.selectRow(index)
+        self.assertIs(page.view_stack.currentWidget(), page.list_page)
+        self.assertIsNone(result.national_entry_key)
+        self.assertIn("标准参数", page.result_table.item(index, 3).text())
+        self.assertIn("C.4", page.selection_basis.text())
+        self.assertTrue(page.selection_basis.isVisible())
 
     def test_search_value_unit_condition_and_keyboard_reachable_trace(self):
         page = self.page
@@ -139,7 +206,9 @@ class P3DFFactorTests(unittest.TestCase):
             self.app.processEvents()
         index = next(i for i, result in enumerate(page._visible_results) if result.parameter == "全国电力平均")
         self.assertEqual(page._visible_results[index].value, "0.5306")
+        self.assertIn("国家因子库", page.result_table.item(index, 3).text())
         page.result_table.selectRow(index)
+        self.assertFalse(page.selection_basis.isVisible())
         page.detail_button.click()
         link = next(button for button in page.detail_host.findChildren(QPushButton)
                     if button.text() == "查看国家库发布依据")
