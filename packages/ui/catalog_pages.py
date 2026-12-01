@@ -639,7 +639,7 @@ class StandardLibraryPage(BasePage):
         requirements_layout.setContentsMargins(20, 16, 20, 18)
         requirements_layout.setSpacing(16)
         implementation_note = QLabel(
-            "软件测试范围，正式支持待验收。" if testing else "软件实现说明。标准要求请查阅官方原文。",
+            "软件测试范围，正式支持待验收。" if testing else "以下是软件实现说明，不是标准原文要求。",
             requirements,
         )
         implementation_note.setObjectName("standardImplementationNote")

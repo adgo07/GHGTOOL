@@ -2429,6 +2429,7 @@ class ExcelImportPage(BasePage):
             return
         lines = [
             f"核算单元：{unit.name}",
+            f"核算期间：{unit.canonical_input.period.start.isoformat()} 至 {unit.canonical_input.period.end.isoformat()}",
         ]
         if outcome.successful and outcome.result is not None:
             total = format_amount(outcome.result.total_amount, outcome.result.total_unit)

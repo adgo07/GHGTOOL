@@ -25,3 +25,4 @@ Windows x64、Python 3.12.14、PySide6 6.11.2，以下为应用程序驱动的�
 
 以 `python -m unittest tests.test_uat02_geometry tests.test_ui_copy_presentation tests.test_standard_library_pilot tests.test_rs03_excel_project_workflow` 运行 26 项，首次通过 25 项。动态燃料行的滚动高度测试在 100 毫秒内取得正确几何但采样次数不足；独立重跑另发现新增行后可能提前接受旧高度。新增燃料行现在与删行共用合并刷新的逻辑。测试等待每个操作应产生的高度和滚动范围，保留既有时限、输入值和增减断言。
 最终以三个独立 Windows Qt 离屏进程运行 `python -m unittest -v tests.test_uat02_geometry`，三次各通过 1 项，耗时分别为 28.497、28.657、27.411 秒。
+GitHub 首轮全量回归还发现两处必要信息被简化。已恢复已保存 Excel 核算单元的实际起止日期，标准详情明确区分实现说明与标准原文。宿主 Python 3.12 重跑 tests.test_business_pages_visual 的标准说明专项和 tests.test_exb01_gui_parity 的核算一致性专项，2/2 通过。
