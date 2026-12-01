@@ -8,7 +8,9 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, Q
     QLabel, QLineEdit, QMenu, QPushButton, QSizePolicy, QStyledItemDelegate, QTableWidget, QTableWidgetItem, QToolButton, QWidget)
 
 from packages.application.enterprise_accounting import COMMON_FIELDS, EnterpriseInput, industry_module
+from packages.application.factor_library_context import FactorLibraryContext, qualified_market_purchase_condition
 from packages.application.project_workspaces import AccountingUnitType, AccountingUnitWorkspace, ProjectWorkspace
+from packages.standards.industry_enterprise_inputs import year_number
 from packages.standards.industry_factor_policy import FACTOR_BASIS_HELP, FACTOR_BASIS_SUFFIX
 from .business_page_style import InfoTip
 from .project_feedback import project_association_notice, workspace_revision_merged
@@ -64,6 +66,7 @@ class _MultiChoiceMenu(QMenu):
 class EnterpriseAccountingPage(BasePage):
     record_created = Signal(str)
     record_requested = Signal(str)
+    factor_library_requested = Signal(object, object)
 
     def __init__(self,runtime,standard_id,*,standard_version=None,project_service=None,parent=None,route=AppRoute.NEW_ACCOUNTING,**kwargs):
         super().__init__(route,parent)
@@ -84,6 +87,7 @@ class EnterpriseAccountingPage(BasePage):
         self.fields={}
         self.add_header(self.spec["title"])
         self.header_actions.addWidget(InfoTip("因子取值依据填写示例", FACTOR_BASIS_HELP, self))
+        self.project_factor_library = self._button(self.header_actions,"查看参数与因子",self._open_factor_library)
         self.body_layout.setSpacing(12)
         self._attach_subcalculations(runtime)
         form=QFormLayout()
@@ -122,6 +126,8 @@ class EnterpriseAccountingPage(BasePage):
         tools.addWidget(self.selector,1)
         self._button(tools,"增加一行",self._add)
         self._button(tools,"删除选中行",self._remove)
+        self.row_factor_library = self._button(tools,"查看本行参数",self._open_row_factor_library)
+        self.row_factor_library.setEnabled(False)
         self.body_layout.addLayout(tools)
         self.factor_guidance = QLabel("本表的因子须填写取值依据。选用国家库时请核对适用对象、期间和地域。", self)
         self.factor_guidance.setWordWrap(True)
@@ -131,6 +137,9 @@ class EnterpriseAccountingPage(BasePage):
         if self.spec.get("field_choices"):
             self.table.setItemDelegate(_ActivityChoiceDelegate(self.table))
         self.table.itemChanged.connect(self._clear_result)
+        self.table.currentCellChanged.connect(
+            lambda row, _column, _previous_row, _previous_column: self.row_factor_library.setEnabled(row >= 0)
+        )
         self.table.setMinimumHeight(165)
         self.body_layout.addWidget(self.table)
         self.selector.currentIndexChanged.connect(self._switch)
@@ -242,6 +251,47 @@ class EnterpriseAccountingPage(BasePage):
             self.feedback.clear()
             self.view_record.hide()
 
+    def _factor_library_context(self, *, activity=None, conditions=None, parameter=None):
+        try:
+            year = year_number(self.fields["year"].text().strip())
+        except ValueError:
+            year = None
+        actual_conditions = {key: self.fields[key].text().strip() for key, _, _ in self.spec["headers"] if key in self.fields}
+        actual_conditions.update(conditions or {})
+        market_purchase = qualified_market_purchase_condition(
+            self.standard_id, self.rows, scope_confirmed=self.confirm.isChecked(),
+        )
+        if market_purchase:
+            actual_conditions["has_market_purchase"] = market_purchase
+        return FactorLibraryContext(
+            self.standard_id, self.standard_version, year,
+            activity=activity,
+            conditions={key: value for key, value in actual_conditions.items() if value},
+            parameter=parameter,
+        )
+
+    def _open_factor_library(self):
+        self._capture()
+        self.factor_library_requested.emit(self._factor_library_context(), self.project_factor_library)
+
+    def _open_row_factor_library(self):
+        row = self.table.currentRow()
+        if row < 0:
+            return
+        self._capture()
+        column = self.table.currentColumn()
+        fields = self.spec["tables"][self.current_table][1]
+        field = fields[column][0] if 0 <= column < len(fields) else ""
+        basis_fields = {key for key, _, _ in fields if key.endswith(FACTOR_BASIS_SUFFIX)}
+        parameter = field.removesuffix(FACTOR_BASIS_SUFFIX)
+        if f"{parameter}{FACTOR_BASIS_SUFFIX}" not in basis_fields:
+            parameter = None
+        context = self._factor_library_context(
+            activity=self.current_table, conditions=self.rows[self.current_table][row],
+            parameter=parameter,
+        )
+        self.factor_library_requested.emit(context, self.table)
+
     def _capture(self):
         if self.current_table is None:
             return
@@ -277,6 +327,7 @@ class EnterpriseAccountingPage(BasePage):
                 self.table.setColumnWidth(c,min(340,max(100,self.table.columnWidth(c))))
         finally:
             self.table.blockSignals(False)
+        self.row_factor_library.setEnabled(self.table.currentRow() >= 0)
 
     def _add(self):
         r=self.table.rowCount()

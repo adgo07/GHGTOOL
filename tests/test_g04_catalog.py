@@ -522,97 +522,25 @@ class G04CatalogTests(unittest.TestCase):
             scrollbar.setValue(scrollbar.minimum())
             self.application.processEvents()
         self.assertGreater(standards_height, 0)
-    def test_parameter_factor_page_browses_sources_and_aggregates_shared_assets(self) -> None:
+    def test_factor_route_opens_the_national_directory_and_restores_search_after_detail(self) -> None:
         self.shell.navigate(AppRoute.FACTORS)
         self.application.processEvents()
         page = self.shell.pages[AppRoute.FACTORS]
-        self.assertEqual(page.view_mode_filter.itemText(0), "按标准/文件查看")
-        self.assertEqual(page.view_mode_filter.itemText(1), "全库搜索")
-        self.assertEqual(page.search_mode_button.text(), "全库搜索")
-        self.assertEqual(page.browse_mode_button.text(), "按来源浏览")
-        browse_notice = page.findChild(QLabel, "sourceBrowseNotice")
-        self.assertIsNone(browse_notice)
-        from packages.ui.business_page_style import InfoTip
-        library_help = next(tip for tip in page.findChildren(InfoTip) if tip.accessibleName() == "参数与因子库说明")
-        self.assertFalse(library_help.popup.isVisible())
-        self.assertTrue(any("同一份只读登记数据" in label.text() for label in library_help.popup.findChildren(QLabel)))
-        self.assertEqual(page.source_filter.currentData(), "SRC-32151-34-2024")
-        self.assertEqual(page.factor_table.rowCount(), 26)
-        self.assertEqual(page.factor_table.columnCount(), 5)
-        self.assertIn("天然气", [page.factor_table.item(row, 0).text() for row in range(page.factor_table.rowCount())])
-        self.assertEqual(
-            [page.search_result_table.horizontalHeaderItem(i).text() for i in range(4)],
-            ["参数名称", "数值", "单位", "类别"],
-        )
-
-        page.view_mode_filter.setCurrentIndex(1)
-        self.assertTrue(page.search_mode_button.isChecked())
-        page.search_input.setText("0.11")
-        page.search_category_filter.setCurrentIndex(
-            page.search_category_filter.findData("factor")
-        )
+        self.assertTrue(page.national_mode_button.isChecked())
+        self.assertTrue(page.result_table.rowCount())
+        identifier = "ncsc-2026-elec-2023-national-average"
+        page.national_search.setText(identifier)
         self.application.processEvents()
-        self.assertTrue(all(
-            page.search_result_table.item(row, 3).text() in {"排放因子", "历史缺省", "国家库条目"}
-            for row in range(page.search_result_table.rowCount())
-        ))
-        heat_row = next(
-            row for row in range(page.search_result_table.rowCount())
-            if page.search_result_table.item(row, 3).text() == "历史缺省"
-            and "外购热力" in page.search_result_table.item(row, 0).text()
-        )
-        page.search_result_table.selectRow(heat_row)
+        self.assertEqual(page.result_table.rowCount(), 1)
+        page.result_table.selectRow(0)
+        page.detail_button.click()
         self.application.processEvents()
-        self.assertEqual(page.search_result_table.item(heat_row, 1).text(), "0.11")
-        self.assertEqual(page.search_result_table.item(heat_row, 2).text(), "tCO₂/GJ")
-        detail_text = "\n".join(label.text() for label in page.factor_detail_host.findChildren(QLabel))
-        self.assertIn("GB/T 32150—2025", detail_text)
-        self.assertIn("GB/T 32151.34—2024", detail_text)
-        self.assertIn("7.5.6", detail_text)
-        self.assertIn("附录C", detail_text)
-        self.assertIn("C.3", detail_text)
-        visible_text = "\n".join(label.text() for label in page.findChildren(QLabel))
-        self.assertNotIn("asset-heat_default", visible_text)
-        self.assertNotIn("heat_default_gbt", visible_text)
-
-        page.search_category_filter.setCurrentIndex(0)
-        page.search_source_list.setCurrentRow(1)
-        self.application.processEvents()
-        self.assertEqual(
-            page.search_source_filter.currentData(),
-            page.search_source_list.item(1).data(Qt.ItemDataRole.UserRole),
-        )
-        page.search_source_list.setCurrentRow(0)
-
-        page.search_input.setText("饱和蒸汽")
-        self.application.processEvents()
-        self.assertTrue(any(
-            page.search_result_table.item(row, 3).text() == "标准表"
-            and "C.4" in page.search_result_table.item(row, 0).text()
-            for row in range(page.search_result_table.rowCount())
-        ))
-        self.assertTrue(any(
-            page.search_result_table.item(row, 3).text() == "来源文件"
-            for row in range(page.search_result_table.rowCount())
-        ))
-
-        page.search_input.setText("GB/T 32151.34")
-        self.application.processEvents()
-        self.assertTrue(any(
-            page.search_result_table.item(row, 3).text() == "标准"
-            for row in range(page.search_result_table.rowCount())
-        ))
-        standard_row = next(
-            row for row in range(page.search_result_table.rowCount())
-            if page.search_result_table.item(row, 3).text() == "标准"
-        )
-        page.search_result_table.selectRow(standard_row)
-        self.application.processEvents()
-        detail_text = "\n".join(label.text() for label in page.factor_detail_host.findChildren(QLabel))
-        self.assertIn("GB/T 32151.34—2024", detail_text)
-        self.assertIn("实施日期", detail_text)
-        self.assertNotIn("狀態", detail_text)
-        self.assertTrue(page.findChild(QPushButton, "openOfficialReferenceButton"))
+        text = " ".join(label.text() for label in page.detail_host.findChildren(QLabel))
+        self.assertIn("0.5306", text)
+        self.assertIn("2023", text)
+        page.detail_back_button.click()
+        self.assertEqual(page.national_search.text(), identifier)
+        self.assertEqual(page.result_table.rowCount(), 1)
 
     def test_registered_source_tables_keep_dynamic_layout_and_calculator_providers(self) -> None:
         tables = self.service.list_source_tables("SRC-32151-34-2024")
@@ -636,14 +564,7 @@ class G04CatalogTests(unittest.TestCase):
                     self.assertIn("1.70", note)
                     self.assertIn("1.80", note)
 
-        page = self.shell.pages[AppRoute.FACTORS]
-        self.assertGreater(page.table_filter.count(), 0)
-        page.table_filter.setCurrentIndex(page.table_filter.findData(c2.source_table_id))
-        self.application.processEvents()
-        self.assertEqual(page.factor_table.rowCount(), 11)
-        self.assertIn("C.2", page.browse_table_title.text())
-
-    def test_multi_version_values_have_explicit_categories_in_service_and_page(self) -> None:
+    def test_multi_version_values_have_explicit_categories_in_the_registry(self) -> None:
         service = CatalogQueryService(
             _MultiVersionRepository(self.repository),
             as_of=date(2026, 9, 12),
@@ -664,26 +585,6 @@ class G04CatalogTests(unittest.TestCase):
                 "liquefied_natural_gas_lhv_gbt32151_34_c1": CatalogValueCategory.RECOMMENDED,
             },
         )
-        page = ParameterFactorLibraryPage(service, lambda _route: None)
-        page.show()
-        self.application.processEvents()
-        try:
-            page.view_mode_filter.setCurrentIndex(1)
-            page.search_input.setText("天然气低位发热量")
-            self.application.processEvents()
-            self.assertEqual(page.search_result_table.rowCount(), 4)
-            visible_text = "\n".join(label.text() for label in page.findChildren(QLabel))
-            self.assertNotIn("natural_gas", visible_text)
-            self.assertNotIn("natural_gas_lhv_gbt32151_34_c1", visible_text)
-            detail_heading = page.factor_detail_layout.itemAt(0).widget()
-            self.assertIsInstance(detail_heading, QLabel)
-            assert isinstance(detail_heading, QLabel)
-            self.assertIn("天然气低位发热量", detail_heading.text())
-        finally:
-            page.close()
-            page.deleteLater()
-            self.application.processEvents()
-
     def test_reference_search_deduplicates_shared_assets_and_finds_steam_tables(self) -> None:
         heat = [item for item in self.service.search_reference_library("0.11")
                 if item.result_type == "asset" and item.asset is not None
@@ -709,100 +610,11 @@ class G04CatalogTests(unittest.TestCase):
                             if item.result_type == "standard" and item.standard is not None]
         self.assertTrue(any(item.standard.standard_id == "gbt_32151_34_2024" for item in standard_results))
 
-    def test_catalog_source_locators_are_short_on_screen_and_full_in_tooltips(self) -> None:
-        page = self.shell.pages[AppRoute.FACTORS]
-        table = next(item for item in self.service.list_source_tables() if item.display_number == "C.4")
-        page.table_filter.setCurrentIndex(page.table_filter.findData(table.source_table_id))
-        raw_locator = "GB/T 32151.34—2024 附录C.4；PDF第27～28页；印刷页19～20"
-        full_note = f"来源：标准原文 {raw_locator}。原表结构。"
-        with patch.object(
-            page._service,
-            "get_source_table_view",
-            return_value=(("依据定位",), ((raw_locator,),), full_note),
-        ):
-            page._show_source_table()
-        locator_item = page.factor_table.item(0, 0)
-        self.assertIsNotNone(locator_item)
-        assert locator_item is not None
-        self.assertEqual(locator_item.text(), "GB/T32151.34—2024 附录C.4")
-        self.assertEqual(locator_item.toolTip(), raw_locator)
-        self.assertNotIn("PDF", page.browse_table_note.text())
-        self.assertNotIn("印刷页", page.browse_table_note.text())
-        self.assertEqual(page.browse_table_note.toolTip(), full_note)
-
-        table_result = next(
-            item for item in self.service.search_reference_library("蒸汽")
-            if item.result_type == "table" and item.table is not None
-            and item.table.source_table_id == table.source_table_id
-        )
-        page._render_search_detail(table_result)
-        locator_label = next(
-            label for label in page.factor_detail_host.findChildren(QLabel, "detailFieldLabel")
-            if label.text() == "依据定位"
-        )
-        locator_value = locator_label.parentWidget().findChild(QLabel, "detailFieldValue")
-        self.assertIsNotNone(locator_value)
-        assert locator_value is not None
-        self.assertNotIn("PDF", locator_value.text())
-        self.assertNotIn("印刷页", locator_value.text())
-        self.assertEqual(locator_value.toolTip(), table.source_location)
-
-        asset_result = next(
-            item for item in self.service.search_reference_library("0.11")
-            if item.result_type == "asset" and item.asset is not None
-            and item.asset.parameter_id == "heat_emission_factor_default"
-        )
-        page._refresh_search()
-        binding = asset_result.bindings[0]
-        frozen_binding_locator = (
-            "GB/T 32151.34—2024 第5.2.6.1条；PDF第30页；印刷页22"
-        )
-        detailed_asset = replace(
-            asset_result,
-            bindings=(
-                replace(binding, source_location=frozen_binding_locator),
-                *asset_result.bindings[1:],
-            ),
-        )
-        page._render_search_detail(detailed_asset)
-        trace_toggle = page.findChild(QToolButton, "parameterDetailTraceToggle")
-        self.assertIsNotNone(trace_toggle)
-        assert trace_toggle is not None
-        trace_toggle.click()
-        binding_label = next(
-            label for label in page.factor_detail_host.findChildren(QLabel, "detailFieldLabel")
-            if label.text() == "来源定位"
-        )
-        binding_value = binding_label.parentWidget().findChild(QLabel, "detailFieldValue")
-        self.assertIsNotNone(binding_value)
-        assert binding_value is not None
-        self.assertIn("第5.2.6.1条", binding_value.text())
-        self.assertNotIn("PDF", binding_value.text())
-        self.assertNotIn("印刷页", binding_value.text())
-        self.assertEqual(binding_value.toolTip(), frozen_binding_locator)
-
-        source = next(
-            item for item in self.service.list_sources()
-            if item.notes and "PDF第27" in item.notes
-        )
-        source_result = next(
-            item for item in self.service.search_reference_library(source.document_no)
-            if item.result_type == "source" and item.source is not None
-            and item.source.source_id == source.source_id
-        )
-        page._render_search_detail(source_result)
-        note_labels = [
-            label for label in page.factor_detail_host.findChildren(QLabel, "detailFieldLabel")
-            if label.text() == "说明"
-        ]
-        self.assertTrue(note_labels)
-        note_label = note_labels[-1]
-        note_value = note_label.parentWidget().findChild(QLabel, "detailFieldValue")
-        self.assertIsNotNone(note_value)
-        assert note_value is not None
-        self.assertNotIn("PDF第27", note_value.text())
-        self.assertNotIn("印刷页", note_value.text())
-        self.assertEqual(note_value.toolTip(), source.notes)
+    def test_source_locators_remain_available_for_business_rules_and_traces(self) -> None:
+        tables = self.service.list_source_tables("SRC-32151-34-2024")
+        self.assertTrue(all(table.source_location for table in tables))
+        bindings = self.service.list_reference_data_bindings()
+        self.assertTrue(any(binding.source_location for binding in bindings))
 
     def test_missing_catalog_degrades_to_safe_empty_pages(self) -> None:
         missing = Path(self.temp_directory.name) / "not-installed.sqlite"
@@ -818,48 +630,17 @@ class G04CatalogTests(unittest.TestCase):
             self.assertEqual(standard_page.findChild(QTableWidget, "standardLibraryTable").rowCount(), 0)
             shell.navigate(AppRoute.FACTORS)
             self.application.processEvents()
-            self.assertEqual(factor_page.findChild(QTableWidget, "catalogTable").rowCount(), 0)
+            self.assertTrue(factor_page.national_mode_button.isChecked())
         finally:
             window.close()
             window.deleteLater()
             self.application.processEvents()
 
-    def test_missing_optional_source_url_disables_external_link_safely(self) -> None:
-        service = CatalogQueryService(
-            SQLiteCatalogRepository(self.missing_url_path),
-            as_of=date(2026, 9, 12),
-        )
-        window = create_main_window(
-            AppConfig(catalog_database=self.missing_url_path),
-            catalog_service=service,
-            record_repository=InMemoryRecordRepository(),
-        )
-        window.show()
-        self.application.processEvents()
-        try:
-            shell = window.centralWidget()
-            self.assertIsInstance(shell, AppShell)
-            assert isinstance(shell, AppShell)
-            shell.navigate(AppRoute.FACTORS)
-            self.application.processEvents()
-            page = shell.pages[AppRoute.FACTORS]
-            page.view_mode_filter.setCurrentIndex(1)
-            page.search_input.setText("0.11")
-            self.application.processEvents()
-            heat_row = next(
-                row for row in range(page.search_result_table.rowCount())
-                if page.search_result_table.item(row, 3).text() == "历史缺省"
-                and "外购热力" in page.search_result_table.item(row, 0).text()
-            )
-            page.search_result_table.selectRow(heat_row)
-            self.application.processEvents()
-            buttons = page.findChildren(QPushButton, "viewFactorSourceButton")
-            self.assertTrue(buttons)
-            self.assertTrue(all(not button.isEnabled() for button in buttons))
-        finally:
-            window.close()
-            window.deleteLater()
-            self.application.processEvents()
+    def test_missing_optional_source_url_does_not_invent_an_external_link(self) -> None:
+        service = CatalogQueryService(SQLiteCatalogRepository(self.missing_url_path))
+        sources = service.list_sources()
+        self.assertTrue(sources)
+        self.assertTrue(all(source.official_url is None for source in sources))
 
 
 if __name__ == "__main__":

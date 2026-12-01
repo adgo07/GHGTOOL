@@ -182,50 +182,25 @@ def main():
                 assert standard.standard_table.rowCount() > 0
                 shell.navigate(AppRoute.FACTORS)
                 factor = shell.pages[AppRoute.FACTORS]
-                factor.view_mode_filter.setCurrentIndex(0)
-                assert not factor.search_input.isVisible()
-                grab("factor-browse")
-                factor.view_mode_filter.setCurrentIndex(1)
-                longest_source = max(range(factor.search_source_list.count()), key=lambda i: len(factor.search_source_list.item(i).text()))
-                factor.search_source_list.setCurrentRow(longest_source)
-                factor.search_source_list.scrollToItem(factor.search_source_list.item(longest_source))
-                grab("factor-long-source-name")
-                factor.search_source_list.setCurrentRow(0)
-                factor.view_mode_filter.setCurrentIndex(1)
-                factor.search_input.setText("0.11")
-                assert factor.search_result_table.rowCount() > 0
-                asset_row = next(i for i, item in enumerate(factor._search_results) if item.asset is not None)
-                factor.search_result_table.selectRow(asset_row)
+                assert factor.national_mode_button.isChecked()
+                grab("factor-national-library")
+                factor.national_search.setText("ncsc-2026-elec-2023-national-average")
                 flush()
-                assert factor.findChild(QLabel, "parameterReferenceValue") is not None
-                assert factor.factor_detail_scroll.height() >= 280
-                grab("factor-search")
-                toggle = factor.findChild(QToolButton, "parameterDetailTraceToggle")
-                if toggle is not None:
-                    toggle.setChecked(True)
-                    flush()
-                    trace = factor.findChild(QWidget, "parameterDetailTrace")
-                    assert trace is not None and trace.isVisible()
-                    assert toggle.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonTextBesideIcon
-                    trace_top = toggle.mapTo(factor.factor_detail_scroll.widget(), QPoint()).y()
-                    factor.factor_detail_scroll.verticalScrollBar().setValue(trace_top)
-                    flush()
-                    grab("factor-search-trace", target=factor.factor_detail_scroll)
-                longest = max((item for item in catalog.search_reference_library("") if item.asset is not None),
-                              key=lambda item: len(item.value_text or ""))
-                factor.search_input.setText(longest.value_text)
-                asset_row = next(i for i, item in enumerate(factor._search_results) if item.key == longest.key)
-                factor.search_result_table.selectRow(asset_row)
+                assert factor.result_table.rowCount() == 1
+                factor.result_table.selectRow(0)
+                factor.detail_button.click()
                 flush()
-                assert factor.findChild(QLabel, "parameterReferenceValue").text() == format(longest.asset.value, "f")
-                grab("factor-longest-registered-value")
-                factor.search_input.setText("不存在的参数")
-                assert factor.search_result_table.rowCount() == 0
+                assert any("0.5306" in label.text() for label in factor.detail_host.findChildren(QLabel))
+                grab("factor-national-detail")
+                factor.detail_back_button.click()
+                factor.national_search.setText("不存在的参数")
+                flush()
+                assert factor.result_table.rowCount() == 0
                 grab("factor-empty")
-                factor.search_input.setText("0.11")
-                factor.view_mode_filter.setCurrentIndex(0)
-                factor.view_mode_filter.setCurrentIndex(1)
-                assert factor.search_input.text() == "0.11" and factor.search_result_table.rowCount() > 0
+                factor.standard_mode_button.click()
+                flush()
+                assert factor.standard_mode_button.isChecked()
+                grab("factor-standard-parameters")
                 shell.navigate(AppRoute.EXCEL_IMPORT)
                 imported = shell.pages[AppRoute.EXCEL_IMPORT]
                 assert imported._last_preview is None and imported._workspace is None

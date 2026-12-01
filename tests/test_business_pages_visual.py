@@ -19,7 +19,7 @@ from PySide6.QtGui import QFontMetrics, QFontDatabase
 from PySide6.QtWidgets import QApplication, QAbstractItemView, QLabel, QPushButton, QToolButton, QWidget
 from apps.carbon_accounting_desktop.app import create_main_window
 from apps.carbon_accounting_desktop.config import AppConfig
-from packages.application.catalog_queries import CatalogQueryService, NATIONAL_REFERENCE_SOURCE_ID, NATIONAL_REFERENCE_SOURCE_LABEL
+from packages.application.catalog_queries import CatalogQueryService
 from packages.application.project_workspaces import ProjectWorkspaceService
 from packages.persistence import (SQLiteCatalogRepository, SQLiteRecordRepository,
     SQLiteProjectWorkspaceRepository, SQLiteSettingsRepository, build_catalog_database)
@@ -80,47 +80,47 @@ class BusinessPageVisualTests(unittest.TestCase):
         self.flush()
         return self.shell.pages[route]
 
-    def test_factor_mode_owns_only_its_visible_controls(self):
+    def test_factor_modes_own_only_their_visible_controls(self):
         page = self.page(AppRoute.FACTORS)
-        self.assertFalse(page.search_input.isVisible())
-        self.assertFalse(page.search_category_filter.isVisible())
-        self.assertTrue(page.browse_card.isVisible())
-        page.view_mode_filter.setCurrentIndex(1)
-        page.search_input.setText("0.11")
+        self.assertTrue(page.national_search.isVisible())
+        self.assertFalse(page.standard_search.isVisible())
+        page.national_search.setText("电煤")
+        before = tuple(page._results)
+        page.standard_mode_button.click()
         self.flush()
-        before = [(page.search_result_table.item(i, j).text() if page.search_result_table.item(i, j) else "")
-                  for i in range(page.search_result_table.rowCount()) for j in range(4)]
-        self.assertTrue(page.search_input.isVisible())
-        page.view_mode_filter.setCurrentIndex(0)
+        self.assertTrue(page.standard_search.isVisible())
+        self.assertFalse(page.national_scope_button.isVisible())
+        self.assertFalse(page.national_search.isVisible())
+        page.national_mode_button.click()
         self.flush()
-        self.assertEqual(page.search_input.text(), "0.11")
-        self.assertFalse(page.search_input.isVisible())
-        page.view_mode_filter.setCurrentIndex(1)
-        self.flush()
-        after = [(page.search_result_table.item(i, j).text() if page.search_result_table.item(i, j) else "")
-                 for i in range(page.search_result_table.rowCount()) for j in range(4)]
-        self.assertEqual(before, after)
+        self.assertEqual(page.national_search.text(), "电煤")
+        self.assertEqual(before, tuple(page._results))
 
     def test_factor_values_are_readonly_and_not_formatted_again(self):
         page = self.page(AppRoute.FACTORS)
-        page.view_mode_filter.setCurrentIndex(1)
-        page.search_input.setText("0.11")
+        page.national_search.setText("电煤")
         self.flush()
-        self.assertEqual(page.search_result_table.editTriggers(), QAbstractItemView.EditTrigger.NoEditTriggers)
-        for i, result in enumerate(page._search_results):
-            self.assertEqual(page.search_result_table.item(i, 1).text(), result.value_text or "—")
-            self.assertEqual(page.search_result_table.item(i, 2).text(), result.unit or "—")
+        self.assertEqual(page.result_table.editTriggers(), QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.assertTrue(page._visible_results)
+        for i, result in enumerate(page._visible_results):
+            self.assertEqual(page.result_table.item(i, 2).text(),
+                             f"{result.entry.value_text} {result.entry.original_unit}")
 
-    def test_factor_standard_detail_uses_simplified_labels(self):
+    def test_factor_standard_details_show_gwp_and_its_clause(self):
         page = self.page(AppRoute.FACTORS)
-        page.view_mode_filter.setCurrentIndex(1)
-        result = next(r for r in self.catalog.search_reference_library("32151.34") if r.result_type == "standard")
-        page._render_search_detail(result)
-        text = "\n".join(x.text() for x in page.factor_detail_host.findChildren(QLabel))
-        self.assertNotIn("發布部門", text)
-        self.assertNotIn("官方資料", text)
-        self.assertIn("发布部门", text)
-        self.assertIn("官方资料", text)
+        page.standard_mode_button.click()
+        choice = next(i for i in range(page.standard_filter.count())
+                      if page.standard_filter.itemText(i).startswith("GB/T 32151.17"))
+        page.standard_filter.setCurrentIndex(choice)
+        page.standard_search.setText("HFC-134a")
+        self.flush()
+        index = next(i for i, row in enumerate(page._visible_results) if row.value == "1300")
+        page.result_table.selectRow(index)
+        page.detail_button.click()
+        self.flush()
+        labels = "\n".join(x.text() for x in page.detail_host.findChildren(QLabel))
+        for expected in ("1300", "C.4", "标准取值要求"):
+            self.assertIn(expected, labels)
 
     def test_import_controls_and_preview_are_original_business_objects(self):
         page = self.page(AppRoute.EXCEL_IMPORT)
@@ -182,38 +182,39 @@ class BusinessPageVisualTests(unittest.TestCase):
         self.page(AppRoute.HOME)
         self.assertEqual(before, (self.app.styleSheet(), self.window.styleSheet(), self.shell.styleSheet(), home.styleSheet()))
 
-    def test_mode_switch_retains_all_filters_and_skips_hidden_search_focus(self):
+    def test_mode_switch_retains_filters_and_skips_hidden_search_focus(self):
         page = self.page(AppRoute.FACTORS)
-        page.view_mode_filter.setCurrentIndex(1)
-        page.search_input.setText("0.11")
-        page.search_category_filter.setCurrentIndex(page.search_category_filter.findData("factor"))
-        if page.search_source_filter.count() > 1:
-            page.search_source_filter.setCurrentIndex(1)
-        expected = (page.search_input.text(), page.search_category_filter.currentData(),
-                    page.search_source_filter.currentData(), tuple(page._search_results))
-        page.search_input.setFocus()
-        page.view_mode_filter.setCurrentIndex(0)
+        page.national_search.setText("电煤")
+        page.release_filter.setCurrentIndex(1)
+        expected = (page.national_search.text(), page.release_filter.currentData(), tuple(page._results))
+        page.national_search.setFocus()
+        page.standard_mode_button.click()
         self.flush()
-        self.assertFalse(page.search_tools.isVisible())
-        page.browse_mode_button.setFocus()
+        self.assertFalse(page.national_search.isVisible())
+        page.standard_mode_button.setFocus()
         for _ in range(12):
             QTest.keyClick(self.app.focusWidget(), Qt.Key.Key_Tab)
-            self.assertNotIn(self.app.focusWidget(), (page.search_input, page.search_category_filter))
-        page.view_mode_filter.setCurrentIndex(1)
+            self.assertNotIn(self.app.focusWidget(), (page.national_search, page.release_filter))
+        page.national_mode_button.click()
         self.flush()
-        self.assertEqual(expected, (page.search_input.text(), page.search_category_filter.currentData(),
-                                   page.search_source_filter.currentData(), tuple(page._search_results)))
+        self.assertEqual(expected, (page.national_search.text(), page.release_filter.currentData(), tuple(page._results)))
 
-    def test_longest_registered_value_and_unit_are_exact_in_detail(self):
+    def test_national_detail_preserves_exact_value_and_return_selection(self):
         page = self.page(AppRoute.FACTORS)
-        page.view_mode_filter.setCurrentIndex(1)
-        result = max((item for item in self.catalog.search_reference_library("") if item.asset is not None),
-                     key=lambda item: len(item.value_text or ""))
-        page._render_search_detail(result)
+        page.national_search.setText("电煤")
         self.flush()
-        self.assertEqual(page.findChild(QLabel, "parameterReferenceValue").text(), format(result.asset.value, "f"))
-        self.assertEqual(page.findChild(QLabel, "parameterReferenceUnit").text(), result.asset.unit)
-        self.assertGreaterEqual(page.factor_detail_scroll.height(), 280)
+        result = max(page._visible_results, key=lambda item: len(item.entry.value_text))
+        index = page._visible_results.index(result)
+        page.result_table.selectRow(index)
+        page.detail_button.click()
+        self.flush()
+        self.assertEqual(page.findChild(QLabel, "parameterReferenceValue").text(), result.entry.value_text)
+        self.assertEqual(page.findChild(QLabel, "parameterReferenceUnit").text(), result.entry.original_unit)
+        self.assertGreaterEqual(page.detail_scroll.height(), 280)
+        page.detail_back_button.click()
+        self.flush()
+        self.assertEqual(page.result_table.currentRow(), index)
+        self.assertIs(self.app.focusWidget(), page.result_table)
 
     def test_import_tab_order_follows_visible_business_grid(self):
         page = self.page(AppRoute.EXCEL_IMPORT)
@@ -286,9 +287,8 @@ class BusinessPageVisualTests(unittest.TestCase):
 
     def test_parameter_rows_and_trace_label_remain_readable_after_resize(self):
         page = self.page(AppRoute.FACTORS)
-        page.view_mode_filter.setCurrentIndex(1)
-        page.search_input.setText("0.11")
-        table = page.search_result_table
+        page.national_search.setText("电煤")
+        table = page.result_table
 
         def assert_result_rows_fit():
             self.assertGreater(table.rowCount(), 0)
@@ -304,8 +304,8 @@ class BusinessPageVisualTests(unittest.TestCase):
             self.window.resize(width, 800)
             self.flush()
             assert_result_rows_fit()
-        for query in ("7.5.6", "0.11"):
-            page.search_input.setText(query)
+        for query in ("焦炉煤气", "电煤"):
+            page.national_search.setText(query)
             self.flush()
             assert_result_rows_fit()
         larger_font = table.font()
@@ -313,17 +313,17 @@ class BusinessPageVisualTests(unittest.TestCase):
         table.setFont(larger_font)
         self.flush()
         assert_result_rows_fit()
-        asset_row = next(index for index, result in enumerate(page._search_results) if result.asset is not None)
-        page.search_result_table.selectRow(asset_row)
+        table.selectRow(0)
+        page.detail_button.click()
         self.flush()
         toggle = page.findChild(QToolButton, "parameterDetailTraceToggle")
-        self.assertIn("查看完整来源", toggle.text())
+        self.assertIn("核验与修订依据", toggle.text())
         self.assertNotEqual(toggle.toolButtonStyle(), Qt.ToolButtonStyle.ToolButtonIconOnly)
         toggle.setChecked(True)
         self.flush()
-        trace = page.findChild(QWidget, "parameterDetailTrace")
-        self.assertTrue(trace.isVisible())
-        self.assertIn("来源定位", "\n".join(label.text() for label in trace.findChildren(QLabel)))
+        details = "\n".join(label.text() for label in page.detail_host.findChildren(QLabel) if label.isVisible())
+        self.assertIn("官方出处", details)
+        self.assertIn("离线数据 SHA-256", details)
         self.assertEqual(len(self.records.list_all()), 2)
 
     def test_long_record_list_keeps_full_badges_and_reachable_identity(self):
@@ -413,30 +413,24 @@ class BusinessPageVisualTests(unittest.TestCase):
         self.assertEqual(field.selectedText(), str(target))
         self.assertEqual(page.export_location_service.display_directory(), target)
 
-    def test_full_source_names_wrap_and_short_search_gives_detail_space(self):
+    def test_national_query_switches_between_release_and_accounting_scope(self):
         page = self.page(AppRoute.FACTORS)
-        page.view_mode_filter.setCurrentIndex(1)
+        page.national_search.setText("电煤")
+        page.national_scope_button.click()
         self.flush()
-        self.assertTrue(page.search_source_list.wordWrap())
-        self.assertEqual(page.search_source_list.horizontalScrollBarPolicy(), Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        names = {source.source_id: source.document_name for source in self.catalog.list_sources()}
-        names[NATIONAL_REFERENCE_SOURCE_ID] = NATIONAL_REFERENCE_SOURCE_LABEL
-        for index in range(1, page.search_source_list.count()):
-            item = page.search_source_list.item(index)
-            name = names[item.data(Qt.ItemDataRole.UserRole)]
-            self.assertIn(name, item.text())
-            self.assertIn(name, item.toolTip())
-        page.search_input.setText("没有对应的资料词条")
+        self.assertTrue(page.national_mode_button.isChecked())
+        self.assertTrue(page.standard_filter.isVisible())
+        self.assertTrue(page.accounting_year_filter.isVisible())
+        self.assertTrue(page.activity_filter.isVisible())
+        self.assertFalse(page.national_search.isVisible())
+        page.national_scope_button.click()
         self.flush()
-        self.assertEqual(len(page._search_results), 0)
-        self.assertLessEqual(page.search_result_table.height(), 100)
-        self.assertGreaterEqual(page.factor_detail_scroll.height(), 280)
-        for row in range(page.search_source_list.count()):
-            item = page.search_source_list.item(row)
-            width = max(24, page.search_source_list.viewport().width() - 20)
-            text_height = page.search_source_list.fontMetrics().boundingRect(
-                QRect(0, 0, width, 10000), Qt.TextFlag.TextWordWrap, item.text()).height()
-            self.assertGreaterEqual(item.sizeHint().height(), text_height + 12, item.text())
+        self.assertEqual(page.national_search.text(), "电煤")
+        self.assertTrue(page.result_table.isVisible())
+        page.national_search.setText("没有对应的资料词条")
+        self.flush()
+        self.assertFalse(page.result_table.isVisible())
+        self.assertTrue(page.empty_message.isVisible())
 
 
 if __name__ == "__main__":unittest.main()

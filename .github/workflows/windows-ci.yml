@@ -40,6 +40,11 @@ jobs:
       - name: Validate canonical source
         run: python scripts/validate_canonical.py
 
+      - name: Check offline factor-library index against all audited editions
+        env:
+          PYTHONUTF8: '1'
+        run: python scripts/generate_annual_factor_library.py --check
+
       - name: Verify national factor package against approved baseline
         env:
           PYTHONUTF8: '1'

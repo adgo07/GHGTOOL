@@ -19,7 +19,7 @@ from packages.core.repositories import RecordRepository
 
 from .config import AppConfig
 from packages.ui.shell import AppShell
-from .standard_presentations import desktop_standard_presentations, preferred_source_id
+from .standard_presentations import desktop_standard_presentations
 from packages.ui.export_location import ExportLocationService
 from packages.ui.standard_presentation import StandardPresentations
 from packages.ui.view_models import AppRoute, NavigationItemViewModel, ShellViewModel
@@ -96,5 +96,4 @@ def create_shell(
         export_location_service=export_location_service,
         standard_presentations=standard_presentations,
         default_standard_identity=default_standard_identity,
-        preferred_reference_source_id=preferred_source_id(default_standard_identity, standard_presentations),
     )

@@ -104,28 +104,18 @@ class Electricity2023CatalogTests(unittest.TestCase):
         self.assertIsNone(explicit.recommended)
         self.assertEqual(explicit.alternatives, ())
 
-    def test_page_browses_all_tables_and_shows_region_in_search_detail(self):
+    def test_page_uses_national_directory_to_show_the_published_regional_value(self):
         page = ParameterFactorLibraryPage(self.service, lambda *_args: None)
         try:
-            page.source_filter.setCurrentIndex(page.source_filter.findData(SOURCE))
-            self.assertEqual(page.table_filter.count(), 5)
-            for number, expected in enumerate(EXPECTED, 1):
-                page.table_filter.setCurrentIndex(page.table_filter.findData(f'tab-elec-2025-47-{number}'))
-                self.app.processEvents()
-                table = page.factor_table
-                self.assertEqual(table.rowCount(), len(expected))
-                headers = [table.horizontalHeaderItem(c).text() for c in range(table.columnCount())]
-                col = headers.index('地区')
-                self.assertEqual([table.item(r,col).text() for r in range(table.rowCount())], [x[0] for x in expected])
-                self.assertTrue(all(not table.item(r,col).flags() & Qt.ItemFlag.ItemIsEditable for r in range(table.rowCount())))
-            page.search_input.setText('宁夏')
+            page.national_search.setText("ncsc-2026-elec-2023-province-ningxia")
             self.app.processEvents()
-            row = next(i for i,x in enumerate(page._search_results) if x.result_type == 'asset')
-            page.search_result_table.selectRow(row)
-            page._show_selected_search_detail()
-            labels = [label.text() for label in page.factor_detail_host.findChildren(QLabel)]
-            self.assertIn('地区', labels)
-            self.assertIn('宁夏', labels)
+            self.assertEqual(page.result_table.rowCount(), 1)
+            page.result_table.selectRow(0)
+            page.detail_button.click()
+            self.app.processEvents()
+            labels = " ".join(label.text() for label in page.detail_host.findChildren(QLabel))
+            self.assertIn("宁夏", labels)
+            self.assertIn("2023", labels)
         finally:
             page.close()
             page.deleteLater()

@@ -214,101 +214,36 @@ def main() -> int:
             )
             check(abs(image_ratio - logical_ratio) < 0.01, f"截图宽高比：{filename}")
 
-        # D — source-file browsing, backed by the real catalog database.
+        # D — an offline, source-backed lookup through the public library page.
         shell.navigate(AppRoute.FACTORS)
         settle()
         factors = shell.pages[AppRoute.FACTORS]
-        browse_mode = factors.view_mode_filter.findData("browse")
-        factors.view_mode_filter.setCurrentIndex(0 if browse_mode < 0 else browse_mode)
-        source_index = factors.source_filter.findData("SRC-32151-34-2024")
-        check(source_index >= 0, "D：真实 GB/T 32151.34 来源文件存在")
-        factors.source_filter.setCurrentIndex(source_index)
-        table_index = factors.table_filter.findText("C.1", Qt.MatchFlag.MatchContains)
-        check(table_index >= 0, "D：真实来源表 C.1 存在")
-        factors.table_filter.setCurrentIndex(table_index)
+        check(factors.national_mode_button.isChecked(), "D：默认打开国家排放因子")
+        check(factors.result_table.rowCount() > 0, "D：离线目录显示国家库条目")
+        capture("d-national-library")
+        identifier = "ncsc-2026-elec-2023-national-average"
+        factors.national_search.setText(identifier)
         settle()
-        source_table = factors.factor_table
-        check(source_table.rowCount() >= 20, "D：来源表真实多行数据显示")
-        check(source_table.columnCount() == 5, "D：来源表列结构真实显示")
-        check(
-            source_table.item(0, 0) is not None and bool(source_table.item(0, 0).text().strip()),
-            "D：来源表第一列有真实值",
-        )
-        check(
-            source_table.editTriggers() == QAbstractItemView.EditTrigger.NoEditTriggers,
-            "D：来源表只读",
-        )
-        check(
-            all(
-                not bool(source_table.item(row, column).flags() & Qt.ItemFlag.ItemIsEditable)
-                for row in range(source_table.rowCount())
-                for column in range(source_table.columnCount())
-                if source_table.item(row, column) is not None
-            ),
-            "D：来源表单元格不可编辑",
-        )
-        source_scrollbar = source_table.verticalScrollBar()
-        check(source_scrollbar.maximum() > 0, "D：长来源表可滚动")
-        source_scrollbar.setValue(source_scrollbar.maximum())
+        table = factors.result_table
+        check(table.rowCount() == 1, "D：按核验编号唯一定位")
+        check(table.editTriggers() == QAbstractItemView.EditTrigger.NoEditTriggers, "D：结果只读")
+        table.selectRow(0)
+        factors.detail_button.click()
         settle()
-        check(source_scrollbar.value() == source_scrollbar.maximum(), "D：长来源表滚动位置可访问")
-        capture("d-source-browse")
-
-        # D — full-library search and a real registered parameter detail.
-        search_mode = factors.view_mode_filter.findData("search")
-        factors.view_mode_filter.setCurrentIndex(1 if search_mode < 0 else search_mode)
-        factors.search_input.setText("389.31")
+        detail = " ".join(label.text() for label in factors.detail_host.findChildren(QLabel))
+        check("0.5306" in detail and "2023" in detail, "D：详情保留原值和数据年份")
+        capture("d-national-detail")
+        factors.detail_back_button.click()
         settle()
-        search_table = factors.search_result_table
-        check(search_table.rowCount() > 0, "D：全库搜索返回真实结果")
-        fuel_row = _find_row(
-            search_table,
-            lambda values: values[3] == "参数值" and "天然气" in values[0],
-        )
-        search_table.selectRow(fuel_row)
+        check(factors.national_search.text() == identifier, "D：返回保留原检索")
+        factors.national_search.setText("P3-DF不存在的资料")
         settle()
-        check(
-            search_table.editTriggers() == QAbstractItemView.EditTrigger.NoEditTriggers,
-            "D：全库搜索表只读",
-        )
-        # Search rows are populated by the presentation model; the table-level
-        # NoEditTriggers contract is the stable read-only boundary.
-        detail_host = factors.findChild(QWidget, "parameterDetailHost")
-        check(detail_host is not None, "D：参数只读详情容器存在")
-        trace_toggle = factors.findChild(QToolButton, "parameterDetailTraceToggle")
-        if trace_toggle is not None and not trace_toggle.isChecked():
-            trace_toggle.click()
-            settle()
-        check(trace_toggle is not None and trace_toggle.isChecked(), "D：完整来源追溯可展开")
-        detail_text = "\n".join(label.text() for label in factors.findChildren(QLabel) if label.isVisible())
-        check("389.31" in detail_text and "GJ/10⁴Nm³" in detail_text, "D：详情显示真实数值和单位")
-        check("C.1" in detail_text and "天然气" in detail_text, "D：详情显示真实来源定位")
-        check(
-            not (detail_host.findChildren(QLineEdit) if detail_host is not None else ()),
-            "D：详情没有可编辑输入框",
-        )
-        factor_detail_scroll = factors.findChild(QScrollArea, "parameterDetailScroll")
-        check(factor_detail_scroll is not None, "D：详情长内容滚动容器存在")
-        assert factor_detail_scroll is not None
-        capture("d-search-detail")
-        detail_scrollbar = factor_detail_scroll.verticalScrollBar()
-        detail_scrollbar.setValue(detail_scrollbar.maximum())
-        settle()
-        check(
-            detail_scrollbar.value() == detail_scrollbar.maximum(),
-            "D：完整来源追溯滚动位置可访问",
-        )
-        capture("d-source-trace")
-
-        factors.search_input.setText("P3-DF不存在的资料")
-        settle()
-        check(search_table.rowCount() == 0, "D：全库搜索真实空状态")
-        empty_description = factors.findChild(QLabel, "emptyStateDescription")
-        check(
-            empty_description is not None and "没有找到" in empty_description.text(),
-            "D：空状态使用业务化反馈",
-        )
+        check(table.rowCount() == 0, "D：不存在的关键词显示空结果")
         capture("d-search-empty")
+        factors.standard_mode_button.click()
+        settle()
+        check(factors.standard_mode_button.isChecked(), "D：标准参数与取值要求独立可访问")
+        capture("d-standard-parameters")
 
         # F — empty state and preservation of the existing in-memory page.
         shell.navigate(AppRoute.NEW_ACCOUNTING)

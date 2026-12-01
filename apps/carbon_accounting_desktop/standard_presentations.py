@@ -67,7 +67,6 @@ _CARBON_MATERIAL = StandardPresentation(
         "填报活动量及取值依据。缺省排放因子按适用的已核验国家库条目取值。",
         "使用已实现的行业核算流程，并由冻结记录生成标准专属报告。",
     ),
-    preferred_source_id="SRC-32151-34-2024",
 )
 
 
@@ -96,8 +95,3 @@ def desktop_standard_presentations(registry):
             continue
         presentations[implementation.identity] = presentation
     return presentations
-
-
-def preferred_source_id(identity, presentations):
-    presentation = presentations.get(identity)
-    return presentation.preferred_source_id if presentation is not None else None
