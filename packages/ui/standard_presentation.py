@@ -8,6 +8,9 @@ from dataclasses import dataclass
 from .view_models import AppRoute
 
 
+STANDARD_TESTING_LABEL = "测试"
+
+
 def _new_accounting(_workspace) -> AppRoute:
     return AppRoute.NEW_ACCOUNTING
 
@@ -20,6 +23,10 @@ class StandardPresentation:
     project_route: Callable = _new_accounting
     trial_formulas: Callable | None = None
     requirements: tuple[str, ...] = ()
+    testing: bool = False
+
+    def display_title(self, title: str) -> str:
+        return f"{title}（{STANDARD_TESTING_LABEL}）" if self.testing else title
 
     def page_factory(self, route: AppRoute) -> Callable | None:
         if route is AppRoute.NEW_ACCOUNTING:

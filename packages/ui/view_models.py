@@ -45,7 +45,6 @@ class RecentStandardViewModel:
 class ShellViewModel:
     product_name: str
     home_title: str
-    home_description: str
     navigation: tuple[NavigationItemViewModel, ...]
     recent_records: tuple[RecentRecordViewModel, ...] = ()
     recent_standards: tuple[RecentStandardViewModel, ...] = ()

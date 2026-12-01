@@ -6,6 +6,8 @@ import os
 import tempfile
 import time
 import unittest
+from collections import deque
+from collections.abc import Callable
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -56,28 +58,36 @@ class UAT02GeometryTests(unittest.TestCase):
         dispose_test_widget(self.window)
         self.application.processEvents()
 
-    def _process_layout_events(self, *, timeout_ms: int = 100) -> None:
-        """Observe a stable exact geometry within the existing time budget."""
+    def _process_layout_events(
+        self,
+        expected_change: Callable[[int, int], bool] | None = None,
+        *,
+        timeout_ms: int = 100,
+    ) -> None:
+        """Wait for the expected change in the host and scrollbar together."""
         self.application.processEvents()
         QTest.qWait(5)
         deadline = time.monotonic() + timeout_ms / 1000
-        samples = []
+        samples: deque[tuple[int, int, int]] = deque(maxlen=10)
+        scrollbar = self.shell.main_scroll_area.verticalScrollBar()
         while time.monotonic() < deadline:
-            self.application.processEvents()
-            expected_height = max(
-                self.shell.main_scroll_area.viewport().height(),
-                self.shell.page_stack.sizeHint().height(),
-            )
-            sample = (self.shell.scroll_host.height(), expected_height,
-                      self.shell.main_scroll_area.verticalScrollBar().maximum())
-            samples.append(sample)
-            if len(samples) >= 8 and samples[-3:] == [sample] * 3 and sample[0] == sample[1]:
-                # Do not dispatch an unobserved extra event turn after settling.
+            viewport_height = self.shell.main_scroll_area.viewport().height()
+            expected_height = max(viewport_height, self.shell.page_stack.sizeHint().height())
+            height = self.shell.scroll_host.height()
+            scroll_max = scrollbar.maximum()
+            samples.append((height, expected_height, scroll_max))
+            if (
+                height == expected_height
+                and scroll_max == expected_height - viewport_height
+                and (expected_change is None or expected_change(height, scroll_max))
+            ):
                 self._assert_scroll_geometry_matches_page()
                 return
-            # Dispatch normal events on the next turn without a timed sleep:
-            # Windows timer granularity must not limit the sample count.
-        self.fail(f"正常布局事件在原{timeout_ms}ms内未稳定：height/expected/scroll_max={samples}")
+            self.application.processEvents()
+        self.fail(
+            f"正常布局事件在{timeout_ms}ms内未达到预期："
+            f"height/expected/scroll_max={list(samples)}"
+        )
 
     def _assert_scroll_geometry_matches_page(self) -> None:
         expected_height = max(
@@ -102,7 +112,9 @@ class UAT02GeometryTests(unittest.TestCase):
         for expected_count in (5, 20):
             while len(self.page._fuel_rows) < expected_count:
                 self.page._add_fuel_row()
-            self._process_layout_events()
+            self._process_layout_events(
+                lambda height, scroll_max: height > previous_height and scroll_max > 0,
+            )
             self.assertEqual(len(self.page._fuel_rows), expected_count)
             self._assert_scroll_geometry_matches_page()
             self.assertGreater(self.shell.scroll_host.height(), previous_height)
@@ -114,7 +126,9 @@ class UAT02GeometryTests(unittest.TestCase):
         expanded_height = self.shell.scroll_host.height()
         expanded_scroll_range = scrollbar.maximum()
         self.page._remove_fuel_row(self.page._fuel_rows[10])
-        self._process_layout_events()
+        self._process_layout_events(
+            lambda height, scroll_max: height < expanded_height and scroll_max > 0,
+        )
         self.assertEqual(len(self.page._fuel_rows), 19)
         self._assert_scroll_geometry_matches_page()
         self.assertLess(self.shell.scroll_host.height(), expanded_height)
@@ -123,7 +137,9 @@ class UAT02GeometryTests(unittest.TestCase):
         header_switch = self.page._source_header_buttons["fuel"][0]
         self.assertTrue(header_switch.isVisible())
         header_switch.click()
-        self._process_layout_events()
+        self._process_layout_events(
+            lambda height, scroll_max: height < expanded_height and scroll_max < expanded_scroll_range,
+        )
         collapsed_height = self.shell.scroll_host.height()
         collapsed_scroll_range = scrollbar.maximum()
         self.assertFalse(card.isVisible())
@@ -133,7 +149,9 @@ class UAT02GeometryTests(unittest.TestCase):
         enable_switch = directory.enable_buttons["fuel"]
         self.assertTrue(enable_switch.isVisible())
         enable_switch.click()
-        self._process_layout_events()
+        self._process_layout_events(
+            lambda height, scroll_max: height > collapsed_height and scroll_max > collapsed_scroll_range,
+        )
         self.assertTrue(card.isVisible())
         self.assertEqual(self.page._fuel_rows[0].activity.text(), "123.45")
         self._assert_scroll_geometry_matches_page()

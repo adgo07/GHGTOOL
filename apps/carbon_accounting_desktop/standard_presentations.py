@@ -90,6 +90,7 @@ def desktop_standard_presentations(registry):
             presentation = StandardPresentation(
                 accounting_page=_enterprise_page, excel_page=_enterprise_page,
                 trial_formulas=partial(_enterprise_trial_formulas, implementation.standard_id),
+                testing=True,
             )
         else:
             continue

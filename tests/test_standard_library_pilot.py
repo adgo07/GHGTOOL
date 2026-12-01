@@ -16,6 +16,7 @@ from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QTabWidget, QHe
 from apps.carbon_accounting_desktop.app import create_main_window
 from apps.carbon_accounting_desktop.config import AppConfig
 from packages.application.catalog_queries import CatalogQueryService
+from packages.application.standard_profiles import BUILDING_GYPSUM_IDENTITY, CARBON_MATERIAL_IDENTITY
 from packages.persistence import SQLiteCatalogRepository, build_catalog_database
 from packages.persistence.in_memory_records import InMemoryRecordRepository
 from packages.reference_data import DEFAULT_SOURCE_PATH
@@ -97,6 +98,77 @@ class StandardLibraryPilotTests(unittest.TestCase):
         self.assertEqual(self.page.findChild(QLabel, "standardSoftwareSupport").text(), "已实现，待验收")
         self.assertIsNone(self.page.detail_host.findChild(QTabWidget))
         self.assertFalse(any("不设置详情页签" in text for text in visible))
+
+    def test_full_profile_marks_industry_testing_in_catalog_and_both_entries(self):
+        table = self.page.standard_table
+        support_by_id = {
+            table.item(row, 0).data(Qt.ItemDataRole.UserRole): table.item(row, 4).text()
+            for row in range(table.rowCount())
+        }
+        self.assertEqual(list(support_by_id.values()).count("测试"), 51)
+        self.assertEqual(support_by_id[CARBON_MATERIAL_IDENTITY[0]], "已实现，待验收")
+        self.assertEqual(support_by_id["gbt_32150_2025"], "—")
+        self.open_standard("gbt_32151_11_2026")
+        self.assertEqual(self.page.findChild(QLabel, "standardDetailStatus").text(), "即将实施")
+        self.assertEqual(self.page.findChild(QLabel, "standardSoftwareSupport").text(), "测试")
+        self.assertFalse(self.page.findChild(QPushButton, "startAccountingButton").isEnabled())
+        self.page.findChild(QPushButton, "backToStandardListButton").click()
+        self.flush()
+        self.open_standard(BUILDING_GYPSUM_IDENTITY[0])
+        status = self.page.findChild(QLabel, "standardDetailStatus")
+        self.assertEqual(status.text(), "现行")
+        self.assertEqual(self.page.findChild(QLabel, "standardSoftwareSupport").text(), "测试")
+        start = self.page.findChild(QPushButton, "startAccountingButton")
+        self.assertEqual(start.text(), "开始测试核算")
+        self.assertTrue(start.isEnabled())
+        start.click()
+        self.flush()
+        self.assertEqual(self.shell.current_route, AppRoute.NEW_ACCOUNTING)
+
+        for route in (AppRoute.NEW_ACCOUNTING, AppRoute.EXCEL_IMPORT):
+            with self.subTest(route=route):
+                self.shell.navigate(route)
+                self.flush()
+                selector = self.shell.standard_selector
+                self.assertEqual(selector.count(), 52)
+                self.assertEqual(sum(selector.itemText(i).endswith("（测试）") for i in range(selector.count())), 51)
+                self.assertEqual(selector.currentData(), BUILDING_GYPSUM_IDENTITY[0])
+                self.assertTrue(selector.currentText().endswith("（测试）"))
+                page = self.shell.pages[route]
+                self.assertTrue(page.findChild(QLabel, "pageTitle").text().endswith("（测试）"))
+                buttons = {button.text(): button for button in page.findChildren(QPushButton)}
+                self.assertIn("导入已填模板", buttons)
+                consequence = buttons["计算并保存记录"].accessibleDescription()
+                self.assertIn("每次计算成功都会新增一条不可编辑的记录", consequence)
+                self.assertIn(consequence, [label.text() for label in page.findChildren(QLabel) if label.isVisible()])
+
+    def test_fixed_gypsum_profile_shows_testing_without_a_standard_selector(self):
+        window = create_main_window(
+            AppConfig(catalog_database=self.catalog_path, standard_profile="building-gypsum"),
+            catalog_service=self.service,
+            record_repository=InMemoryRecordRepository(),
+        )
+        try:
+            window.show()
+            shell = window.centralWidget()
+            shell.navigate(AppRoute.EXCEL_IMPORT)
+            self.flush()
+            self.assertFalse(shell.standard_selector.isVisible())
+            self.assertEqual(shell.standard_selector.count(), 1)
+            self.assertEqual(shell.standard_selector.currentData(), BUILDING_GYPSUM_IDENTITY[0])
+            page = shell.pages[AppRoute.EXCEL_IMPORT]
+            self.assertTrue(page.findChild(QLabel, "pageTitle").text().endswith("（测试）"))
+
+            shell.navigate(AppRoute.STANDARDS)
+            library = shell.pages[AppRoute.STANDARDS]
+            library.search_input.setText("32151.39")
+            self.assertEqual(library.standard_table.item(0, 4).text(), "测试")
+            library.search_input.setText("32151.34")
+            self.assertEqual(library.standard_table.item(0, 4).text(), "未开放")
+        finally:
+            window.close()
+            window.deleteLater()
+            self.flush()
 
     def test_filter_no_result_then_restore_and_return(self):
         self.page.search_input.setText("不存在的标准名称")

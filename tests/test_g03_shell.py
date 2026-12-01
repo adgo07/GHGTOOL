@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QTableWidget,
     QTextEdit,
+    QToolButton,
     QWidget,
 )
 
@@ -151,9 +152,7 @@ class G03ShellTest(unittest.TestCase):
         self.assertEqual(home.findChild(QLabel, "pageTitle").text(), "温室气体排放核算")
         self.assertIsNotNone(home.findChild(QWidget, "primaryWorkspace"))
         self.assertIsNotNone(home.findChild(QWidget, "homeHeader"))
-        home_description = home.findChild(QLabel, "homeDescription")
-        self.assertIsNotNone(home_description)
-        self.assertTrue(home_description.text().strip())
+        self.assertIsNone(home.findChild(QLabel, "homeDescription"))
         self.assertIsNone(home.findChild(QWidget, "homeInfoChip"))
         self.assertIsNotNone(home.findChild(QWidget, "recentWorkCard"))
         self.assertIsNotNone(home.findChild(QWidget, "recentProjectsCard"))
@@ -186,7 +185,17 @@ class G03ShellTest(unittest.TestCase):
         assert settings is not None
         self.assertEqual(settings.text(), "设置")
         self.assertNotIn(AppRoute.SETTINGS, home.entry_buttons)
-        for button in home.entry_buttons.values():
+        focus_order = []
+        control = home.nextInFocusChain()
+        while control is not home:
+            if control is settings or control in home.entry_buttons.values():
+                focus_order.append(control)
+            control = control.nextInFocusChain()
+        self.assertEqual(focus_order, [*home.entry_buttons.values(), settings])
+        for route, button in home.entry_buttons.items():
+            self.assertEqual(button.property("primary"), route is AppRoute.NEW_ACCOUNTING)
+            self.assertIsNone(button.findChild(QLabel, "homeEntryDescription"))
+            self.assertEqual(button.accessibleName(), button.text())
             icon = button.findChild(QLabel, "homeEntryIcon")
             self.assertIsNotNone(icon)
             assert icon is not None
@@ -207,22 +216,19 @@ class G03ShellTest(unittest.TestCase):
         self.assertIn("#E6F2FC", sidebar.styleSheet())
         self.assertIn("font-size: 13px", sidebar.styleSheet())
 
-    def test_settings_overview_uses_real_product_info_and_business_page_layout(self) -> None:
+    def test_settings_shows_the_export_folder_with_keyboard_help(self) -> None:
         settings = self.shell.pages[AppRoute.SETTINGS]
         self.assertEqual(settings.findChild(QLabel, "pageTitle").text(), "设置")
-        columns = settings.findChild(QWidget, "settingsColumns").layout()
-        self.assertEqual(columns.count(), 2)
-        self.assertEqual(
-            [columns.itemAt(index).widget().objectName() for index in range(columns.count())],
-            ["settingsExportSurface", "settingsInformationSurface"],
-        )
-        for name in ("settingsExportSurface", "settingsInformationSurface"):
-            self.assertIsNotNone(settings.findChild(QFrame, name))
-        labels = [label.text() for label in settings.findChildren(QLabel)]
-        self.assertIn("软件信息", labels)
-        self.assertIn("导出位置", labels)
-        self.assertIn("统一导出文件夹", labels)
-        self.assertFalse(any("GB/T 32151.34" in label for label in labels))
+        export = settings.findChild(QFrame, "settingsExportSurface")
+        path = export.findChild(QLineEdit, "exportDirectoryPath")
+        label = export.findChild(QLabel, "cardTitle")
+        self.assertEqual(label.text(), "统一导出文件夹")
+        self.assertIs(label.buddy(), path)
+        self.assertTrue(path.isReadOnly())
+        self.assertTrue(path.text())
+        help_button = export.findChild(QToolButton, "informationTip")
+        self.assertEqual(help_button.accessibleName(), "导出位置说明")
+        self.assertEqual(help_button.focusPolicy(), Qt.FocusPolicy.StrongFocus)
 
     def test_page_margin_matches_v4_viewport_clamp(self) -> None:
         self.assertEqual(responsive_page_margin(1366), 46)
@@ -268,23 +274,18 @@ class G03ShellTest(unittest.TestCase):
         self.assertEqual(page.findChild(QLabel, "pageTitle").text(), "表格导入")
         self.assertEqual(AppRoute.EXCEL_IMPORT.value, "excel_import")
         template = page.findChild(QFrame, "excelImportTemplateSection")
-        self.assertEqual(template.findChild(QLabel, "pageDescription").text(),
-                         page.excel_adapter.template_description)
+        template_help = template.findChild(QToolButton, "informationTip")
+        self.assertEqual(template_help.accessibleName(), "填报模板说明")
+        self.assertIn(page.excel_adapter.template_description,
+                      [label.text() for label in template_help.findChildren(QLabel)])
         for section_name, title in (
-            ("excelImportTemplateSection", "模板与说明"),
-            ("excelImportFileSection", "文件选择"),
-            ("excelImportCheckSection", "数据预览与检查"),
-            ("excelImportActionSection", "处理结果"),
+            ("excelImportTemplateSection", "模板与项目"),
+            ("excelImportFileSection", "工作簿"),
+            ("excelImportCheckSection", "检查结果"),
+            ("excelImportActionSection", "项目与记录"),
         ):
             section = page.findChild(QFrame, section_name)
             self.assertEqual(section.findChild(QLabel, "cardTitle").text(), title)
-        for section_name in (
-            "excelImportTemplateSection",
-            "excelImportFileSection",
-            "excelImportCheckSection",
-            "excelImportActionSection",
-        ):
-            self.assertIsNotNone(page.findChild(QFrame, section_name))
         self.assertTrue(page.findChild(QPushButton, "templateButton").isEnabled())
         self.assertIn("附录 B", page.findChild(QPushButton, "templateButton").text())
         self.assertNotIn("R2", page.findChild(QPushButton, "templateButton").text())
@@ -455,7 +456,6 @@ class G03ShellTest(unittest.TestCase):
         self.assertEqual(tuple(item.route for item in view_model.navigation), tuple(AppRoute))
         self.assertEqual(view_model.recent_records, ())
         self.assertEqual(view_model.recent_standards, ())
-        self.assertNotIn("sqlite", view_model.home_description.lower())
 
 
 if __name__ == "__main__":

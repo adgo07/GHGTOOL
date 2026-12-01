@@ -380,6 +380,12 @@ class AppShell(QWidget):
             if self._supports_standard_route(item, route)
         )
 
+    def _standard_choice_label(self, implementation) -> str:
+        label = implementation.title
+        if not label.endswith(f"—{implementation.version}"):
+            label = f"{label} · {implementation.version}"
+        return self.standard_presentations[implementation.identity].display_title(label)
+
     def _select_standard_for(self, route: AppRoute) -> bool:
         registry = self.standard_runtime.registry
         choices = self._standard_choices(route)
@@ -394,7 +400,7 @@ class AppShell(QWidget):
         elif self.selected_standard_id is None and self.default_standard_identity in {item.identity for item in choices}:
             selected = registry.require(*self.default_standard_identity)
         else:
-            labels = tuple(f"{item.title} · {item.version}" for item in choices)
+            labels = tuple(self._standard_choice_label(item) for item in choices)
             label, accepted = QInputDialog.getItem(self, "选择核算标准", "核算标准", labels, editable=False)
             if not accepted:
                 return False
@@ -488,7 +494,7 @@ class AppShell(QWidget):
                     standard = f"{project.standard_version} 版（当前不可打开）"
                 labels.append(f"{index}　{project.name} · {standard}")
             label, accepted = InputDialog.getItem(
-                self, "全部项目", "选择要打开的项目", labels, editable=False, confirm_text="打开",
+                self, "全部项目", "已保存项目", labels, editable=False, confirm_text="打开项目",
             )
             if accepted:
                 self._request_home_project(projects[labels.index(label)].project_id)
@@ -575,8 +581,10 @@ class AppShell(QWidget):
         navigation_layout.setContentsMargins(12, 0, 12, 0)
         navigation_layout.setSpacing(4)
         for item in self.view_model.navigation:
-            button = QPushButton(item.label, navigation)
+            label = f"{item.label}（暂未开放）" if item.reserved else item.label
+            button = QPushButton(label, navigation)
             button.setObjectName("navButton")
+            button.setAccessibleName(label)
             button.setProperty("route", item.route.value)
             button.setProperty("reserved", item.reserved)
             button.setCheckable(True)
@@ -597,7 +605,6 @@ class AppShell(QWidget):
             )
             if item.reserved:
                 button.setEnabled(False)
-                button.setToolTip("当前暂未开放")
             button.clicked.connect(lambda _checked=False, route=item.route: self._navigation_clicked(route))
             navigation_layout.addWidget(button)
             self._navigation_buttons[item.route] = button
@@ -697,7 +704,7 @@ class AppShell(QWidget):
         self.standard_selector.clear()
         selected_identity = self.selected_standard_id, self.selected_standard_version
         for index, item in enumerate(choices):
-            self.standard_selector.addItem(item.title, item.standard_id)
+            self.standard_selector.addItem(self._standard_choice_label(item), item.standard_id)
             self.standard_selector.setItemData(index, item.version, Qt.ItemDataRole.UserRole + 1)
             if item.identity == selected_identity:
                 self.standard_selector.setCurrentIndex(index)

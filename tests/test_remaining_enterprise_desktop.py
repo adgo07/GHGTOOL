@@ -145,7 +145,7 @@ class RemainingEnterpriseDesktopTests(unittest.TestCase):
                 self.assertIsInstance(page, EnterpriseAccountingPage)
                 self.assertEqual(page.standard_id, GYPSUM)
                 self.assertEqual(page.canonical(), saved_input)
-                self.click(page, "计算排放量并保存记录")
+                self.click(page, "计算并保存记录")
                 self.assertEqual(len(records.list_all()), 1, page.feedback.text())
                 first = page.links[-1]
                 self.assertEqual(records.get(first).calculation_result.total_amount, Decimal("10.1"))
@@ -154,10 +154,10 @@ class RemainingEnterpriseDesktopTests(unittest.TestCase):
                 old_params = records.get(first).parameter_snapshots
 
                 self.enter(page, "power_in", {"amount": 20}, row=0)
-                self.click(page, "计算排放量并保存记录")
+                self.click(page, "计算并保存记录")
                 self.assertEqual(len(records.list_all()), 1)
                 self.click(page, "保存项目")
-                self.click(page, "计算排放量并保存记录")
+                self.click(page, "计算并保存记录")
                 self.assertEqual(len(records.list_all()), 2, page.feedback.text())
                 second = page.links[-1]
                 self.assertNotEqual(first, second)
@@ -195,7 +195,7 @@ class RemainingEnterpriseDesktopTests(unittest.TestCase):
             editor.setCurrentText("热水")
             delegate.setModelData(editor, model, cell)
             self.click(page, "保存项目")
-            self.click(page, "计算排放量并保存记录")
+            self.click(page, "计算并保存记录")
             self.assertEqual(records.get(page.links[-1]).calculation_result.total_amount, Decimal("1.25604"))
 
     def test_positive_sales_deduct_once_and_manual_overlap_blocks_record(self):
@@ -212,7 +212,7 @@ class RemainingEnterpriseDesktopTests(unittest.TestCase):
                 self.enter(page, table, row)
             self.enter(page, "welding_co2", {"mass": "2.04", "volume_pct": 20, "molar_mass": "40.8"})
             self.click(page, "保存项目")
-            self.click(page, "计算排放量并保存记录")
+            self.click(page, "计算并保存记录")
             self.assertEqual(len(records.list_all()), 1, page.feedback.text())
             record = records.get(page.links[-1])
             # 3 + 20*0.4 - 5*0.4 + 0.44 = 9.44 tCO2e.
@@ -224,7 +224,7 @@ class RemainingEnterpriseDesktopTests(unittest.TestCase):
                 "power_out": 2, "power_out_factor_basis": "核算报告：合成审核材料 OUT-01｜第 1 项｜合成检测记录及因子计算明细",
             }, row=0)
             self.click(page, "保存项目")
-            self.click(page, "计算排放量并保存记录")
+            self.click(page, "计算并保存记录")
             self.assertEqual(len(records.list_all()), 1, page.feedback.text())
             self.assertIn("保留一种", page.feedback.text())
 

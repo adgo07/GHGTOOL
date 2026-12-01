@@ -839,16 +839,18 @@ class CarbonMaterialAccountingPage(BasePage):
 
     def _build_page(self) -> None:
         self.body_layout.setSpacing(16)
-        self.add_header("新建核算", "")
+        self.add_header("新建核算")
         self.project_factor_library = QPushButton("查看参数与因子", self)
         self.project_factor_library.setObjectName("projectFactorLibrary")
         self.header_actions.addWidget(self.project_factor_library)
         self.project_factor_library.clicked.connect(
             lambda: self._open_factor_library(self.project_factor_library)
         )
-        page_description = self.findChild(QLabel, "pageDescription")
-        if page_description is not None:
-            page_description.hide()
+        self.quick_calculate_button = QPushButton("计算并生成正式记录", self)
+        self.quick_calculate_button.setObjectName("quickCalculateAccountingButton")
+        self.quick_calculate_button.setProperty("visualRole", "primary")
+        self.quick_calculate_button.clicked.connect(self._run_calculation)
+        self.header_actions.addWidget(self.quick_calculate_button)
 
         identity, identity_layout = _card("核算信息与边界", self)
         identity.setProperty("layoutSample", True)
@@ -863,15 +865,17 @@ class CarbonMaterialAccountingPage(BasePage):
         form.addRow("核算标准", self.standard_id_label)
         self.enterprise_name = _SearchableEnterpriseCombo(identity)
         self.enterprise_name.setObjectName("enterpriseNameInput")
+        self.enterprise_name.setAccessibleName("企业名称（选填）")
         self.enterprise_name.setProperty("fieldSpecKey", "enterprise_name")
         self.enterprise_name.setEditable(True)
         self.enterprise_name.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
-        self.enterprise_name.setPlaceholderText("输入企业名称，可从最近使用记录中选择")
+        self.enterprise_name.setPlaceholderText("输入或选择企业名称")
         self.enterprise_name.setMaxVisibleItems(12)
         self.enterprise_name.lineEdit().setMaxLength(160)
         self._refresh_enterprise_candidates()
-        form.addRow("企业名称（可选填）", self.enterprise_name)
+        form.addRow("企业名称（选填）", self.enterprise_name)
         self.period_type = create_typed_input(identity, get_field_spec("period_type"), "accountingPeriodType")
+        self.period_type.setAccessibleName("核算周期")
         self.period_type.addItem("全年", PeriodType.ANNUAL)
         for month in range(1, 13):
             self.period_type.addItem(f"{month}月", (PeriodType.MONTHLY, month))
@@ -883,6 +887,7 @@ class CarbonMaterialAccountingPage(BasePage):
         period_layout.setSpacing(10)
         self.period_year = AccountingSpinBox(period_row)
         self.period_year.setObjectName("accountingPeriodYear")
+        self.period_year.setAccessibleName("核算年份")
         self.period_year.setProperty("fieldSpecKey", "period_year")
         self.period_year.setRange(2000, 2100)
         self.period_year.setValue(2025)
@@ -907,21 +912,27 @@ class CarbonMaterialAccountingPage(BasePage):
         self.custom_period_row = QWidget(identity)
         custom_layout = QHBoxLayout(self.custom_period_row)
         custom_layout.setContentsMargins(0, 0, 0, 0)
-        custom_layout.addWidget(QLabel("开始日期"))
         self.period_start = QDateEdit(self.custom_period_row)
         self.period_start.setObjectName("accountingPeriodStart")
+        self.period_start.setAccessibleName("开始日期")
         self.period_start.setCalendarPopup(True)
         self.period_start.setDisplayFormat("yyyy-MM-dd")
         self.period_start.setDate(QDate(2025, 1, 1))
+        start_label = QLabel("开始日期", self.custom_period_row)
+        start_label.setBuddy(self.period_start)
+        custom_layout.addWidget(start_label)
         custom_layout.addWidget(self.period_start)
-        custom_layout.addWidget(QLabel("结束日期"))
         self.period_end = QDateEdit(self.custom_period_row)
         self.period_end.setObjectName("accountingPeriodEnd")
+        self.period_end.setAccessibleName("结束日期")
         self.period_end.setCalendarPopup(True)
         self.period_end.setDisplayFormat("yyyy-MM-dd")
         self.period_end.setDate(QDate(2025, 12, 31))
+        end_label = QLabel("结束日期", self.custom_period_row)
+        end_label.setBuddy(self.period_end)
+        custom_layout.addWidget(end_label)
         custom_layout.addWidget(self.period_end)
-        self.custom_period_hint = QLabel("自定义日期仅用于内部周期计算，不代表标准报告周期。", self.custom_period_row)
+        self.custom_period_hint = QLabel("自定义日期仅用于内部周期核算。", self.custom_period_row)
         self.custom_period_hint.setWordWrap(True)
         custom_layout.addWidget(self.custom_period_hint, 1)
         self.custom_period_row.setVisible(False)
@@ -978,7 +989,7 @@ class CarbonMaterialAccountingPage(BasePage):
         self.scope_exclusion_notice.setVisible(False)
         identity_layout.addWidget(self.scope_exclusion_notice)
 
-        self.report_data_toggle = BusinessCheckBox("补充报告信息与数据来源（可选，不影响普通周期计算）", identity)
+        self.report_data_toggle = BusinessCheckBox("补充报告信息与数据来源（选填）", identity)
         self.report_data_toggle.setObjectName("reportDataDetailsToggle")
         identity_layout.addWidget(self.report_data_toggle)
         self.report_data_details = QWidget(identity)
@@ -1085,10 +1096,6 @@ class CarbonMaterialAccountingPage(BasePage):
         source_activity, source_activity_layout = _card("排放源与活动数据", self)
         source_activity.setProperty("dfActivityRegion", True)
         source_activity_layout.setSpacing(12)
-        self.quick_calculate_button = QPushButton("计算并生成记录", source_activity)
-        self.quick_calculate_button.setObjectName("quickCalculateAccountingButton")
-        self.quick_calculate_button.clicked.connect(self._run_calculation)
-        self.project_overview_layout.itemAt(0).layout().addWidget(self.quick_calculate_button)
         self._build_source_cards(source_activity_layout)
         self.body_layout.addWidget(source_activity)
 
@@ -1213,11 +1220,13 @@ class CarbonMaterialAccountingPage(BasePage):
         status_layout.addWidget(self.reminder_count, 0, 2)
         status_layout.addWidget(self.calculation_status_hint, 1, 0, 1, 4)
 
-        self.calculate_button = QPushButton("计算并生成记录", self)
+        self.calculate_button = QPushButton(self.quick_calculate_button.text(), self)
         self.calculate_button.setObjectName("calculateAccountingButton")
         self.calculate_button.setProperty("primary", True)
-        self.calculate_button.setToolTip("通过正式校验后新增一条只读核算记录，无需先保存项目。")
+        self.calculate_button.setToolTip("每次通过校验都会新增一条只读核算记录。")
+        self.calculate_button.setAccessibleDescription(self.calculate_button.toolTip())
         self.quick_calculate_button.setToolTip(self.calculate_button.toolTip())
+        self.quick_calculate_button.setAccessibleDescription(self.calculate_button.toolTip())
         self.calculate_button.clicked.connect(self._run_calculation)
         status_layout.addWidget(self.calculate_button, 0, 4, 2, 1)
         self.body_layout.addWidget(status_bar)
@@ -1268,9 +1277,6 @@ class CarbonMaterialAccountingPage(BasePage):
             QFrame[dfActivityRegion="true"] QPushButton[sourceState="部分启用"] {{
                 border-color: #B54708; background: #FFFAEB; color: #92400E;
             }}
-            QPushButton#quickCalculateAccountingButton {{
-                border-color: {PRIMARY_BRAND}; color: {PRIMARY_BRAND}; font-weight: 600;
-            }}
             QFrame#unifiedElectricityCard, QFrame#unifiedHeatCard {{
                 border: 1px solid {BORDER}; border-radius: 8px; background: {SURFACE_MUTED};
             }}
@@ -1316,9 +1322,12 @@ class CarbonMaterialAccountingPage(BasePage):
         self.body_layout.addWidget(toggle)
         self.body_layout.addWidget(card)
         project_row = QHBoxLayout()
-        project_row.addWidget(QLabel("项目名称", card))
         self.project_name = QLineEdit(self._workspace.name, card)
         self.project_name.setObjectName("accountingProjectName")
+        self.project_name.setAccessibleName("项目名称")
+        name_label = QLabel("项目名称", card)
+        name_label.setBuddy(self.project_name)
+        project_row.addWidget(name_label)
         project_row.addWidget(self.project_name, 1)
         self.save_project_button = QPushButton("保存项目", card)
         self.save_project_button.setObjectName("saveAccountingProjectButton")
@@ -1329,14 +1338,16 @@ class CarbonMaterialAccountingPage(BasePage):
         overview_layout = QVBoxLayout(overview)
         overview_layout.setContentsMargins(0, 0, 0, 0)
         overview_layout.addLayout(project_row)
-        self.project_overview_layout = overview_layout
         self.body_layout.insertWidget(self.body_layout.indexOf(toggle), overview)
         project_row = QHBoxLayout()
-        project_row.addWidget(QLabel("已保存项目", card))
         self.saved_projects = QComboBox(card)
         self.saved_projects.setObjectName("savedAccountingProjects")
+        self.saved_projects.setAccessibleName("已保存项目")
+        saved_label = QLabel("已保存项目", card)
+        saved_label.setBuddy(self.saved_projects)
+        project_row.addWidget(saved_label)
         project_row.addWidget(self.saved_projects, 1)
-        self.open_project_button = QPushButton("打开", card)
+        self.open_project_button = QPushButton("打开项目", card)
         self.open_project_button.setObjectName("openAccountingProjectButton")
         self.open_project_button.clicked.connect(self._open_selected_project)
         project_row.addWidget(self.open_project_button)
@@ -1349,20 +1360,19 @@ class CarbonMaterialAccountingPage(BasePage):
         unit_row = QHBoxLayout()
         self.unit_selector = QComboBox(card)
         self.unit_selector.setObjectName("accountingUnitSelector")
+        self.unit_selector.setAccessibleName("当前核算单元")
         self.unit_selector.currentIndexChanged.connect(self._switch_unit)
-        self.project_context_label = QLabel("当前项目：" + self.project_name.text(), overview)
-        self.project_context_label.setWordWrap(True)
-        overview_layout.addWidget(self.project_context_label)
-        self.project_name.textChanged.connect(lambda name: self.project_context_label.setText("当前项目：" + (name or "未命名项目")))
         active_row = QHBoxLayout()
-        active_row.addWidget(QLabel("当前核算单元", overview))
+        unit_label = QLabel("当前核算单元", overview)
+        unit_label.setBuddy(self.unit_selector)
+        active_row.addWidget(unit_label)
         active_row.addWidget(self.unit_selector, 1)
         overview_layout.addLayout(active_row)
         self.add_unit_button = QPushButton("添加核算单元", card)
         self.add_unit_button.setObjectName("addAccountingUnitButton")
         self.add_unit_button.clicked.connect(self._add_accounting_unit)
         unit_row.addWidget(self.add_unit_button)
-        self.rename_unit_button = QPushButton("修改名称", card)
+        self.rename_unit_button = QPushButton("重命名单元", card)
         self.rename_unit_button.setObjectName("renameAccountingUnitButton")
         self.rename_unit_button.clicked.connect(self._rename_accounting_unit)
         unit_row.addWidget(self.rename_unit_button)
@@ -1384,6 +1394,7 @@ class CarbonMaterialAccountingPage(BasePage):
         overview_layout.addWidget(self.unit_result_summary)
         self.project_save_status = QLabel("项目尚未保存。", card)
         self.project_save_status.setObjectName("accountingProjectSaveStatus")
+        self.project_save_status.setWordWrap(True)
         overview_layout.addWidget(self.project_save_status)
         self._refresh_unit_selector()
         self._refresh_saved_projects()
@@ -2842,7 +2853,7 @@ class CarbonMaterialAccountingPage(BasePage):
                 return False
         self._project_dirty = False
         self._input_dirty = False
-        self.project_save_status.setText("项目已保存；历史核算记录仍独立保存。")
+        self.project_save_status.setText("项目已保存。")
         self._refresh_saved_projects()
         self._refresh_enterprise_candidates()
         return True
@@ -2873,7 +2884,7 @@ class CarbonMaterialAccountingPage(BasePage):
         self._restore_saved_unit(workspace.units[self._active_unit_index])
         self._refresh_enterprise_candidates()
         self._project_dirty = False
-        self.project_save_status.setText("已打开已保存项目。")
+        self.project_save_status.setText("项目已打开。")
         return True
 
     def open_project_from_home(self, project_id: str) -> bool:
@@ -2899,7 +2910,12 @@ class CarbonMaterialAccountingPage(BasePage):
         project_id = self.saved_projects.currentData()
         if not project_id:
             return
-        answer = QMessageBox.question(self, "删除项目", "删除所选项目及其未完成输入？既有核算记录和审计不会删除。", button_texts={QMessageBox.StandardButton.Yes: "删除"})
+        answer = QMessageBox.question(
+            self,
+            "删除项目",
+            f"删除项目“{self.saved_projects.currentText()}”及其输入？既有核算记录和审计日志将保留。",
+            button_texts={QMessageBox.StandardButton.Yes: "删除项目"},
+        )
         if answer != QMessageBox.StandardButton.Yes:
             return
         try:
@@ -4164,6 +4180,7 @@ class CarbonMaterialAccountingPage(BasePage):
             self._mark_input_dirty()
         self._refresh_repeat_delete_controls()
         self._refresh_fuel_row(row, initialize_defaults=True)
+        self._schedule_layout_refresh()
 
     def _open_fuel_factor_library(self, row: _FuelRow) -> None:
         fuel = self._fuel_option_for_row(row)

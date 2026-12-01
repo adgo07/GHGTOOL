@@ -198,7 +198,10 @@ class Rs03ExcelProjectWorkflowTests(unittest.TestCase):
             project_service=restarted_projects,
             record_repository=self.records,
         )
-        self.assertTrue(reopened.open_project(project_id))
+        self.assertEqual(reopened.saved_projects.currentData(), project_id)
+        self.assertTrue(reopened.open_project_button.isEnabled())
+        reopened.existing_project_toggle.click()
+        reopened.open_project_button.click()
         self.assertIsNone(reopened._last_workbook_path)
         self.assertEqual(reopened._selected_unit().canonical_input, imported_input)
         self.assertIn("预览排放总量", reopened.preview_text.toPlainText())

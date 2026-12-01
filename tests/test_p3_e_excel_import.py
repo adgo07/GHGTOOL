@@ -118,7 +118,8 @@ class P3EExcelImportPresentationTests(unittest.TestCase):
         self.assertIn("B.2!B14", details)
         self.assertIn("活动量", details)
         self.assertIn("B.8!C4", details)
-        self.assertIn("不会保存项目或生成正式记录", details)
+        self.page._update_controls()
+        self.assertIn("另有 1 个需修正单元将被跳过", self.page.save_scope_label.text())
 
     def test_saving_a_mixed_preview_keeps_only_valid_units_as_a_project(self) -> None:
         class ProjectService:

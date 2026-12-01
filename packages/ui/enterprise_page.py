@@ -68,7 +68,7 @@ class EnterpriseAccountingPage(BasePage):
     record_requested = Signal(str)
     factor_library_requested = Signal(object, object)
 
-    def __init__(self,runtime,standard_id,*,standard_version=None,project_service=None,parent=None,route=AppRoute.NEW_ACCOUNTING,**kwargs):
+    def __init__(self,runtime,standard_id,*,standard_version=None,project_service=None,parent=None,route=AppRoute.NEW_ACCOUNTING,presentation=None,**kwargs):
         super().__init__(route,parent)
         self.standard_id=standard_id
         self.standard_version=runtime.registry.require(standard_id, standard_version).version
@@ -85,7 +85,8 @@ class EnterpriseAccountingPage(BasePage):
         self.current_table=None
         self.rows={}
         self.fields={}
-        self.add_header(self.spec["title"])
+        title = self.spec["title"]
+        self.add_header(presentation.display_title(title) if presentation is not None else title)
         self.header_actions.addWidget(InfoTip("因子取值依据填写示例", FACTOR_BASIS_HELP, self))
         self.project_factor_library = self._button(self.header_actions,"查看参数与因子",self._open_factor_library)
         self.body_layout.setSpacing(12)
@@ -150,15 +151,21 @@ class EnterpriseAccountingPage(BasePage):
         self._button(files,"保存项目",self.save_project)
         self.body_layout.addLayout(files)
         imports=QHBoxLayout()
-        self._button(imports,"下载企业模板",self._template)
-        self._button(imports,"导入企业模板",self._import)
+        self._button(imports,"下载输入模板",self._template)
+        self._button(imports,"导入已填模板",self._import)
         self.body_layout.addLayout(imports)
         actions=QHBoxLayout()
         self._button(actions,"预览结果",self.preview)
-        self._button(actions,"计算排放量并保存记录",self.calculate)
+        calculate_button = self._button(actions,"计算并保存记录",self.calculate)
         self.view_record=self._button(actions,"查看记录",self._view_record)
         self.view_record.hide()
         self.body_layout.addLayout(actions)
+        calculation_hint = "保存项目后，每次计算成功都会新增一条不可编辑的记录。"
+        calculate_button.setAccessibleDescription(calculation_hint)
+        hint = QLabel(calculation_hint, self)
+        hint.setObjectName("secondaryText")
+        hint.setWordWrap(True)
+        self.body_layout.addWidget(hint)
         self.feedback=QLabel(self)
         self.feedback.setWordWrap(True)
         self.feedback.setTextFormat(Qt.TextFormat.PlainText)
@@ -460,8 +467,11 @@ class EnterpriseAccountingPage(BasePage):
 
     def _run(self,formal):
         value=self.canonical()
-        if formal and (value!=self.saved or self.formal is None):
-            self.feedback.setText("请先保存项目，并确认本机正式记录存储已启用。")
+        if formal and self.formal is None:
+            self.feedback.setText("当前无法保存核算记录。")
+            return
+        if formal and value != self.saved:
+            self.feedback.setText("请先保存项目。")
             return
         try:
             outcome=(self.formal if formal else self.calculator).calculate(value)
@@ -491,7 +501,7 @@ class EnterpriseAccountingPage(BasePage):
             try:
                 linked_project = self.projects.save_after_record(workspace, rec)
                 if workspace_revision_merged(workspace, linked_project):
-                    text += "\n正式记录已关联。项目已在其他窗口更新，请重新打开项目后编辑。"
+                    text += "\n记录已关联。请重新打开项目以继续编辑。"
                 else:
                     self.revision = linked_project.revision
             except Exception as exc:

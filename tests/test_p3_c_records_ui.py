@@ -284,8 +284,9 @@ class P3CRecordUiTests(unittest.TestCase):
     def test_delete_cancel_preserves_record_and_confirm_keeps_audit(self):
         self.page.open_record("p3c.one")
         audit = self.repo.list_audit("p3c.one")
-        with patch("packages.ui.pages.QMessageBox.question", return_value=QMessageBox.StandardButton.No):
+        with patch("packages.ui.pages.QMessageBox.question", return_value=QMessageBox.StandardButton.No) as confirm:
             self.page.delete_button.click()
+        self.assertIn("删除后无法在软件中查看该记录，审计信息仍会保留", confirm.call_args.args[2])
         self.assertIsNotNone(self.repo.get("p3c.one"))
         self.assertEqual(self.repo.list_audit("p3c.one"), audit)
         with patch("packages.ui.pages.QMessageBox.question", return_value=QMessageBox.StandardButton.Yes):
