@@ -153,7 +153,7 @@ def _add_table(document: Document, table_model: ReportTable, *, page_before: boo
                 for run in paragraph.runs:
                     _set_run_font(run, size=9.5, bold=is_header, color="000000")
     notes = (*table_model.footnotes, *(row.note for row in table_model.rows if row.note))
-    for note_index, note in enumerate(notes):
+    for note in notes:
         paragraph = document.add_paragraph(xml_display_text(note))
         paragraph.paragraph_format.space_after = Pt(3)
         paragraph.paragraph_format.keep_with_next = False

@@ -89,7 +89,7 @@ class G06PageTests(unittest.TestCase):
     def test_page_exposes_g06_sections_and_v2_source_groups(self) -> None:
         self.assertEqual(self.page.standard_id, STANDARD_ID)
         self.assertEqual(len(self.page._source_statuses), 10)
-        self.assertEqual(set(self.page._source_toggle_buttons), {
+        self.assertEqual(set(self.page.source_directory.enable_buttons), {
             "fuel", "calcination", "baking", "graphitization", "fume", "fgd", "electricity", "heat",
         })
         self.assertEqual(len(self.page._energy_family_rows["electricity"]), 1)
@@ -97,32 +97,27 @@ class G06PageTests(unittest.TestCase):
         for object_name in (
             "boundaryConfirmedCheckBox",
             "accountingStandardId",
-            "sourceToggle_fuel",
-            "sourceToggle_calcination",
-            "sourceToggle_baking",
-            "sourceToggle_graphitization",
-            "sourceToggle_fume",
-            "sourceToggle_fgd",
-            "sourceToggle_electricity",
-            "sourceToggle_heat",
+            "sourceDirectory_fuel",
+            "sourceDirectory_calcination",
+            "sourceDirectory_baking",
+            "sourceDirectory_graphitization",
+            "sourceDirectory_fume",
+            "sourceDirectory_fgd",
+            "sourceDirectory_electricity",
+            "sourceDirectory_heat",
             "addUnifiedElectricityRow",
             "addUnifiedHeatRow",
             "calculateAccountingButton",
-            "calculationTrace",
+            "calculationLineDetails",
             "calculationTotal",
             "calculationValidationList",
         ):
             self.assertIsNotNone(self.page.findChild(QWidget, object_name), object_name)
 
-    def test_quick_jump_matches_eight_source_groups_and_material_roles_are_preopened(self) -> None:
+    def test_directory_matches_eight_source_groups_and_material_roles_are_preopened(self) -> None:
         self.assertEqual(self.page._fuel_rows[0].fuel_type_label.text(), "燃料种类")
-        self.assertEqual(self.page.source_navigation.count(), 9)
         self.assertEqual(
-            [self.page.source_navigation.itemText(index) for index in range(1, 9)],
-            [label for _group_id, label, _source_ids in self.page._source_toggle_groups],
-        )
-        self.assertEqual(
-            [self.page._source_toggle_buttons[group_id].accessibleName()
+            [self.page.source_directory.buttons[group_id].text().splitlines()[0]
              for group_id, _label, _source_ids in self.page._source_toggle_groups],
             [label for _group_id, label, _source_ids in self.page._source_toggle_groups],
         )
@@ -916,7 +911,7 @@ class G06PageTests(unittest.TestCase):
             "CAR-SRC-EXPORTED-HEAT-001": "heat",
         }
         if not self.page._source_is_enabled(source_id):
-            self.page._source_toggle_buttons[group_by_source[source_id]].click()
+            self.page.source_directory.enable_buttons[group_by_source[source_id]].click()
             self.application.processEvents()
 
     def _fill_material_line(self, row: dict[str, object], role: MaterialRole, name: str, mass: str,
@@ -1079,7 +1074,7 @@ class G06PageTests(unittest.TestCase):
         self.assertFalse(row.measured_heat_factor.isVisible())
         self.assertFalse(row.heat_source.isVisible())
         self.assertFalse(self.page.heat_factor_selector.isVisible())
-        self.assertFalse(self.page.heat_factor_metadata.isVisible())
+        self.assertIsNone(self.page.findChild(QWidget, "heatFactorMetadata"))
         self.assertIsNone(self.page.findChild(QWidget, "showProfessionalDetailsCheckBox"))
 
         self._set_source_involved("CAR-SRC-PURCHASED-HEAT-001")

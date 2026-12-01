@@ -1,7 +1,7 @@
 """C+A navigation must preserve business state and reveal validation targets."""
 import unittest
 from PySide6.QtCore import Qt, QCoreApplication, QEvent
-from PySide6.QtWidgets import QApplication, QPushButton, QRadioButton, QTreeWidgetItem
+from PySide6.QtWidgets import QApplication, QPushButton, QRadioButton, QTreeWidgetItem, QWidget
 from packages.ui.compact_choices import SegmentedChoiceControl
 from tests import test_accounting_projects_ui as project_fixture
 
@@ -133,7 +133,7 @@ class SourceDirectoryTests(unittest.TestCase):
         self.assertEqual(page.source_directory.findChildren(QScrollArea), [page.source_directory.editor_scroll])
         self.assertEqual(page.source_directory.editor_scroll.objectName(), "sourceDirectoryEditorScroll")
         self.assertEqual(page.source_directory.editor_scroll.horizontalScrollBarPolicy(), Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-        self.assertTrue(page.source_toggle_host.isHidden())
+        self.assertIsNone(page.findChild(QWidget, "accountingSourceToggleGrid"))
         page._project_dirty = False
         page._input_dirty = False
         initial = page._capture_form_state()
@@ -143,7 +143,7 @@ class SourceDirectoryTests(unittest.TestCase):
             self.assertEqual(initial, page._capture_form_state())
             self.assertFalse(page._project_dirty)
             self.assertFalse(page._input_dirty)
-        page.source_navigation.setCurrentIndex(2)
+        self.assertIsNone(page.findChild(QWidget, "accountingSourceNavigation"))
         self.assertNotIn("accountingSourceNavigation", page._capture_form_state())
         self.assertEqual(initial, page._capture_form_state())
 

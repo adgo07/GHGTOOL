@@ -880,12 +880,12 @@ class CarbonMaterialInput:
         object.__setattr__(self, "source_states", states)
         for name in ("fuel_inputs", "electricity_details", "exported_electricity", "purchased_heat", "exported_heat"):
             object.__setattr__(self, name, tuple(getattr(self, name)))
-        for plural_name, legacy_name, expected_type, stable_name in (
-            ("calcinations", "calcination", CalcinationInput, "calcination"),
-            ("bakings", "baking", BakingInput, "baking"),
-            ("graphitizations", "graphitization", GraphitizationInput, "graphitization"),
-            ("fume_incinerations", "fume_incineration", FumeIncinerationInput, "fume"),
-            ("fgd_units", "fgd", FGDInput, "fgd"),
+        for plural_name, legacy_name, expected_type in (
+            ("calcinations", "calcination", CalcinationInput),
+            ("bakings", "baking", BakingInput),
+            ("graphitizations", "graphitization", GraphitizationInput),
+            ("fume_incinerations", "fume_incineration", FumeIncinerationInput),
+            ("fgd_units", "fgd", FGDInput),
         ):
             items = tuple(getattr(self, plural_name))
             legacy_item = getattr(self, legacy_name)
@@ -2180,36 +2180,6 @@ class CarbonMaterialCalculator:
             "本期没有适用的已核验国家因子库热力缺省值，或原选来源已失效。请重新确认来源或采用供热单位实测值。",
             field_id))
         return None
-
-    def _steam_reference(self, line: HeatInput) -> SteamEnthalpyEvaluation | None:
-        """Historical table utility only; authoritative _enthalpy never calls it."""
-        if line.pressure_mpa is None:
-            return None
-        if line.steam_kind is SteamKind.SUPERHEATED and line.temperature_c is None:
-            return None
-        pressure = line.pressure_mpa.value
-        try:
-            if line.steam_kind is SteamKind.SUPERHEATED:
-                temperature = line.temperature_c.value
-                enthalpy, interpolated, pressure_bounds = superheated_steam_enthalpy(pressure, temperature, policy=self.policy)
-                pressure_low, pressure_high, _ = _bracket(pressure, _SUPERHEATED_PRESSURES)
-                temperatures = tuple(row[0] for row in _SUPERHEATED_STEAM)
-                temperature_low, temperature_high, _ = _bracket(temperature, temperatures)
-                return SteamEnthalpyEvaluation(
-                    enthalpy,
-                    enthalpy,
-                    "STANDARD_TABLE",
-                    "C.5",
-                    interpolated,
-                    pressure_bounds,
-                    (temperatures[temperature_low], temperatures[temperature_high]),
-                )
-            enthalpy, interpolated, pressure_bounds = saturated_steam_enthalpy(pressure, policy=self.policy)
-            return SteamEnthalpyEvaluation(
-                enthalpy, enthalpy, "STANDARD_TABLE", "C.4", interpolated, pressure_bounds,
-            )
-        except ValueError:
-            raise
 
     def _enthalpy(self, line: HeatInput, problems: list[ValidationProblem]) -> SteamEnthalpyEvaluation | None:
         from .carbon_material_heat import evaluate_known_enthalpy

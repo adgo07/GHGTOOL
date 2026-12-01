@@ -98,9 +98,7 @@ class UIR04FinalizationTests(unittest.TestCase):
             "CAR-SRC-EXPORTED-HEAT-001": "heat",
         }
         if not self.page._source_is_enabled(source_id):
-            toggle = self.page.findChild(QWidget, f"sourceToggle_{group_by_source[source_id]}")
-            self.assertIsNotNone(toggle)
-            assert toggle is not None
+            toggle = self.page.source_directory.enable_buttons[group_by_source[source_id]]
             toggle.click()
 
     def _set_received_calcination(self) -> None:
@@ -124,7 +122,7 @@ class UIR04FinalizationTests(unittest.TestCase):
 
     def test_uncomputed_page_uses_compact_status_and_hides_empty_sections(self) -> None:
         self.assertFalse(self.page.result_card.isVisible())
-        self.assertFalse(self.page.process_card.isVisible())
+        self.assertIsNone(self.page.findChild(QWidget, "calculationTrace"))
         self.assertFalse(self.page.quality_card.isVisible())
         self.assertTrue(self.page.findChild(QWidget, "calculationStatusBar").isVisible())
         self.assertTrue(self.page.calculate_button.isVisible())
@@ -191,7 +189,7 @@ class UIR04FinalizationTests(unittest.TestCase):
         self.application.processEvents()
 
         self.assertFalse(self.page.result_card.isHidden())
-        self.assertFalse(self.page.process_card.isVisible())
+        self.assertIsNone(self.page.findChild(QWidget, "calculationTrace"))
         self.assertTrue(self.page.quality_card.isVisible())
         messages = tree_texts(self.page.validation_list)
         self.assertTrue(any("跨越所选标准的实施日期" in message for message in messages), messages)
@@ -209,7 +207,6 @@ class UIR04FinalizationTests(unittest.TestCase):
         self.assertNotIn("CAR-FLD-", self.page.result_line_details.text())
         self.assertIsNone(self.page.findChild(QWidget, "viewCalculationProcessButton"))
         self.assertIsNone(self.page.findChild(QWidget, "showProfessionalDetailsCheckBox"))
-        self.assertTrue(self.page.process_card.isHidden())
 
     def test_empty_enterprise_name_is_optional_and_creates_a_record(self) -> None:
         self.page.calculate_button.click()

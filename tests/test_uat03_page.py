@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication, QGridLayout, QLabel, QLineEdit
+from PySide6.QtWidgets import QApplication, QLabel, QLineEdit
 
 from packages.application.catalog_queries import CatalogQueryService
 from packages.core import (
@@ -67,7 +67,8 @@ class UAT03AccountingPageV2Tests(unittest.TestCase):
         combo.setCurrentIndex(index)
 
     def test_eight_source_toggles_use_business_labels_and_toggle_as_a_group(self) -> None:
-        labels = [button.accessibleName() for button in self.page._source_toggle_buttons.values()]
+        directory = self.page.source_directory
+        labels = [directory.titles[group] for group in directory.enable_buttons]
         self.assertEqual(
             labels,
             ["化石燃料燃烧", "原料煅烧", "炭素制品焙烧（炭化）", "炭素制品石墨化",
@@ -539,18 +540,12 @@ class UAT03AccountingPageV2Tests(unittest.TestCase):
         self.assertEqual(self.page._energy_family_rows["electricity"][0].amount.text(), "")
         self.assertEqual(self.page._energy_family_rows["heat"][0].amount.text(), "")
 
-    def test_source_toggles_follow_four_column_v4_grid_without_horizontal_overflow(self) -> None:
-        buttons = tuple(self.page._source_toggle_buttons.values())
-        layout = self.page.source_toggle_host.layout()
-        self.assertIsInstance(layout, QGridLayout)
-        self.assertEqual(
-            [layout.getItemPosition(index)[:2] for index in range(layout.count())],
-            [(0, 0), (0, 1), (0, 2), (0, 3), (1, 0), (1, 1), (1, 2), (1, 3)],
-        )
-        self.assertEqual(self.page.source_toggle_host.minimumWidth(), 0)
-        self.assertIn("购入/输出热力", buttons[-1].text())
-        self.assertIn("未启用", buttons[-1].accessibleDescription())
-
+    def test_source_directory_exposes_business_labels_and_status(self) -> None:
+        directory = self.page.source_directory
+        self.assertEqual(directory.minimumWidth(), 0)
+        button = directory.buttons["heat"]
+        self.assertIn("购入/输出热力", button.text())
+        self.assertIn("未启用", button.accessibleDescription())
 
     def test_new_fuel_draft_uses_semantics_instead_of_legacy_positions(self):
         row=self.page._fuel_rows[0]

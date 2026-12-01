@@ -154,7 +154,7 @@ class UAT02UsabilityTests(unittest.TestCase):
             self.fail(f"正常事件处理2秒内几何未收敛：height/scroll_max序列={[(x[0], x[1]) for x in samples]}; Qt异常={errors}")
 
         with patch("sys.excepthook", side_effect=lambda kind, value, trace: errors.append(f"{kind.__name__}: {value}")):
-            self.page._source_toggle_buttons["fuel"].click()
+            self.page.source_directory.enable_buttons["fuel"].click()
             baseline = settle_geometry()[0]
             for _ in range(20):
                 self.page._add_fuel_row()
@@ -187,7 +187,7 @@ class UAT02UsabilityTests(unittest.TestCase):
         self.assertEqual(component["_component_id"].text(), component["component_id"])
         button = self.page.findChild(QWidget, "add_calcination_instance")
         self.assertFalse(button.isVisible())
-        self.page._source_toggle_buttons["calcination"].click()
+        self.page.source_directory.enable_buttons["calcination"].click()
         self.application.processEvents()
         self.assertTrue(button.isVisible())
         before = len(self.page._process_rows["calcination"])
@@ -195,9 +195,7 @@ class UAT02UsabilityTests(unittest.TestCase):
         self.assertEqual(len(self.page._process_rows["calcination"]), before + 1)
 
     def test_blank_enterprise_factor_source_warns_but_missing_value_blocks(self) -> None:
-        toggle = self.page.findChild(QPushButton, "sourceToggle_fuel")
-        self.assertIsNotNone(toggle)
-        assert toggle is not None
+        toggle = self.page.source_directory.enable_buttons["fuel"]
         toggle.click()
         row = self.page._fuel_rows[0]
         row.fuel_type.setEditText("测试燃料")
@@ -225,9 +223,7 @@ class UAT02UsabilityTests(unittest.TestCase):
         self.assertEqual(row.source_reference.text(), "")
 
     def test_failed_calculation_focuses_the_specific_fuel_field(self) -> None:
-        toggle = self.page.findChild(QPushButton, "sourceToggle_fuel")
-        self.assertIsNotNone(toggle)
-        assert toggle is not None
+        toggle = self.page.source_directory.enable_buttons["fuel"]
         toggle.click()
         row = self.page._fuel_rows[0]
         row.fuel_type.setEditText("测试燃料")

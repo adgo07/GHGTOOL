@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
@@ -616,8 +616,6 @@ def _is_historical(factor: Factor, context: ParameterResolutionContext) -> bool:
     period = context.accounting_period
     return bool(period and factor.valid_to and factor.valid_to < period.start)
 
-
-_NONFOSSIL_ELECTRICITY_TYPES = frozenset({"nonfossil", "marketized_nonfossil", "self_consumed_nonfossil", "marketized_green", "self_consumed_green"})
 
 def _is_nonfossil_context(context: ParameterResolutionContext) -> bool:
     return context.electricity_attribute is ElectricityAttribute.NONFOSSIL

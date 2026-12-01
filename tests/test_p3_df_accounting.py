@@ -91,9 +91,7 @@ class P3DFAccountingLayoutTests(unittest.TestCase):
         self.application.processEvents()
 
     def _set_fuel_enabled(self, enabled: bool) -> None:
-        toggle = self.page.findChild(QPushButton, "sourceToggle_fuel")
-        self.assertIsNotNone(toggle)
-        assert toggle is not None
+        toggle = self.page.source_directory.enable_buttons["fuel"]
         for _ in range(3):
             if self.page._source_is_enabled(FUEL_SOURCE_ID) is enabled:
                 return
@@ -109,9 +107,9 @@ class P3DFAccountingLayoutTests(unittest.TestCase):
         self.assertGreaterEqual(page.body_layout.indexOf(shared), 0)
         self.assertFalse(page.source_directory.isAncestorOf(shared))
         self.assertIs(page.result_card.parentWidget(), shared)
-        self.assertIs(page.process_card.parentWidget(), shared)
+        self.assertIs(page.parameter_summary.parentWidget(), shared)
         result_index = shared.layout().indexOf(page.result_card)
-        basis_index = shared.layout().indexOf(page.process_card)
+        basis_index = shared.layout().indexOf(page.parameter_summary)
         self.assertGreaterEqual(result_index, 0)
         self.assertGreaterEqual(basis_index, 0)
         self.assertLess(result_index, basis_index)

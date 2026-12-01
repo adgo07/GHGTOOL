@@ -10,7 +10,7 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtWidgets import QApplication, QComboBox, QLineEdit, QPushButton, QWidget
+from PySide6.QtWidgets import QApplication, QComboBox, QLineEdit, QWidget
 
 from apps.carbon_accounting_desktop.app import create_main_window
 from apps.carbon_accounting_desktop.config import AppConfig
@@ -97,7 +97,7 @@ class UIR02SourceCardTests(unittest.TestCase):
 
     def test_eight_source_toggles_default_disabled_and_map_to_ten_domain_sources(self) -> None:
         self.assertEqual(
-            set(self.page._source_toggle_buttons),
+            set(self.page.source_directory.enable_buttons),
             {"fuel", "calcination", "baking", "graphitization", "fume", "fgd", "electricity", "heat"},
         )
         self.assertEqual(set(self.page._source_cards), set(SOURCE_IDS))
@@ -107,21 +107,19 @@ class UIR02SourceCardTests(unittest.TestCase):
             self.assertEqual(self._status_combo(source_id).currentData(), EmissionSourceStatus.NOT_INVOLVED)
             self.assertIs(card.presentation_state, SourceCardPresentationState.NOT_INVOLVED)
             self.assertNotIn("CAR-", card.summary_label.text())
-        for group_id in self.page._source_toggle_buttons:
-            toggle = self.page._source_toggle_buttons[group_id]
+        for group_id in self.page.source_directory.enable_buttons:
+            toggle = self.page.source_directory.buttons[group_id]
             self.assertIn("未启用", toggle.text())
 
     def test_enable_maps_existing_domain_state_without_creating_activity_data(self) -> None:
         source_id = "CAR-SRC-CALCINATION-001"
         card = self._card(source_id)
-        toggle = self.page.findChild(QPushButton, "sourceToggle_calcination")
-        self.assertIsNotNone(toggle)
-        assert toggle is not None
+        toggle = self.page.source_directory.enable_buttons["calcination"]
         toggle.click()
         self.application.processEvents()
 
         self.assertEqual(self._status_combo(source_id).currentData(), EmissionSourceStatus.INVOLVED)
-        self.assertIn("已启用", toggle.text())
+        self.assertIn("已启用", self.page.source_directory.buttons["calcination"].text())
         self.assertTrue(card.isVisible())
         self.assertTrue(card.body.isVisible())
         self.assertGreater(card.body.height(), 0)
@@ -131,9 +129,7 @@ class UIR02SourceCardTests(unittest.TestCase):
 
     def test_disabling_and_reenabling_source_preserves_values_and_domain_parity(self) -> None:
         source_id = "CAR-SRC-CALCINATION-001"
-        toggle = self.page.findChild(QPushButton, "sourceToggle_calcination")
-        self.assertIsNotNone(toggle)
-        assert toggle is not None
+        toggle = self.page.source_directory.enable_buttons["calcination"]
         toggle.click()
         self.page.enterprise_name.setText("卡片保持企业")
         self.page.boundary_confirmed.setChecked(True)
@@ -233,9 +229,7 @@ class UIR02SourceCardTests(unittest.TestCase):
 
     def test_completed_summary_is_business_facing_and_hides_internal_names(self) -> None:
         source_id = "CAR-SRC-FUEL-001"
-        toggle = self.page.findChild(QPushButton, "sourceToggle_fuel")
-        self.assertIsNotNone(toggle)
-        assert toggle is not None
+        toggle = self.page.source_directory.enable_buttons["fuel"]
         toggle.click()
         row = self.page._fuel_rows[0]
         row.fuel_type.setEditText("天然气")
@@ -258,9 +252,7 @@ class UIR02SourceCardTests(unittest.TestCase):
 
     def test_navigation_keeps_card_inputs_in_memory(self) -> None:
         source_id = "CAR-SRC-BAKING-001"
-        toggle = self.page.findChild(QPushButton, "sourceToggle_baking")
-        self.assertIsNotNone(toggle)
-        assert toggle is not None
+        toggle = self.page.source_directory.enable_buttons["baking"]
         toggle.click()
         material = self.page._process_rows["baking"][0]["materials"][0]
         material["name"].setText("待焙烧品")
@@ -272,9 +264,7 @@ class UIR02SourceCardTests(unittest.TestCase):
         self.assertTrue(self._card(source_id).is_expanded)
 
     def test_multiple_electricity_details_survive_source_toggle_and_stay_independent(self) -> None:
-        toggle = self.page.findChild(QPushButton, "sourceToggle_electricity")
-        self.assertIsNotNone(toggle)
-        assert toggle is not None
+        toggle = self.page.source_directory.enable_buttons["electricity"]
         rows = self.page._energy_family_rows["electricity"]
         second = self.page._add_unified_energy_row(kind="purchased_electricity", line_id="onsite-nonfossil")
         rows[0].line_id.setText("grid-ordinary")
@@ -297,8 +287,7 @@ class UIR02SourceCardTests(unittest.TestCase):
         self.assertEqual([item.detail_id for item in details], ["grid-ordinary", "onsite-nonfossil"])
 
     def test_nonfossil_electricity_needs_no_proof_to_complete(self) -> None:
-        toggle = self.page.findChild(QPushButton, "sourceToggle_electricity")
-        assert toggle is not None
+        toggle = self.page.source_directory.enable_buttons["electricity"]
         row = self.page._energy_family_rows["electricity"][0]
         row.line_id.setText("nonfossil-purchase")
         row.amount.setText("20")
@@ -317,9 +306,7 @@ class UIR02SourceCardTests(unittest.TestCase):
         self.assertIsNone(self.page.findChild(QWidget, "electricityProofStatusSelector"))
     def test_existing_domain_error_marks_process_card_needs_attention(self) -> None:
         source_id = "CAR-SRC-CALCINATION-001"
-        toggle = self.page.findChild(QPushButton, "sourceToggle_calcination")
-        self.assertIsNotNone(toggle)
-        assert toggle is not None
+        toggle = self.page.source_directory.enable_buttons["calcination"]
         toggle.click()
         self.page.enterprise_name.setText("缺少物料企业")
         self.page.boundary_confirmed.setChecked(True)
@@ -339,8 +326,7 @@ class UIR02SourceCardTests(unittest.TestCase):
         self.assertIsNone(self.page.findChild(QWidget, "calculationValidationProfessionalDetails"))
 
     def test_heat_domain_error_maps_to_i02_and_recovers_after_recheck(self) -> None:
-        toggle = self.page.findChild(QPushButton, "sourceToggle_heat")
-        assert toggle is not None
+        toggle = self.page.source_directory.enable_buttons["heat"]
         self.page.enterprise_name.setText("热力状态企业")
         self.page.boundary_confirmed.setChecked(True)
         self.page.period_year.setValue(2026)

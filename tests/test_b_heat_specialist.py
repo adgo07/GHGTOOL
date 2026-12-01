@@ -75,7 +75,7 @@ class KnownEnthalpyTests(unittest.TestCase):
     def test_auxiliary_auto_failure_and_invalid_pressure_do_not_block_known_value(self):
         line = known(pressure_mpa=InputValue("999999", "MPa"), temperature_c="-1000",
                      steam_kind=SteamKind.SUPERHEATED)
-        with patch.object(CarbonMaterialCalculator, "_steam_reference", side_effect=AssertionError("不得访问自动参考")), \
+        with patch("packages.standards.carbon_material_steam_if97.evaluate_if97_steam", side_effect=AssertionError("不得调用 IF97")), \
                 patch("packages.standards.carbon_material.saturated_steam_enthalpy", side_effect=AssertionError("不得访问C.4")), \
                 patch("packages.standards.carbon_material.superheated_steam_enthalpy", side_effect=AssertionError("不得访问C.5")):
             self.assertEqual(evaluate(line).value, Decimal("2800"))
