@@ -3,7 +3,7 @@ from copy import deepcopy
 from pathlib import Path
 import unittest
 
-from packages.application.business_rules_candidate import load_bundle
+from scripts.business_rules_candidate import load_bundle
 from packages.standards.carbon_material_business_policy import _document, evaluate_fuel_power_field
 from scripts.project_fuel_power_rules import ROOT, SOURCE_PATHS
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ast
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -11,7 +12,7 @@ from decimal import Decimal, localcontext
 from pathlib import Path
 from unittest.mock import patch
 
-from packages.application.business_rules_candidate import CandidateBundleError, load_bundle
+from scripts.business_rules_candidate import CandidateBundleError, load_bundle
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -31,7 +32,7 @@ def field(field_id="FIELD_1", **overrides):
             "binding": f"GUI:{field_id}", "notes": "synthetic projection",
         }],
         "basis": ["Synthetic evidence; no production rules changed"],
-        "consumers": ["packages.application.business_rules_candidate.CandidateBundle.apply_context"],
+        "consumers": ["scripts.business_rules_candidate.CandidateBundle.apply_context"],
         "cases": ["tests/test_business_rules_candidate.py::CandidateLoaderTests"],
         "pending": [], "rule_ids": [],
     }
@@ -859,7 +860,7 @@ class CandidateLoaderTests(unittest.TestCase):
             self.load_one(package(fields=[field("WHITESPACE", kind="text", default={"state": "FIXED", "value": " "})]))
 
     def test_review_json_serializes_large_integers_as_exact_strings(self):
-        from packages.application.business_rules_candidate import _json_safe
+        from scripts.business_rules_candidate import _json_safe
         self.assertEqual(_json_safe(2**53), str(2**53))
         self.assertEqual(_json_safe(-(2**80)), str(-(2**80)))
         self.assertEqual(_json_safe(2**53 - 1), 2**53 - 1)
@@ -1162,12 +1163,23 @@ class CandidateLoaderTests(unittest.TestCase):
         )]))
         review_path = self.directory / "review.json"
         technical_path = self.directory / "technical.json"
+        environment = os.environ.copy()
+        environment.pop("PYTHONPATH", None)
+        command = [sys.executable, str(ROOT / "scripts" / "validate_business_rules_candidate.py")]
         completed = subprocess.run(
-            [sys.executable, str(ROOT / "scripts" / "validate_business_rules_candidate.py"),
-             "--review-json", str(review_path), "--technical-review-json", str(technical_path), str(package_path)],
-            cwd=ROOT, capture_output=True, text=True, check=False,
+            [*command, "--review-json", str(review_path), "--technical-review-json", str(technical_path),
+             str(package_path)],
+            cwd=self.directory, env=environment, capture_output=True, text=True,
         )
         self.assertEqual(completed.returncode, 0, completed.stderr)
+        invalid_path = self.directory / "invalid.json"
+        invalid_path.write_text("{", encoding="utf-8")
+        invalid = subprocess.run(
+            [*command, str(invalid_path)],
+            cwd=self.directory, env=environment, capture_output=True, text=True,
+        )
+        self.assertEqual(invalid.returncode, 2, invalid.stderr)
+        self.assertIn("candidate validation failed:", invalid.stderr)
         review = json.loads(review_path.read_text(encoding="utf-8"))
         self.assertEqual(review["metadata"]["rule_set_id"], "test.common")
         import hashlib
@@ -1183,8 +1195,6 @@ class CandidateLoaderTests(unittest.TestCase):
         self.assertNotIn("selected_business_source", review["fields"][0])
         for folder in (ROOT / "apps", ROOT / "packages"):
             for source in folder.rglob("*.py"):
-                if source.name == "business_rules_candidate.py":
-                    continue
                 tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
                 for node in ast.walk(tree):
                     if isinstance(node, ast.ImportFrom):

@@ -6,7 +6,7 @@ from io import BytesIO
 from decimal import Decimal, localcontext
 from pathlib import Path
 from openpyxl import load_workbook
-from packages.application.business_rules_candidate import load_bundle, CandidateBundleError
+from scripts.business_rules_candidate import load_bundle, CandidateBundleError
 from packages.core.decimal_policy import DecimalPolicy
 from packages.excel.templates import ExcelTemplateService
 from packages.core.units import UnitService

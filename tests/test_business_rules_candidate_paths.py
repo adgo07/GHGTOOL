@@ -2,7 +2,7 @@
 from pathlib import Path
 import unittest
 
-from packages.application.business_rules_candidate import CandidateBundleError, load_bundle
+from scripts.business_rules_candidate import CandidateBundleError, load_bundle
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "data-source/carbon_accounting/business-rules"

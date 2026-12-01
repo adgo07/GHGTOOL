@@ -1002,7 +1002,7 @@ class AccountingProjectUiTests(unittest.TestCase):
             connection.close()
 
         with patch("packages.ui.carbon_material_page.QMessageBox.critical") as critical:
-            self.page._open_selected_project()
+            self.assertFalse(self.page._open_selected_project())
         critical.assert_called_once()
         self.assertIn("打开项目失败", self.page.project_save_status.text())
 
@@ -1013,7 +1013,15 @@ class AccountingProjectUiTests(unittest.TestCase):
             self.page = self._new_page()
         critical.assert_called_once()
         self.assertEqual(self.page.saved_projects.count(), 0)
+        self.assertIn("项目数据格式异常", self.page.project_save_status.text())
+        with patch("packages.ui.carbon_material_page.QMessageBox.critical"):
+            self.assertFalse(self.page.open_project_from_home(project_id))
         self.assertIn("读取已保存项目失败", self.page.project_save_status.text())
+
+    def test_project_list_does_not_hide_programming_errors(self) -> None:
+        with patch.object(self.page.project_service, "list_all", side_effect=AttributeError("bug")):
+            with self.assertRaises(AttributeError):
+                self.page._refresh_saved_projects()
 
     def test_multiple_fuels_and_unit_results_restore_independently_after_reopen(self) -> None:
         self.page.project_name.setText("多单元燃料企业")

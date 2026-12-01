@@ -133,7 +133,7 @@ class FuelPowerRuntimePolicyTests(unittest.TestCase):
         self.assertEqual(apply_policy(policy, {})["status"], "AMBIGUOUS_POLICY_MATCH")
 
     def test_review_and_runtime_use_identical_final_outcomes(self):
-        from packages.application.business_rules_candidate import load_bundle
+        from scripts.business_rules_candidate import load_bundle
         bundle = load_bundle(ROOT / path for path in SOURCE_PATHS)
         for field_id, entry in _document()["fields"].items():
             contexts = [branch["when"]["tags"] for policy in entry["policies"].values() for branch in policy["branches"]]

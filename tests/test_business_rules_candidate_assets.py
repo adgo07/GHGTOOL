@@ -109,7 +109,7 @@ class CandidateAssetCoverageTests(unittest.TestCase):
                 self.assertTrue(field['basis'])
 
     def test_default_review_is_business_summary_and_matrix_is_developer_only(self):
-        from packages.application.business_rules_candidate import load_bundle
+        from scripts.business_rules_candidate import load_bundle
         paths=(SOURCE/'common/gbt_32150_2025.json',SOURCE/'standards/gbt_32151_34_2024.json',SOURCE/'software_policy.json')
         bundle=load_bundle(paths)
         review=bundle.review_rows()
@@ -122,10 +122,10 @@ class CandidateAssetCoverageTests(unittest.TestCase):
             self.assertTrue(row['mapping_refs'])
 
     def test_candidate_has_no_production_import(self):
+        self.assertFalse((ROOT / "packages/application/business_rules_candidate.py").exists())
+        self.assertTrue((ROOT / "scripts/business_rules_candidate.py").is_file())
         for folder in (ROOT/"apps",ROOT/"packages"):
             for p in folder.rglob("*.py"):
-                if p.name=="business_rules_candidate.py":
-                    continue
                 tree=ast.parse(p.read_text(encoding="utf-8"),filename=str(p))
                 for node in ast.walk(tree):
                     if isinstance(node,ast.ImportFrom):
@@ -134,7 +134,7 @@ class CandidateAssetCoverageTests(unittest.TestCase):
                         self.assertTrue(all("business_rules_candidate" not in a.name for a in node.names),str(p))
 
     def test_actual_g05_snapshots_and_existing_resolver_remain_identical(self):
-        from packages.application.business_rules_candidate import load_bundle
+        from scripts.business_rules_candidate import load_bundle
         from packages.core.parameter_resolution import default_g05_rules
         from packages.core import EffectiveRuleResolver, RuleContext
         paths=(SOURCE/"common/gbt_32150_2025.json",SOURCE/"standards/gbt_32151_34_2024.json",SOURCE/"software_policy.json")
@@ -175,7 +175,7 @@ class CandidateAssetCoverageTests(unittest.TestCase):
                     self.assertIn(state["parameter_id"],parameters,"默认值必须引用真实参数身份")
 
     def test_review_workbook_matches_current_canonical_projection(self):
-        from packages.application.business_rules_candidate import load_bundle, _json_safe
+        from scripts.business_rules_candidate import load_bundle, _json_safe
         from openpyxl import load_workbook
         paths=(SOURCE/"common/gbt_32150_2025.json",SOURCE/"standards/gbt_32151_34_2024.json",SOURCE/"software_policy.json")
         review=_json_safe(load_bundle(paths).review_rows())
@@ -554,7 +554,7 @@ class CandidateAssetCoverageTests(unittest.TestCase):
                         self.assertNotIn(value.lower(),{"latest","*","all"})
 
     def test_actual_candidate_property_branches_are_structurally_composable(self):
-        from packages.application.business_rules_candidate import load_bundle
+        from scripts.business_rules_candidate import load_bundle
         paths=(SOURCE/"common/gbt_32150_2025.json",SOURCE/"standards/gbt_32151_34_2024.json",SOURCE/"software_policy.json")
         rows=load_bundle(paths).technical_review_rows()["fields"]
         unexpected=[(row["field_id"],row.get("condition_id"),row["evaluation_status"])

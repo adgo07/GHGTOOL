@@ -8,6 +8,8 @@
 
 从 GHGTOOL 仓库根目录打开 Windows PowerShell。候选验证器生成紧凑审阅投影、同源技术详情和只读目录快照；工作簿 builder 消费这些输入并生成审阅表、同源 HTML 详情与 `review-view-manifest.json`；往返夹具按正式投影生成反馈场景；仓内 Python checks 工具核对工作簿结构、意见保留、候选来源及生成器绑定，并检查 HTML 内嵌的投影 SHA、technical semantic SHA 和工作簿 scope 指纹是否与本轮输入一致。
 
+候选加载器位于 `scripts/business_rules_candidate.py`，由候选验证和规则投影脚本共用。A 阶段审阅证据中的旧路径对应当时的仓库版本。
+
 `@oai/artifact-tool` 只用于本地开发工作簿和 JavaScript 往返夹具，不是产品依赖。先调用 `load_workspace_dependencies`，把返回的 Node.js executable、Node.js packages 根目录和 Python executable 粘贴到提示中。builder 的 `--python` 使用该 Python 的标准库折叠技术列；`scripts/business_rules_review_checks.py` 使用现有 `openpyxl` 读取工作簿，不调用 Node，也不新增产品依赖。
 
 ```powershell

@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from packages.application.business_rules_candidate import load_bundle
+from scripts.business_rules_candidate import load_bundle
 
 SOURCE_PATHS = (
     "data-source/carbon_accounting/business-rules/common/gbt_32150_2025.json",

@@ -11,8 +11,6 @@ from typing import Protocol
 
 from packages.core.models import OfficialStatus, ParameterType, ReviewStatus, SourceType, ValueType
 
-from .national_default_factors import VerifiedNationalFactorEntry
-
 
 class CatalogStandardType(str, Enum):
     """Publicly queryable standard categories stored by the catalog."""
@@ -198,23 +196,6 @@ class ConversionRuleCatalogRecord:
     source_location: str
     review_status: ReviewStatus
     notes: str
-
-
-@dataclass(frozen=True, slots=True)
-class ReferenceLibrarySearchResult:
-    result_type: str
-    key: str
-    title: str
-    subtitle: str
-    value_text: str
-    unit: str
-    asset: ReferenceDataAssetCatalogRecord | None = None
-    table: SourceTableCatalogRecord | None = None
-    source: SourceCatalogRecord | None = None
-    standard: StandardCatalogRecord | None = None
-    bindings: tuple[ReferenceDataBindingCatalogRecord, ...] = ()
-    national_entry: VerifiedNationalFactorEntry | None = None
-    national_entry_bound: bool = False
 
 
 @dataclass(frozen=True, slots=True)
