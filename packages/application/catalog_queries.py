@@ -13,9 +13,11 @@ import re
 import unicodedata
 
 from .standard_registry import StandardRegistry, default_standard_registry
-from packages.core.models import OfficialStatus, ParameterType, ReviewStatus, SourceType, ValueType
+from packages.core.models import NationalFactorSnapshot, OfficialStatus, ParameterType, ReviewStatus, SourceType, ValueType
 from packages.core.parameter_resolution import OFFICIAL_ELECTRICITY_PARAMETER_IDS
-from packages.standards.national_default_factors import CARBON_MATERIAL_PROCESS_DEFAULTS, national_factor_reference_view
+from packages.standards.national_default_factors import (
+    CARBON_MATERIAL_PROCESS_DEFAULTS, national_factor_binding_history, national_factor_reference_view,
+)
 from packages.standards.catalog import (
     CatalogRepository,
     EmptyCatalogRepository,
@@ -102,7 +104,15 @@ def is_retired_default(parameter_id: str, value_type: ValueType) -> bool:
     )
 
 
-def national_reference_status(bound: bool) -> str:
+def national_reference_status(bound: bool, lifecycle_status: str = "active") -> str:
+    if lifecycle_status == "withdrawn":
+        return "已撤回 · 仅供追溯"
+    if lifecycle_status == "superseded":
+        return "已替代 · 仅供追溯"
+    if lifecycle_status == "scope_narrowed":
+        return "适用范围已收窄 · 仅供追溯"
+    if lifecycle_status != "active":
+        return "尚不可用"
     return "已核验来源 · 已登记适用范围" if bound else "已核验来源 · 本软件范围暂无适用绑定"
 
 
@@ -511,7 +521,24 @@ class CatalogQueryService:
             tuple(item.standard_id for item in self._standard_registry.implementations)
             if self._standard_registry is not None else None
         )
-        return national_factor_reference_view(active_ids)
+        return national_factor_reference_view(active_ids, as_of=self._as_of)
+
+    def find_national_reference_revision(self, evidence: NationalFactorSnapshot):
+        """Find only the exact saved entry and binding revisions, including retired revisions."""
+        entry_result = next(
+            ((entry, bound) for entry, bound in self.national_reference_entries()
+             if entry.verification_id == evidence.verification_id
+             and entry.entry_revision == evidence.entry_revision),
+            None,
+        )
+        binding_result = next(
+            ((scope, binding) for scope, binding in national_factor_binding_history(
+                evidence.verification_id, evidence.entry_revision, as_of=self._as_of,
+            ) if binding.binding_id == evidence.binding_id
+               and binding.binding_revision == evidence.binding_revision),
+            None,
+        )
+        return entry_result, binding_result
 
     def get_source_table_view(self, source_table_id: str) -> tuple[tuple[str, ...], tuple[tuple[str, ...], ...], str] | None:
         table = next((item for item in self.list_source_tables() if item.source_table_id == source_table_id), None)
@@ -607,21 +634,26 @@ class CatalogQueryService:
         return headers, rows, note
 
     def search_reference_library(
-        self, query: str = "", *, source_id: str | None = None
+        self, query: str = "", *, source_id: str | None = None, include_national: bool = True,
     ) -> tuple[ReferenceLibrarySearchResult, ...]:
         results: list[ReferenceLibrarySearchResult] = []
-        if source_id in (None, NATIONAL_REFERENCE_SOURCE_ID):
+        if include_national and source_id in (None, NATIONAL_REFERENCE_SOURCE_ID):
             for entry, bound in self.national_reference_entries():
-                status = national_reference_status(bound)
-                if _matches(query, (NATIONAL_REFERENCE_SOURCE_LABEL, entry.source_location, entry.applicability,
-                                    status, entry.value_text, entry.original_unit)):
+                status = national_reference_status(bound, entry.lifecycle_status)
+                search_values = (
+                    NATIONAL_REFERENCE_SOURCE_LABEL, entry.verification_id, entry.factor_id,
+                    entry.source_version, entry.published_at or "", entry.source_location, entry.applicability,
+                    status, entry.value_text, entry.original_unit,
+                )
+                if _matches(query, search_values):
+                    key = entry.verification_id if entry.entry_revision == 1 else f"{entry.verification_id}@{entry.entry_revision}"
                     results.append(ReferenceLibrarySearchResult(
-                        "national_factor", entry.verification_id, entry.source_location.partition("。")[0],
+                        "national_factor", key, entry.source_location.partition("。")[0],
                         status, entry.value_text, entry.original_unit,
                         national_entry=entry, national_entry_bound=bound,
                     ))
-            if source_id == NATIONAL_REFERENCE_SOURCE_ID:
-                return tuple(results)
+        if source_id == NATIONAL_REFERENCE_SOURCE_ID:
+            return tuple(results)
         sources = {item.source_id: item for item in self._repository.list_sources()}
         tables = self.list_source_tables(source_id)
         table_by_id = {item.source_table_id: item for item in self.list_source_tables()}

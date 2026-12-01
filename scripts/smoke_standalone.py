@@ -14,6 +14,13 @@ from pathlib import Path
 
 
 APP_NAME = "QingzhouCarbonAccounting.exe"
+ANNUAL_PARAMETER_ASSETS = {
+    "grid_2015_parameters.json",
+    "energy_gwp_parameters.json",
+    "regional_gwp_parameters.json",
+    "industry_fluorinated_gwp.json",
+    "national_default_factors.json",
+}
 
 
 def smoke(artifact: str | Path, *, starts: int = 2, wait_seconds: float = 90.0) -> None:
@@ -98,7 +105,7 @@ def smoke(artifact: str | Path, *, starts: int = 2, wait_seconds: float = 90.0) 
             subprocess.run([str(executable), "--probe-industries", str(industry_probe), "--industry-cases", str(cases)],
                            cwd=root, env=environment, check=True, timeout=120)
             industries = json.loads(industry_probe.read_text(encoding="utf-8"))
-            if len(industries["results"]) != 51 or len(industries["assets"]) != 4:
+            if len(industries["results"]) != 51 or set(industries["assets"]) != ANNUAL_PARAMETER_ASSETS:
                 raise RuntimeError("standalone annual industry calculation or bundled parameter coverage is incomplete")
             statuses = [item["status"] for item in industries["results"].values()]
             completed = statuses.count("COMPLETED")
@@ -110,7 +117,8 @@ def smoke(artifact: str | Path, *, starts: int = 2, wait_seconds: float = 90.0) 
             for name, evidence in industries["assets"].items():
                 if hashlib.sha256((parameter_root / name).read_bytes()).hexdigest() != evidence["sha256"]:
                     raise RuntimeError(f"standalone parameter resource differs from the source release: {name}")
-            print(f"standalone-industries: {completed} exact annual totals; {blocked} confirmed source blocks; 4 byte-verified parameter assets")
+            print(f"standalone-industries: {completed} exact annual totals; {blocked} confirmed source blocks; "
+                  f"{len(ANNUAL_PARAMETER_ASSETS)} byte-verified parameter assets")
         for attempt in range(1, starts + 1):
             user_root = Path(data_root) / f"startup-{attempt}"
             user_root.mkdir()

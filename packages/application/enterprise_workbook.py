@@ -11,7 +11,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.utils.exceptions import InvalidFileException
 
 from packages.excel.ingress import load_input_workbook, read_worksheet_numeric_lexemes
-from packages.standards.industry_electricity_scope import SCOPE_COLUMNS
+from packages.standards.industry_electricity_scope import PROOF_COLUMN, SCOPE_COLUMNS
 from packages.standards.industry_factor_policy import FACTOR_BASIS_HELP, FACTOR_BASIS_SUFFIX, annual_factor_form
 
 from .enterprise_accounting import COMMON_FIELDS, EnterpriseInput, industry_module
@@ -101,8 +101,15 @@ def _matching_fields(headings, current, legacy):
     labels = [cell.value for cell in headings]
     while labels and labels[-1] is None:
         labels.pop()
+    previous_labels = {
+        PROOF_COLUMN[0]: _label(PROOF_COLUMN),
+        "fluorinated_product": "采用国家库时的实际含氟产品",
+    }
     for fields in (current, legacy):
-        if fields and labels == [_label(field) for field in fields]:
+        if fields and len(labels) == len(fields) and all(
+            label == _label(field) or label == previous_labels.get(field[0], _label(field))
+            for label, field in zip(labels, fields)
+        ):
             return fields
     return None
 

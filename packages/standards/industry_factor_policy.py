@@ -2,9 +2,10 @@
 
 from datetime import date
 from decimal import Decimal
+from importlib.resources import files
+import json
 import re
 import unicodedata
-from urllib.parse import urlsplit
 
 from packages.core.models import AccountingPeriod, PeriodType
 
@@ -15,7 +16,10 @@ from .industry_electricity_scope import (
 )
 from .industry_formula import POLICY
 from .industry_input_values import _text
-from .national_default_factors import national_latest_unavailable, resolve_national_default
+from .national_default_factors import (
+    NationalFactorAssetError, national_default_lifecycle_status, national_latest_unavailable,
+    national_lifecycle_message, resolve_national_default,
+)
 
 
 GRID = "gbt_32151_2_2015"
@@ -39,6 +43,10 @@ ALUMINIUM = "gbt_32151_4_2026"
 STEEL = "gbt_32151_5_2026"
 FLUOROCHEMICAL = "gbt_32151_17_2023"
 FLUORINATED_PRODUCT_TABLE = "f_product"
+FLUORINATED_GWP = json.loads(files("packages.standards").joinpath("industry_fluorinated_gwp.json").read_text(encoding="utf-8"))
+FLUORINATED_PRODUCT_ALIASES = {
+    parameter.get("product_alias", gas): gas for gas, parameter in FLUORINATED_GWP["parameters"].items()
+}
 FLUORINATED_PRODUCTS = {
     "HFC-32": "HFCs", "HFC-125": "HFCs", "HFC-134a": "HFCs", "HFC-143a": "HFCs",
     "HFC-152a": "HFCs", "HFC-227ea": "HFCs", "HFC-236fa": "HFCs", "HFC-245fa": "HFCs",
@@ -103,7 +111,7 @@ ALUMINIUM_CARBONATE_CONTEXT = (*CARBONATE_CONTEXT,
 )
 STEEL_CARBONATE_CONTEXT = (*CARBONATE_CONTEXT, ("flux_material", "采用国家库时的实际熔剂", ""))
 FLUORINATED_PRODUCT_CONTEXT = (
-    ("fluorinated_product", "采用国家库时的实际含氟产品", ""),
+    ("fluorinated_product", "实际含氟产品（表 C.4）", ""),
     ("sf6_high_purity_process", "SF₆ 生产需要高度提纯（适用时填写）", ""),
     ("sf6_purity_pct", "SF₆ 产品纯度（适用时填写）", "%"),
     ("fluorinated_process_evidence", "实际产品和适用工艺的依据", ""),
@@ -175,23 +183,12 @@ OTHER_FIELDS = {
     "waste_net": {"carbonate", "sludge"},
 }
 REPORT_TOTAL_TABLES = {"verified_components", "flare_total", "waste_net"}
-PUBLISHED_ELECTRICITY = frozenset({
-    ("gbt_32151_1_2015", "purchased_power"), ("gbt_32151_2_2015", "header"),
-})
 PUBLISHED_HEAT_EDITIONS = frozenset({"gbt_32151_3_2015", "gbt_32151_6_2015", "gbt_32151_52_2025"})
 SUPPLIER_HEAT_EDITIONS = frozenset({"gbt_32151_4_2026", "gbt_32151_47_2024"})
 FIXED_FIELDS = {
     ("gbt_32151_3_2015", "dolomite", "factor"): (Decimal("0.478"), "5.2.4.3 式（7）"),
     ("gbt_32151_14_2023", "oxalic_purity", "factor"): (Decimal("0.698"), "6.2.4.3 式（9）"),
 }
-ZERO_POWER = {
-    ("gbt_32151_4_2026", "bought_power"): {"未并网非化石直供", "已执行结算的市场化非化石电"},
-    ("gbt_32151_5_2026", "bought_power"): {"未并网非化石直供", "已执行结算的市场化非化石电"},
-    ("gbt_32151_51_2025", "power_in"): {"未并网非化石直供", "符合条件的市场化非化石购电"},
-    ("gbt_32151_54_2025", "power_in"): {"外购绿电", "购入电量采用适用绿证", "购入的余热发电量"},
-}
-
-
 def factor_columns(standard, table, fields):
     return tuple(
         (field, label, unit)
@@ -254,7 +251,7 @@ def annual_factor_form(standard, spec):
     if standard == STEEL:
         choices["flux_material"] = ("石灰石", "其他熔剂")
     if standard == FLUOROCHEMICAL:
-        choices.update(fluorinated_product=tuple(FLUORINATED_PRODUCTS), sf6_high_purity_process=("是", "否"))
+        choices.update(fluorinated_product=tuple(FLUORINATED_GWP["parameters"]), sf6_high_purity_process=("是", "否"))
         optional[FLUORINATED_PRODUCT_TABLE] = tuple(key for key, _, _ in FLUORINATED_PRODUCT_CONTEXT)
     if standard == LIVESTOCK:
         choices.update(animal_species=("奶牛", "肉牛", "水牛", "绵羊", "山羊", "猪", "家禽"),
@@ -300,10 +297,6 @@ def _applies(standard, table, field, row):
     return True
 
 
-def _is_prescribed_zero(standard, table, field, row):
-    return field == "factor" and row.get("power_category") in ZERO_POWER.get((standard, table), ())
-
-
 def _modes(standard, table, field, unit, row):
     if table in REPORT_TOTAL_TABLES:
         return ("核算报告",)
@@ -312,7 +305,7 @@ def _modes(standard, table, field, unit, row):
             return ("国家库", "实测", "供电方")
         if standard in SUPPLIER_HEAT_EDITIONS:
             return ("国家库", "自备电厂")
-        return ("国家库", "主管部门") if (standard, table) in PUBLISHED_ELECTRICITY else ("国家库",)
+        return ("国家库",)
     if table == "ore" and standard == PHOSPHATE:
         return ("实测",)
     if table == "mines" and (field == "co2_factor" or field == "ch4_factor" and row.get("kind") == "井工"):
@@ -321,13 +314,13 @@ def _modes(standard, table, field, unit, row):
         return ("国家库",)
     if _is_heat_table(table):
         if standard in PUBLISHED_HEAT_EDITIONS:
-            return ("国家库", "主管部门")
+            return ("国家库",)
         if standard in SUPPLIER_HEAT_EDITIONS:
             return ("国家库", "供热方")
         if standard == "gbt_32151_12_2018":
             return ("国家库",)
         if standard in {"gbt_32151_20_2024", "gbt_32151_37_2024"}:
-            return ("国家库", "实测", "供热方", "主管部门")
+            return ("国家库", "实测", "供热方")
         return ("国家库", "实测", "供热方")
     return ("国家库", "实测", "检测报告", "供应商", "计算")
 
@@ -350,9 +343,14 @@ def _direction(table, row):
     return "purchase"
 
 
-def _fluorinated_product_subject(row):
+def _fluorinated_product_id(row):
     product = _text(row.get("fluorinated_product"), "实际含氟产品", required=True)
     identifier = unicodedata.normalize("NFKC", product)
+    return FLUORINATED_PRODUCT_ALIASES.get(identifier, identifier)
+
+
+def _fluorinated_product_subject(row):
+    identifier = _fluorinated_product_id(row)
     family = FLUORINATED_PRODUCTS.get(identifier)
     if family is None:
         raise ValueError("该含氟产品没有相符的已核验国家库条目。")
@@ -459,11 +457,20 @@ def _national(standard, table, field, unit, row, detail, period, *, as_of):
     if table in DIRECTIONAL_UTILITY_TABLES and direction is None:
         raise ValueError("请先选择电热活动方向。")
     role = f"{table}.{field}"
-    factor = resolve_national_default(
-        standard, role, subject, period, region=region, direction=direction,
-        verification_id=verification_id, as_of=as_of,
-    )
+    try:
+        factor = resolve_national_default(
+            standard, role, subject, period, region=region, direction=direction,
+            verification_id=verification_id, as_of=as_of,
+        )
+    except NationalFactorAssetError as exc:
+        raise ValueError(exc.user_message) from exc
     if factor is None or factor.unit != expected_unit:
+        status = national_default_lifecycle_status(
+            standard, role, subject, period, region=region, direction=direction,
+            verification_id=verification_id, as_of=as_of,
+        )
+        if status:
+            raise ValueError(national_lifecycle_message(status))
         if unit in ELECTRIC_UNITS and national_latest_unavailable(
             standard, role, subject, period, region=region, direction=direction, as_of=as_of,
         ):
@@ -478,6 +485,8 @@ def _national(standard, table, field, unit, row, detail, period, *, as_of):
         "selection_method": "USER_SELECTED_LIBRARY_VALUE",
         "source_id": factor.source_id, "factor_id": factor.factor_id, "version": factor.source_version,
         "factor_year": factor.factor_year, "verification_id": factor.verification_id,
+        "asset_version": factor.asset_version, "asset_sha256": factor.asset_sha256,
+        "entry_revision": factor.entry_revision, "binding_id": factor.binding_id, "binding_revision": factor.binding_revision,
         "publication_date": factor.published_at.isoformat() if factor.published_at else None,
         "source_edition_year": factor.edition_year,
         "source_available_from": factor.available_from.isoformat() if factor.available_from else None,
@@ -536,14 +545,30 @@ def _select(standard, table, field, unit, row, basis, period, *, as_of):
             "value": str(POLICY.parse(row[field])), "source": "自行计算",
             "location": location, "factor_evidence": factor_evidence, "selection_method": "DERIVED",
         }
-    if mode == "主管部门":
-        links = re.findall(r"https://[^\s、，；]+", detail)
-        if not any((urlsplit(link).hostname or "").endswith(".gov.cn") and urlsplit(link).path not in {"", "/"}
-                   for link in links):
-            raise ValueError("请随采用值填写主管部门原始发布页面的链接及表中对应条目。")
     return {
         "value": str(POLICY.parse(row[field])), "source": f"{mode}：{detail}", "location": detail,
         "selection_method": "ENTERPRISE_MEASURED" if mode in {"实测", "检测报告"} else "MANUAL_OVERRIDE",
+    }
+
+
+def _adopt_fluorinated_gwp(table, index, location, row, original):
+    try:
+        gas = "HFC-23" if table == "hfc23_process" else _fluorinated_product_id(original)
+        parameter = FLUORINATED_GWP["parameters"].get(gas)
+        if parameter is None:
+            raise ValueError("请按本版标准表 C.4 选择实际含氟产品。")
+        value = parameter["value"]
+        if not _blank(row.get("gwp")) and POLICY.parse(row["gwp"]) != POLICY.parse(value):
+            raise ValueError(f"{gas} 的全球变暖潜势按本版标准表 C.4 取 {value}（{parameter['assessment']}）。")
+    except ValueError as exc:
+        raise ValueError(f"{location}。{exc}") from exc
+    row["gwp"] = value
+    return {
+        "key": "gwp", "label": f"{location} · {gas} 全球变暖潜势", "unit": f"tCO₂e/t{gas}", "value": value,
+        "selection_method": "STANDARD_REQUIRED", "source": "GB/T 32151.17—2023 表 C.4",
+        "source_id": FLUORINATED_GWP["source_id"], "official_url": FLUORINATED_GWP["official_url"],
+        "version": FLUORINATED_GWP["asset_version"], "location": f"表 C.4 · {gas}（{parameter['assessment']}）",
+        "role": f"{table}.gwp", "row_number": index, "subject": gas, "assessment": parameter["assessment"],
     }
 
 
@@ -562,6 +587,8 @@ def resolve_annual_factor_inputs(standard, spec, header, tables, *, as_of):
     validate_power_scope(standard, tables, market_purchase=market_purchase)
 
     def adopt(table, index, location, fields, original, row):
+        if standard == FLUOROCHEMICAL and table in {"hfc23_process", FLUORINATED_PRODUCT_TABLE}:
+            evidence.append(_adopt_fluorinated_gwp(table, index, location, row, original))
         for (edition, table_key, field), (fixed, clause) in FIXED_FIELDS.items():
             if (edition, table_key) == (standard, table):
                 if not _blank(row.get(field)) and POLICY.parse(row[field]) != fixed:
@@ -589,16 +616,6 @@ def resolve_annual_factor_inputs(standard, spec, header, tables, *, as_of):
                     "selection_method": "STANDARD_REQUIRED", "source": scope, "location": clause,
                     "factor_evidence": proof, "role": f"{table}.{field}", "row_number": index,
                 })
-                continue
-            if _is_prescribed_zero(standard, table, field, row):
-                if _blank(row.get(field)):
-                    row[field] = "0"
-                if POLICY.parse(row[field]) == 0:
-                    evidence.append({
-                        "key": field, "label": f"{location} · {label}", "unit": unit, "value": "0",
-                        "selection_method": "STANDARD_REQUIRED", "source": f"本版标准购电属性 · {row['power_category']}",
-                        "role": f"{table}.{field}", "row_number": index,
-                    })
                 continue
             basis = original.get(_source_field(field, label)[0])
             if standard == GRID and table == "header" and not basis:

@@ -16,7 +16,7 @@ from packages.core.parameter_resolution import (
 from packages.standards.carbon_material import FuelType, STANDARD_ID
 from packages.standards.carbon_material_business_policy import electricity_catalogue_parameters
 from packages.standards.carbon_material_national_defaults import CarbonMaterialParameterResolver, national_binding_for
-from packages.standards.national_default_factors import national_default_regions
+from packages.standards.national_default_factors import NationalFactorAssetError, national_default_regions
 from packages.standards.catalog import FactorCatalogRecord, ReferenceDataBindingCatalogRecord
 
 
@@ -324,12 +324,16 @@ class UAT03ParameterQueries:
             return ()
         if isinstance(self.resolver, CarbonMaterialParameterResolver):
             flow = {"purchased": "purchase", "exported": "export"}[direction]
-            regions = dict.fromkeys(
-                region for _, parameter_id in self._electricity_parameters_for_level(geographic_level)
-                for region in national_default_regions(
-                    STANDARD_ID, f"electricity.factor.{parameter_id}", "purchased_electricity", direction=flow,
+            try:
+                regions = dict.fromkeys(
+                    region for _, parameter_id in self._electricity_parameters_for_level(geographic_level)
+                    for region in national_default_regions(
+                        STANDARD_ID, f"electricity.factor.{parameter_id}", "purchased_electricity", direction=flow,
+                    )
                 )
-            )
+            except NationalFactorAssetError:
+                # The formal resolver provides a blocking diagnostic if a national default is requested.
+                return ()
             return tuple(region for region in regions if self.electricity_catalog_options(
                 geographic_level, region, period, direction=direction,
             ))

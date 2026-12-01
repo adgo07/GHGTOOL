@@ -10,10 +10,10 @@ from uuid import uuid4
 import re
 
 from packages.standards.industry_formula import NUMERIC_CONTRACT_VERSION, NUMERIC_PROFILE_ID
-from packages.standards.industry_factor_policy import GRID, annual_factor_form, resolve_annual_factor_inputs
+from packages.standards.industry_factor_policy import FLUOROCHEMICAL, GRID, annual_factor_form, resolve_annual_factor_inputs
 from packages.core.errors import IssueLevel, ValidationProblem
 from packages.core.models import (AccountingInput, AccountingPeriod, AccountingRecord, CalculationLine,
-    CalculationResult, ParameterSelectionMethod, ParameterSnapshot, PeriodType)
+    CalculationResult, NationalFactorSnapshot, ParameterSelectionMethod, ParameterSnapshot, PeriodType)
 from packages.core.parameter_resolution import accounting_local_date
 from packages.core.xml_text import unsupported_xml_character
 from .canonical_input_errors import CanonicalInputCodecError
@@ -201,7 +201,7 @@ class EnterpriseCalculator:
         period=AccountingPeriod(PeriodType.ANNUAL,date(year,1,1),date(year,12,31))
         name=str(data["header"].get("enterprise_name") or "").strip() or None
         core_input=AccountingInput(value.input_id,self.standard_id,period,name)
-        version = result["algorithm_version"] + "-NCSC1"
+        version = result["algorithm_version"] + "-NCSC2"
         warnings=tuple(ValidationProblem("IND-DATA-NOTE",IssueLevel.WARNING,str(msg)) for msg in result["warnings"])
         if self.implementation_date and period.start < self.implementation_date:
             warnings += (ValidationProblem(
@@ -218,6 +218,9 @@ class EnterpriseCalculator:
         if self.standard_id == GRID:
             # The source review already supplies the selected factor and its physical quantity.
             formula_parameters = [item for item in formula_parameters if item["key"] != "electricity_factor"]
+        if self.standard_id == FLUOROCHEMICAL and any(item["key"] == "gwp" for item in reviewed_factors):
+            # The source review records the approved identity and source for each F-gas GWP.
+            formula_parameters = [item for item in formula_parameters if item["key"] != "gwp"]
         parameters = (*formula_parameters, *reviewed_factors)
         for i,item in enumerate(parameters,1):
             declared=item.get("selection_method")
@@ -230,6 +233,20 @@ class EnterpriseCalculator:
                 version_id=None
             key=item["key"]
             parameter_id=key if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}",key) else f"parameter.{i}"
+            national_factor = None
+            if item.get("binding_id"):
+                national_factor = NationalFactorSnapshot(
+                    verification_id=item["verification_id"],
+                    entry_revision=item["entry_revision"],
+                    binding_id=item["binding_id"],
+                    binding_revision=item["binding_revision"],
+                    asset_version=item["asset_version"],
+                    asset_sha256=item["asset_sha256"],
+                    published_at=date.fromisoformat(item["publication_date"]) if item["publication_date"] else None,
+                    source_url=item["official_url"],
+                    original_value=item["original_value"],
+                    original_unit=item["original_unit"],
+                )
             snapshots.append(ParameterSnapshot(f"parameter.{i}",parameter_id,item.get("factor_id"),item["value"],item["unit"],
                 source_id,version_id,
                 method,
@@ -237,7 +254,7 @@ class EnterpriseCalculator:
                  ParameterSelectionMethod.USER_SELECTED_LIBRARY_VALUE: "选用已核验的国家库因子"}.get(method, "本项目采用值"),
                 self.standard_id, now, factor_version=item.get("verification_id"),
                 source_location=item.get("location") or item.get("clause") or None,
-                factor_year=item.get("factor_year")))
+                factor_year=item.get("factor_year"), national_factor=national_factor))
         trace = {key: value for key, value in result.items() if key not in ("input_snapshot", "parameter_snapshots")}
         trace.update(numeric_contract_version=NUMERIC_CONTRACT_VERSION, numeric_profile_id=NUMERIC_PROFILE_ID,
                      algorithm_version=version)

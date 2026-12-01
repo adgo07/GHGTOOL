@@ -10,7 +10,8 @@ from packages.core.parameter_resolution import (
 )
 from .national_default_factors import (
     CARBON_MATERIAL_PROCESS_DEFAULTS as PROCESS_DEFAULTS,
-    national_latest_unavailable, resolve_bound_national_factor, resolve_national_default,
+    NationalFactorAssetError, national_default_lifecycle_status, national_latest_unavailable,
+    national_lifecycle_message, resolve_bound_national_factor, resolve_national_default,
 )
 
 
@@ -65,6 +66,8 @@ def _resolve_context(context, key):
     resolution, binding = _national_resolution(context, key)
     if resolution is not None or context.parameter_id not in OFFICIAL_ELECTRICITY_PARAMETER_IDS:
         return resolution, binding
+    if _lifecycle_status(context, key):
+        return None, None
     if context.confirmed_factor_id is None:
         if context.parameter_id == PROVINCIAL_ELECTRICITY_PARAMETER_ID and context.region not in (None, "全国"):
             candidate = replace(context, parameter_id=REGIONAL_ELECTRICITY_PARAMETER_ID)
@@ -84,6 +87,16 @@ def _resolve_context(context, key):
     return None, None
 
 
+def _lifecycle_status(context, key):
+    if context.accounting_period is None:
+        return None
+    role, subject, _, region, direction = key
+    return national_default_lifecycle_status(
+        STANDARD_ID, role, subject, context.accounting_period, region=region, direction=direction,
+        factor_id=context.confirmed_factor_id, as_of=context.as_of,
+    )
+
+
 class CarbonMaterialParameterResolver(ParameterResolver):
     """Keep former catalog values visible as evidence, outside live selection."""
 
@@ -91,24 +104,32 @@ class CarbonMaterialParameterResolver(ParameterResolver):
         key = _binding_key(context)
         if key is None:
             return super().resolve(context)
+        try:
+            return self._resolve_national_context(context, key)
+        except NationalFactorAssetError as exc:
+            return self._blocked_context(context, "CAR-VAL-NATIONAL-ASSET", exc.user_message)
+
+    def _resolve_national_context(self, context, key):
         resolution, _ = _resolve_context(context, key)
         if resolution is not None:
             return resolution
-        previous = super().resolve(context)
         role, subject, _, region, direction = key
         waiting_for_edition = context.accounting_period is not None and national_latest_unavailable(
             STANDARD_ID, role, subject, context.accounting_period, region=region, direction=direction, as_of=context.as_of,
         )
-        message = (
+        message = national_lifecycle_message(_lifecycle_status(context, key)) or (
             "截至本次核算日，最新官方因子已公告，国家因子库尚无收录该因子的可用版次。"
             if waiting_for_edition else
             "本期该活动没有适用的已核验国家因子库缺省值，或原采用值已失效。"
         )
-        problem = ValidationProblem(
-            "CAR-VAL-NATIONAL-DEFAULT-UNAVAILABLE", IssueLevel.ERROR,
+        return self._blocked_context(
+            context, "CAR-VAL-NATIONAL-DEFAULT-UNAVAILABLE",
             message + "请核对期间、地区及来源，或按当前方法补填允许的实测数据。",
-            context.parameter_id,
         )
+
+    def _blocked_context(self, context, code, message):
+        previous = super().resolve(context)
+        problem = ValidationProblem(code, IssueLevel.ERROR, message, context.parameter_id)
         return replace(previous, recommended=None, alternatives=(), selection_method=None,
                        selection_reason=problem.message, warnings=(problem,), requires_confirmation=False)
 

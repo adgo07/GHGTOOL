@@ -411,6 +411,8 @@ def build_standalone(
             "--add-data",
             f"{PROJECT_ROOT / 'packages/standards/regional_gwp_parameters.json'}{os.pathsep}packages/standards",
             "--add-data",
+            f"{PROJECT_ROOT / 'packages/standards/industry_fluorinated_gwp.json'}{os.pathsep}packages/standards",
+            "--add-data",
             f"{PROJECT_ROOT / 'migrations'}{os.pathsep}migrations",
             "--add-data",
             f"{catalog_path}{os.pathsep}databases",

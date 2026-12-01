@@ -17,6 +17,7 @@ from .models import (
     ElectricityProofStatus,
     ElectricityProofType,
     Factor,
+    NationalFactorSnapshot,
     ParameterSelectionMethod,
     ParameterSnapshot,
     ParameterType,
@@ -182,6 +183,7 @@ class ReferenceBindingEvidence:
     valid_to: date | None = None
     region: str | None = None
     source_version: str | None = None
+    national_factor: NationalFactorSnapshot | None = None
 
     def matches(self, context: "ParameterResolutionContext", factor: Factor) -> bool:
         return (

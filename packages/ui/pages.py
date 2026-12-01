@@ -1165,9 +1165,11 @@ class RecordLibraryPage(BasePage):
         navigate: Navigate | None = None,
         standard_registry=None,
         standard_presentations: StandardPresentations | None = None,
+        catalog_service: CatalogQueryService | None = None,
     ) -> None:
         from .business_page_style import ReadableTable, apply_business_page_style, surface
         super().__init__(AppRoute.RECORDS, parent)
+        self.catalog_service = catalog_service or CatalogQueryService.empty()
         self.record_repository = record_repository
         self.project_service = project_service
         self._navigate = navigate
@@ -1318,7 +1320,12 @@ class RecordLibraryPage(BasePage):
         self.delete_button.setObjectName("deleteRecordButton")
         self.delete_button.clicked.connect(self._delete_selected)
         actions.addWidget(self.delete_button)
+        self.national_reference_button = QPushButton("查看国家库采用依据", detail_card)
+        self.national_reference_button.setObjectName("recordNationalReferenceButton")
+        self.national_reference_button.clicked.connect(self._show_national_references)
+        self.national_reference_button.hide()
         actions.addStretch(1)
+        actions.addWidget(self.national_reference_button)
         self.export_word_button = QPushButton("导出报告（Word）", detail_card)
         self.export_word_button.setObjectName("exportWordReportButton")
         self.export_word_button.clicked.connect(self._export_selected_report)
@@ -1615,6 +1622,7 @@ class RecordLibraryPage(BasePage):
         self.record_total_value.setText("—")
         self.record_identity.clear()
         self.export_word_button.setEnabled(False)
+        self.national_reference_button.hide()
         self.summary_view.clear(message)
         self.input_basis_view.clear(message)
 
@@ -1650,6 +1658,9 @@ class RecordLibraryPage(BasePage):
             return
         self._detail_record_id = summary.record_id
         self._detail_record = record
+        self.national_reference_button.setVisible(any(
+            snapshot.national_factor is not None for snapshot in record.parameter_snapshots
+        ))
         has_report = (
             self.standard_registry.supports(record.standard_id, record.standard_version)
             and self.standard_registry.require(record.standard_id, record.standard_version).report_factory is not None
@@ -1747,6 +1758,11 @@ class RecordLibraryPage(BasePage):
                     label.setToolTip(full_basis)
                     label.setAccessibleDescription(full_basis)
         self.detail_heading.setText(record.input_snapshot.enterprise_name or "核算记录详情")
+
+    def _show_national_references(self) -> None:
+        if self._detail_record is not None:
+            from .catalog_pages import show_record_national_references
+            show_record_national_references(self, self.catalog_service, self._detail_record.parameter_snapshots)
 
     def _delete_selected(self) -> None:
         summary = next(
@@ -2961,6 +2977,7 @@ def create_page(
     if route is AppRoute.RECORDS:
         return RecordLibraryPage(
             record_repository, parent, project_service=project_service, navigate=navigate,
+            catalog_service=catalog_service,
             standard_registry=getattr(standard_runtime, "registry", None),
             standard_presentations=standard_presentations,
         )

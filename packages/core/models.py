@@ -419,6 +419,22 @@ class ParameterSelectionMethod(str, Enum):
 
 
 @dataclass(frozen=True, slots=True)
+class NationalFactorSnapshot:
+    """Identity and original publication evidence for a selected national factor."""
+
+    verification_id: str
+    entry_revision: int
+    binding_id: str
+    binding_revision: int
+    asset_version: str
+    asset_sha256: str
+    published_at: date | None
+    source_url: str
+    original_value: str
+    original_unit: str
+
+
+@dataclass(frozen=True, slots=True)
 class ParameterSnapshot:
     snapshot_id: str
     parameter_id: str
@@ -436,6 +452,7 @@ class ParameterSnapshot:
     factor_year: int | None = None
     detail_id: str | None = None
     evidence_ref_ids: tuple[str, ...] = ()
+    national_factor: NationalFactorSnapshot | None = None
 
     def __post_init__(self) -> None:
         _require_enum(self.selection_method, ParameterSelectionMethod, "selection_method")
