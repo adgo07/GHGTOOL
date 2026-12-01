@@ -2297,12 +2297,16 @@ class ExcelImportPage(BasePage):
         previous = selected_project_id or self.saved_projects.currentData()
         self.saved_projects.clear()
         workspaces = ()
+        placeholder = "项目存储不可用"
         if self.project_service is not None:
             try:
                 workspaces = self.project_service.list_all()
+                placeholder = "暂无已保存项目"
             except Exception:
                 _LOGGER.exception("Unable to list workbook projects")
+                placeholder = "无法读取项目"
                 self.status_label.setText("无法读取已保存项目。请检查本地项目数据后重试。")
+        self.saved_projects.setPlaceholderText(placeholder)
         for workspace in workspaces:
             if self._workspace_matches(workspace) and self._supports_project_units(
                 [unit for unit in workspace.units if unit.canonical_input is not None]
@@ -2759,7 +2763,6 @@ class ExcelImportPage(BasePage):
         self.save_project_button.clicked.connect(self._save_preview_as_project)
         self.saved_projects = QComboBox(action_section)
         self.saved_projects.setObjectName("savedExcelProjects")
-        self.saved_projects.setPlaceholderText("暂无已保存项目")
         self.open_project_button = QPushButton("打开项目", action_section)
         self.open_project_button.setObjectName("openExcelProjectButton")
         self.open_project_button.clicked.connect(self._open_selected_project)
