@@ -25,6 +25,7 @@ class ResponsiveFieldGrid(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(4)
         caption = QLabel(label, cell)
+        caption.setBuddy(field)
         caption.setWordWrap(True)
         caption.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         layout.addWidget(caption)
