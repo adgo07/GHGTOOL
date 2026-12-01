@@ -45,7 +45,7 @@ from packages.standards.catalog import (
 
 from .pages import BasePage, Navigate, _card
 from .business_page_style import InfoTip, ReadableTable, surface
-from .standard_presentation import StandardPresentations
+from .standard_presentation import STANDARD_TESTING_LABEL, StandardPresentations
 from .design_tokens import BORDER, CARD_BACKGROUND, PRIMARY_BRAND, PRIMARY_TEXT, SECONDARY_TEXT, SURFACE_MUTED
 from .view_models import AppRoute
 
@@ -56,6 +56,7 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 _NATIONAL_CATALOG_UNAVAILABLE = "当前国家库资料无法读取，请检查软件所附资料。"
+_STANDARD_IMPLEMENTED_LABEL = "已实现，待验收"
 
 
 def _date_text(value: object) -> str:
@@ -188,7 +189,6 @@ class StandardLibraryPage(BasePage):
         from .business_page_style import InfoTip, ReadableTable, surface
         self.add_header("标准库")
         self.page_title = self.findChild(QLabel, "pageTitle")
-        self.page_description = self.findChild(QLabel, "pageDescription")
         self._apply_standard_library_style()
 
         self.view_stack = QStackedWidget(self)
@@ -267,7 +267,11 @@ class StandardLibraryPage(BasePage):
         self.standard_table.setMinimumHeight(300)
         list_card_layout.addWidget(self.standard_table, 1)
         from .business_page_style import InfoTip
-        self.header_actions.addWidget(InfoTip("标准列表使用说明", "点击标准编号或名称查看详情，也可选中后按 Enter。软件支持与标准状态分别展示；已实现不代表已完成正式验收。配套通则作为行业核算配套规则使用，不单独发起核算；“—”表示未单独给出支持等级。", self))
+        self.header_actions.addWidget(InfoTip(
+            "软件支持说明",
+            "“测试”表示已开放核算测试，正式支持待验收。配套通则随行业标准使用，“—”表示无单独支持等级。",
+            self,
+        ))
         list_card_layout.addWidget(self.result_summary)
         list_layout.addWidget(list_card)
         list_layout.addStretch(1)
@@ -307,7 +311,7 @@ class StandardLibraryPage(BasePage):
 
     def _software_support_label(self, standard: StandardCatalogRecord) -> str:
         if self._can_account(standard) and standard.calculation_status == "IMPLEMENTED":
-            return "已实现，待验收"
+            return STANDARD_TESTING_LABEL if self._standard_presentation(standard).testing else _STANDARD_IMPLEMENTED_LABEL
         if (
             standard.calculation_status == "COMMON_RULES_ONLY"
             and standard.standard_type is CatalogStandardType.COMMON_RULES
@@ -356,9 +360,10 @@ class StandardLibraryPage(BasePage):
                     badge = self._standard_badge(value, "standardStatusBadge", tone, self.standard_table)
                     badge.setAccessibleName(f"标准状态：{value}")
                     self.standard_table.setCellWidget(row_number, column, badge)
-                elif column == 4 and value == "已实现，待验收":
-                    badge = self._standard_badge(value, "standardCalculationBadge", "implemented", self.standard_table)
-                    badge.setAccessibleName("软件支持：已实现，待验收")
+                elif column == 4 and value in (_STANDARD_IMPLEMENTED_LABEL, STANDARD_TESTING_LABEL):
+                    tone = "testing" if value == STANDARD_TESTING_LABEL else "implemented"
+                    badge = self._standard_badge(value, "standardCalculationBadge", tone, self.standard_table)
+                    badge.setAccessibleName(f"软件支持：{value}")
                     self.standard_table.setCellWidget(row_number, column, badge)
         self.standard_table.ensurePolished()
         number_width = max((QFontMetrics(self.standard_table.item(row, 0).font().resolve(
@@ -467,8 +472,6 @@ class StandardLibraryPage(BasePage):
         self.view_stack.setCurrentWidget(self.list_view)
         if self.page_title is not None:
             self.page_title.setText("标准库")
-        if self.page_description is not None:
-            self.page_description.setText("查看已登记标准、适用范围与核算要求")
         saved = self._saved_list_scroll
         self._schedule_scroll_restore(
             main_value=saved[0] if saved is not None else 0,
@@ -522,14 +525,14 @@ class StandardLibraryPage(BasePage):
     def _render_detail(self, detail: StandardDetail) -> None:
         _replace_layout_contents(self.detail_layout)
         standard = detail.standard
-        supported = (
+        implemented = (
             self._can_account(standard)
             and standard.calculation_status == "IMPLEMENTED"
         )
+        contribution = self._standard_presentation(standard)
+        testing = implemented and contribution is not None and contribution.testing
         if self.page_title is not None:
             self.page_title.setText("标准详情")
-        if self.page_description is not None:
-            self.page_description.setText("查看标准信息与适用范围，核对当前核算入口是否开放。")
 
         actions = QWidget(self.detail_host)
         actions.setObjectName("standardDetailActions")
@@ -553,7 +556,7 @@ class StandardLibraryPage(BasePage):
             and detail.status is CatalogStatus.CURRENT
         )
         if can_start:
-            accounting_label = "按此标准核算"
+            accounting_label = "开始测试核算" if testing else "按此标准核算"
             accounting_tooltip = ""
         elif (
             standard.calculation_status == "COMMON_RULES_ONLY"
@@ -618,7 +621,7 @@ class StandardLibraryPage(BasePage):
         support = QLabel(self._software_support_label(standard), hero)
         support.setObjectName("standardSoftwareSupport")
         support.setProperty("standardBadge", True)
-        support.setProperty("tone", "implemented" if supported else "muted")
+        support.setProperty("tone", "testing" if testing else "implemented" if implemented else "muted")
         badges.addWidget(support)
         if standard.standard_type is CatalogStandardType.COMMON_RULES:
             from .business_page_style import InfoTip
@@ -639,11 +642,13 @@ class StandardLibraryPage(BasePage):
         requirements, requirements_layout = _card("标准要求", self.detail_host)
         requirements_layout.setContentsMargins(20, 16, 20, 18)
         requirements_layout.setSpacing(16)
-        implementation_note = QLabel("以下为软件实现说明，不是标准原文要求；标准要求请以官方原文及已批准映射为准。", requirements)
+        implementation_note = QLabel(
+            "软件测试范围，正式支持待验收。" if testing else "软件实现说明。标准要求请查阅官方原文。",
+            requirements,
+        )
         implementation_note.setObjectName("standardImplementationNote")
         implementation_note.setWordWrap(True)
         requirements_layout.addWidget(implementation_note)
-        contribution = self._standard_presentation(standard)
         requirement_text = (
             (
                 "配套通则，作为行业核算的通用规则依据。",
@@ -652,13 +657,13 @@ class StandardLibraryPage(BasePage):
             )
             if standard.standard_type is CatalogStandardType.COMMON_RULES
             else contribution.requirements
-            if supported and contribution is not None and contribution.requirements
+            if implemented and contribution is not None and contribution.requirements
             else (
-                "按本行业的企业边界核算已覆盖的排放源。",
-                "可逐笔填写活动数据，或导入本行业企业输入模板。",
-                "成功核算后保存不可编辑的记录，可由记录生成 Word。",
+                "企业年度边界内已覆盖的排放源。",
+                "逐笔填报或导入企业输入模板。",
+                "计算成功后生成不可编辑的记录，可导出 Word 报告。",
             )
-            if supported
+            if implemented
             else (
                 "已按本行业条款核对部分活动。",
                 "选择分项即可查看所需数据、单位和条款，也可用模板批量预览。",
@@ -739,6 +744,7 @@ class StandardLibraryPage(BasePage):
             }}
             QLabel[standardBadge="true"][tone="current"] {{ color: #168268; background: #E7F6F0; }}
             QLabel[standardBadge="true"][tone="upcoming"] {{ color: #956420; background: #FFF5E1; }}
+            QLabel[standardBadge="true"][tone="testing"] {{ color: #956420; background: #FFF5E1; }}
             QLabel[standardBadge="true"][tone="implemented"] {{ color: #166FA8; background: #E9F4FC; }}
             QLabel#standardDetailNumber {{ font-size: 14px; font-weight: 600; color: {PRIMARY_BRAND}; }}
             QLabel#standardDetailName {{ font-size: 20px; font-weight: 600; color: #18364F; }}
@@ -826,20 +832,16 @@ class ParameterFactorLibraryPage(BasePage):
 
     def _build_page(self, current_year: int) -> None:
         self.body_layout.setSpacing(14)
-        self.add_header(
-            "参数与因子库",
-            "缺省排放因子采用同口径的国家因子库条目。实测、供方数据、合规零因子、标准规定的 GWP（全球变暖潜势）"
-            "与固定系数按条款取值。国家库缺项时按标准核对其他取值路径，历史缺省仅供追溯。",
-        )
+        self.add_header("参数与因子库")
         self.return_to_accounting_button = QPushButton("返回核算", self)
         self.return_to_accounting_button.setObjectName("factorLibraryReturnToAccounting")
         self.return_to_accounting_button.clicked.connect(self._on_return_to_accounting)
         self.return_to_accounting_button.hide()
         self.header_actions.addWidget(self.return_to_accounting_button)
         self.header_actions.addWidget(InfoTip(
-            "参数与因子库说明",
-            "国家排放因子按发布资料查阅。标准参数与取值要求按所选标准版次和核算条件查阅。"
-            "核算时按项目条件校验适用性。",
+            "因子取值说明",
+            "缺省排放因子采用同口径的国家因子库条目。实测、供方数据、合规零因子、全球变暖潜势（GWP）"
+            "及固定系数按标准取值。国家库缺项时，请按标准核对其他取值路径。历史缺省仅供追溯。",
             self,
         ))
 
@@ -947,6 +949,7 @@ class ParameterFactorLibraryPage(BasePage):
 
         self.result_table = _FactorResultTable(results, row_padding=8, wrapped_text_column=0)
         self.result_table.setAccessibleName("参数与因子查询结果")
+        self.result_table.setAccessibleDescription("按 Enter 打开所选条目的详情。")
         self.result_table.setMinimumHeight(240)
         self.result_table.setTextElideMode(Qt.TextElideMode.ElideNone)
         self.result_table.installEventFilter(self)
@@ -1372,7 +1375,7 @@ class ParameterFactorLibraryPage(BasePage):
             ("因子数据年度", str(entry.factor_year) if entry.factor_year else "官方条目未标明"),
         ))
         self._add_detail_fields("发布依据", (
-            ("条目编号", result.official_number or entry.verification_id),
+            ("官方条目编号", result.official_number or "官方条目未标明"),
             ("来源版本", entry.source_version),
             ("国家库发布版次", f"{entry.edition_year} 年版" if entry.edition_year else "官方条目未标明"),
             ("因子发布日期", _date_text(entry.published_at)),

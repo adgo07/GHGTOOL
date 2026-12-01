@@ -20,7 +20,7 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from docx import Document
-from PySide6.QtWidgets import QApplication, QDialog, QFormLayout, QLineEdit, QWidget
+from PySide6.QtWidgets import QApplication, QDialog, QDialogButtonBox, QFormLayout, QLineEdit, QWidget
 
 from packages.application.catalog_queries import CatalogQueryService
 from packages.application.carbon_accounting import CarbonAccountingUseCase
@@ -137,13 +137,16 @@ class ReportExportReviewTests(unittest.TestCase):
         def inspect(dialog):
             form = dialog.layout()
             fields = [
-                (form.itemAt(row, QFormLayout.ItemRole.LabelRole).widget().text(), field.text())
+                (form.itemAt(row, QFormLayout.ItemRole.LabelRole).widget().text(), field.text(), field.accessibleName())
                 for row in range(form.rowCount())
                 if (item := form.itemAt(row, QFormLayout.ItemRole.FieldRole)) and isinstance(field := item.widget(), QLineEdit)
             ]
-            self.assertIn(("企业名称", "本次主体"), fields)
-            self.assertIn(("联系人", ""), fields)
-            self.assertIn(("主要产品及工艺", "补充工艺"), fields)
+            self.assertIn(("企业名称", "本次主体", "企业名称"), fields)
+            self.assertIn(("联系人", "", "联系人"), fields)
+            self.assertIn(("主要产品及工艺", "补充工艺", "主要产品及工艺"), fields)
+            buttons = dialog.findChild(QDialogButtonBox)
+            self.assertEqual(buttons.button(QDialogButtonBox.StandardButton.Ok).text(), "继续导出")
+            self.assertEqual(buttons.button(QDialogButtonBox.StandardButton.Cancel).text(), "取消")
             return QDialog.DialogCode.Rejected
 
         with patch.object(QDialog, "exec", new=inspect):

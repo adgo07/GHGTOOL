@@ -21,7 +21,6 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QFormLayout,
     QLineEdit,
-
     QTextEdit,
     QWidget,
 )
@@ -101,10 +100,12 @@ def report_supplementary_dialog(
     widgets: dict[str, QLineEdit] = {}
     for key, label in SUPPLEMENTARY_FIELDS:
         edit = QLineEdit(dialog)
+        edit.setAccessibleName(label)
         edit.setText(xml_display_text(str(defaults[key] or "")))
         widgets[key] = edit
         form.addRow(label, edit)
     prepared_on = QDateEdit(dialog)
+    prepared_on.setAccessibleName("编制日期")
     prepared_on.setCalendarPopup(True)
     prepared_on.setDisplayFormat("yyyy-MM-dd")
     try:
@@ -114,10 +115,15 @@ def report_supplementary_dialog(
         prepared_on.setDate(QDate.currentDate())
     form.addRow("编制日期", prepared_on)
     note = QTextEdit(dialog)
+    note.setAccessibleName("补充说明")
     note.setMaximumHeight(90)
     note.setPlainText(xml_display_text(str(defaults["supplementary_note"] or "")))
     form.addRow("补充说明", note)
-    buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, dialog)
+    ok = QDialogButtonBox.StandardButton.Ok
+    cancel = QDialogButtonBox.StandardButton.Cancel
+    buttons = QDialogButtonBox(ok | cancel, dialog)
+    buttons.button(ok).setText("继续导出")
+    buttons.button(cancel).setText("取消")
     buttons.accepted.connect(dialog.accept)
     buttons.rejected.connect(dialog.reject)
     form.addRow(buttons)

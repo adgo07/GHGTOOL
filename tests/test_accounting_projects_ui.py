@@ -289,7 +289,11 @@ class AccountingProjectUiTests(unittest.TestCase):
         self.page.boundary_confirmed.setChecked(True)
         self._enable_fuel()
         card = self.page._source_cards[F01]
-        self.page.calculate_button.click()
+        action = self.page.quick_calculate_button
+        self.assertEqual(action.parentWidget().objectName(), "pageHeader")
+        self.assertEqual(action.text(), "计算并生成正式记录")
+        self.assertEqual(self.page.calculate_button.text(), action.text())
+        action.click()
         self.application.processEvents()
         validation_text = "\n".join(tree_texts(self.page.validation_list))
         self.assertIn("活动量", validation_text)

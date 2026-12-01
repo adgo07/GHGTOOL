@@ -25,6 +25,8 @@ class CopyPresentationTests(unittest.TestCase):
         tip.show()
         self.app.processEvents()
         self.assertEqual(tip.accessibleName(), '导出位置说明')
+        self.assertEqual(tip.toolTip(), '报告与模板共用此文件夹。')
+        self.assertEqual(tip.accessibleDescription(), tip.toolTip())
         self.assertFalse(tip.popup.isVisible())
         QTest.mouseClick(tip, Qt.MouseButton.LeftButton)
         self.app.processEvents()

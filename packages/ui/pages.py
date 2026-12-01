@@ -92,7 +92,7 @@ from .design_tokens import (
 )
 from .excel_import_components import ExcelImportPreviewPanel, create_excel_import_section
 from .icons import load_tinted_icon, VectorIconLabel
-from .view_models import AppRoute, ShellViewModel
+from .view_models import AppRoute, NavigationItemViewModel, ShellViewModel
 
 
 Navigate = Callable[[AppRoute], None]
@@ -240,14 +240,6 @@ class HomePage(BasePage):
     project_requested = Signal(str)
     project_manager_requested = Signal()
 
-    _ENTRY_DESCRIPTIONS = {
-        AppRoute.STANDARDS: "检索标准，查看适用范围与技术要求",
-        AppRoute.NEW_ACCOUNTING: "按已开放标准开展核算，管理核算项目",
-        AppRoute.EXCEL_IMPORT: "检查已支持标准的工作簿并保存项目",
-        AppRoute.RECORDS: "查看历史结果、依据及 Word 报告",
-        AppRoute.FACTORS: "浏览来源、核算参数与排放因子",
-    }
-
     def __init__(
         self,
         view_model: ShellViewModel,
@@ -276,14 +268,14 @@ class HomePage(BasePage):
         )
 
         self.body_layout.addWidget(
-            self._build_home_header(view_model, logo_path)
+            self._build_home_header(view_model, logo_path, navigate)
         )
         self.body_layout.addSpacing(25)
         self.body_layout.addWidget(self._build_entry_cards(view_model, navigate))
+        QWidget.setTabOrder(next(reversed(self.entry_buttons.values())), self.home_settings_button)
         self.body_layout.addSpacing(20)
         self.body_layout.addWidget(self._build_recent_work(navigate))
         self.body_layout.addStretch(1)
-        self.body_layout.addWidget(self._build_home_footer(view_model, navigate))
         self._project_data_dirty = True
         self._record_data_dirty = True
         self._loaded_record_token: object | None = None
@@ -320,6 +312,7 @@ class HomePage(BasePage):
         self,
         view_model: ShellViewModel,
         logo_path: Path | None,
+        navigate: Navigate,
     ) -> QWidget:
         header = QWidget(self)
         header.setObjectName("homeHeader")
@@ -347,31 +340,23 @@ class HomePage(BasePage):
         )
         title_layout.addWidget(divider)
 
-        title_group = QWidget(title_row)
-        title_group.setObjectName("homeTitleGroup")
-        title_group_layout = QVBoxLayout(title_group)
-        title_group_layout.setContentsMargins(0, 0, 0, 0)
-        title_group_layout.setSpacing(6)
-        title = QLabel(view_model.home_title, title_group)
+        title = QLabel(view_model.home_title, title_row)
         title.setObjectName("pageTitle")
         title.setWordWrap(True)
         title.setStyleSheet("font-size: 30px; font-weight: 800; color: #183c57;")
-        title.setFixedHeight(42)
-        title_group_layout.addWidget(title)
-        description = QLabel(view_model.home_description, title_group)
-        description.setObjectName("homeDescription")
-        description.setWordWrap(True)
-        description.setStyleSheet("color: #526A7D; font-size: 13px;")
-        title_group_layout.addWidget(description)
-        title_group.setFixedHeight(66)
-        title_layout.addWidget(title_group, 1)
+        title_layout.addWidget(title, 1)
         header_layout.addWidget(title_row, 1)
-        self.home_header_actions = QVBoxLayout()
-        self.home_header_actions.setContentsMargins(0, 0, 0, 0)
-        self.home_header_actions.setSpacing(0)
+        actions = QVBoxLayout()
+        actions.setContentsMargins(0, 0, 0, 0)
+        actions.setSpacing(0)
+        settings_item = next(
+            item for item in view_model.navigation if item.route is AppRoute.SETTINGS
+        )
+        self.home_settings_button = self._build_home_settings(settings_item, header, navigate)
+        actions.addWidget(self.home_settings_button, 0, Qt.AlignmentFlag.AlignRight)
         self.home_decoration = _HomeHillsDecoration(header)
-        self.home_header_actions.addWidget(self.home_decoration, 0, Qt.AlignmentFlag.AlignRight)
-        header_layout.addLayout(self.home_header_actions)
+        actions.addWidget(self.home_decoration, 0, Qt.AlignmentFlag.AlignRight)
+        header_layout.addLayout(actions)
         return header
 
     def _build_entry_cards(
@@ -390,13 +375,13 @@ class HomePage(BasePage):
             if item.route not in {AppRoute.HOME, AppRoute.SETTINGS}
         ]
         for item in entries:
-            button = QPushButton(item.label, workspace)
+            primary = item.route is AppRoute.NEW_ACCOUNTING and not item.reserved
+            label = f"{item.label}（暂未开放）" if item.reserved else item.label
+            button = QPushButton(label, workspace)
             button.setObjectName("homeEntryButton")
             button.setProperty("route", item.route.value)
-            button.setProperty("primary", item.route is AppRoute.STANDARDS)
-            button.setAccessibleName(item.label)
-            description = self._ENTRY_DESCRIPTIONS.get(item.route, item.label)
-            button.setAccessibleDescription(description)
+            button.setProperty("primary", primary)
+            button.setAccessibleName(label)
             button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
             button.setCursor(
                 Qt.CursorShape.ArrowCursor
@@ -404,11 +389,8 @@ class HomePage(BasePage):
                 else Qt.CursorShape.PointingHandCursor
             )
             button.setEnabled(not item.reserved)
-            if item.reserved:
-                button.setToolTip(f"{item.label}当前暂未开放。")
-
             button_layout = QVBoxLayout(button)
-            button_layout.setContentsMargins(18, 23, 18, 18)
+            button_layout.setContentsMargins(18, 18, 18, 18)
             button_layout.setSpacing(0)
 
             icon_box = QFrame(button)
@@ -418,36 +400,24 @@ class HomePage(BasePage):
             icon_box_layout.setContentsMargins(0, 0, 0, 0)
             entry_icon = self._icon_label(
                 item.icon_name,
-                "#FFFFFF" if item.route is AppRoute.STANDARDS else "#197cc2",
+                "#FFFFFF" if primary else "#197cc2",
                 24,
                 icon_box,
             )
             entry_icon.setObjectName("homeEntryIcon")
             icon_box_layout.addWidget(entry_icon)
             button_layout.addWidget(icon_box)
-            button_layout.addSpacing(24)
+            button_layout.addSpacing(12)
 
-            title = QLabel(item.label, button)
+            title = QLabel(label, button)
             title.setObjectName("homeEntryTitle")
             title.setWordWrap(True)
             button_layout.addWidget(title)
-            button_layout.addSpacing(8)
-
-            detail = QLabel(description, button)
-            detail.setObjectName("homeEntryDescription")
-            detail.setWordWrap(True)
-            button_layout.addWidget(detail)
-            button_layout.addStretch(1)
-
-            arrow = QLabel("›", button)
-            arrow.setObjectName("homeEntryArrow")
-            arrow.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-            button_layout.addWidget(arrow)
 
             button.setStyleSheet("""
                 QPushButton#homeEntryButton {
                     background: #FFFFFF; border: 2px solid #dae7f1; border-radius: 14px;
-                    color: transparent; text-align: left; min-height: 180px;
+                    color: transparent; text-align: left;
                 }
                 QPushButton#homeEntryButton:hover {
                     border-color: #a7cce9; background: #FFFFFF;
@@ -469,15 +439,7 @@ class HomePage(BasePage):
                 QLabel#homeEntryTitle {
                     color: #18364f; font-size: 17px; font-weight: 700;
                 }
-                QLabel#homeEntryDescription {
-                    color: #526A7D; font-size: 12px;
-                }
-                QLabel#homeEntryArrow {
-                    color: #83abc8; font-size: 23px; padding-right: 1px;
-                }
-                QPushButton#homeEntryButton[primary="true"] QLabel#homeEntryTitle,
-                QPushButton#homeEntryButton[primary="true"] QLabel#homeEntryDescription,
-                QPushButton#homeEntryButton[primary="true"] QLabel#homeEntryArrow {
+                QPushButton#homeEntryButton[primary="true"] QLabel#homeEntryTitle {
                     color: #FFFFFF;
                 }
                 QFrame#homeActionIcon {
@@ -487,19 +449,19 @@ class HomePage(BasePage):
                     background: rgba(255, 255, 255, 0.19);
                 }
             """)
-            button.setMinimumHeight(180)
+            button.setMinimumHeight(118)
             button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
             button.clicked.connect(
                 lambda _checked=False, route=item.route: navigate(route)
             )
             layout.addWidget(
                 button,
-                147 if item.route is AppRoute.STANDARDS else 100,
+                147 if primary else 100,
             )
             self.entry_buttons[item.route] = button
             self._apply_home_shadow(
                 button,
-                alpha=19 if item.route is AppRoute.STANDARDS else 11,
+                alpha=19 if primary else 11,
             )
         return workspace
 
@@ -577,37 +539,29 @@ class HomePage(BasePage):
         layout.setSpacing(16)
         projects_card, _ = self._create_home_card(
             "recentProjectsCard",
-            "继续工作",
+            "最近项目",
             "new",
-            "全部项目  ›",
+            "查看全部项目",
             lambda: self.project_manager_requested.emit(),
         )
         records_card, _ = self._create_home_card(
             "recentRecordsCard",
-            "最近核算",
+            "最近核算记录",
             "records",
-            "查看全部  ›",
+            "查看全部记录",
             lambda: navigate(AppRoute.RECORDS),
         )
         layout.addWidget(projects_card, 94)
         layout.addWidget(records_card, 135)
         return recent_work
 
-    def _build_home_footer(
+    def _build_home_settings(
         self,
-        view_model: ShellViewModel,
+        settings_item: NavigationItemViewModel,
+        parent: QWidget,
         navigate: Navigate,
-    ) -> QWidget:
-        footer = QWidget(self)
-        footer.setObjectName("homeFooter")
-        layout = QHBoxLayout(footer)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(8)
-
-        settings_item = next(
-            item for item in view_model.navigation if item.route is AppRoute.SETTINGS
-        )
-        settings_button = QPushButton(settings_item.label, footer)
+    ) -> QPushButton:
+        settings_button = QPushButton(settings_item.label, parent)
         settings_button.setObjectName("homeSettingsButton")
         settings_button.setProperty("route", settings_item.route.value)
         settings_button.setAccessibleName(settings_item.label)
@@ -626,14 +580,7 @@ class HomePage(BasePage):
         settings_button.clicked.connect(
             lambda _checked=False: navigate(AppRoute.SETTINGS)
         )
-        self.home_header_actions.insertWidget(0, settings_button, 0, Qt.AlignmentFlag.AlignRight)
-        layout.addStretch(1)
-
-        brand = QLabel(view_model.product_name, footer)
-        brand.setObjectName("homeFooterBrand")
-        brand.setStyleSheet("color: #94a6b3; font-size: 11px;")
-        layout.addWidget(brand)
-        return footer
+        return settings_button
 
     def _clear_layout(self, layout: QVBoxLayout) -> None:
         while layout.count():
@@ -697,10 +644,6 @@ class HomePage(BasePage):
             QLabel#homeProjectUpdated, QLabel#homeProjectDescription {
                 color: #526A7D; font-size: 12px;
             }
-            QLabel#homeProjectBadge {
-                background: #eaf3fc; color: #287ab4; border-radius: 7px;
-                padding: 3px 9px; font-size: 11px; font-weight: 680;
-            }
             QPushButton#resumeProjectButton {
                 background: #197cc2; border: 1px solid #197cc2; border-radius: 8px;
                 color: #FFFFFF; padding: 0 12px; min-height: 34px;
@@ -733,11 +676,6 @@ class HomePage(BasePage):
         name.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         details_layout.addWidget(name)
 
-        badge = QLabel("已保存", details)
-        badge.setObjectName("homeProjectBadge")
-        badge.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
-        details_layout.addWidget(badge)
-
         if updated_at is not None:
             updated = QLabel(
                 f"最近修改：{updated_at.astimezone().strftime('%Y-%m-%d %H:%M')}",
@@ -747,7 +685,7 @@ class HomePage(BasePage):
             details_layout.addWidget(updated)
 
         description = QLabel(
-            f"包含 {len(workspace.units)} 个核算单元，打开后可继续编辑。",
+            f"{len(workspace.units)} 个核算单元",
             details,
         )
         description.setObjectName("homeProjectDescription")
@@ -1018,10 +956,10 @@ class PlaceholderPage(BasePage):
 
 
 class SettingsPage(BasePage):
-    """Standard-neutral settings overview matching the V4 two-column layout."""
+    """Product-wide export settings."""
 
     def __init__(self, view_model: ShellViewModel, parent: QWidget | None = None) -> None:
-        from .business_page_style import apply_business_page_style, surface
+        from .business_page_style import InfoTip, apply_business_page_style, surface
         super().__init__(AppRoute.SETTINGS, parent)
         self.export_location_service = service_for_parent(self)
         self.add_header("设置")
@@ -1030,65 +968,31 @@ class SettingsPage(BasePage):
         self.home_back_button.clicked.connect(lambda: self.window().centralWidget().navigate(AppRoute.HOME))
         self.header_actions.addWidget(self.home_back_button)
         self.home_back_button.hide()
-        columns = QWidget(self)
-        columns.setObjectName("settingsColumns")
-        layout = QVBoxLayout(columns)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(16)
-
-        options, options_layout = surface("导出位置", columns, "settingsExportSurface")
-        from .business_page_style import InfoTip
-        export_help = InfoTip("导出位置说明", "Word 核算报告与 Excel 输入模板共用此文件夹。单次另存不会更改此设置。", options)
-        export_heading = options_layout.takeAt(0).widget()
-        export_heading_row = QHBoxLayout()
-        export_heading_row.addWidget(export_heading, 1)
-        export_heading_row.addWidget(export_help)
-        options_layout.insertLayout(0, export_heading_row)
-        caption = QLabel("统一导出文件夹", options)
-        caption.setObjectName("detailFieldLabel")
-        options_layout.addWidget(caption)
+        options, options_layout = surface("统一导出文件夹", self, "settingsExportSurface")
+        export_heading = options_layout.itemAt(0).widget()
         row = QHBoxLayout()
         row.setSpacing(12)
         self.export_directory_path = QLineEdit(options)
         self.export_directory_path.setObjectName("exportDirectoryPath")
         self.export_directory_path.setReadOnly(True)
-        self.export_directory_path.setAccessibleName("统一导出文件夹，只读")
+        export_heading.setBuddy(self.export_directory_path)
+        self.export_directory_path.setAccessibleName(export_heading.text())
         row.addWidget(self.export_directory_path, 1)
         self.choose_export_directory_button = QPushButton("更改…", options)
         self.choose_export_directory_button.setObjectName("chooseExportDirectoryButton")
         self.choose_export_directory_button.clicked.connect(self._choose_export_directory)
         row.addWidget(self.choose_export_directory_button)
+        row.addWidget(InfoTip(
+            "导出位置说明",
+            "Word 核算报告与 Excel 填报模板共用此文件夹。首次导出时创建文件夹。单次另存仅用于当前文件。",
+            options,
+        ))
         options_layout.addLayout(row)
         self.export_directory_status = QLabel(options)
         self.export_directory_status.setObjectName("exportDirectoryStatus")
         self.export_directory_status.setWordWrap(True)
         options_layout.addWidget(self.export_directory_status)
-        layout.addWidget(options)
-
-        info, info_layout = surface("软件信息", columns, "settingsInformationSurface")
-        info_heading = info_layout.takeAt(0).widget()
-        info_heading_row = QHBoxLayout()
-        info_heading_row.addWidget(info_heading, 1)
-        info_heading_row.addWidget(InfoTip("软件技术信息", "界面技术：PySide6 · Qt Widgets。", info))
-        info_layout.insertLayout(0, info_heading_row)
-        facts = QGridLayout()
-        facts.setHorizontalSpacing(24)
-        facts.setVerticalSpacing(12)
-        for index, (caption, text) in enumerate((
-            ("产品", view_model.product_name),
-            ("运行平台", "Windows 桌面版"),
-        )):
-            label = QLabel(caption, info)
-            label.setObjectName("detailFieldLabel")
-            value = QLabel(text, info)
-            value.setObjectName("detailFieldValue")
-            value.setWordWrap(True)
-            facts.addWidget(label, index, 0, Qt.AlignmentFlag.AlignTop)
-            facts.addWidget(value, index, 1)
-        facts.setColumnStretch(1, 1)
-        info_layout.addLayout(facts)
-        layout.addWidget(info)
-        self.body_layout.addWidget(columns)
+        self.body_layout.addWidget(options)
         self.body_layout.addStretch(1)
         apply_business_page_style(self)
         self._refresh_export_directory_display()
@@ -1105,14 +1009,16 @@ class SettingsPage(BasePage):
                 fallback_display = None
             self.export_directory_path.setText(str(fallback_display or ""))
             self.export_directory_path.setToolTip(self.export_directory_path.text())
+            self.export_directory_path.setAccessibleDescription(self.export_directory_path.text())
             self.export_directory_path.setCursorPosition(0)
             can_save = self.export_location_service.settings_repository is not None
             self.choose_export_directory_button.setEnabled(can_save)
             self.export_directory_status.setText(
-                "当前导出文件夹设置无法读取。可选择新位置重新保存；如用户设置数据库不可用，保存仍会失败。"
+                "无法读取导出文件夹设置。请选择新位置后重试。"
                 if can_save
                 else "无法读取系统文档目录，且用户设置存储未配置。"
             )
+            self.export_directory_status.show()
             return
 
         self.export_directory_path.setText(str(directory))
@@ -1121,10 +1027,8 @@ class SettingsPage(BasePage):
         self.export_directory_path.setCursorPosition(0)
         can_save = self.export_location_service.settings_repository is not None
         self.choose_export_directory_button.setEnabled(can_save)
-        if can_save:
-            self.export_directory_status.setText("首次导出时创建文件夹。")
-        else:
-            self.export_directory_status.setText("用户设置存储未配置，当前路径可用于导出但无法保存更改。")
+        self.export_directory_status.setText("" if can_save else "当前路径可用于导出，但无法保存修改。")
+        self.export_directory_status.setVisible(not can_save)
 
     def _choose_export_directory(self) -> None:
         if self.export_location_service.settings_repository is None:
@@ -1187,7 +1091,6 @@ class RecordLibraryPage(BasePage):
         self._detail_record: AccountingRecord | None = None
         self.add_header("核算记录")
         self.page_title = self.findChild(QLabel, "pageTitle")
-        self.page_description = self.findChild(QLabel, "pageDescription")
         self.view_stack = QStackedWidget(self)
         self.view_stack.setObjectName("recordPageStack")
         self.list_view = QWidget(self.view_stack)
@@ -1218,14 +1121,14 @@ class RecordLibraryPage(BasePage):
         filter_layout.addLayout(filter_row)
         list_layout.addWidget(filter_card)
 
-        records_card, records_layout = _card("记录列表", self.list_view)
+        records_card, records_layout = surface("", self.list_view, "recordListSurface")
         self.result_count = QLabel(records_card)
         self.result_count.setObjectName("recordResultCount")
         self.record_list = ReadableTable(records_card)
         self.record_list.setObjectName("recordTable")
         self.record_list.setAccessibleName("核算记录列表")
         self.record_list.setAccessibleDescription(
-            "按行浏览不可变核算记录；按 Enter 打开记录详情，也可使用行内操作按钮。"
+            "按 Enter 打开所选记录。"
         )
         self.record_list.setColumnCount(7)
         self.record_list.setHorizontalHeaderLabels(
@@ -1286,7 +1189,7 @@ class RecordLibraryPage(BasePage):
         detail_card, detail_card_layout = surface("", self.detail_view, "recordDetailSurface")
         detail_card_layout.setContentsMargins(14, 12, 14, 12)
         detail_card_layout.setSpacing(10)
-        self.record_total_caption = QLabel("冻结排放总量", detail_card)
+        self.record_total_caption = QLabel("排放总量", detail_card)
         self.record_total_caption.setObjectName("detailFieldLabel")
         self.record_total_value = QLabel("—", detail_card)
         self.record_total_value.setObjectName("recordFrozenTotal")
@@ -1596,8 +1499,6 @@ class RecordLibraryPage(BasePage):
         self.record_list.setFocus()
         if self.page_title is not None:
             self.page_title.setText("核算记录")
-        if self.page_description is not None:
-            self.page_description.setText("搜索已保存的核算记录，查看历史结果和计算依据。")
 
     def _open_selected_record(self) -> None:
         row = self.record_list.currentRow()
@@ -1612,8 +1513,6 @@ class RecordLibraryPage(BasePage):
         self.detail_tabs.setCurrentIndex(0)
         if self.page_title is not None:
             self.page_title.setText("核算记录详情")
-        if self.page_description is not None:
-            self.page_description.setText("查看该条不可变记录的正式结果、输入快照和计算依据。")
         self.view_stack.setCurrentWidget(self.detail_view)
         self.back_to_records_button.setFocus()
 
@@ -1670,10 +1569,10 @@ class RecordLibraryPage(BasePage):
         contribution = self.standard_presentations.get((record.standard_id, record.standard_version))
         presentation = contribution.record_view() if contribution is not None and contribution.record_view else None
         self.record_total_caption.setText(
-            presentation.total_caption if presentation is not None else "冻结排放总量"
+            presentation.total_caption if presentation is not None else "排放总量"
         )
         self.record_total_value.setText(format_amount(summary.total_amount, summary.total_unit))
-        self.record_identity.setText(f"{status_label(summary.status)} · {_summary_period_label(summary)} · 历史记录只读")
+        self.record_identity.setText(f"{status_label(summary.status)} · {_summary_period_label(summary)}")
         getters = {
             "raw": "get_raw_input_snapshot",
             "rules": "get_effective_rule_set",
@@ -1758,7 +1657,7 @@ class RecordLibraryPage(BasePage):
                 if label.text() == professional:
                     label.setToolTip(full_basis)
                     label.setAccessibleDescription(full_basis)
-        self.detail_heading.setText(record.input_snapshot.enterprise_name or "核算记录详情")
+        self.detail_heading.setText(record.input_snapshot.enterprise_name or "未填写企业名称")
 
     def _show_national_references(self) -> None:
         if self._detail_record is not None:
@@ -1775,7 +1674,8 @@ class RecordLibraryPage(BasePage):
         answer = QMessageBox.question(
             self,
             "确认删除核算记录",
-            f"将删除 {summary.enterprise_name or '未填写企业'} 的 {summary.period_start} 至 {summary.period_end} 核算记录。审计信息会保留，是否继续？",
+            f"将删除 {summary.enterprise_name or '未填写企业'} 的 {summary.period_start} 至 {summary.period_end} 核算记录。"
+            "删除后无法在软件中查看该记录，审计信息仍会保留。是否继续？",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
             button_texts={QMessageBox.StandardButton.Yes: "删除"},
@@ -1866,8 +1766,6 @@ class ExcelImportPage(BasePage):
             self.status_label.setText("正式核算尚未配置；当前可以预览工作簿并保存项目。")
         elif self.project_service is None:
             self.status_label.setText("项目存储尚未配置；正式计算按钮保持禁用。")
-        elif self._workspace is None and self.saved_projects.count() == 0:
-            self.status_label.setText("暂无已保存的 Excel 项目；保存项目后可在此处重新打开。")
 
     def _open_factor_library(self) -> None:
         unit = self._selected_unit()
@@ -1973,13 +1871,11 @@ class ExcelImportPage(BasePage):
         self.selected_file_label.setText(path.name)
         self.selected_file_label.setToolTip(str(path))
         self.project_name.setText(path.stem)
-        self.preview_panel.set_summary("已选择工作簿，请检查并预览。")
-        self.preview_panel.set_units(())
         self.preview_panel.set_empty(
             self.excel_presentation.preview_prompt if self.excel_presentation is not None
-            else "已选择工作簿。请补充核算信息后检查并预览。"
+            else "填写核算信息后检查并预览。"
         )
-        self.status_label.setText("工作簿已选择；尚未导入预览，也未生成项目或正式记录。")
+        self.status_label.clear()
         self._update_controls()
 
     def _run_selected_workbook_preview(self) -> None:
@@ -2136,11 +2032,8 @@ class ExcelImportPage(BasePage):
         self.unit_record_selector.clear()
         self._render_import_preview(preview)
         valid_count = sum(1 for unit in preview.units if unit.can_calculate)
-        invalid_count = len(preview.units) - valid_count
         self.status_label.setText(
-            f"预览完成：{valid_count} 个有效单元可保存，{invalid_count} 个无效单元将保持未保存。"
-            if valid_count
-            else "预览完成：没有有效核算单元可保存；请修正工作簿后重新预览。"
+            "" if valid_count else "请修正工作簿后重新预览。"
         )
         self._update_controls()
 
@@ -2214,7 +2107,6 @@ class ExcelImportPage(BasePage):
         lines = [
             f"核算单元：{unit.name}（{type_names.get(unit.unit_type.value, '核算单元')}）",
             f"模板版本：{self._last_preview.provenance.template_version if self._last_preview else '未识别'}",
-            f"本工作簿共 {len(self._preview_units)} 个核算单元。",
         ]
         valid = unit.can_calculate and unit.input_value is not None
         if valid and unit.result is not None:
@@ -2236,7 +2128,6 @@ class ExcelImportPage(BasePage):
                 f"- {self._format_import_message(item)}"
                 for item in self._preview_workbook_warnings
             )
-        lines.append("\n预览不会保存项目或生成正式记录。")
         self.preview_panel.set_details("\n".join(lines))
 
     @staticmethod
@@ -2418,8 +2309,8 @@ class ExcelImportPage(BasePage):
             ):
                 self.saved_projects.addItem(workspace.name, workspace.project_id)
         index = self.saved_projects.findData(previous)
-        if index >= 0:
-            self.saved_projects.setCurrentIndex(index)
+        if self.saved_projects.count():
+            self.saved_projects.setCurrentIndex(max(index, 0))
         del blocker
         self.open_project_button.setEnabled(self.project_service is not None and self.saved_projects.count() > 0)
 
@@ -2463,7 +2354,7 @@ class ExcelImportPage(BasePage):
         self._preview_context_key = None
         self._preview_units = ()
         self._preview_workbook_warnings = ()
-        self.selected_file_label.setText("已打开已保存项目；无需重新选择源工作簿")
+        self.selected_file_label.setText("使用已保存的核算数据")
         self.selected_file_label.setToolTip("")
         self._clear_import_choices()
         self.project_name.setText(workspace.name)
@@ -2479,7 +2370,7 @@ class ExcelImportPage(BasePage):
         del blocker
         self._update_controls()
         self._selected_unit_changed()
-        self.status_label.setText(f"已打开项目“{workspace.name}”；原工作簿不是重新打开所必需的。")
+        self.status_label.clear()
         return True
 
     def _workspace_matches(self, workspace: ProjectWorkspace) -> bool:
@@ -2522,7 +2413,7 @@ class ExcelImportPage(BasePage):
         if unit is None or unit.canonical_input is None:
             self.preview_panel.set_summary("请先打开包含核算单元的已保存项目。")
             self.preview_panel.set_units((), selectable=False)
-            self.preview_panel.set_details("项目中的核算单元预览和关联记录会显示在这里。")
+            self.preview_panel.set_details("")
             return
         try:
             outcome = self.preview_use_case.calculate(unit.canonical_input)
@@ -2533,26 +2424,19 @@ class ExcelImportPage(BasePage):
             self.preview_panel.set_details("请检查项目输入及应用日志后重试。")
             return
         lines = [
-            f"已保存项目：{self._workspace.name}",
             f"核算单元：{unit.name}",
-            f"企业：{unit.canonical_input.enterprise_name or '未填写'}",
-            "核算期间：" + {"ANNUAL": "年度", "MONTHLY": "月度", "CUSTOM": "自定义期间"}.get(
-                unit.canonical_input.period.period_type.value, "核算期间"
-            ) + f" · {unit.canonical_input.period.start.isoformat()} 至 {unit.canonical_input.period.end.isoformat()}",
-            "当前展示为同一计算器生成的预览值；预览不生成正式核算记录。",
         ]
         if outcome.successful and outcome.result is not None:
             total = format_amount(outcome.result.total_amount, outcome.result.total_unit)
             self.preview_panel.set_summary(
-                "已保存项目 · 当前为非正式预览；正式记录仅在主动核算成功后新增。",
+                "已完成预览，可正式核算。",
                 state="success",
             )
             self.preview_panel.set_units(((unit.name, "可正式核算", total),), selectable=False)
             lines.append(f"预览排放总量：{total}")
         else:
-            self.preview_panel.set_summary("当前项目单元需要修正，尚未生成正式记录。", state="warning")
+            self.preview_panel.set_summary("当前核算单元需要修正。", state="warning")
             self.preview_panel.set_units(((unit.name, "需修正", "—"),), selectable=False)
-            lines.append("当前输入未通过核算校验；本次预览没有生成正式记录。")
         for problem in outcome.problems:
             lines.append(f"- {self._friendly_import_message(problem.message)}")
         provenance = unit.ingress_provenance or {}
@@ -2627,11 +2511,15 @@ class ExcelImportPage(BasePage):
         if self._last_preview is not None:
             valid_count = sum(item.can_calculate and item.input_value is not None for item in self._last_preview.units)
             excluded_count = len(self._last_preview.units) - valid_count
-            self.save_scope_label.setText(f"保存全部 {valid_count} 个有效单元；{excluded_count} 个需修正单元不保存。预览及保存项目均不生成正式记录。")
-        elif self._workspace is not None:
-            self.save_scope_label.setText("项目已保存。主动核算成功后，每次新增一条不可编辑记录。")
+            scope = f"将保存 {valid_count} 个有效单元。"
+            if excluded_count:
+                scope += f"另有 {excluded_count} 个需修正单元将被跳过。"
+            self.save_scope_label.setText(scope if valid_count else "")
+        elif can_calculate:
+            self.save_scope_label.setText("核算成功后将新增一条不可编辑的正式记录。")
         else:
-            self.save_scope_label.setText("完成检查后可保存全部有效单元，再主动核算。")
+            self.save_scope_label.clear()
+        self.save_scope_label.setVisible(bool(self.save_scope_label.text()))
         self.open_project_button.setEnabled(self.project_service is not None and self.saved_projects.count() > 0)
         self.preview_button.setEnabled(
             self._chosen_workbook_path is not None and self._workspace is None
@@ -2748,24 +2636,20 @@ class ExcelImportPage(BasePage):
 
 
     def _build_import_workspace(self) -> None:
-        from .business_page_style import apply_business_page_style, surface
+        from .business_page_style import InfoTip, apply_business_page_style, surface
         self.body_layout.setSpacing(16)
-        # Existing template region/identity retained; no new download implementation.
-        template_section, template_layout = surface("模板与说明", self, "excelImportTemplateSection")
+        template_section, template_layout = surface("模板与项目", self, "excelImportTemplateSection")
         template_layout.setContentsMargins(16, 12, 16, 12)
         template_row = QHBoxLayout()
-        template_note = QLabel(self.excel_adapter.template_description, template_section)
-        template_note.setWordWrap(True)
-        template_note.setObjectName("pageDescription")
-        template_row.addWidget(template_note, 1)
         self.templateButton = QPushButton(self.excel_adapter.template_button_label, template_section)
         self.templateButton.setObjectName("templateButton")
         self.templateButton.clicked.connect(self._download_template)
         template_row.addWidget(self.templateButton)
+        template_row.addWidget(InfoTip("填报模板说明", self.excel_adapter.template_description, template_section))
         template_layout.addLayout(template_row)
         self.body_layout.addWidget(template_section)
 
-        file_section, file_layout = surface("文件选择", self, "excelImportFileSection")
+        file_section, file_layout = surface("工作簿", self, "excelImportFileSection")
         file_row = QHBoxLayout()
         file_row.setSpacing(12)
         self.selectFileButton = QPushButton("选择 Excel 文件", file_section)
@@ -2780,16 +2664,14 @@ class ExcelImportPage(BasePage):
         self.preview_button = QPushButton("检查并预览", file_section)
         self.preview_button.setObjectName("previewExcelWorkbookButton")
         self.preview_button.setProperty("visualRole", "primary")
+        self.preview_button.setToolTip("预览只检查和试算工作簿。")
+        self.preview_button.setAccessibleDescription(self.preview_button.toolTip())
         self.preview_button.clicked.connect(self._run_selected_workbook_preview)
         file_layout.addLayout(file_row)
-        note = QLabel("以下信息用于新工作簿导入；打开已保存项目时，以项目中保存的信息为准。", file_section)
-        note.setObjectName("pageDescription")
-        note.setWordWrap(True)
         self.import_context_panel = QWidget(file_section)
         context_layout = QVBoxLayout(self.import_context_panel)
         context_layout.setContentsMargins(0, 0, 0, 0)
         context_layout.setSpacing(8)
-        context_layout.addWidget(note)
         file_layout.addWidget(self.import_context_panel)
         self.saved_context_label = QLabel(file_section)
         self.saved_context_label.setObjectName("savedImportContext")
@@ -2855,34 +2737,29 @@ class ExcelImportPage(BasePage):
         self.import_enterprise_name.textChanged.connect(self._import_context_changed)
         self.body_layout.addWidget(file_section)
 
-        preview_section, preview_layout = surface("数据预览与检查", self, "excelImportCheckSection")
+        preview_section, preview_layout = surface("检查结果", self, "excelImportCheckSection")
         self.preview_panel = ExcelImportPreviewPanel(preview_section)
         self.preview_panel.units.currentCellChanged.connect(self._preview_unit_selection_changed)
-        self.preview_panel.set_empty(
-            self.excel_presentation.preview_prompt if self.excel_presentation is not None
-            else "选择工作簿并补充核算信息后，点击“检查并预览”。"
-        )
+        self.preview_panel.set_empty("尚未检查工作簿。")
         self.preview_text = self.preview_panel.details
         preview_layout.addWidget(self.preview_panel)
         self.body_layout.addWidget(preview_section)
 
-        action_section, project_layout = surface("处理结果", self, "excelImportActionSection")
-        description = QLabel("预览不会生成正式记录。先保存有效核算单元为项目，再主动执行正式核算。", action_section)
-        description.setObjectName("pageDescription")
-        description.setWordWrap(True)
-        project_layout.addWidget(description)
+        action_section, project_layout = surface("项目与记录", self, "excelImportActionSection")
         self._import_action_labels = {}
         actions = QGridLayout()
         actions.setHorizontalSpacing(12)
         actions.setVerticalSpacing(12)
         self.project_name = QLineEdit(action_section)
         self.project_name.setObjectName("excelProjectName")
-        self.project_name.setPlaceholderText("可为导入项目填写名称")
         self.save_project_button = QPushButton("保存有效核算单元为项目", action_section)
         self.save_project_button.setObjectName("saveExcelProjectButton")
+        self.save_project_button.setToolTip("保存项目后可为所选单元执行正式核算。")
+        self.save_project_button.setAccessibleDescription(self.save_project_button.toolTip())
         self.save_project_button.clicked.connect(self._save_preview_as_project)
         self.saved_projects = QComboBox(action_section)
         self.saved_projects.setObjectName("savedExcelProjects")
+        self.saved_projects.setPlaceholderText("暂无已保存项目")
         self.open_project_button = QPushButton("打开项目", action_section)
         self.open_project_button.setObjectName("openExcelProjectButton")
         self.open_project_button.clicked.connect(self._open_selected_project)
@@ -2892,6 +2769,7 @@ class ExcelImportPage(BasePage):
         self.calculate_button = QPushButton("核算并生成记录", action_section)
         self.calculate_button.setObjectName("formalCalculateButton")
         self.calculate_button.setProperty("visualRole", "primary")
+        self.calculate_button.setAccessibleDescription("核算成功后新增一条不可编辑的正式记录。")
         self.calculate_button.clicked.connect(self._calculate_selected_unit)
         self.unit_record_selector = QComboBox(action_section)
         self.unit_record_selector.setObjectName("unitRecordSelector")
@@ -2906,17 +2784,23 @@ class ExcelImportPage(BasePage):
         self.existing_project_toggle.setObjectName("openExistingExcelProjectToggle")
         self.existing_project_toggle.setArrowType(Qt.ArrowType.DownArrow)
         self.existing_project_toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.existing_project_toggle.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.existing_project_toggle.toggled.connect(lambda expanded: self.existing_project_toggle.setArrowType(
             Qt.ArrowType.UpArrow if expanded else Qt.ArrowType.DownArrow))
         self.existing_project_toggle.setCheckable(True)
         self.existing_project_panel = QWidget(template_section)
         existing_row = QHBoxLayout(self.existing_project_panel)
         existing_row.setContentsMargins(0, 0, 0, 0)
+        saved_project_caption = QLabel("已保存项目", self.existing_project_panel)
+        saved_project_caption.setBuddy(self.saved_projects)
+        self.saved_projects.setAccessibleName(saved_project_caption.text())
+        existing_row.addWidget(saved_project_caption)
         existing_row.addWidget(self.saved_projects, 1)
         existing_row.addWidget(self.open_project_button)
         self.existing_project_panel.hide()
         self.existing_project_toggle.toggled.connect(self.existing_project_panel.setVisible)
-        template_layout.addWidget(self.existing_project_toggle, 0, Qt.AlignmentFlag.AlignLeft)
+        template_row.addStretch(1)
+        template_row.addWidget(self.existing_project_toggle)
         template_layout.addWidget(self.existing_project_panel)
         for row, (caption, field, button) in enumerate((
             ("项目名称", self.project_name, self.save_project_button),
@@ -2926,6 +2810,7 @@ class ExcelImportPage(BasePage):
             label = QLabel(caption, action_section)
             label.setObjectName("detailFieldLabel")
             label.setBuddy(field)
+            field.setAccessibleName(caption)
             self._import_action_labels[field] = label
             actions.addWidget(label, row, 0)
             actions.addWidget(field, row, 1)
@@ -2994,6 +2879,7 @@ def create_page(
             runtime, implementation.standard_id, standard_version=implementation.version, route=route,
             parent=parent, project_service=project_service, catalog_service=catalog,
             record_repository=record_repository, calculation_use_case=calculation_use_case,
+            **({"presentation": presentation} if presentation.testing else {}),
         )
     if route is AppRoute.STANDARDS:
         from .catalog_pages import StandardLibraryPage

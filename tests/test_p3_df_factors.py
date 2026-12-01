@@ -63,15 +63,16 @@ class P3DFFactorTests(unittest.TestCase):
                 self.assertEqual(cell.toolTip(), cell.text())
                 self.assertFalse(cell.flags() & Qt.ItemFlag.ItemIsEditable)
 
-    def test_first_screen_explains_country_database_precedence_and_exceptions(self):
+    def test_both_modes_offer_keyboard_help_on_factor_precedence_and_exceptions(self):
         page = self.page
-        notice = page.findChild(QLabel, "pageDescription")
-        self.assertTrue(notice.isVisible())
+        help_button = page.findChild(QToolButton, "informationTip")
+        self.assertTrue(help_button.isVisible())
+        self.assertEqual(help_button.focusPolicy(), Qt.FocusPolicy.StrongFocus)
         self.assertTrue(page.national_mode_button.isChecked())
         for phrase in ("同口径的国家因子库", "实测", "供方数据", "合规零因子", "全球变暖潜势", "固定系数", "历史缺省仅供追溯"):
-            self.assertIn(phrase, notice.text())
+            self.assertIn(phrase, help_button.accessibleDescription())
         page.standard_mode_button.click()
-        self.assertTrue(notice.isVisible())
+        self.assertTrue(help_button.isVisible())
 
     def test_market_zero_shows_standard_source_and_evidence_before_details(self):
         page = self.page
