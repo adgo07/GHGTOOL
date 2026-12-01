@@ -1,3 +1,7 @@
+# 国家因子库修订与历史追溯
+
+后续数据更新须与上一批准资产比对，逐版次确认适用条件、撤回生效日和历史重放。操作步骤见[因子库发布规程](docs/governance/NCSC_FACTOR_RELEASE_PROTOCOL.md)。本轮针对电网线损、市场化非化石购电、含氟气体折算和铜冶炼输出电力的验收结果见[本轮实施报告](IMPLEMENTATION_REPORT.md)。
+
 # 国家因子库逐条核验与离线替换
 
 两版原表、共 500 张行业视图及市场场景的[核验依据](docs/governance/ncsc-source/COVERAGE.md)已入仓。生产库现有 991 条资料、2,018 个匹配绑定。哪些能出记录、哪些需要实测、哪些为缺项或口径不符，可查[53 版逐项清单](docs/governance/NCSC_FINAL_MATCHING_CATALOG.md)。原生程序已验日用陶瓷购电与工业硅碳酸钙的记录、重启或导出路径。最终成品的全量 Windows 检查见 [PR #71](https://github.com/adgo07/GHGTOOL/pull/71)。
