@@ -1,5 +1,7 @@
 {
-  "asset_version": "ncsc-verified-v20",
+  "asset_version": "ncsc-verified-v21",
+  "previous_asset_sha256": "5e2a3686901b301d90c17abc82061910c0a6f3b95762360964391c76cdd4af15",
+  "lifecycle": [],
   "entries": [
     {
       "verification_id": "NCSC-2026-OTHER-COAL-POWER-CO2",
