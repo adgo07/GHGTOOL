@@ -1875,7 +1875,8 @@ class CarbonMaterialCalculator:
             snapshot = resolution.to_snapshot(f"{detail_id or context.parameter_id}.parameter-snapshot", snapshot_at, detail_id=detail_id)
             national_binding = national_binding_for(self.parameter_resolver, resolution)
             if national_binding is not None:
-                snapshot = replace(snapshot, source_version=national_binding.source_version)
+                snapshot = replace(snapshot, source_version=national_binding.source_version,
+                                   national_factor=national_binding.national_factor)
             snapshots.append(snapshot)
         except DomainValidationError as exc:
             problems.append(_problem("GEN-VAL-FACTOR-SOURCE", IssueLevel.ERROR, f"参数 {context.parameter_id} 无法形成快照：{exc}", context.parameter_id))
@@ -2772,8 +2773,11 @@ class CarbonMaterialCalculator:
                         ):
                             continue
                     national_binding = national_binding_for(self.parameter_resolver, resolution.parameter_resolution)
-                    snapshots.append(replace(resolution.snapshot, source_version=national_binding.source_version)
-                                     if national_binding is not None else resolution.snapshot)
+                    snapshot = resolution.snapshot
+                    if national_binding is not None:
+                        snapshot = replace(snapshot, source_version=national_binding.source_version,
+                                           national_factor=national_binding.national_factor)
+                    snapshots.append(snapshot)
                     quantity = self._quantity(InputValue(detail.electricity_amount, detail.electricity_unit), "MWh", detail.detail_id, problems)
                     if quantity is None:
                         continue

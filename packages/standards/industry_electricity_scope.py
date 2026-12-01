@@ -52,15 +52,31 @@ GEOGRAPHIC_ONLY = {"gbt_32151_31_2024", "gbt_32151_32_2024"}
 PREFER_MEASUREMENT = "gbt_32151_11_2026"
 REGION_FIRST = "gbt_32151_20_2024"
 LEGACY_MARKET = {"已执行结算的市场化非化石电", "符合条件的市场化非化石购电"}
+MARKET_TWO_PROOFS = {
+    "gbt_32151_4_2026": "合同｜交易结算凭证",
+    "gbt_32151_42_2024": "合同｜交易结算凭证或绿证",
+}
+SULFURIC_ACID = "gbt_32151_54_2025"
+SULFURIC_ACID_ZERO_POWER = {"外购绿电", "购入电量采用适用绿证", "购入的余热发电量"}
 
 
 def scope_form_fields(standard, table):
+    if (standard, table) == (SULFURIC_ACID, "power_in"):
+        return ((PROOF_COLUMN[0], "零因子购电的电量来源或对应凭据编号", ""),)
     rule = MARKET_SCOPE.get(standard)
     if rule is None or table not in rule[:2]:
         return ()
     fields = (SCOPE_COLUMN,)
     if table == rule[0] and standard not in GEOGRAPHIC_ONLY:
-        fields += (PROOF_COLUMN,)
+        if market_proof := MARKET_TWO_PROOFS.get(standard):
+            help_text = f"市场填{market_proof}"
+            if standard in DIRECT_SUPPLY:
+                help_text += "；直供填月度电量统计原始记录"
+            fields += ((PROOF_COLUMN[0], f"非化石购电证明编号（{help_text}）", ""),)
+        elif standard == "gbt_32151_51_2025":
+            fields += ((PROOF_COLUMN[0], "非化石购电证明编号（市场填合同｜结算凭证｜绿证；直供填月度记录｜绿证）", ""),)
+        else:
+            fields += (PROOF_COLUMN,)
     if standard == PREFER_MEASUREMENT:
         fields += (SUPPLY_PROOF_COLUMN,)
     if standard == REGION_FIRST:
@@ -81,7 +97,7 @@ def validate_power_scope(standard, tables, *, market_purchase):
     purchase, export, _ = rule
     purchases = tables.get(purchase, ())
     exports = tables.get(export, ())
-    geographic_omission = market_purchase or any(item.get("power_category") in LEGACY_MARKET for item in purchases)
+    geographic_omission = market_purchase
     if standard in GEOGRAPHIC_ONLY:
         geographic_omission |= any(not all(value in (None, "", 0, "0") for value in item.values())
                                   for item in tables.get("disclosure_green_power", ()))
@@ -105,34 +121,56 @@ def validate_power_scope(standard, tables, *, market_purchase):
                     raise ValueError("全国兜底须对应本批未有同边界值的旧华中，并填写实际生产所在地及依据。")
             if scope == RESIDUAL_POWER and not market_purchase and standard not in RESIDUAL_ONLY:
                 raise ValueError("采用市场剩余网电因子前，须分行填报已结算的市场化非化石购入量及证明。")
-            if scope in (GEOGRAPHIC_POWER, NATIONAL_FALLBACK_POWER) and geographic_omission:
-                raise ValueError("已申报市场化非化石购电。剩余购入电量请采用市场口径；输出电量按本版适用边界另行核对。")
+            if table == purchase and scope in (GEOGRAPHIC_POWER, NATIONAL_FALLBACK_POWER) and geographic_omission:
+                raise ValueError("已申报市场化非化石购电。剩余购入电量请采用市场剩余网电口径。")
 
 
 def qualified_zero_inputs(standard, tables):
     """Validate the supporting documents and identify the exact purchase rows using zero."""
     rule = MARKET_SCOPE.get(standard)
-    if rule is None or standard in GEOGRAPHIC_ONLY:
+    if standard == SULFURIC_ACID:
+        purchase, clause = "power_in", "6.2.5 式（5）、8.4.1"
+    elif rule is None or standard in GEOGRAPHIC_ONLY:
         return {}, False
-    purchase, _, clause = rule
+    else:
+        purchase, _, clause = rule
     zero_rows = {}
     has_market_purchase = False
     for index, row in enumerate(tables.get(purchase, ()), 1):
-        scope = row.get(SCOPE_COLUMN[0])
-        if scope not in (MARKET_POWER, DIRECT_NONFOSSIL_POWER):
+        category = row.get("power_category")
+        if standard == SULFURIC_ACID and category not in SULFURIC_ACID_ZERO_POWER:
             continue
-        proof = _text(row.get(PROOF_COLUMN[0]), "非化石购电证明编号", required=True)
+        scope = _text(row.get(SCOPE_COLUMN[0]), SCOPE_COLUMN[1])
+        legacy_scope = None
+        if category in LEGACY_MARKET:
+            legacy_scope = MARKET_POWER
+        elif category == DIRECT_NONFOSSIL_POWER or (standard == SULFURIC_ACID and category in SULFURIC_ACID_ZERO_POWER):
+            legacy_scope = category
+        if scope and legacy_scope and scope != legacy_scope:
+            raise ValueError("购电属性与本行电力核算口径不一致，请核对实际购入的电力类型。")
+        scope = scope or legacy_scope
+        if scope not in (MARKET_POWER, DIRECT_NONFOSSIL_POWER) and not (
+            standard == SULFURIC_ACID and scope in SULFURIC_ACID_ZERO_POWER
+        ):
+            continue
+        if category and legacy_scope != scope:
+            raise ValueError("购电属性与本行电力核算口径不一致，请核对实际购入的电力类型。")
+        if scope == DIRECT_NONFOSSIL_POWER and standard not in DIRECT_SUPPLY:
+            raise ValueError("本版非化石电力附录未规定本类购入电量按直供零因子采用。")
+        proof_label = "零因子购电的电量来源或对应凭据编号" if standard == SULFURIC_ACID else "非化石购电证明编号"
+        proof = _text(row.get(PROOF_COLUMN[0]), proof_label, required=True)
         if scope == MARKET_POWER:
             references = [item.strip() for item in proof.replace("｜", "|").split("|")]
-            if len(references) != 3 or not all(references):
-                raise ValueError("市场化非化石购电请依次填写合同、交易结算凭证和绿证编号。")
+            expected_counts = {2, 3} if standard in MARKET_TWO_PROOFS else {3}
+            if len(references) not in expected_counts or not all(references):
+                format_hint = MARKET_TWO_PROOFS.get(standard, "合同｜交易结算凭证｜绿证")
+                raise ValueError(f"市场化非化石购电请填写对应证明编号（{format_hint}）。")
             amount = row.get("amount") or row.get("quantity")
             has_market_purchase |= amount not in (None, "") and POLICY.parse(amount) > Decimal(0)
-        elif standard not in DIRECT_SUPPLY:
-            raise ValueError("本版非化石电力附录未规定本类购入电量按直供零因子采用。")
-        category = row.get("power_category")
-        if category and category not in (LEGACY_MARKET if scope == MARKET_POWER else {DIRECT_NONFOSSIL_POWER}):
-            raise ValueError("购电属性与本行电力核算口径不一致，请核对实际购入的电力类型。")
+        if scope == DIRECT_NONFOSSIL_POWER and standard == "gbt_32151_51_2025":
+            references = [item.strip() for item in proof.replace("｜", "|").split("|")]
+            if len(references) != 2 or not all(references):
+                raise ValueError("本版未并网非化石直供请填写月度电量统计原始记录和绿证编号（记录｜绿证）。")
         if row.get("factor") not in (None, "") and POLICY.parse(row["factor"]) != Decimal(0):
             raise ValueError("已核实的非化石购电应采用公式规定的零因子，请核对录入值。")
         if _source_is_national(row):

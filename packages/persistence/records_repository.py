@@ -23,6 +23,7 @@ from packages.core.models import (
     CalculationLine,
     CalculationResult,
     EmissionSourceSelection,
+    NationalFactorSnapshot,
     ParameterSelectionMethod,
     ParameterSnapshot,
     PeriodType,
@@ -168,6 +169,13 @@ def _result(payload: dict[str, Any]) -> CalculationResult:
 
 
 def _parameter_snapshot(payload: dict[str, Any]) -> ParameterSnapshot:
+    national_data = payload.get("national_factor")
+    national_factor = None
+    if national_data is not None:
+        published_at = national_data.get("published_at")
+        national_factor = NationalFactorSnapshot(
+            **{**national_data, "published_at": date.fromisoformat(published_at) if published_at else None},
+        )
     return ParameterSnapshot(
         snapshot_id=str(payload["snapshot_id"]),
         parameter_id=str(payload["parameter_id"]),
@@ -185,6 +193,7 @@ def _parameter_snapshot(payload: dict[str, Any]) -> ParameterSnapshot:
         factor_year=payload.get("factor_year"),
         detail_id=payload.get("detail_id"),
         evidence_ref_ids=tuple(str(item) for item in payload.get("evidence_ref_ids", [])),
+        national_factor=national_factor,
     )
 
 

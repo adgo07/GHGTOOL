@@ -4,20 +4,22 @@ import json
 import os
 import tempfile
 import unittest
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import QCoreApplication, QEvent, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QAbstractItemView, QLabel, QPushButton, QToolButton
+from PySide6.QtWidgets import QApplication, QAbstractItemView, QDialog, QLabel, QPushButton, QToolButton
 from apps.carbon_accounting_desktop.config import AppConfig
 from apps.carbon_accounting_desktop.product import create_shell
 from packages.application.catalog_queries import CatalogQueryService, NATIONAL_REFERENCE_SOURCE_ID
+from packages.core.models import NationalFactorSnapshot, ParameterSelectionMethod, ParameterSnapshot
 from packages.persistence import SQLiteCatalogRepository, build_catalog_database
 from packages.reference_data import DEFAULT_SOURCE_PATH
-from packages.standards.national_default_factors import _check_conversion, _parse_asset
-from packages.ui.catalog_pages import ParameterFactorLibraryPage
+from packages.standards.national_default_factors import _check_conversion, _parse_asset, national_factor_binding_history
+from packages.ui.catalog_pages import ParameterFactorLibraryPage, show_record_national_references
 from packages.ui.view_models import AppRoute
 
 class P3DFFactorTests(unittest.TestCase):
@@ -88,6 +90,36 @@ class P3DFFactorTests(unittest.TestCase):
             self.assertIn(expected, text)
         self.assertTrue(page.factor_detail_scroll.widgetResizable())
         self.assertGreaterEqual(page.factor_detail_scroll.width(), 320)
+
+    def test_search_national_entry_identity_and_open_exact_saved_binding(self):
+        entry_id = "ncsc-2026-elec-2023-national-average"
+        service = CatalogQueryService(self.service.repository, as_of=date(2026, 11, 30))
+        for query in (entry_id, "NCSC-2026", "2025-12-31"):
+            results = service.search_reference_library(query, source_id=NATIONAL_REFERENCE_SOURCE_ID)
+            self.assertTrue(any(result.key == entry_id for result in results), query)
+        scope, factor = national_factor_binding_history(entry_id, as_of=service.as_of)[0]
+        evidence = NationalFactorSnapshot(
+            entry_id, factor.entry_revision, factor.binding_id, factor.binding_revision, factor.asset_version,
+            factor.asset_sha256, factor.published_at, factor.source_url, str(factor.original_value), factor.original_unit,
+        )
+        entry, matched_binding = service.find_national_reference_revision(evidence)
+        self.assertEqual(entry[0].verification_id, entry_id)
+        self.assertEqual(matched_binding, (scope, factor))
+        snapshot = ParameterSnapshot(
+            "test.snapshot", "test.parameter", factor.factor_id, factor.value, factor.unit, factor.source_id,
+            factor.source_version, ParameterSelectionMethod.USER_SELECTED_LIBRARY_VALUE, "台账核对",
+            scope[0], datetime(2026, 11, 30, tzinfo=timezone.utc), national_factor=evidence,
+        )
+
+        def verify(dialog):
+            text = "\n".join(label.text() for label in dialog.findChildren(QLabel))
+            self.assertIn("核算时采用的冻结依据", text)
+            self.assertIn("当前目录中的同一修订", text)
+            self.assertIn(evidence.binding_id, text)
+            self.assertIn(evidence.asset_sha256, text)
+
+        with patch.object(QDialog, "exec", new=verify):
+            show_record_national_references(self.page, service, (snapshot,))
 
     def test_source_filter_and_empty_search_do_not_leave_stale_detail(self):
         page = self.page

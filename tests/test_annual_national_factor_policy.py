@@ -15,10 +15,13 @@ from packages.application.enterprise_workbook import (
     COMMON_FIELDS, EXTENDED_ENTERPRISE_TEMPLATE, LEGACY_ENTERPRISE_TEMPLATE, SOURCE_AWARE_ENTERPRISE_TEMPLATE,
     EnterpriseWorkbookAdapter, read_enterprise_template, template_tables, write_enterprise_template,
 )
+from packages.application.formal_accounting import FormalAccountingUseCase
 from packages.application.industry_review import formulas_for
 from packages.application.industry_workbook import read_industry_workbook, write_industry_template
+from packages.persistence import InMemoryRecordRepository
 from packages.standards.industry_electricity_scope import (
-    GEOGRAPHIC_POWER, MARKET_POWER, NATIONAL_FALLBACK_POWER, RESIDUAL_POWER, RESIDUAL_SUBJECT, SCOPE_COLUMNS,
+    DIRECT_NONFOSSIL_POWER, GEOGRAPHIC_POWER, MARKET_POWER, NATIONAL_FALLBACK_POWER, RESIDUAL_POWER,
+    PROOF_COLUMN, RESIDUAL_SUBJECT, SCOPE_COLUMNS,
 )
 from packages.standards.industry_factor_policy import annual_factor_form
 from packages.standards.national_default_factors import NationalDefaultFactor, _check_conversion, _load_asset
@@ -58,6 +61,33 @@ class NationalAnnualFactors(TestCase):
         self.assertEqual(outcome.result.total_amount, Decimal("23.4280"))
         self.assertEqual(outcome.result.total_unit, "tCO₂e")
 
+    def test_official_url_cannot_substitute_for_an_adopted_factor(self):
+        url = "主管部门：https://www.mee.gov.cn/audit-no-such-source"
+        standard = "gbt_32151_2_2015"
+        records = InMemoryRecordRepository()
+        use_case = FormalAccountingUseCase(EnterpriseCalculator(standard), records)
+        header = HEADER | {
+            "year": "2022", "province": "宁夏", "on_grid_mwh": "1000", "imports_mwh": "120",
+            "exports_mwh": "70", "sales_mwh": "1010",
+        }
+        for supplied in (
+            {"electricity_factor_factor_basis": url}, {"factor_source": url},
+        ):
+            case = EnterpriseInput.make(standard, "test.grid.unverified", header | {"electricity_factor": ".99"} | supplied, {})
+            self.assertTrue(use_case.calculate(case, calculated_at=datetime(2025, 1, 10, tzinfo=timezone.utc)).blocked)
+        self.assertEqual(records.list_all(), ())
+        for standard, table in (
+            ("gbt_32151_1_2015", "purchased_power"), ("gbt_32151_3_2015", "bought_heat"),
+            ("gbt_32151_6_2015", "bought_heat"), ("gbt_32151_52_2025", "heat_in"),
+            ("gbt_32151_20_2024", "bought_heat"), ("gbt_32151_37_2024", "heat_in"),
+        ):
+            with self.subTest(standard=standard):
+                fields = industry_module(standard).FORM_SPEC["tables"][table][1]
+                quantity = next(field for field, _, unit in fields if unit in {"MWh", "GJ"})
+                outcome = self.calculate(standard, table, {quantity: "10", "factor": ".99", "factor_factor_basis": url})
+                self.assertTrue(outcome.blocked)
+                self.assertIn("取值依据", outcome.problems[0].message)
+
     def test_production_power_factor_from_excel_freezes_publication_and_accounting_dates(self):
         standard = "gbt_32151_52_2025"
         form = industry_module(standard).FORM_SPEC
@@ -92,6 +122,16 @@ class NationalAnnualFactors(TestCase):
         self.assertEqual(source["selected_as_of"], "2026-11-30")
         self.assertEqual(source["original_unit"], "kgCO₂/kWh")
         self.assertIn("t20251231_1139517", source["publication_source_url"])
+        parameter, = [item for item in outcome.parameter_snapshots if item.national_factor is not None]
+        evidence = parameter.national_factor
+        self.assertEqual(evidence.verification_id, source["verification_id"])
+        self.assertEqual(evidence.published_at, date(2025, 12, 31))
+        self.assertEqual((evidence.original_value, evidence.original_unit), ("0.5306", "kgCO₂/kWh"))
+        self.assertEqual((evidence.binding_id, evidence.binding_revision),
+                         (source["binding_id"], source["binding_revision"]))
+        self.assertEqual((evidence.asset_version, evidence.asset_sha256),
+                         (source["asset_version"], source["asset_sha256"]))
+        self.assertRegex(evidence.asset_sha256, "^[0-9a-f]{64}$")
 
     def test_production_power_factor_rejects_stale_ids_and_source_release_gap(self):
         standard = "gbt_32151_52_2025"
@@ -175,6 +215,15 @@ class NationalAnnualFactors(TestCase):
         self.assertTrue(any(item.get("subject") == RESIDUAL_SUBJECT and item["value"] == "0.6096"
                             for item in evidence))
         self.assertTrue(any(item.get("factor_evidence") == green["power_scope_evidence"] for item in evidence))
+        exported = regular | {"amount": "5", "power_accounting_scope": GEOGRAPHIC_POWER}
+        with_export = run([market, green | {"power_scope_evidence": "合成合同｜合成交易结算单"}], [exported])
+        self.assertTrue(with_export.successful, with_export.problems)
+        self.assertEqual(with_export.result.total_amount, Decimal("33.923"))
+        evidence = json.loads(with_export.evidence.provenance_snapshot_json)["parameters"]
+        self.assertEqual(
+            {(item["direction"], item["subject"], item["value"]) for item in evidence if item.get("verification_id")},
+            {("purchase", RESIDUAL_SUBJECT, "0.6096"), ("export", "electricity", "0.5306")},
+        )
         for rows, exports in (
             ([market], ()),
             ([market, green | {"power_scope_evidence": "只填绿证"}], ()),
@@ -184,6 +233,72 @@ class NationalAnnualFactors(TestCase):
         ):
             with self.subTest(rows=rows, exports=exports):
                 self.assertTrue(run(rows, exports).blocked)
+
+    def test_legacy_and_current_zero_power_use_the_same_evidence(self):
+        market = "已执行结算的市场化非化石电"
+        for standard, table, amount, category, explicit_scope, proof in (
+            ("gbt_32151_4_2026", "bought_power", "quantity", market, MARKET_POWER, "合成合同｜合成结算单"),
+            ("gbt_32151_4_2026", "bought_power", "quantity", DIRECT_NONFOSSIL_POWER, DIRECT_NONFOSSIL_POWER, "合成月度电量记录"),
+            ("gbt_32151_5_2026", "bought_power", "quantity", market, MARKET_POWER, "合成合同｜合成结算单｜合成绿证"),
+            ("gbt_32151_51_2025", "power_in", "amount", "符合条件的市场化非化石购电", MARKET_POWER,
+             "合成合同｜合成结算单｜合成绿证"),
+            ("gbt_32151_51_2025", "power_in", "amount", DIRECT_NONFOSSIL_POWER, DIRECT_NONFOSSIL_POWER, "合成月度电量记录｜合成绿证"),
+            ("gbt_32151_54_2025", "power_in", "amount", "购入电量采用适用绿证", None, "合成购入凭据及绿证"),
+        ):
+            with self.subTest(standard=standard, category=category):
+                module = industry_module(standard)
+                calculator = EnterpriseCalculator(standard)
+                records = InMemoryRecordRepository()
+                use_case = FormalAccountingUseCase(calculator, records)
+                codec = EnterpriseCodec(standard, lambda: module)
+                header = HEADER | ({"ccus": "无"} if standard == "gbt_32151_4_2026" else
+                                   {"electrode_overlap": "无"} if standard == "gbt_32151_5_2026" else {})
+                for attributes in ({"power_category": category}, *([{"power_accounting_scope": explicit_scope}] if explicit_scope else [])):
+                    row = {amount: "4", "factor": "0"} | attributes
+                    draft = EnterpriseInput.make(standard, "test.zero-power-draft", header, {table: [row]})
+                    loaded = codec.decode_canonical_input(codec.encode_canonical_input(draft))
+                    self.assertTrue(use_case.calculate(loaded).blocked)
+                    accepted = EnterpriseInput.make(standard, "test.zero-power-proof", header,
+                                                    {table: [row | {"power_scope_evidence": proof}]})
+                    outcome = use_case.calculate(accepted)
+                    self.assertTrue(outcome.successful, outcome.problems)
+                    self.assertEqual(outcome.result.total_amount, Decimal(0))
+                    self.assertTrue(any(item.get("factor_evidence") == proof
+                                        for item in json.loads(outcome.evidence.provenance_snapshot_json)["parameters"]))
+
+    def test_previous_workbook_power_category_loads_and_requires_adoption_evidence(self):
+        standard = "gbt_32151_4_2026"
+        calculator = EnterpriseCalculator(standard)
+        adapter = EnterpriseWorkbookAdapter(standard, calculator)
+        form = annual_factor_form(standard, industry_module(standard).FORM_SPEC)
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "上版购电模板.xlsx"
+            adapter.write_template(path)
+            header = {"year": 2026, "scope_confirmed": "是", "ccus": "无"}
+            purchase = {"quantity": 4, "factor": 0, "power_category": "已执行结算的市场化非化石电"}
+            book = load_workbook(path)
+            for row, (field, _, _) in enumerate((*COMMON_FIELDS, *form["headers"]), 2):
+                if field in header:
+                    book["企业信息"].cell(row, 2, header[field])
+            for key, sheet, _, fields in template_tables(form):
+                if key == "bought_power":
+                    purchase_sheet = book[sheet]
+                    for column, (field, _, _) in enumerate(fields, 1):
+                        if field in purchase:
+                            purchase_sheet.cell(3, column, purchase[field])
+                        if field == PROOF_COLUMN[0]:
+                            proof_cell = purchase_sheet.cell(3, column)
+                            purchase_sheet.cell(2, column, PROOF_COLUMN[1])
+                    break
+            book.save(path)
+            old = adapter.read_input(path, "test.legacy-zero-workbook")
+            self.assertTrue(calculator.calculate(old).blocked)
+            proof_cell.value = "验收合同｜验收月度结算凭证"
+            book.save(path)
+            book.close()
+            preview = adapter.import_preview(path, "test.legacy-zero-workbook-reviewed")
+        self.assertTrue(preview.successful, preview.problems)
+        self.assertEqual(preview.result.total_amount, Decimal(0))
 
     def test_residual_mandate_and_geographic_choice_use_actual_role_criteria(self):
         row = {"amount": "100", "factor_region": "全国", "factor_factor_basis": "国家库"}

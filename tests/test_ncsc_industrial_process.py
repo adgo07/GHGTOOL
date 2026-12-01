@@ -428,12 +428,12 @@ class NationalIndustrialProcessTests(TestCase):
                                          {"f_product": [row | changes]})
             return calculator.calculate(value, calculated_at=timestamp)
 
-        sf6 = {"fluorinated_product": "SF₆", "gwp": "23500",
+        sf6 = {"fluorinated_product": "SF₆", "gwp": "23900",
                "sf6_high_purity_process": "否", "sf6_purity_pct": "99.9"}
         cases = (
             ({"fluorinated_product": "HFC-134a", "gwp": "1300"}, "65.0", "hfcs"),
-            ({"fluorinated_product": "CF₄", "gwp": "6630"}, "331.5", "pfcs"),
-            (sf6, "470.0", "sf6"),
+            ({"fluorinated_product": "CF₄", "gwp": "6500"}, "325.0", "pfcs"),
+            (sf6, "478.0", "sf6"),
         )
         for parameters, expected, group in cases:
             with self.subTest(product=parameters["fluorinated_product"]):
@@ -457,6 +457,42 @@ class NationalIndustrialProcessTests(TestCase):
         self.assertTrue(historical.successful, historical.problems)
         params = json.loads(historical.evidence.provenance_snapshot_json)["parameters"]
         self.assertTrue(any(item.get("verification_id") == "ncsc-2025-historical-process-f22bac8437043eff" for item in params))
+
+    def test_fluorinated_enterprise_freezes_gas_specific_c4_gwp_and_blocks_other_values(self):
+        standard = "gbt_32151_17_2023"
+        records = InMemoryRecordRepository()
+        use_case = FormalAccountingUseCase(EnterpriseCalculator(standard), records)
+        row = {"production": "10", "emission_pct_factor_basis": "国家库", "fluorinated_product": "HFC-134a",
+               "fluorinated_process_evidence": "验收情景生产工艺及产品分批记录 F-4"}
+
+        def run(table, row):
+            value = EnterpriseInput.make(standard, "test.fluorinated-c4", {"year": "2026", "scope_confirmed": True},
+                                         {table: [row]})
+            return use_case.calculate(value, calculated_at=DATE)
+
+        for entered in ("6630", "1", "1300.0000000001"):
+            wrong = run("f_product", row | {"gwp": entered})
+            self.assertTrue(wrong.blocked)
+            self.assertIn("表 C.4", wrong.problems[0].message)
+        self.assertEqual(records.list_all(), ())
+        for entered in ("1300.0", ""):
+            correct = run("f_product", row | {"gwp": entered})
+            self.assertTrue(correct.successful, correct.problems)
+            self.assertEqual(correct.result.total_amount, Decimal(65))
+            source, = [item for item in json.loads(correct.evidence.provenance_snapshot_json)["parameters"]
+                       if item.get("role") == "f_product.gwp"]
+            self.assertEqual((source["subject"], source["assessment"], source["value"], source["selection_method"]),
+                             ("HFC-134a", "IPCC-SAR", "1300", "STANDARD_REQUIRED"))
+        measured = run("f_product", {"production": "10", "emission_pct": ".5", "fluorinated_product": "NF₃",
+                                      "emission_pct_factor_basis": "实测：验收情景批次检测资料"})
+        self.assertTrue(measured.successful, measured.problems)
+        self.assertEqual(measured.result.total_amount, Decimal(860))
+        params = json.loads(measured.evidence.provenance_snapshot_json)["parameters"]
+        self.assertTrue(any(item.get("role") == "f_product.gwp" and item["assessment"] == "IPCC-AR4" for item in params))
+        hfc23 = run("hfc23_process", {"generated": "10", "recovered": "2", "destroyed": "7"})
+        self.assertTrue(hfc23.successful, hfc23.problems)
+        self.assertEqual(hfc23.result.total_amount, Decimal("11704.4"))
+        self.assertEqual(len(records.list_all()), 4)
 
     def test_first_edition_conflict_blocks_generic_industrial_use_without_affecting_2026(self):
         standard = "gbt_32151_35_2025"

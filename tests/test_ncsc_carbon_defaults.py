@@ -27,7 +27,8 @@ from packages.standards.carbon_material import (
     ParameterValue, SOURCE_CALCINATION, SOURCE_EXPORTED_ELECTRICITY, SOURCE_PURCHASED_ELECTRICITY, STANDARD_ID,
 )
 from packages.standards.catalog import EmptyCatalogRepository
-from packages.standards.national_default_factors import _load_asset, national_factor_reference_view, resolve_national_default
+from packages.standards.national_default_factors import _load_asset, asset_digest, national_factor_reference_view, resolve_national_default
+from packages.persistence.records_repository import _encode, _parameter_snapshot
 from tests.test_b1_fuel_lifecycle import PERIOD, fuel_input
 from tests.test_b_heat_runtime import heat, input_with
 
@@ -139,6 +140,16 @@ class NationalCarbonDefaultTests(TestCase):
             snapshot = next(item for item in outcome.parameter_snapshots if item.factor_id == "factor.test")
             self.assertEqual((snapshot.value_used, snapshot.source_version, snapshot.factor_year, snapshot.factor_version),
                              (Decimal(".240"), "test.version", 2023, "verification.test"))
+            evidence = snapshot.national_factor
+            self.assertEqual(evidence.verification_id, "verification.test")
+            self.assertEqual((evidence.entry_revision, evidence.binding_revision), (1, 1))
+            self.assertEqual(evidence.asset_version, "test-only")
+            self.assertEqual(evidence.asset_sha256, asset_digest(asset))
+            self.assertTrue(evidence.binding_id)
+            saved = _encode(snapshot)
+            self.assertEqual(_parameter_snapshot(saved), snapshot)
+            del saved["national_factor"]
+            self.assertEqual(_parameter_snapshot(saved), replace(snapshot, national_factor=None))
             heat_line = next(item for item in outcome.result.lines if item.emission_source_id == "CAR-SRC-PURCHASED-HEAT-001")
             self.assertEqual(heat_line.amount, Decimal(".672"))
             exported = replace(input_value, purchased_heat=(), exported_heat=(heat(),), source_states=(

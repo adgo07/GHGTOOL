@@ -5,11 +5,12 @@ from copy import deepcopy
 from unittest.mock import patch
 
 from packages.standards.industry_electricity_scope import (
-    GEOGRAPHIC_POWER, LEGACY_MARKET, MARKET_POWER, MARKET_SCOPE, PROOF_COLUMN, RESIDUAL_ONLY,
-    RESIDUAL_POWER, RESIDUAL_SUBJECT, SCOPE_COLUMN, scope_form_fields,
+    DIRECT_NONFOSSIL_POWER, GEOGRAPHIC_POWER, LEGACY_MARKET, MARKET_POWER, MARKET_SCOPE, PROOF_COLUMN, RESIDUAL_ONLY,
+    RESIDUAL_POWER, RESIDUAL_SUBJECT, SCOPE_COLUMN, SULFURIC_ACID, SULFURIC_ACID_ZERO_POWER,
+    scope_form_fields,
 )
 from packages.standards.industry_factor_policy import (
-    ELECTRIC_UNITS, GRID, GRID_LOSS_SUBJECT, _applies, _direction, _is_heat_table, _is_prescribed_zero,
+    ELECTRIC_UNITS, GRID, GRID_LOSS_SUBJECT, _applies, _direction, _is_heat_table,
     _modes, factor_columns,
 )
 from packages.standards.national_default_factors import _load_asset
@@ -24,6 +25,13 @@ def reviewed_test_input(sid, original, spec):
     for row in market_rows:
         row[SCOPE_COLUMN[0]] = MARKET_POWER
         row[PROOF_COLUMN[0]] = "合成合同｜合成结算凭证｜合成绿证"
+    for row in case["tables"].get(purchased_power, ()):
+        if row.get("power_category") == DIRECT_NONFOSSIL_POWER:
+            row[PROOF_COLUMN[0]] = "合成月度电量记录｜合成绿证"
+    if sid == SULFURIC_ACID:
+        for row in case["tables"].get("power_in", ()):
+            if row.get("power_category") in SULFURIC_ACID_ZERO_POWER:
+                row[PROOF_COLUMN[0]] = "合成电量原始凭据"
     if sid == "gbt_32151_14_2023" and "oxalic_purity" in case["tables"] and case.get("expected") == "1.8":
         case["tables"]["oxalic_purity"][0]["factor"] = "0.698"
         case["expected"] = "3.141"  # 5 t × 90% × the standard's 0.698 tCO₂/t.
@@ -34,9 +42,10 @@ def reviewed_test_input(sid, original, spec):
         fields = spec["headers"] if table == "header" else spec["tables"][table][1]
         for index, row in enumerate(rows, 1):
             for field, _, unit in factor_columns(sid, table, fields):
-                if not _applies(sid, table, field, row) or _is_prescribed_zero(sid, table, field, row):
-                    continue
-                if field == "factor" and row.get(SCOPE_COLUMN[0]) == MARKET_POWER:
+                category = row.get("power_category")
+                explicit_zero = (table == purchased_power and (category == DIRECT_NONFOSSIL_POWER or category in LEGACY_MARKET)
+                                 or sid == SULFURIC_ACID and table == "power_in" and category in SULFURIC_ACID_ZERO_POWER)
+                if not _applies(sid, table, field, row) or field == "factor" and explicit_zero:
                     continue
                 if field not in row or row[field] == "":
                     continue
@@ -60,7 +69,7 @@ def reviewed_test_input(sid, original, spec):
                     row[basis] = f"国家库：{verification_id}"
                 elif unit in ELECTRIC_UNITS:
                     subject = "electricity"
-                    if scope_form_fields(sid, table):
+                    if any(key == SCOPE_COLUMN[0] for key, _, _ in scope_form_fields(sid, table)):
                         use_residual = sid in RESIDUAL_ONLY or (market_rows and table == purchased_power)
                         row[SCOPE_COLUMN[0]] = RESIDUAL_POWER if use_residual else GEOGRAPHIC_POWER
                         if use_residual:

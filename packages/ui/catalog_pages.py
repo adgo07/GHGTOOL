@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from decimal import Decimal
 from enum import Enum
+import logging
 
 from PySide6.QtCore import QEvent, QTimer, QUrl, Qt, Signal, QRect, QSize
 from PySide6.QtGui import QColor, QDesktopServices, QFont
@@ -12,6 +13,7 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QButtonGroup,
     QComboBox,
+    QDialog,
     QFrame,
     QGridLayout,
     QHBoxLayout,
@@ -36,9 +38,10 @@ from packages.application.catalog_queries import (
     RETIRED_DEFAULT_NOTE, is_retired_default, national_reference_status,
 )
 from packages.application.source_display import format_source_reference, strip_source_page_numbers
-from packages.core.models import ParameterType, ReviewStatus
+from packages.core.models import ParameterSnapshot, ParameterType, ReviewStatus
 from packages.core.models import ValueType
 from packages.application.standard_registry import OfflineCapability, OfflineEdition, StandardRegistry
+from packages.standards.national_default_factors import NationalFactorAssetError
 from packages.standards.catalog import (
     CatalogStandardType,
     CatalogStatus,
@@ -53,6 +56,10 @@ from .business_page_style import ReadableTable
 from .standard_presentation import StandardPresentations
 from .design_tokens import BORDER, CARD_BACKGROUND, PRIMARY_BRAND, PRIMARY_TEXT, SECONDARY_TEXT, SURFACE_MUTED
 from .view_models import AppRoute
+
+
+_LOGGER = logging.getLogger(__name__)
+_NATIONAL_CATALOG_UNAVAILABLE = "当前国家库资料无法读取，请检查软件所附资料。"
 
 
 def _date_text(value: object) -> str:
@@ -113,6 +120,89 @@ def _detail_section(
         row_layout.setColumnStretch(1, 1)
         layout.addWidget(row)
     return card
+
+
+def show_record_national_references(
+    parent: QWidget, service: CatalogQueryService, snapshots: tuple[ParameterSnapshot, ...],
+) -> None:
+    dialog = QDialog(parent)
+    dialog.setWindowTitle("国家库采用依据")
+    dialog.resize(770, 650)
+    layout = QVBoxLayout(dialog)
+    choice = QComboBox(dialog)
+    choice.setAccessibleName("记录中的因子")
+    choice.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+    choice.setMinimumContentsLength(35)
+    layout.addWidget(choice)
+    scroll = QScrollArea(dialog)
+    scroll.setWidgetResizable(True)
+    host = QWidget(scroll)
+    details = QVBoxLayout(host)
+    scroll.setWidget(host)
+    layout.addWidget(scroll, 1)
+    close = QPushButton("关闭", dialog)
+    close.clicked.connect(dialog.accept)
+    layout.addWidget(close, alignment=Qt.AlignmentFlag.AlignRight)
+    adopted = tuple(snapshot for snapshot in snapshots if snapshot.national_factor is not None)
+    for index, snapshot in enumerate(adopted, 1):
+        evidence = snapshot.national_factor
+        label = f"{index}. {snapshot.value_used} {snapshot.unit_used} · {evidence.verification_id}"
+        choice.addItem(label)
+
+    def show_revision(index: int) -> None:
+        if index < 0:
+            return
+        _replace_layout_contents(details)
+        snapshot = adopted[index]
+        evidence = snapshot.national_factor
+        details.addWidget(_detail_section("核算时采用的冻结依据", host, (
+            ("采用值", f"{snapshot.value_used} {snapshot.unit_used}"),
+            ("来源原值", f"{evidence.original_value} {evidence.original_unit}"),
+            ("来源版本", snapshot.source_version or "未记录"),
+            ("因子发布日期", _date_text(evidence.published_at)),
+            ("原文定位", snapshot.source_location or "未记录"),
+            ("条目编号及修订", f"{evidence.verification_id} · 第 {evidence.entry_revision} 版"),
+            ("绑定编号及修订", f"{evidence.binding_id} · 第 {evidence.binding_revision} 版"),
+            ("国家库资产版本", evidence.asset_version),
+            ("国家库资产 SHA-256", evidence.asset_sha256),
+        )))
+        official = QPushButton("打开记录中的官方来源页面", host)
+        official.clicked.connect(lambda _checked=False: QDesktopServices.openUrl(QUrl(evidence.source_url)))
+        details.addWidget(official, alignment=Qt.AlignmentFlag.AlignLeft)
+
+        try:
+            entry_result, binding_result = service.find_national_reference_revision(evidence)
+        except NationalFactorAssetError:
+            _LOGGER.exception("Unable to resolve the saved national reference revisions")
+            details.addWidget(_text_section("当前目录", host, _NATIONAL_CATALOG_UNAVAILABLE))
+            details.addStretch(1)
+            return
+        current_rows = [("查询日期", service.as_of.isoformat())]
+        if entry_result is None:
+            current_rows.append(("条目修订", "当前目录未收录此修订"))
+        else:
+            entry, bound = entry_result
+            current_rows.append(("条目修订", national_reference_status(bound, entry.lifecycle_status)))
+            current_rows.append(("条目适用范围", entry.applicability))
+        if binding_result is None:
+            current_rows.append(("绑定修订", "当前目录未收录此修订"))
+        else:
+            scope, binding = binding_result
+            current_rows.extend((
+                ("绑定修订", national_reference_status(True, binding.lifecycle_status)),
+                ("绑定地域", scope[3] or "—"),
+                ("绑定方向", {"purchase": "购入", "export": "输出"}.get(scope[4], "—")),
+                ("绑定适用期间", f"{_date_text(binding.valid_from)} 至 {_date_text(binding.valid_to)}"),
+                ("适用性依据", binding.applicability_evidence),
+            ))
+            if binding.lifecycle_effective_from is not None:
+                current_rows.append(("绑定状态生效日", _date_text(binding.lifecycle_effective_from)))
+        details.addWidget(_detail_section("当前目录中的同一修订", host, current_rows))
+        details.addStretch(1)
+
+    choice.currentIndexChanged.connect(show_revision)
+    show_revision(choice.currentIndex())
+    dialog.exec()
 
 
 def _text_section(title: str, parent: QWidget, text: str) -> QFrame:
@@ -861,7 +951,7 @@ class ParameterFactorLibraryPage(BasePage):
 
         self.search_input = QLineEdit(self.search_tools)
         self.search_input.setObjectName("referenceLibrarySearch")
-        self.search_input.setPlaceholderText("搜索参数名称、适用对象或来源资料")
+        self.search_input.setPlaceholderText("搜索名称、条目编号、来源版本或发布日期")
         self.search_input.setAccessibleName("参数与因子搜索")
         self.search_input.setClearButtonEnabled(True)
         self.search_input.setMinimumWidth(180)
@@ -1099,11 +1189,16 @@ class ParameterFactorLibraryPage(BasePage):
         national_item.setData(Qt.ItemDataRole.UserRole, NATIONAL_REFERENCE_SOURCE_ID)
         national_item.setToolTip(NATIONAL_REFERENCE_SOURCE_LABEL)
         self.search_source_list.addItem(national_item)
-        has_bindings = any(bound for _, bound in self._service.national_reference_entries())
-        self.national_notice.setText(
-            "新核算按活动、期间和地域匹配已核验国家库条目。历史缺省仅供追溯。"
-            if has_bindings else "本软件范围暂无已核验的适用绑定。历史缺省仅供追溯。"
-        )
+        try:
+            has_bindings = any(bound for _, bound in self._service.national_reference_entries())
+        except NationalFactorAssetError:
+            _LOGGER.exception("Unable to load the national reference catalog")
+            self.national_notice.setText(_NATIONAL_CATALOG_UNAVAILABLE)
+        else:
+            self.national_notice.setText(
+                "新核算按活动、期间和地域匹配已核验国家库条目。历史缺省仅供追溯。"
+                if has_bindings else "本软件范围暂无已核验的适用绑定。历史缺省仅供追溯。"
+            )
         self.search_source_filter.blockSignals(False)
         self.search_source_list.setCurrentRow(0)
         self.search_source_list.blockSignals(False)
@@ -1163,11 +1258,19 @@ class ParameterFactorLibraryPage(BasePage):
         if not isinstance(table_id, str):
             return
         if table_id == NATIONAL_REFERENCE_SOURCE_ID:
-            entries = self._service.national_reference_entries()
+            try:
+                entries = self._service.national_reference_entries()
+            except NationalFactorAssetError:
+                self.factor_table.clear()
+                self.factor_table.setRowCount(0)
+                self.browse_table_title.setText("国家库")
+                self.browse_table_note.setText(_NATIONAL_CATALOG_UNAVAILABLE)
+                return
             self._show_reference_rows(
                 ("原始条目", "原值及单位", "核算用途", "适用范围"),
                 ((entry.source_location.partition("。")[0], f"{entry.value_text} {entry.original_unit}",
-                  national_reference_status(bound), entry.applicability) for entry, bound in entries),
+                  national_reference_status(bound, entry.lifecycle_status), entry.applicability)
+                 for entry, bound in entries),
             )
             self.factor_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
             for column, width in enumerate((184, 124, 150, 230)):
@@ -1313,10 +1416,15 @@ class ParameterFactorLibraryPage(BasePage):
         self._display_subjects = {
             item.subject_id: item for item in self._service.repository.list_subjects()
         }
-        source_id = self.search_source_filter.currentData()
-        results = self._service.search_reference_library(
-            self.search_input.text(), source_id=source_id if isinstance(source_id, str) else None
-        )
+        source_data = self.search_source_filter.currentData()
+        source_id = source_data if isinstance(source_data, str) else None
+        query = self.search_input.text()
+        notice = ""
+        try:
+            results = self._service.search_reference_library(query, source_id=source_id)
+        except NationalFactorAssetError:
+            notice = _NATIONAL_CATALOG_UNAVAILABLE
+            results = self._service.search_reference_library(query, source_id=source_id, include_national=False)
         category_filter = self.search_category_filter.currentData()
         self._search_results = tuple(
             result
@@ -1377,12 +1485,13 @@ class ParameterFactorLibraryPage(BasePage):
         else:
             self.search_result_table.setMaximumHeight(16777215)
             self.search_result_table.setMinimumHeight(180)
-        self.result_summary.setText(f"找到 {len(self._search_results)} 项资料或参数值")
+        summary = f"找到 {len(self._search_results)} 项资料或参数值"
+        self.result_summary.setText(f"{summary}。{notice}" if notice else summary)
         if self._search_results:
             self.search_result_table.selectRow(0)
             self._show_selected_search_detail()
         else:
-            self._clear_search_detail("没有找到匹配的资料或参数值。")
+            self._clear_search_detail(notice or "没有找到匹配的资料或参数值。")
 
     def _show_selected_search_detail(self) -> None:
         row = self.search_result_table.currentRow()
@@ -1409,7 +1518,10 @@ class ParameterFactorLibraryPage(BasePage):
             entry = result.national_entry
             rows = (
                 ("来源", NATIONAL_REFERENCE_SOURCE_LABEL),
-                ("核算用途", national_reference_status(result.national_entry_bound)),
+                ("核算用途", national_reference_status(result.national_entry_bound, entry.lifecycle_status)),
+                ("条目编号及修订", f"{entry.verification_id} · 第 {entry.entry_revision} 版"),
+                ("来源版本", entry.source_version),
+                ("因子发布日期", _date_text(entry.published_at)),
                 ("原值", f"{entry.value_text} {entry.original_unit}"),
                 ("适用范围", entry.applicability),
                 ("原文定位", entry.source_location),
