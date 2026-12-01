@@ -4180,6 +4180,7 @@ class CarbonMaterialAccountingPage(BasePage):
             self._mark_input_dirty()
         self._refresh_repeat_delete_controls()
         self._refresh_fuel_row(row, initialize_defaults=True)
+        self._schedule_layout_refresh()
 
     def _open_fuel_factor_library(self, row: _FuelRow) -> None:
         fuel = self._fuel_option_for_row(row)
