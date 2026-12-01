@@ -236,7 +236,7 @@ class RemainingIssueBoundariesTests(unittest.TestCase):
         for page in pages:
             self.passes(page, "49", "年度台账")
             record = self.repo.get(page.links[-1])
-            self.assertTrue(record.algorithm_version.endswith("-ENTERPRISE-3-NCSC1"))
+            self.assertTrue(record.algorithm_version.endswith("-ENTERPRISE-3-NCSC2"))
             self.assertIn(GREEN_DEDUCTION, self.repo.get_trace_snapshot(record.record_id)["rule_ids"])
             model = build_saved_record_report(self.repo, record)
             tables_by_id = {table.table_id: table for section in model.sections for table in section.tables}

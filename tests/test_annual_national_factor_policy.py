@@ -60,6 +60,7 @@ class NationalAnnualFactors(TestCase):
         self.assertTrue(outcome.successful, outcome.problems)
         self.assertEqual(outcome.result.total_amount, Decimal("23.4280"))
         self.assertEqual(outcome.result.total_unit, "tCO₂e")
+        self.assertTrue(outcome.result.algorithm_version.endswith("-NCSC2"))
 
     def test_official_url_cannot_substitute_for_an_adopted_factor(self):
         url = "主管部门：https://www.mee.gov.cn/audit-no-such-source"
@@ -219,6 +220,7 @@ class NationalAnnualFactors(TestCase):
         with_export = run([market, green | {"power_scope_evidence": "合成合同｜合成交易结算单"}], [exported])
         self.assertTrue(with_export.successful, with_export.problems)
         self.assertEqual(with_export.result.total_amount, Decimal("33.923"))
+        self.assertTrue(with_export.result.algorithm_version.endswith("-NCSC2"))
         evidence = json.loads(with_export.evidence.provenance_snapshot_json)["parameters"]
         self.assertEqual(
             {(item["direction"], item["subject"], item["value"]) for item in evidence if item.get("verification_id")},
@@ -263,6 +265,7 @@ class NationalAnnualFactors(TestCase):
                     outcome = use_case.calculate(accepted)
                     self.assertTrue(outcome.successful, outcome.problems)
                     self.assertEqual(outcome.result.total_amount, Decimal(0))
+                    self.assertTrue(outcome.record.algorithm_version.endswith("-NCSC2"))
                     self.assertTrue(any(item.get("factor_evidence") == proof
                                         for item in json.loads(outcome.evidence.provenance_snapshot_json)["parameters"]))
 

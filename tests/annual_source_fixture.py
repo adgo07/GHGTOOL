@@ -2,6 +2,7 @@
 
 import json
 from copy import deepcopy
+from decimal import Decimal
 from unittest.mock import patch
 
 from packages.standards.industry_electricity_scope import (
@@ -35,7 +36,7 @@ def reviewed_test_input(sid, original, spec):
     if sid == "gbt_32151_14_2023" and "oxalic_purity" in case["tables"] and case.get("expected") == "1.8":
         case["tables"]["oxalic_purity"][0]["factor"] = "0.698"
         case["expected"] = "3.141"  # 5 t × 90% × the standard's 0.698 tCO₂/t.
-    entries, bindings = [], []
+    entries, bindings = [], {}
     year = case["header"]["year"]
     form_tables = {"header": [case["header"]], **case["tables"]}
     for table, rows in form_tables.items():
@@ -86,20 +87,26 @@ def reviewed_test_input(sid, original, spec):
                     subject = f"合成测试对象 {index}·{field}"
                     row[basis] = f"国家库：{subject}"
                 value = str(row[field])
+                binding_key = table, field, subject, region, direction
+                if existing := bindings.get(binding_key):
+                    if Decimal(existing["value"]) != Decimal(value) or existing["unit"] != unit:
+                        raise ValueError(f"同一合成适用范围出现不同因子：{binding_key}")
+                    row[basis] = f"国家库：{existing['verification_id']}"
+                    continue
                 entries.append({
                     "verification_id": verification_id, "factor_id": f"factor.{verification_id}",
                     "value": value, "unit": unit, "factor_year": int(year), "source_id": "source.test.annual",
                     "source_version": "test.synthetic", "source_url": "https://example.com/test-only",
                     "source_location": reference, "applicability": "仅用于集成测试",
                 })
-                bindings.append({
+                bindings[binding_key] = {
                     "verification_id": verification_id, "standard_id": sid, "role": f"{table}.{field}",
                     "subject_id": subject, "region": region, "direction": direction,
                     "valid_from": f"{year}-01-01", "valid_to": f"{year}-12-31",
                     "value": value, "unit": unit, "applicability_evidence": reference,
-                })
+                }
     return case, _load_asset(json.dumps({
-        "asset_version": "test.synthetic", "entries": entries, "bindings": bindings,
+        "asset_version": "test.synthetic", "entries": entries, "bindings": list(bindings.values()),
     }, ensure_ascii=False))
 
 

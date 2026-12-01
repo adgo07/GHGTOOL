@@ -479,6 +479,7 @@ class NationalIndustrialProcessTests(TestCase):
             correct = run("f_product", row | {"gwp": entered})
             self.assertTrue(correct.successful, correct.problems)
             self.assertEqual(correct.result.total_amount, Decimal(65))
+            self.assertTrue(correct.record.algorithm_version.endswith("-NCSC2"))
             source, = [item for item in json.loads(correct.evidence.provenance_snapshot_json)["parameters"]
                        if item.get("role") == "f_product.gwp"]
             self.assertEqual((source["subject"], source["assessment"], source["value"], source["selection_method"]),

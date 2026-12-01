@@ -201,7 +201,7 @@ class EnterpriseCalculator:
         period=AccountingPeriod(PeriodType.ANNUAL,date(year,1,1),date(year,12,31))
         name=str(data["header"].get("enterprise_name") or "").strip() or None
         core_input=AccountingInput(value.input_id,self.standard_id,period,name)
-        version = result["algorithm_version"] + "-NCSC1"
+        version = result["algorithm_version"] + "-NCSC2"
         warnings=tuple(ValidationProblem("IND-DATA-NOTE",IssueLevel.WARNING,str(msg)) for msg in result["warnings"])
         if self.implementation_date and period.start < self.implementation_date:
             warnings += (ValidationProblem(
