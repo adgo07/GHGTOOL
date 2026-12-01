@@ -100,9 +100,7 @@ class AccountingProjectUiTests(unittest.TestCase):
         )
 
     def _enable_fuel(self) -> None:
-        toggle = self.page.findChild(QPushButton, "sourceToggle_fuel")
-        self.assertIsNotNone(toggle)
-        assert toggle is not None
+        toggle = self.page.source_directory.enable_buttons["fuel"]
         toggle.click()
         self.assertTrue(self.page._source_is_enabled(F01))
 
@@ -391,9 +389,7 @@ class AccountingProjectUiTests(unittest.TestCase):
         row_keys = [row.row_key for row in rows]
         self.assertEqual(len(set(row_keys)), 3)
 
-        toggle = self.page.findChild(QPushButton, "sourceToggle_electricity")
-        self.assertIsNotNone(toggle)
-        assert toggle is not None
+        toggle = self.page.source_directory.enable_buttons["electricity"]
         toggle.click()
         self.assertEqual(
             [item.detail_id for item in self.page._electricity("enterprise.project", self.page._period())],
@@ -430,10 +426,9 @@ class AccountingProjectUiTests(unittest.TestCase):
         self.page.project_name.setText("多实例项目")
         self.page.enterprise_name.setText("多实例企业")
         self.page.boundary_confirmed.setChecked(True)
-        calcination_toggle = self.page.findChild(QPushButton, "sourceToggle_calcination")
-        heat_toggle = self.page.findChild(QPushButton, "sourceToggle_heat")
-        electricity_toggle = self.page.findChild(QPushButton, "sourceToggle_electricity")
-        assert calcination_toggle is not None and heat_toggle is not None and electricity_toggle is not None
+        calcination_toggle = self.page.source_directory.enable_buttons["calcination"]
+        heat_toggle = self.page.source_directory.enable_buttons["heat"]
+        electricity_toggle = self.page.source_directory.enable_buttons["electricity"]
         calcination_toggle.click()
 
         def fill_calcination(row, suffix: str, mass: str) -> tuple[str, str]:
@@ -789,12 +784,13 @@ class AccountingProjectUiTests(unittest.TestCase):
         historical_record = self.records.list_all()[0]
         historical_result = self.page._unit().result_snapshot
         self.assertIsNotNone(historical_result)
+        self.assertIn("CAR-FML-CALCINATION-001", historical_result["trace_details"])
 
         workspace = self.project_service.get(self.page._workspace.project_id)
         self.assertIsNotNone(workspace)
         assert workspace is not None
         unit = workspace.units[0]
-        legacy_state = dict(unit.form_state)
+        legacy_state = dict(unit.form_state, accountingSourceNavigation=2)
         for key in (
             "business_fingerprint_version", "process_instances",
             "exported_electricity_line_ids", "heat_line_ids",

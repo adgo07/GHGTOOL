@@ -87,9 +87,7 @@ class UAT02GeometryTests(unittest.TestCase):
         self.assertEqual(self.shell.scroll_host.height(), expected_height)
 
     def test_dynamic_fuel_rows_resize_scroll_host_across_source_toggle(self) -> None:
-        toggle = self.page.findChild(type(self.page._source_toggle_buttons["fuel"]), "sourceToggle_fuel")
-        self.assertIsNotNone(toggle)
-        assert toggle is not None
+        toggle = self.page.source_directory.enable_buttons["fuel"]
         toggle.click()
         self._process_layout_events()
 

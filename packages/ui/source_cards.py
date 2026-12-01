@@ -240,45 +240,6 @@ class _SourceSwitch(QWidget):
             painter.drawEllipse(21 if self.active else 3, 4, 12, 12)
 
 
-class SourceToggleButton(QPushButton):
-    """Single-line source name with a switch and explicit status below."""
-    def __init__(self, title, parent=None):
-        super().__init__(parent)
-        self._title = title
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 10, 12, 10)
-        layout.setSpacing(8)
-        self.title_label = QLabel(title, self)
-        self.title_label.setWordWrap(False)
-        self.title_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        self.title_label.setStyleSheet(f"background: transparent; color: {ACCOUNTING_COLORS['primary_text']}; font-size: 16px; font-weight: 600;")
-        layout.addWidget(self.title_label)
-        status_row = QHBoxLayout()
-        status_row.setSpacing(7)
-        self.switch = _SourceSwitch(self)
-        status_row.addWidget(self.switch)
-        self.state_label = QLabel(self)
-        self.state_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        self.state_label.setStyleSheet(f"background: transparent; color: {ACCOUNTING_COLORS['state_text']}; font-size: 13px;")
-        status_row.addWidget(self.state_label)
-        status_row.addStretch(1)
-        layout.addLayout(status_row)
-
-    def set_source_state(self, state):
-        self.setText(f"{state} | {self._title}")
-        self.switch.state = state
-        self.switch.active = state == "已启用"
-        self.switch.update()
-        self.state_label.setText(("✓ " if self.switch.active else "") + state)
-
-    def paintEvent(self, event):
-        option = QStyleOptionButton()
-        self.initStyleOption(option)
-        option.text = ""
-        painter = QPainter(self)
-        self.style().drawControl(QStyle.ControlElement.CE_PushButton, option, painter, self)
-
-
 class SourceHeaderSwitch(QPushButton):
     """Compact header switch sharing the same state as the source selector."""
     def __init__(self, title, parent=None):

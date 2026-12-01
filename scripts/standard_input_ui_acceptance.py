@@ -146,11 +146,11 @@ def main() -> int:
         row = accounting._fuel_rows[0]
         row.path_choices.group.buttons()[1].click()
         check(row.path.currentData() is not None, "二选控件写入既有业务值")
-        accounting._source_toggle_buttons["fuel"].click()
+        accounting.source_directory.buttons["fuel"].click()
         settle()
         window.findChild(QScrollArea, "mainScrollArea").ensureWidgetVisible(row)
         capture("fuel-entry")
-        accounting._source_toggle_buttons["fgd"].click()
+        accounting.source_directory.buttons["fgd"].click()
         settle()
         window.findChild(QScrollArea, "mainScrollArea").ensureWidgetVisible(accounting._source_cards["CAR-SRC-FGD-001"])
         capture("fgd-entry")

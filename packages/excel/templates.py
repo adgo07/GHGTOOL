@@ -204,53 +204,25 @@ class ExcelTemplateService:
         if has_supplement:
             template_version = "2.9.0"
             reference_bytes = self.read_bytes(standard_id)
-        elif v28:
-            template_version = "2.8.0"
-            reference_bytes = files("resources").joinpath(APPROVED_TEMPLATE_V10_RESOURCE).read_bytes()
-            if sha256(reference_bytes).hexdigest() != APPROVED_TEMPLATE_V10_SHA256:
-                raise ValueError("旧版2.8模板校验失败。")
-        elif v27:
-            template_version = "2.7.0"
-            reference_bytes = files("resources").joinpath(APPROVED_TEMPLATE_V9_RESOURCE).read_bytes()
-            if sha256(reference_bytes).hexdigest() != APPROVED_TEMPLATE_V9_SHA256:
-                raise ValueError("旧版2.7模板校验失败。")
-        elif v26:
-            template_version = "2.6.0"
-            reference_bytes = files("resources").joinpath(APPROVED_TEMPLATE_V8_RESOURCE).read_bytes()
-            if sha256(reference_bytes).hexdigest() != APPROVED_TEMPLATE_V8_SHA256:
-                raise ValueError("旧版2.6模板校验失败。")
-        elif all(v25_markers):
-            template_version = "2.5.0"
-            reference_bytes = files("resources").joinpath(APPROVED_TEMPLATE_V7_RESOURCE).read_bytes()
-            if sha256(reference_bytes).hexdigest() != APPROVED_TEMPLATE_V7_SHA256:
-                raise ValueError("旧版2.5模板校验失败。")
-        elif is_v24:
-            template_version = "2.4.0"
-            reference_bytes = files("resources").joinpath(APPROVED_TEMPLATE_V6_RESOURCE).read_bytes()
-            if sha256(reference_bytes).hexdigest() != APPROVED_TEMPLATE_V6_SHA256:
-                raise ValueError("旧版2.4材料模板校验失败。")
-        elif is_v23:
-            template_version = "2.3.0"
-            reference_bytes = files("resources").joinpath(APPROVED_TEMPLATE_V5_RESOURCE).read_bytes()
-            if sha256(reference_bytes).hexdigest() != APPROVED_TEMPLATE_V5_SHA256:
-                raise ValueError("旧版2.3模板校验失败。")
-        elif is_v22:
-            template_version = "2.2.0"
-            reference_bytes = files("resources").joinpath(APPROVED_TEMPLATE_V4_RESOURCE).read_bytes()
-            if sha256(reference_bytes).hexdigest() != APPROVED_TEMPLATE_V4_SHA256:
-                raise ValueError("旧版2.2 Excel模板校验失败，无法安全读取该版本工作簿。")
-        elif is_v21:
-            template_version = "2.1.0"
-            legacy_master = files("resources").joinpath(APPROVED_TEMPLATE_V3_RESOURCE)
-            reference_bytes = legacy_master.read_bytes()
-            if sha256(reference_bytes).hexdigest() != APPROVED_TEMPLATE_V3_SHA256:
-                raise ValueError("旧版2.1 Excel模板校验失败，无法安全读取该版本工作簿。")
         else:
-            template_version = "2.0.0"
-            legacy_master = files("resources").joinpath(APPROVED_TEMPLATE_V2_RESOURCE)
-            reference_bytes = legacy_master.read_bytes()
-            if sha256(reference_bytes).hexdigest() != APPROVED_TEMPLATE_V2_SHA256:
-                raise ValueError("旧版2.0 Excel模板校验失败，无法安全读取该版本工作簿。")
+            # Later formats retain earlier markers. Select the newest matching master.
+            for matches, version, resource, digest in (
+                (v28, "2.8.0", APPROVED_TEMPLATE_V10_RESOURCE, APPROVED_TEMPLATE_V10_SHA256),
+                (v27, "2.7.0", APPROVED_TEMPLATE_V9_RESOURCE, APPROVED_TEMPLATE_V9_SHA256),
+                (v26, "2.6.0", APPROVED_TEMPLATE_V8_RESOURCE, APPROVED_TEMPLATE_V8_SHA256),
+                (all(v25_markers), "2.5.0", APPROVED_TEMPLATE_V7_RESOURCE, APPROVED_TEMPLATE_V7_SHA256),
+                (is_v24, "2.4.0", APPROVED_TEMPLATE_V6_RESOURCE, APPROVED_TEMPLATE_V6_SHA256),
+                (is_v23, "2.3.0", APPROVED_TEMPLATE_V5_RESOURCE, APPROVED_TEMPLATE_V5_SHA256),
+                (is_v22, "2.2.0", APPROVED_TEMPLATE_V4_RESOURCE, APPROVED_TEMPLATE_V4_SHA256),
+                (is_v21, "2.1.0", APPROVED_TEMPLATE_V3_RESOURCE, APPROVED_TEMPLATE_V3_SHA256),
+                (is_v20, "2.0.0", APPROVED_TEMPLATE_V2_RESOURCE, APPROVED_TEMPLATE_V2_SHA256),
+            ):
+                if matches:
+                    template_version = version
+                    reference_bytes = files("resources").joinpath(resource).read_bytes()
+                    if sha256(reference_bytes).hexdigest() != digest:
+                        raise ValueError(f"旧版 {version} Excel 模板校验失败，无法安全读取该版本工作簿。")
+                    break
         reference = load_workbook(BytesIO(reference_bytes), data_only=False)
         try:
             for name in APPENDIX_B_SHEETS:

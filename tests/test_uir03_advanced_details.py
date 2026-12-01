@@ -89,7 +89,7 @@ class UIR03AdvancedDetailsTests(unittest.TestCase):
         }
         group = groups[source_id]
         if not self.page._source_is_enabled(source_id):
-            self.page._source_toggle_buttons[group].click()
+            self.page.source_directory.enable_buttons[group].click()
         self.application.processEvents()
     def _fill_calcination(self) -> None:
         self.page.enterprise_name.setText("UIR03 测试企业")
@@ -260,7 +260,7 @@ class UIR03AdvancedDetailsTests(unittest.TestCase):
         self._set_involved("CAR-SRC-PURCHASED-HEAT-001")
         controls = self.page._material_controls["calcination"]
         self.assertFalse(controls["professional_details"].isVisible())
-        self.assertFalse(self.page.heat_factor_professional_details.isVisible())
+        self.assertIsNone(self.page.findChild(QWidget, "heatFactorProfessionalDetails"))
         self.assertIsNone(self.page.findChild(QWidget, "showProfessionalDetailsCheckBox"))
         visible_text = "\n".join(
             widget.text()

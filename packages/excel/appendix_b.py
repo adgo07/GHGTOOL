@@ -21,9 +21,7 @@ from packages.application.project_workspaces import AccountingUnitType
 from packages.application.uat03_parameter_queries import UAT03ParameterQueries
 from packages.core.decimal_policy import DecimalPolicy
 from packages.core.models import (
-    AccountingPeriod, ActivityDataSource, ElectricityAcquisitionMode,
-    ElectricityAttribute, ElectricityProofStatus, ElectricityProofType,
-    ParameterType, ValueType,
+    AccountingPeriod, ElectricityAcquisitionMode, ElectricityAttribute, ValueType,
 )
 from packages.core.parameter_resolution import (
     ElectricityConsumptionDetail, ParameterResolutionContext,
@@ -33,7 +31,7 @@ from packages.core.parameter_resolution import (
     UserProvidedParameterValue,
 )
 from packages.standards.carbon_material import (
-    STANDARD_ID, STANDARD_VERSION, BakingInput, CalcinationInput,
+    STANDARD_ID, BakingInput, CalcinationInput,
     CarbonMaterialInput, CarbonReportingData, CarbonateComponent,
     EmissionSourceState, EmissionSourceStatus, ElectricityOutputLine,
     FGDInput, FuelInput, FuelPath, FuelType, FumeIncinerationInput,
@@ -53,8 +51,8 @@ from packages.excel.ingress import (
 from packages.excel.templates import ExcelTemplateService, template_capabilities
 from packages.standards.carbon_material_external_co2 import ExternalCO2Input
 from packages.standards.carbon_material_input_policy import (
-    InputOrigin, fuel_input_policy, catalog_defaults_allowed, STEAM_KIND_LABELS,
-    STANDARD_DEFAULT, CALCULATED, MEASURED, parameter_source_policy,
+    InputOrigin, fuel_input_policy, STEAM_KIND_LABELS,
+    STANDARD_DEFAULT, CALCULATED, MEASURED,
     validate_parameter_source_policy, carbonate_c2_identity,
 )
 from packages.standards.carbon_material_national_defaults import CarbonMaterialParameterResolver
@@ -269,7 +267,6 @@ class AppendixBWorkbookImporter:
                  template_service: ExcelTemplateService | None = None) -> None:
         self.policy = DecimalPolicy()
         self.preview_use_case = preview_use_case
-        self.catalog_service = catalog_service
         self.template_service = template_service or ExcelTemplateService.default()
         self.resolver = getattr(getattr(preview_use_case, "calculator", None), "parameter_resolver", None)
         self.queries = UAT03ParameterQueries(catalog_service, self.resolver) if self.resolver else None
@@ -1612,7 +1609,7 @@ class AppendixBWorkbookImporter:
                 ))
 
         all_starts = sorted([start for start, _, _ in groups] + explicit_starts)
-        for index, start in enumerate(explicit_starts):
+        for start in explicit_starts:
             next_start = next((item for item in all_starts if item > start), stop)
             groups.append((start, next_start - 1, False))
         groups.sort(key=lambda item: item[0])

@@ -9,7 +9,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
-from pathlib import Path
 import posixpath
 from typing import TYPE_CHECKING, Mapping
 from xml.etree import ElementTree
