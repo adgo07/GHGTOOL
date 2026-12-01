@@ -20,6 +20,7 @@ ANNUAL_PARAMETER_ASSETS = {
     "regional_gwp_parameters.json",
     "industry_fluorinated_gwp.json",
     "national_default_factors.json",
+    "annual_factor_library.json",
 }
 
 

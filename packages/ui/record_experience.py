@@ -269,12 +269,12 @@ def build_parameter_view(record: AccountingRecord, evidence_names: Mapping[str, 
         lines = [f"- {snapshot.value_used} {snapshot.unit_used}；{source_kind}"]
         if snapshot.source_location:
             lines.append(f"  依据：{snapshot.source_location}")
-        elif snapshot.source_id is None:
-            lines.append("  来源说明：未提供")
+        else:
+            lines.append("  来源说明：当时未记录")
         if snapshot.selection_reason:
             lines.append(f"  采用说明：{snapshot.selection_reason}")
         if snapshot.source_id or snapshot.factor_id:
-            lines.append(f"  来源版本：{snapshot.source_version or '未记录'}；因子年份：{snapshot.factor_year or '未记录'}")
+            lines.append(f"  来源版本：{snapshot.source_version or '当时未记录'}；因子年份：{snapshot.factor_year or '当时未记录'}")
         names = [evidence_names[item] for item in snapshot.evidence_ref_ids if item in evidence_names]
         if names:
             lines.append("  关联证据：" + "、".join(dict.fromkeys(names)))

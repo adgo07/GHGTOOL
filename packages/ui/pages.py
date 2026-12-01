@@ -47,6 +47,7 @@ from PySide6.QtWidgets import (
 
 from packages.application.catalog_queries import CatalogQueryService
 from packages.application.canonical_input_codec import encode_canonical_input
+from packages.application.factor_library_context import FactorLibraryContext
 from packages.application.project_workspaces import (
     AccountingUnitWorkspace,
     ProjectRecordAssociationError,
@@ -1761,8 +1762,8 @@ class RecordLibraryPage(BasePage):
 
     def _show_national_references(self) -> None:
         if self._detail_record is not None:
-            from .catalog_pages import show_record_national_references
-            show_record_national_references(self, self.catalog_service, self._detail_record.parameter_snapshots)
+            from .record_factor_details import show_record_national_references
+            show_record_national_references(self, self._detail_record.parameter_snapshots)
 
     def _delete_selected(self) -> None:
         summary = next(
@@ -1814,6 +1815,7 @@ class ExcelImportPage(BasePage):
 
     record_created = Signal(str)
     record_requested = Signal(str)
+    factor_library_requested = Signal(object, object)
 
     def __init__(
         self,
@@ -1851,6 +1853,10 @@ class ExcelImportPage(BasePage):
         self._preview_context_key: tuple[object, ...] | None = None
 
         self.add_header("表格导入")
+        self.project_factor_library = QPushButton("查看参数与因子", self)
+        self.project_factor_library.setObjectName("importFactorLibrary")
+        self.project_factor_library.clicked.connect(self._open_factor_library)
+        self.header_actions.addWidget(self.project_factor_library)
 
         self._build_import_workspace()
 
@@ -1862,6 +1868,35 @@ class ExcelImportPage(BasePage):
             self.status_label.setText("项目存储尚未配置；正式计算按钮保持禁用。")
         elif self._workspace is None and self.saved_projects.count() == 0:
             self.status_label.setText("暂无已保存的 Excel 项目；保存项目后可在此处重新打开。")
+
+    def _open_factor_library(self) -> None:
+        unit = self._selected_unit()
+        value = unit.canonical_input if unit is not None else None
+        if value is None and self._preview_units:
+            row = self.preview_panel.units.currentRow()
+            if 0 <= row < len(self._preview_units):
+                value = self._preview_units[row].input_value
+        conditions = {}
+        if value is not None:
+            period = value.period
+            factor_conditions = getattr(self.excel_presentation, "saved_factor_conditions", None)
+            if callable(factor_conditions):
+                conditions = factor_conditions(value)
+        else:
+            try:
+                period = self._period_for_import()
+            except ValueError:
+                period = None
+            factor_conditions = getattr(self.excel_presentation, "factor_conditions", None)
+            if callable(factor_conditions):
+                conditions = factor_conditions()
+        year = period.start.year if period is not None and period.start.year == period.end.year else None
+        context = FactorLibraryContext(
+            self.standard_id, self.standard_version, year, conditions=conditions,
+            period_start=period.start if period is not None else None,
+            period_end=period.end if period is not None else None,
+        )
+        self.factor_library_requested.emit(context, self.project_factor_library)
 
     @property
     def import_boundary_confirmed(self):
@@ -2931,7 +2966,6 @@ def create_page(
     standard_id: str | None = None,
     standard_version: str | None = None,
     standard_presentations: StandardPresentations | None = None,
-    preferred_reference_source_id: str | None = None,
 ) -> QWidget:
     """Create exactly one page for a validated public route."""
 
@@ -2972,7 +3006,6 @@ def create_page(
 
         return ParameterFactorLibraryPage(
             catalog_service or CatalogQueryService.empty(), navigate, parent,
-            preferred_source_id=preferred_reference_source_id,
         )
     if route is AppRoute.RECORDS:
         return RecordLibraryPage(

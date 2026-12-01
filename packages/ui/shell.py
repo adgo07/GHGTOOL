@@ -9,6 +9,7 @@ import logging
 from PySide6.QtCore import QEvent, QTimer, QSize, Qt
 from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import (
+    QApplication,
     QComboBox,
     QFrame,
     QHBoxLayout,
@@ -24,6 +25,7 @@ from PySide6.QtWidgets import (
 
 from packages.application.formal_accounting import FormalCalculation, resolve_formal_record_repository
 from packages.application.catalog_queries import CatalogQueryService
+from packages.application.factor_library_context import FactorLibraryContext
 from packages.core.repositories import RecordRepository
 from packages.application.project_workspaces import ProjectWorkspaceService
 from packages.application.standard_registry import OfflineCapability, StandardRegistry, StandardRuntime
@@ -168,7 +170,6 @@ class AppShell(QWidget):
         export_location_service: ExportLocationService | None = None,
         standard_presentations: StandardPresentations | None = None,
         default_standard_identity: tuple[str, str] | None = None,
-        preferred_reference_source_id: str | None = None,
     ) -> None:
         super().__init__(parent)
         self.setObjectName("appShell")
@@ -182,7 +183,6 @@ class AppShell(QWidget):
         self.standard_runtime = standard_runtime or StandardRuntime(self.catalog_service, registry=StandardRegistry(()))
         self.standard_presentations = standard_presentations if standard_presentations is not None else {}
         self.default_standard_identity = default_standard_identity
-        self.preferred_reference_source_id = preferred_reference_source_id
         self.export_location_service = export_location_service
         self.selected_standard_id: str | None = None
         self.selected_standard_version: str | None = None
@@ -245,7 +245,6 @@ class AppShell(QWidget):
                 standard_id=standard_key[1] if standard_key is not None else None,
                 standard_version=standard_key[2] if standard_key is not None else None,
                 standard_presentations=self.standard_presentations,
-                preferred_reference_source_id=self.preferred_reference_source_id,
             )
         else:
             page = self._page_factory(route, self.view_model, self.navigate, self)
@@ -272,6 +271,9 @@ class AppShell(QWidget):
         canonical_project_requested = getattr(page, "canonical_project_requested", None)
         if canonical_project_requested is not None:
             canonical_project_requested.connect(self._request_canonical_project)
+        factor_library_requested = getattr(page, "factor_library_requested", None)
+        if factor_library_requested is not None:
+            factor_library_requested.connect(self._open_factor_library)
         return page
 
     @property
@@ -310,6 +312,10 @@ class AppShell(QWidget):
     def navigate(self, route: AppRoute) -> None:
         """Switch pages without discarding the active new-accounting input."""
 
+        if route is AppRoute.FACTORS:
+            set_context = getattr(self._ensure_page(route), "set_context", None)
+            if callable(set_context):
+                set_context(None)
         if self._custom_page_factory is None and route in _STANDARD_ROUTES and not self._select_standard_for(route):
             return
         if self.router.current_route is route and route in _STANDARD_ROUTES:
@@ -318,6 +324,39 @@ class AppShell(QWidget):
                 self._show_route(route)
         else:
             self.router.navigate(route)
+
+    def _open_factor_library(self, context: FactorLibraryContext, fallback_focus: QWidget) -> None:
+        origin_route = self.current_route
+        origin_page = self.page_stack.currentWidget()
+        if origin_route not in _STANDARD_ROUTES or origin_page is None or not origin_page.isAncestorOf(fallback_focus):
+            return
+        library = self._ensure_page(AppRoute.FACTORS)
+        set_context = getattr(library, "set_context", None)
+        if not callable(set_context):
+            return
+        focus = QApplication.focusWidget()
+        if focus is None or not origin_page.isAncestorOf(focus) or not focus.isVisible():
+            focus = fallback_focus
+        origin_identity = self.selected_standard_id, self.selected_standard_version
+        origin_scroll = self.main_scroll_area.verticalScrollBar().value()
+
+        def restore_focus() -> None:
+            if self.page_stack.currentWidget() is not origin_page:
+                return
+            if focus.isVisible() and focus.isEnabled():
+                focus.setFocus(Qt.FocusReason.OtherFocusReason)
+            self._restore_content_scroll_position(origin_route)
+
+        def return_to_accounting() -> None:
+            if self.current_route is not AppRoute.FACTORS:
+                return
+            self.selected_standard_id, self.selected_standard_version = origin_identity
+            self._scroll_positions[origin_route] = origin_scroll
+            self.router.navigate(origin_route)
+            QTimer.singleShot(0, self, restore_focus)
+
+        set_context(context, return_to_accounting=return_to_accounting)
+        self.router.navigate(AppRoute.FACTORS)
 
     def _selected_implementation(self):
         registry = self.standard_runtime.registry
@@ -675,6 +714,10 @@ class AppShell(QWidget):
                 back.setVisible(self._settings_from_home)
         self.page_stack.setCurrentWidget(page)
         self._visible_route = route
+        if previous_route is AppRoute.FACTORS and route is not AppRoute.FACTORS:
+            set_context = getattr(self._pages.get(AppRoute.FACTORS), "set_context", None)
+            if callable(set_context):
+                set_context(None)
         for item_route, button in self._navigation_buttons.items():
             is_active = item_route is route
             button.setChecked(is_active)

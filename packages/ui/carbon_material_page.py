@@ -66,6 +66,7 @@ from packages.application.carbon_accounting import (
 )
 from packages.application.source_display import format_source_reference, electricity_factor_short_labels
 from packages.application.catalog_queries import CatalogQueryService
+from packages.application.factor_library_context import FactorLibraryContext
 from packages.application.enterprise_history import list_enterprise_name_candidates
 from packages.application.uat03_parameter_queries import UAT03ParameterQueries
 from packages.application.project_workspaces import (
@@ -461,6 +462,8 @@ class _UnifiedEnergyRow(QWidget):
         amount_heading = self.unit_label.parentWidget().layout()
         amount_heading.setStretch(0, 0)
         amount_heading.addStretch(1)
+        self.factor_library_button = QPushButton("查看本行参数", self)
+        self.factor_library_button.setObjectName(f"energyFactorLibrary{index}")
         self.remove_button = QPushButton("删除", self)
         self.remove_button.setObjectName(f"removeEnergyRow{index}")
         self.remove_button.clicked.connect(lambda _checked=False: remove(self))
@@ -469,7 +472,8 @@ class _UnifiedEnergyRow(QWidget):
         main.setHorizontalSpacing(12)
         main.addWidget(self.direction_field, 0, 0)
         main.addWidget(self.amount_field, 0, 1)
-        main.addWidget(self.remove_button, 0, 2, Qt.AlignmentFlag.AlignBottom)
+        main.addWidget(self.factor_library_button, 0, 2, Qt.AlignmentFlag.AlignBottom)
+        main.addWidget(self.remove_button, 0, 3, Qt.AlignmentFlag.AlignBottom)
         main.setColumnStretch(0, 2)
         main.setColumnStretch(1, 3)
         outer.addLayout(main)
@@ -683,6 +687,7 @@ class CarbonMaterialAccountingPage(BasePage):
     record_created = Signal(str)
     record_requested = Signal(str)
     canonical_project_requested = Signal(str)
+    factor_library_requested = Signal(object, object)
 
     def __init__(
         self,
@@ -895,6 +900,12 @@ class CarbonMaterialAccountingPage(BasePage):
     def _build_page(self) -> None:
         self.body_layout.setSpacing(16)
         self.add_header("新建核算", "")
+        self.project_factor_library = QPushButton("查看参数与因子", self)
+        self.project_factor_library.setObjectName("projectFactorLibrary")
+        self.header_actions.addWidget(self.project_factor_library)
+        self.project_factor_library.clicked.connect(
+            lambda: self._open_factor_library(self.project_factor_library)
+        )
         page_description = self.findChild(QLabel, "pageDescription")
         if page_description is not None:
             page_description.hide()
@@ -3699,6 +3710,7 @@ class CarbonMaterialAccountingPage(BasePage):
             raise RuntimeError("unified energy sections are not initialized")
         self._energy_row_serial += 1
         row = _UnifiedEnergyRow(self._energy_row_serial, family, self._remove_unified_energy_row, rows_layout.parentWidget())
+        row.factor_library_button.clicked.connect(lambda: self._open_energy_factor_library(row))
         row.kind.setCurrentIndex(max(0, row.kind.findData(kind)))
         if legacy_self_consumed:
             row.attribute.setCurrentIndex(max(0, row.attribute.findData("SELF_CONSUMED_EXCLUDED")))
@@ -3764,6 +3776,67 @@ class CarbonMaterialAccountingPage(BasePage):
         self._refresh_source_cards()
         if hasattr(self, "result_card") and not self._restoring_workspace:
             self._mark_input_dirty()
+
+    def _open_factor_library(
+        self, focus: QWidget, *, activity: str | None = None,
+        conditions: Mapping[str, object] | None = None, selected_factor_id: str | None = None,
+    ) -> None:
+        try:
+            period = self._period()
+        except DomainValidationError:
+            period = None
+        year = period.start.year if period is not None and period.start.year == period.end.year else None
+        context = FactorLibraryContext(
+            self.standard_id, self.standard_version, year, activity=activity,
+            conditions={
+                key: str(value) for key, value in (conditions or {}).items() if value is not None and value != ""
+            },
+            period_start=period.start if period is not None else None,
+            period_end=period.end if period is not None else None,
+            selected_factor_id=selected_factor_id,
+        )
+        self.factor_library_requested.emit(context, focus)
+
+    def _open_energy_factor_library(self, row: _UnifiedEnergyRow) -> None:
+        exported = row.kind.currentData() in {"exported_electricity", "exported_heat"}
+        direction = "exported" if exported else "purchased"
+        conditions = {"direction": direction}
+        selected_factor_id = None
+        if row.family == "electricity":
+            attribute = ElectricityAttribute.ORDINARY if exported else row.legacy_attribute or self._energy_combo_value(row.attribute)
+            normal_power = attribute == ElectricityAttribute.ORDINARY
+            level = self._energy_combo_value(row.geographic_level) if normal_power else None
+            mode = row.factor_mode.currentData() if normal_power else None
+            option = row.factor_selector.currentData() if mode == "LIBRARY" else None
+            factor = getattr(option, "factor", None)
+            selected_factor_id = getattr(factor, "factor_id", None)
+            conditions.update(
+                electricity_attribute=attribute,
+                geographic_level=level,
+                region=row.region.currentData() if level not in (None, "全国") else None,
+                factor_mode=mode,
+                table_number=getattr(option, "table_number", None),
+            )
+        else:
+            enthalpy_mode = row.enthalpy_mode.currentData()
+            steam_kind = self._energy_combo_value(row.heat_kind)
+            boundary = row.heat_boundary.currentData() if not exported else None
+            accounted = row.heat_fuel_accounted.currentData() if not exported else None
+            use_heat = (boundary != "INSIDE_ENTERPRISE" or accounted is not True)
+            automatic = use_heat and enthalpy_mode == "AUTO"
+            conditions.update(
+                steam_kind=steam_kind if use_heat else None,
+                pressure=row.pressure.text().strip() if automatic else None,
+                temperature=row.temperature.text().strip() if automatic and steam_kind == SteamKind.SUPERHEATED else None,
+                enthalpy_mode=enthalpy_mode if use_heat else None,
+                heat_boundary=boundary,
+                heat_fuel_accounted=accounted,
+                factor_mode=self._energy_combo_value(row.heat_factor_mode) if use_heat else None,
+            )
+        self._open_factor_library(
+            row.factor_library_button, activity=row.family, conditions=conditions,
+            selected_factor_id=selected_factor_id,
+        )
 
     def _energy_geographic_level_for_state(self, saved: Mapping[str, object]) -> str:
         stored_level = saved.get("geographic_level")
@@ -4208,6 +4281,7 @@ class CarbonMaterialAccountingPage(BasePage):
             fuel_options=self._fuel_catalog_options(),
         )
         row.setProperty("layoutSample", True)
+        row.factor_library_button.clicked.connect(lambda: self._open_fuel_factor_library(row))
         self._mark_search_combo_input(row.fuel_type)
         self._fuel_rows.append(row)
         self.fuel_rows_layout.addWidget(row)
@@ -4245,6 +4319,15 @@ class CarbonMaterialAccountingPage(BasePage):
             self._mark_input_dirty()
         self._refresh_repeat_delete_controls()
         self._refresh_fuel_row(row, initialize_defaults=True)
+
+    def _open_fuel_factor_library(self, row: _FuelRow) -> None:
+        fuel = self._fuel_option_for_row(row)
+        self._open_factor_library(row.factor_library_button, activity="fuel", conditions={
+            "fuel_type": row._committed_name,
+            "fuel_subject_id": getattr(fuel, "subject_id", None),
+            "fuel_path": self._energy_combo_value(row.path),
+            "carbon_basis": row.carbon_basis.currentData(),
+        })
 
     def _fuel_option_for_row(self, row: _FuelRow):
         if row._legacy_custom_identity:
@@ -4852,6 +4935,9 @@ class CarbonMaterialAccountingPage(BasePage):
         title_label = QLabel(f"{display_title} {len(rows) + 1}", host)
         toolbar.addWidget(title_label)
         toolbar.addStretch(1)
+        factor_library = QPushButton("查看本行参数", host)
+        factor_library.setObjectName(f"{prefix}FactorLibrary")
+        toolbar.addWidget(factor_library)
         remove_button = QPushButton("删除本条", host)
         remove_button.setObjectName(f"remove_{prefix}_{instance_id}")
         remove_button.clicked.connect(lambda _checked=False, _prefix=prefix, _id=instance_id: self._remove_process_row(_prefix, _id))
@@ -4868,6 +4954,7 @@ class CarbonMaterialAccountingPage(BasePage):
             "components": [],
             "materials": [],
         }
+        factor_library.clicked.connect(lambda: self._open_process_factor_library(factor_library, prefix, row))
         if prefix in _PROCESS_MATERIAL_ROLES:
             process_name = QLineEdit(instance_name or f"{display_title}{len(rows)+1}",host)
             process_name.setObjectName(f"{prefix}_{instance_id}_businessName")
@@ -5107,6 +5194,26 @@ class CarbonMaterialAccountingPage(BasePage):
         self._refresh_repeat_delete_controls()
         self._refresh_source_cards()
         return row
+
+    def _open_process_factor_library(self, focus: QWidget, prefix: str, row: dict[str, object]) -> None:
+        conditions = {}
+        if prefix in _PROCESS_MATERIAL_ROLES:
+            materials = row["materials"]
+            bases = {item["composition_basis"].currentData() for item in materials if item["mass"].text().strip()}
+            if len(bases) == 1:
+                conditions["composition_basis"] = next(iter(bases))
+        elif prefix == "fume":
+            for key in ("segment_start", "segment_end"):
+                editor = row.get(key)
+                if isinstance(editor, QLineEdit) and editor.isVisible():
+                    conditions[key] = editor.text().strip()
+        elif prefix == "fgd":
+            components = [component for component in row["components"] if self._fgd_component_active(component)]
+            if len(components) == 1:
+                component = components[0]
+                selector = component["carbonate_type"]
+                conditions["carbonate_type"] = selector.property("confirmedName")
+        self._open_factor_library(focus, activity=prefix, conditions=conditions)
 
     def _add_material_line(
         self,

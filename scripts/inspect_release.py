@@ -72,10 +72,12 @@ BUSINESS_RULES_PATH = Path("resources") / RUNTIME_RESOURCE
 
 REPORT_LAYOUT_PATH = Path("packages/application/reporting/appendix_b_layout.json")
 NATIONAL_DEFAULT_FACTORS_PATH = Path("packages/standards/national_default_factors.json")
+ANNUAL_FACTOR_LIBRARY_PATH = Path("packages/standards/annual_factor_library.json")
 STEAM_LICENSE_HASHES = {'resources/licenses/steam_if97/CoolProp-8.0.0-LICENSE.txt': '33cfa17c9d0abe742bcbe532c52e79bc08704a0c30dbcc61dd76011b1ebe127e', 'resources/licenses/steam_if97/NumPy-2.3.3-LICENSE.txt': '596b953e1dcbe829b32ae444387efa15003fc6abdeca8a2179f364a6364c286e', 'resources/licenses/steam_if97/CoolProp_boost-headers_LICENSE.txt': '5aa9d6274dc04b8ef541d29ff973362936798a2316048ff9089f289243abc456', 'resources/licenses/steam_if97/CoolProp_IF97_LICENSE.txt': 'dc5c04001614c958cb46c383e7e88e3e50a98f4dd2f77e76d69c30be63a4f512', 'resources/licenses/steam_if97/CoolProp_REFPROP-headers_LICENSE.txt': '12190c4091c7cf90a71ef87a02f2677ec0bfbc0469c70a489201ea6b57db9044', 'resources/licenses/steam_if97/Eigen5.0.1_COPYING.MPL2.txt': '88c0394098e40fb1ca64bdc2048b20dc1d010b1745b48e41cbe76dae36eb1bf5', 'resources/licenses/steam_if97/fmtlib_fmt_LICENSE.txt': 'a9afff5540d894a9c7ba0e1b427cf61b77e06f1f72c25b025618169bdde52253', 'resources/licenses/steam_if97/msgpack_msgpack-c_COPYING.txt': 'a566eeb22107c7af7c091d47dd912f4249a3ebf3d07ca0d7ccb785becfe7d8ab', 'resources/licenses/steam_if97/nlohmann_json_LICENSE.MIT.txt': '3d20faab6958545bf6df39e42d046265786494f5c9e23b198f8aaa0a10e368bf', 'resources/licenses/steam_if97/tristanpenman_valijson_LICENSE.txt': '0eb47a50b864385008e182cff467a9970fc3db57801a08468075436016b60abc', 'resources/licenses/steam_if97/wjakob_nanobind_LICENSE.txt': '16faaa143ebee12b09cec5bb2aaa51ac99c9522a0b054aed4cf8bf54b07771c3', 'resources/licenses/steam_if97/miniz-3.1.1-LICENSE.txt': '6f20fa7672b00e2e975c291df737cf227addf3ad32e36fef3fe0f416e4664d3d', 'resources/licenses/steam_if97/incbin-UNLICENSE.txt': '7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c', 'resources/licenses/steam_if97/SOURCES_AND_NOTICES.json': '2f825d09038c4a927adeb253baf5af836ac75e41cbaaaf0aa74d72c57ce411f2'}
 
 ALLOWED_RESOURCE_FILES = frozenset({
     NATIONAL_DEFAULT_FACTORS_PATH.as_posix(),
+    ANNUAL_FACTOR_LIBRARY_PATH.as_posix(),
     'resources/icons/back.svg',
     'resources/icons/tinted/excel-116fae.svg',
     'resources/icons/tinted/excel-197cc2.svg',
@@ -292,6 +294,11 @@ def inspect_release(root: str | Path) -> tuple[str, ...]:
     if (not national_factors.is_file() or not source_national_factors.is_file()
             or _sha256(national_factors) != _sha256(source_national_factors)):
         issues.append("missing or inconsistent verified national emission factor data")
+    annual_library = artifact / ANNUAL_FACTOR_LIBRARY_PATH
+    source_annual_library = PROJECT_ROOT / ANNUAL_FACTOR_LIBRARY_PATH
+    if (not annual_library.is_file() or not source_annual_library.is_file()
+            or _sha256(annual_library) != _sha256(source_annual_library)):
+        issues.append("missing or inconsistent annual factor applicability index")
     if not (artifact / BUSINESS_RULES_PATH).is_file():
         issues.append(f"missing fuel/power runtime rules: {BUSINESS_RULES_PATH.as_posix()}")
     elif _sha256(artifact / BUSINESS_RULES_PATH) != RUNTIME_SHA256:

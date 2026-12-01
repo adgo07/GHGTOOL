@@ -426,6 +426,14 @@ def _grid_loss_region(row):
     return region
 
 
+class NationalFactorPositionError(ValueError):
+    """Keep the cause of unavailable national selection available to read-only queries."""
+
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status = status
+
+
 def _national(standard, table, field, unit, row, detail, period, *, as_of):
     region = None
     direction = None
@@ -463,19 +471,23 @@ def _national(standard, table, field, unit, row, detail, period, *, as_of):
             verification_id=verification_id, as_of=as_of,
         )
     except NationalFactorAssetError as exc:
-        raise ValueError(exc.user_message) from exc
+        raise NationalFactorPositionError("invalid_asset", exc.user_message) from exc
     if factor is None or factor.unit != expected_unit:
         status = national_default_lifecycle_status(
             standard, role, subject, period, region=region, direction=direction,
             verification_id=verification_id, as_of=as_of,
         )
         if status:
-            raise ValueError(national_lifecycle_message(status))
+            raise NationalFactorPositionError("retired", national_lifecycle_message(status))
         if unit in ELECTRIC_UNITS and national_latest_unavailable(
             standard, role, subject, period, region=region, direction=direction, as_of=as_of,
         ):
-            raise ValueError("最新同口径官方因子已公布，但核算时点可采用的国家库版本尚未收录，不能回退到旧值。")
-        raise ValueError("未找到与本版标准、活动、期间、地域、方向及单位相符的已核验国家库条目。")
+            raise NationalFactorPositionError(
+                "pending", "最新同口径官方因子已公布，但核算时点可采用的国家库版本尚未收录，不能回退到旧值。"
+            )
+        raise NationalFactorPositionError(
+            "no_match", "未找到与本版标准、活动、期间、地域、方向及单位相符的已核验国家库条目。"
+        )
     if not _blank(row.get(field)) and POLICY.parse(row[field]) != factor.value:
         raise ValueError("已填数值与所选国家库条目不同，请清空旧值，或按该条目修正。")
     row[field] = str(factor.value)
@@ -651,3 +663,24 @@ def resolve_annual_factor_inputs(standard, spec, header, tables, *, as_of):
             adopt(table, index, f"{label}第 {index} 行", fields, original, row)
             adopted_tables[table].append(row)
     return adopted_header, adopted_tables, evidence
+
+
+def preview_factor_position(standard, spec, table, field, unit, context, basis, period, *, as_of):
+    """Apply formal take-up rules to one entered position without preparing a calculation."""
+    row = dict(context)
+    fields = spec["headers"] if table == "header" else spec["tables"][table][1]
+    if (field, unit) not in {(key, column_unit) for key, _, column_unit in factor_columns(standard, table, fields)}:
+        return None
+    if not _applies(standard, table, field, row):
+        return None
+    if table != "header" and unit in ELECTRIC_UNITS:
+        if basis:
+            row[field + FACTOR_BASIS_SUFFIX] = basis
+        zero_rows, market_purchase = qualified_zero_inputs(standard, {table: (row,)})
+        validate_power_scope(
+            standard, {table: (row,)}, market_purchase=market_purchase or row.get("has_market_purchase") == "是",
+        )
+        if field == "factor" and (qualified := zero_rows.get((table, 1))):
+            scope, proof, clause = qualified
+            return {"value": "0", "source": scope, "location": clause, "factor_evidence": proof}
+    return _select(standard, table, field, unit, row, basis, period, as_of=as_of)

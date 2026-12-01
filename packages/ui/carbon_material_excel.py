@@ -102,6 +102,17 @@ class CarbonMaterialExcelPresentation:
             ),
         }
 
+    def factor_conditions(self):
+        region = self.region.currentData()
+        return {"region": region} if region else {}
+
+    @staticmethod
+    def saved_factor_conditions(value):
+        regions = {line.region for line in (*value.electricity_details, *value.exported_electricity)}
+        if len(regions) == 1 and (region := next(iter(regions))):
+            return {"region": region}
+        return {}
+
     def context_key(self):
         return (
             self.region.currentData(),

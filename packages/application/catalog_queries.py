@@ -516,12 +516,14 @@ class CatalogQueryService:
         }
         return tuple(sorted(parameters))
 
+    @property
+    def host_standard_ids(self) -> frozenset[str] | None:
+        """The loaded product scope, or unrestricted for standalone catalog tools."""
+        return (frozenset(item.standard_id for item in self._standard_registry.implementations)
+                if self._standard_registry is not None else None)
+
     def national_reference_entries(self):
-        active_ids = (
-            tuple(item.standard_id for item in self._standard_registry.implementations)
-            if self._standard_registry is not None else None
-        )
-        return national_factor_reference_view(active_ids, as_of=self._as_of)
+        return national_factor_reference_view(self.host_standard_ids, as_of=self._as_of)
 
     def find_national_reference_revision(self, evidence: NationalFactorSnapshot):
         """Find only the exact saved entry and binding revisions, including retired revisions."""

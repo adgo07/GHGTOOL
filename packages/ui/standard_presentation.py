@@ -20,7 +20,6 @@ class StandardPresentation:
     project_route: Callable = _new_accounting
     trial_formulas: Callable | None = None
     requirements: tuple[str, ...] = ()
-    preferred_source_id: str | None = None
 
     def page_factory(self, route: AppRoute) -> Callable | None:
         if route is AppRoute.NEW_ACCOUNTING:
