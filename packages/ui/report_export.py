@@ -18,8 +18,12 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QFileDialog,
+    QFrame,
+    QScrollArea,
+    QVBoxLayout,
     QFormLayout,
     QLineEdit,
+    QLabel,
     QTextEdit,
     QWidget,
 )
@@ -97,8 +101,21 @@ def report_supplementary_dialog(
     defaults.update(previous)
     dialog = QDialog(parent)
     dialog.setWindowTitle("报告补充信息")
-    dialog.setMinimumWidth(520)
-    form = QFormLayout(dialog)
+    layout = QVBoxLayout(dialog)
+    scroll = QScrollArea(dialog)
+    scroll.setWidgetResizable(True)
+    scroll.setFrameShape(QFrame.Shape.NoFrame)
+    fields_panel = QWidget(scroll)
+    form = QFormLayout(fields_panel)
+    scroll.setWidget(fields_panel)
+    layout.addWidget(scroll)
+    period = record.input_snapshot.period
+    heading = QLabel("Word 核算报告", dialog)
+    heading.setObjectName("cardTitle")
+    form.addRow(heading)
+    context = QLabel(f"核算期间　{period.start} 至 {period.end}\n以下信息用于本次报告，核算数据取自已保存记录。", dialog)
+    context.setWordWrap(True)
+    form.addRow(context)
     widgets: dict[str, QLineEdit] = {}
     for key, label in SUPPLEMENTARY_FIELDS:
         edit = QLineEdit(dialog)
@@ -124,11 +141,15 @@ def report_supplementary_dialog(
     ok = QDialogButtonBox.StandardButton.Ok
     cancel = QDialogButtonBox.StandardButton.Cancel
     buttons = QDialogButtonBox(ok | cancel, dialog)
+    buttons.button(ok).setProperty("visualRole", "primary")
     buttons.button(ok).setText("继续导出")
     buttons.button(cancel).setText("取消")
     buttons.accepted.connect(dialog.accept)
     buttons.rejected.connect(dialog.reject)
-    form.addRow(buttons)
+    layout.addWidget(buttons)
+    available = dialog.screen().availableGeometry()
+    dialog.resize(min(560, available.width()), min(fields_panel.sizeHint().height() + buttons.sizeHint().height() + 40,
+                                                   max(260, available.height() - 64)))
     if dialog.exec() != QDialog.DialogCode.Accepted:
         return None
     result: dict[str, object] = {key: edit.text().strip() for key, edit in widgets.items()}
