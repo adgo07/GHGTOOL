@@ -1,12 +1,14 @@
 """Exercise the carbon and offline national-library transition with test-only values."""
 
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
-from datetime import date
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from io import BytesIO
 import json
 from pathlib import Path
 import tempfile
+from threading import Event
 from unittest import TestCase
 from unittest.mock import patch
 
@@ -17,19 +19,20 @@ from packages.application.carbon_material_input_codec import decode_canonical_in
 from packages.application.catalog_queries import CatalogQueryService
 from packages.application.reporting import build_saved_record_report
 from packages.core.models import AccountingPeriod, PeriodType
-from packages.core.parameter_resolution import ElectricityConsumptionDetail
+from packages.core.parameter_resolution import ElectricityConsumptionDetail, UserProvidedParameterValue
 from packages.excel.appendix_b import AppendixBImportContext, AppendixBWorkbookImporter
 from packages.excel.templates import ExcelTemplateService
 from packages.persistence import InMemoryRecordRepository, SQLiteCatalogRepository, build_catalog_database
 from packages.standards.carbon_material import (
-    CalcinationInput, CarbonMaterialCalculator, ElectricityAcquisitionMode, ElectricityAttribute,
-    ElectricityOutputLine, EmissionSourceState, EmissionSourceStatus,
-    ParameterValue, SOURCE_CALCINATION, SOURCE_EXPORTED_ELECTRICITY, SOURCE_PURCHASED_ELECTRICITY, STANDARD_ID,
+    CalcinationInput, CarbonMaterialCalculator, CarbonReportingData, ElectricityAcquisitionMode, ElectricityAttribute,
+    ElectricityOutputLine, EmissionSourceState, EmissionSourceStatus, HeatFactorMode,
+    MeasuredFactorEvidence, ParameterValue, SOURCE_CALCINATION, SOURCE_EXPORTED_ELECTRICITY, SOURCE_FUEL,
+    SOURCE_PURCHASED_ELECTRICITY, SOURCE_PURCHASED_HEAT, STANDARD_ID,
 )
 from packages.standards.catalog import EmptyCatalogRepository
 from packages.standards.national_default_factors import _load_asset, asset_digest, national_factor_reference_view, resolve_national_default
 from packages.persistence.records_repository import _encode, _parameter_snapshot
-from tests.test_b1_fuel_lifecycle import PERIOD, fuel_input
+from tests.test_b1_fuel_lifecycle import PERIOD, fuel_input, parameter
 from tests.test_b_heat_runtime import heat, input_with
 
 
@@ -56,6 +59,91 @@ class NationalCarbonDefaultTests(TestCase):
         self.records = InMemoryRecordRepository()
         resolver = create_g06_parameter_resolver(EmptyCatalogRepository())
         self.formal = CarbonAccountingUseCase(CarbonMaterialCalculator(parameter_resolver=resolver), self.records)
+
+    def test_formal_factor_evidence_keeps_its_source_scope(self):
+        heat_line = heat(factor_mode=HeatFactorMode.MEASURED,
+                         factor=parameter("heat.measured", "0.24", "tCO2/GJ"))
+        base = replace(input_with(heat_line), period=PERIOD)
+        fuel = base.fuel_inputs[0]
+        fuel = replace(fuel, carbon_content=replace(fuel.carbon_content,
+                                                   evidence_ref_ids=("evidence.fuel.carbon",)))
+        detail = ElectricityConsumptionDetail(
+            "electricity.test", base.enterprise_id, STANDARD_ID, PERIOD, "15", "MWh",
+            ElectricityAcquisitionMode.PURCHASED, ElectricityAttribute.ORDINARY,
+            factor_override=UserProvidedParameterValue("0.41", "tCO₂/MWh"),
+        )
+        value = replace(
+            base, fuel_inputs=(fuel,), electricity_details=(detail,),
+            source_states=(*base.source_states, EmissionSourceState(
+                SOURCE_PURCHASED_ELECTRICITY, EmissionSourceStatus.INVOLVED,
+            )),
+            reporting_data=CarbonReportingData(measured_factor_evidence=(
+                MeasuredFactorEvidence("evidence.fuel", "燃料", (SOURCE_FUEL,), source_reference="燃料报告"),
+                MeasuredFactorEvidence("evidence.fuel.carbon", "燃料含碳量", source_reference="独立含碳量报告"),
+                MeasuredFactorEvidence("evidence.heat", "供热", (SOURCE_PURCHASED_HEAT,), source_reference="供热报告"),
+                MeasuredFactorEvidence("evidence.power", "购电", (SOURCE_PURCHASED_ELECTRICITY,), source_reference="供电报告"),
+            )),
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            catalog = SQLiteCatalogRepository(build_catalog_database(output_path=Path(directory) / "catalog.sqlite"))
+            calculator = CarbonMaterialCalculator(parameter_resolver=create_g06_parameter_resolver(catalog))
+            formal = CarbonAccountingUseCase(calculator, self.records)
+            outcome = formal.calculate(value, calculated_at=datetime(2026, 12, 1, tzinfo=timezone.utc))
+        self.assertTrue(outcome.successful, outcome.problems)
+        record = self.records.get(outcome.record.record_id)
+        electricity_snapshot = next(item for item in record.parameter_snapshots if item.detail_id == detail.detail_id)
+        self.assertEqual(electricity_snapshot.evidence_ref_ids, ("evidence.power",))
+        self.assertEqual(electricity_snapshot.value_used, Decimal("0.41"))
+        evidence_by_parameter = {
+            item.parameter_id: item.evidence_ref_ids for item in record.parameter_snapshots if item is not electricity_snapshot
+        }
+        self.assertEqual(evidence_by_parameter, {
+            "carbon": ("evidence.fuel.carbon",),
+            "oxidation": ("evidence.fuel",),
+            "lhv": ("evidence.fuel",),
+            "heat.measured": ("evidence.heat",),
+        })
+        source_amounts = {item.emission_source_id: item.amount for item in outcome.result.lines}
+        self.assertEqual(source_amounts[SOURCE_FUEL], Decimal("8.624000000000000000000000000000000000001"))
+        self.assertEqual(source_amounts[SOURCE_PURCHASED_HEAT], Decimal("0.672"))
+        self.assertEqual(source_amounts[SOURCE_PURCHASED_ELECTRICITY], Decimal("6.15"))
+        self.assertEqual(record.calculation_result.total_amount, Decimal("15.446"))
+
+    def test_shared_preview_keeps_concurrent_rule_evidence_independent(self):
+        calculator = self.formal.calculator
+        preview = CarbonAccountingPreviewUseCase(calculator)
+        calculated_at = datetime(2026, 12, 1, tzinfo=timezone.utc)
+        base = fuel_input()
+        purchased = replace(base, electricity_details=(ElectricityConsumptionDetail(
+            "electricity.concurrent", base.enterprise_id, STANDARD_ID, PERIOD, "15", "MWh",
+            ElectricityAcquisitionMode.PURCHASED, ElectricityAttribute.ORDINARY,
+        ),), source_states=(*base.source_states, EmissionSourceState(
+            SOURCE_PURCHASED_ELECTRICITY, EmissionSourceStatus.INVOLVED,
+        )))
+        expected = preview.calculate(purchased, calculated_at=calculated_at)
+        self.assertTrue(expected.evidence.effective_rule_ids)
+        entered, resume = Event(), Event()
+        rule_snapshot = calculator._effective_rule_snapshot
+
+        def pause_first_snapshot():
+            if not entered.is_set():
+                entered.set()
+                if not resume.wait(timeout=5):
+                    self.fail("Timed out waiting for the second calculation")
+            return rule_snapshot()
+
+        with patch.object(calculator, "_effective_rule_snapshot", side_effect=pause_first_snapshot):
+            with ThreadPoolExecutor(max_workers=1) as worker:
+                first = worker.submit(preview.calculate, purchased, calculated_at=calculated_at)
+                try:
+                    self.assertTrue(entered.wait(timeout=5))
+                    second = preview.calculate(base, calculated_at=calculated_at)
+                finally:
+                    resume.set()
+                overlapping = first.result(timeout=5)
+
+        self.assertEqual(second.evidence.effective_rule_ids, ())
+        self.assertEqual(overlapping.evidence, expected.evidence)
 
     def test_exact_dates_direction_region_and_dimensional_mapping(self):
         asset = test_data(

@@ -469,9 +469,8 @@ class SQLiteProjectWorkspaceRepository:
                 f"record {record_id} must belong to exactly one accounting unit"
             )
         now = datetime.now(timezone.utc).isoformat()
-        connection = sqlite3.connect(self.path)
         try:
-            with connection:
+            with closing(sqlite3.connect(self.path)) as connection, connection:
                 connection.execute(
                     "INSERT INTO pending_record_links(record_id,project_id,unit_id,workspace_json,created_at) "
                     "VALUES(?,?,?,?,?) ON CONFLICT(record_id) DO NOTHING",
@@ -490,9 +489,6 @@ class SQLiteProjectWorkspaceRepository:
                 recovery_pending=False,
                 association_saved=False,
             ) from exc
-        finally:
-            connection.close()
-
         try:
             saved = self._save(workspace, record_link=(record_id, linked_units[0].unit_id))
         except _RecordLinkMarkerUnavailable as exc:
@@ -527,16 +523,14 @@ class SQLiteProjectWorkspaceRepository:
             ) from exc
 
     def _recover_pending_links(self) -> None:
-        connection = sqlite3.connect(self.path)
         try:
-            rows = connection.execute(
-                "SELECT record_id,project_id,unit_id,workspace_json "
-                "FROM pending_record_links ORDER BY created_at,record_id"
-            ).fetchall()
+            with closing(sqlite3.connect(self.path)) as connection:
+                rows = connection.execute(
+                    "SELECT record_id,project_id,unit_id,workspace_json "
+                    "FROM pending_record_links ORDER BY created_at,record_id"
+                ).fetchall()
         except sqlite3.Error as exc:
             raise ProjectWorkspaceRepositoryError(f"cannot inspect pending record links: {exc}") from exc
-        finally:
-            connection.close()
         for record_id, project_id, unit_id, workspace_json in rows:
             try:
                 payload = _load(str(workspace_json), "pending_record_links.workspace_json")
@@ -594,11 +588,11 @@ class SQLiteProjectWorkspaceRepository:
 
     def list_updated_at_by_project_id(self) -> dict[str, datetime]:
         """Read existing project update timestamps without changing project data."""
-        connection = sqlite3.connect(self.path)
         try:
-            rows = connection.execute(
-                "SELECT project_id,updated_at FROM projects ORDER BY updated_at DESC, project_id"
-            ).fetchall()
+            with closing(sqlite3.connect(self.path)) as connection:
+                rows = connection.execute(
+                    "SELECT project_id,updated_at FROM projects ORDER BY updated_at DESC, project_id"
+                ).fetchall()
             timestamps: dict[str, datetime] = {}
             for project_id, raw_timestamp in rows:
                 try:
@@ -617,8 +611,6 @@ class SQLiteProjectWorkspaceRepository:
             raise
         except (sqlite3.Error, TypeError, ValueError, OverflowError) as exc:
             raise ProjectWorkspaceRepositoryError(f"cannot read project update timestamps: {exc}") from exc
-        finally:
-            connection.close()
 
     def delete(self, project_id: str) -> bool:
         connection = self._connect()

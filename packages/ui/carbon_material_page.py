@@ -1419,6 +1419,13 @@ class CarbonMaterialAccountingPage(BasePage):
         del blocker
         self._refresh_unit_result_summary()
 
+    def invalidate_project_data(self) -> None:
+        self._projects_dirty = True
+
+    def refresh_if_dirty(self) -> None:
+        if self._projects_dirty:
+            self._refresh_saved_projects()
+
     def _refresh_saved_projects(self) -> bool:
         blocker = QSignalBlocker(self.saved_projects)
         current_id = self.saved_projects.currentData()
@@ -1441,6 +1448,7 @@ class CarbonMaterialAccountingPage(BasePage):
         enabled = self.project_service is not None and self.saved_projects.count() > 0
         self.open_project_button.setEnabled(enabled)
         self.delete_project_button.setEnabled(enabled)
+        self._projects_dirty = not read_ok
         return read_ok
 
     def _show_project_store_error(self, action: str, error: Exception) -> None:

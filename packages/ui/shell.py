@@ -187,7 +187,6 @@ class AppShell(QWidget):
         self.selected_standard_id: str | None = None
         self.selected_standard_version: str | None = None
         self._custom_page_factory = page_factory
-        self._page_factory = page_factory or create_page
         self._navigation_buttons: dict[AppRoute, QPushButton] = {}
         self._icon_names: dict[AppRoute, str] = {}
         self._navigation_icon_cache: dict[tuple[AppRoute, bool], QIcon] = {}
@@ -247,7 +246,7 @@ class AppShell(QWidget):
                 standard_presentations=self.standard_presentations,
             )
         else:
-            page = self._page_factory(route, self.view_model, self.navigate, self)
+            page = self._custom_page_factory(route, self.view_model, self.navigate, self)
         self._pages[route] = page
         if standard_key is not None:
             self._standard_pages[standard_key] = page
@@ -431,9 +430,10 @@ class AppShell(QWidget):
     def _request_record_view(self, record_id: str) -> None:
         page = self._ensure_page(AppRoute.RECORDS)
         open_record = getattr(page, "open_record", None)
-        if callable(open_record):
-            open_record(record_id)
+        unavailable = callable(open_record) and open_record(record_id) is False
         self.navigate(AppRoute.RECORDS)
+        if unavailable:
+            MessageBox.warning(page, "记录打开失败", "所选记录已无法读取。请在核算记录列表中核对。")
 
     def _request_canonical_project(self, project_id: str) -> None:
         self._request_home_project(project_id)

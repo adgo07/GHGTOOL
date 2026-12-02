@@ -22,12 +22,13 @@ from packages.standards.carbon_material_national_defaults import (
     PROCESS_DEFAULTS, CarbonMaterialParameterResolver, national_binding_for,
 )
 
+from contextvars import ContextVar
 from dataclasses import dataclass, field, fields as dataclass_fields, is_dataclass, replace
 from .steam_if97 import SteamKind
 from ._numeric_authority import _declared_d as _d, _declared_mul as _mul, with_declared_numeric_profile
 from .carbon_material_external_co2 import ExternalCO2Input, evaluate_external_co2_supplement
 from datetime import date, datetime, timezone, timedelta
-from decimal import Decimal
+from decimal import Decimal, DecimalException
 from enum import Enum
 import hashlib
 import json
@@ -356,6 +357,15 @@ class CarbonReportingData:
             raise DomainValidationError("evidence IDs must be unique within reporting data")
         object.__setattr__(self, "activity_evidence", activity)
         object.__setattr__(self, "measured_factor_evidence", factors)
+
+    def _factor_evidence_ids_for(self, source_id: str) -> tuple[str, ...]:
+        return tuple(
+            item.evidence_id for item in self.measured_factor_evidence
+            if source_id in item.source_ids and any((
+                item.source_reference, item.sampling_method, item.sampling_frequency,
+                item.testing_method, item.testing_frequency, item.referenced_standard, item.reason,
+            ))
+        )
 
 
 def _attach_evidence_references(
@@ -940,12 +950,7 @@ class CarbonMaterialInput:
                     item.monitoring_method, item.instrument, item.accuracy, item.recording_frequency,
                     item.acquisition_time, item.note))
             )
-            factor_ids = tuple(
-                item.evidence_id for item in self.reporting_data.measured_factor_evidence
-                if source_id in item.source_ids and any((item.source_reference, item.sampling_method,
-                    item.sampling_frequency, item.testing_method, item.testing_frequency,
-                    item.referenced_standard, item.reason))
-            )
+            factor_ids = self.reporting_data._factor_evidence_ids_for(source_id)
             object.__setattr__(
                 self,
                 name,
@@ -1495,7 +1500,11 @@ class CarbonMaterialCalculator:
             raise DomainValidationError("standard_implementation_date must be a date when supplied")
         self.standard_implementation_date = standard_implementation_date
         self.reference_data_identity_provider = reference_data_identity_provider
-        self._effective_rule_ids: set[str] = set()
+        self._calculation_rule_ids: ContextVar[set[str]] = ContextVar("carbon_material_rule_ids")
+
+    @property
+    def _effective_rule_ids(self) -> set[str]:
+        return self._calculation_rule_ids.get()
 
     @staticmethod
     def _report_qualification(period: AccountingPeriod) -> ReportQualification:
@@ -2122,11 +2131,12 @@ class CarbonMaterialCalculator:
         if lhv is not None:
             energy = fuel_energy_from_volume(activity, lhv) if item.path is FuelPath.VOLUME else fuel_energy_from_mass(activity, lhv)
             return fuel_heat_emission(energy, carbon, fox)
-        return {
-            FuelPath.VOLUME: fuel_volume_emission(activity, carbon, fox),
-            FuelPath.MASS: fuel_mass_emission(activity, carbon, fox),
-            FuelPath.HEAT: fuel_heat_emission(activity, carbon, fox),
+        formula = {
+            FuelPath.VOLUME: fuel_volume_emission,
+            FuelPath.MASS: fuel_mass_emission,
+            FuelPath.HEAT: fuel_heat_emission,
         }[item.path]
+        return formula(activity, carbon, fox)
 
     def _heat_factor(self, line: HeatInput, snapshots: list[ParameterSnapshot], problems: list[ValidationProblem], snapshot_at: datetime, *, energy_direction: str, accounting_period: AccountingPeriod) -> Decimal | None:
         explicit = line.factor
@@ -2294,9 +2304,18 @@ class CarbonMaterialCalculator:
         if not isinstance(input_value, CarbonMaterialInput):
             raise DomainValidationError("input_value must be a CarbonMaterialInput")
         snapshot_at = calculated_at or datetime.now(timezone.utc)
-        self._effective_rule_ids = set()
         if snapshot_at.tzinfo is None:
             raise DomainValidationError("calculated_at must be timezone-aware")
+        token = self._calculation_rule_ids.set(set())
+        try:
+            return self._calculate(input_value, snapshot_at)
+        except DecimalException:
+            problem = _problem("CAR-VAL-NUMBER", IssueLevel.ERROR, "输入数值超出计算范围，请检查数量、单位及参数。")
+            return CarbonMaterialCalculationOutcome(input_value, None, (problem,), (), ())
+        finally:
+            self._calculation_rule_ids.reset(token)
+
+    def _calculate(self, input_value: CarbonMaterialInput, snapshot_at: datetime) -> CarbonMaterialCalculationOutcome:
         if unsupported := _incompatible_input_text(input_value):
             location, character = unsupported
             problem = _problem("CAR-VAL-INPUT-TEXT", IssueLevel.ERROR,
@@ -2712,6 +2731,7 @@ class CarbonMaterialCalculator:
         purchased_power_total = Decimal("0")
         eligible_green_quantities = []
         if power_status is EmissionSourceStatus.INVOLVED:
+            power_evidence_ids = input_value.reporting_data._factor_evidence_ids_for(SOURCE_PURCHASED_ELECTRICITY)
             if self.parameter_resolver is None:
                 problems.append(_problem("CAR-VAL-PARAMETER-RESOLVER-MISSING", IssueLevel.ERROR, "购入电力需要接入 G05 参数解析服务。", SOURCE_PURCHASED_ELECTRICITY))
             else:
@@ -2747,6 +2767,10 @@ class CarbonMaterialCalculator:
                     if national_binding is not None:
                         snapshot = replace(snapshot, source_version=national_binding.source_version,
                                            national_factor=national_binding.national_factor)
+                    if not snapshot.evidence_ref_ids and snapshot.selection_method in {
+                        ParameterSelectionMethod.ENTERPRISE_MEASURED, ParameterSelectionMethod.MANUAL_OVERRIDE,
+                    } and power_evidence_ids:
+                        snapshot = replace(snapshot, evidence_ref_ids=power_evidence_ids)
                     snapshots.append(snapshot)
                     quantity = self._quantity(InputValue(detail.electricity_amount, detail.electricity_unit), "MWh", detail.detail_id, problems)
                     if quantity is None:
@@ -2976,16 +3000,6 @@ class CarbonMaterialCalculator:
                 CalculationTrace("CAR-TOTAL", "CAR-FML-TOTAL-001", "CAR-RULE-TOTAL-001", (("ES", direct_total, "tCO2"), ("EI", indirect_total, "tCO2")), "ET = ES + EI", grand_total),
             ))
             calculation_result = CalculationResult("result." + input_value.input_id, STANDARD_ID, ALGORITHM_VERSION, tuple(lines), grand_total, "tCO2", snapshot_at, tuple(problems))
-            factor_evidence_ids = tuple(item.evidence_id for item in input_value.reporting_data.measured_factor_evidence)
-            snapshots = [
-                replace(
-                    item,
-                    evidence_ref_ids=tuple(dict.fromkeys((*item.evidence_ref_ids, *factor_evidence_ids))),
-                )
-                if item.selection_method in {ParameterSelectionMethod.ENTERPRISE_MEASURED, ParameterSelectionMethod.MANUAL_OVERRIDE}
-                else item
-                for item in snapshots
-            ]
             generic_input = AccountingInput(
                 input_id=input_value.input_id,
                 standard_id=STANDARD_ID,

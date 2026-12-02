@@ -46,10 +46,17 @@ def list_enterprise_name_candidates(
 
     if record_repository is not None:
         try:
-            for record in record_repository.list_all():
-                name = record.input_snapshot.enterprise_name
+            summary_reader = getattr(record_repository, "list_summaries", None)
+            if callable(summary_reader):
+                saved_names = ((item.enterprise_name, item.created_at) for item in summary_reader())
+            else:
+                saved_names = (
+                    (item.input_snapshot.enterprise_name, item.created_at)
+                    for item in record_repository.list_all()
+                )
+            for name, created_at in saved_names:
                 if isinstance(name, str) and name.strip():
-                    candidates.append(_NameCandidate(name.strip(), _as_utc(record.created_at)))
+                    candidates.append(_NameCandidate(name.strip(), _as_utc(created_at)))
         except Exception:
             _LOGGER.warning("Unable to read enterprise names from saved records", exc_info=True)
 

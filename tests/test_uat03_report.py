@@ -88,6 +88,19 @@ def _project(project_id: str, *units: object) -> object:
 
 
 class EnterpriseHistoryTests(unittest.TestCase):
+    def test_enterprise_names_use_summaries_when_the_repository_supports_them(self) -> None:
+        record_time = datetime(2026, 10, 8, 15, 0, tzinfo=UTC)
+        records = FakeRecordRepository(())
+        records.list_summaries = Mock(return_value=(
+            SimpleNamespace(enterprise_name="历史企业", created_at=record_time),
+        ))
+
+        with patch.object(records, "list_all", side_effect=AssertionError("snapshot read")) as full_list:
+            self.assertEqual(list_enterprise_name_candidates(records), ("历史企业",))
+
+        records.list_summaries.assert_called_once_with()
+        full_list.assert_not_called()
+
     def test_newer_project_is_sorted_before_yesterdays_formal_record(self) -> None:
         record_time = datetime(2026, 10, 8, 15, 0, tzinfo=UTC)
         project_time = datetime(2026, 10, 9, 8, 0, tzinfo=UTC)

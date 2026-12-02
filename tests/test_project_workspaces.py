@@ -346,6 +346,24 @@ class ProjectWorkspacePersistenceTests(unittest.TestCase):
             with self.assertRaisesRegex(ProjectWorkspaceRepositoryError, "invalid project JSON"):
                 repository.get(workspace.project_id)
 
+    def test_record_link_open_failure_reports_that_recovery_marker_was_not_saved(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            repository = SQLiteProjectWorkspaceRepository(Path(directory) / "projects.sqlite")
+            service = ProjectWorkspaceService(repository)
+            initial = service.new_workspace()
+            linked = service.with_record_link(
+                initial, initial.active_unit_id, "record.kept",
+                result_snapshot={"record_id": "record.kept"}, input_fingerprint="kept",
+            )
+
+            with patch("packages.persistence.projects_repository.sqlite3.connect",
+                       side_effect=sqlite3.OperationalError("unable to open database file")):
+                with self.assertRaises(ProjectRecordAssociationError) as failure:
+                    repository.save_after_record(linked, "record.kept")
+
+            self.assertFalse(failure.exception.recovery_pending)
+            self.assertFalse(failure.exception.association_saved)
+
     def test_pending_record_link_recovers_after_project_save_failure(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "projects.sqlite"

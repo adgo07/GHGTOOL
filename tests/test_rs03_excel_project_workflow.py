@@ -371,10 +371,11 @@ class Rs03ExcelProjectWorkflowTests(unittest.TestCase):
         self.assertEqual(len(self.records.list_all()), 1)
 
     def test_opening_canonical_project_from_manual_accounting_routes_to_excel(self) -> None:
-        project_id, _ = self._preview_and_save()
         self.shell.navigate(AppRoute.NEW_ACCOUNTING)
         accounting_page = self.shell.pages[AppRoute.NEW_ACCOUNTING]
-        accounting_page._refresh_saved_projects()
+        self.shell.navigate(AppRoute.EXCEL_IMPORT)
+        project_id, _ = self._preview_and_save()
+        self.shell.navigate(AppRoute.NEW_ACCOUNTING)
         index = accounting_page.saved_projects.findData(project_id)
         self.assertGreaterEqual(index, 0)
         accounting_page.saved_projects.setCurrentIndex(index)

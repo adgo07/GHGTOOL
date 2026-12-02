@@ -13,8 +13,8 @@ from packages.core import AccountingPeriod, PeriodType
 from packages.core.decimal_policy import DecimalPolicy
 from packages.core.errors import DomainValidationError
 from packages.core.units import UnitService
-from packages.application.carbon_accounting import create_g06_parameter_resolver
-from packages.persistence import SQLiteCatalogRepository, build_catalog_database
+from packages.application.carbon_accounting import CarbonAccountingUseCase, create_g06_parameter_resolver
+from packages.persistence import InMemoryRecordRepository, SQLiteCatalogRepository, build_catalog_database
 import packages.standards.carbon_material as carbon_material
 from packages.standards._numeric_authority import (
     ORIGINAL_CALCULATE,
@@ -221,6 +221,16 @@ def _full_calculator_values(precision: int, rounding: str = ROUND_HALF_UP) -> di
 
 
 class N01CNumericPolicyCoverageTests(unittest.TestCase):
+    def test_carbon_numeric_overflow_blocks_formal_record(self) -> None:
+        records = InMemoryRecordRepository()
+        formal = CarbonAccountingUseCase(CarbonMaterialCalculator(), records)
+
+        outcome = formal.calculate(_fuel_only_input("1e1000001"))
+
+        self.assertTrue(outcome.blocked)
+        self.assertEqual([problem.code for problem in outcome.problems], ["CAR-VAL-NUMBER"])
+        self.assertEqual(records.list_all(), ())
+
     def test_decimal_policy_is_declared(self) -> None:
         policy = DecimalPolicy()
         self.assertEqual(policy.precision, 40)

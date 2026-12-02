@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
     QToolButton,
 )
 
-from packages.persistence import SQLiteRecordRepository
+from packages.persistence import RecordRepositoryError, SQLiteRecordRepository
 from packages.ui.pages import RecordLibraryPage
 from tests.ui_tree_helpers import desktop_standard_context
 from scripts.rpt02_acceptance_samples import build_acceptance_case
@@ -121,8 +121,10 @@ class P3CRecordUiTests(unittest.TestCase):
         self.assertEqual(self.page.record_list.rowCount(), 126)
 
     def test_display_standard_and_period_search_status_and_empty_results(self):
+        first_open_button = self.page.record_list.cellWidget(0, 6)
         self.page.search_input.setText("GB/T 32151.34")
         self.assertEqual(self.page.record_list.rowCount(), 2)
+        self.assertIs(self.page.record_list.cellWidget(0, 6), first_open_button)
         self.page.search_input.setText("2025年度")
         self.assertEqual(self.page.record_list.rowCount(), 2)
         self.page.status_filter.setCurrentIndex(2)
@@ -301,6 +303,28 @@ class P3CRecordUiTests(unittest.TestCase):
         self.page.refresh_records()
         self.assertIs(self.page.view_stack.currentWidget(), self.page.list_view)
         self.assertIsNone(self.page._detail_record_id)
+
+    def test_open_deleted_link_does_not_leave_another_record_visible(self):
+        self.assertTrue(self.page.open_record("p3c.one"))
+        self.repo.delete("p3c.two", actor="test", reason="external deletion")
+
+        self.assertFalse(self.page.open_record("p3c.two"))
+        self.assertIs(self.page.view_stack.currentWidget(), self.page.list_view)
+        self.assertIsNone(self.page._detail_record_id)
+
+    def test_delete_write_failure_leaves_record_open_and_reports_failure(self):
+        self.assertTrue(self.page.open_record("p3c.one"))
+        with (
+            patch("packages.ui.pages.QMessageBox.question", return_value=QMessageBox.StandardButton.Yes),
+            patch.object(self.repo, "delete", side_effect=RecordRepositoryError("database locked")),
+            patch("packages.ui.pages.QMessageBox.warning") as warning,
+        ):
+            self.page._delete_selected()
+
+        warning.assert_called_once()
+        self.assertIs(self.page.view_stack.currentWidget(), self.page.detail_view)
+        self.assertEqual(self.page._detail_record_id, "p3c.one")
+        self.assertIsNotNone(self.repo.get("p3c.one"))
 
 
     def test_actual_power_record_shows_business_names_and_keeps_exact_saved_values(self):

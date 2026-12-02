@@ -192,6 +192,7 @@ class ReportExportReviewTests(unittest.TestCase):
         repository, record = self.carbon()
         other = SQLiteRecordRepository(self.path)
         destination = self.root / "export-wins.docx"
+        destination.write_bytes(b"existing report")
         began_delete = Event()
         connect_other = other._connection
         replace_file = os.replace
@@ -219,6 +220,29 @@ class ReportExportReviewTests(unittest.TestCase):
         self.assertEqual([entry.action for entry in audit], ["CREATE", "REPORT_EXPORT", "DELETE"])
         self.assertLessEqual(audit[1].occurred_at, audit[2].occurred_at)
         self.assertEqual(audit[1].details["document_sha256"], sha256(destination.read_bytes()).hexdigest().upper())
+
+    def test_export_collision_after_path_selection_preserves_file_and_omits_audit(self):
+        repository, record = self.carbon()
+        destination = self.root / "new-name.docx"
+        original_audit = repository.list_audit(record.record_id)
+
+        def render(model):
+            self.assertFalse(destination.exists())
+            destination.write_bytes(b"another process's report")
+            return render_report_docx(model)
+
+        exported, success, critical, warning = self.export(repository, record, destination, {}, renderer=render)
+
+        self.assertFalse(exported)
+        self.assertEqual(destination.read_bytes(), b"another process's report")
+        self.assertEqual(repository.list_audit(record.record_id), original_audit)
+        with closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM report_export_history").fetchone()[0], 0)
+        self.assertEqual(list(self.root.glob(".ghg-report-*.tmp")), [])
+        success.assert_not_called()
+        warning.assert_not_called()
+        critical.assert_called_once()
+        self.assertIn("目标位置已有同名文件", critical.call_args.args[2])
 
     def test_power_report_uses_frozen_external_sales_and_gross_purchase(self):
         for sold in (None, "0", "50"):

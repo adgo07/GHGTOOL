@@ -4,20 +4,21 @@ from uuid import uuid4
 from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QHBoxLayout,
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QFormLayout, QHBoxLayout,
     QLabel, QLineEdit, QMenu, QPushButton, QSizePolicy, QStyledItemDelegate, QTableWidget, QTableWidgetItem, QToolButton, QWidget)
 
 from packages.application.enterprise_accounting import COMMON_FIELDS, EnterpriseInput, industry_module
 from packages.application.factor_library_context import FactorLibraryContext, qualified_market_purchase_condition
 from packages.application.project_workspaces import AccountingUnitType, AccountingUnitWorkspace, ProjectWorkspace
+from packages.application.reporting.industry_display import display_amount
 from packages.standards.industry_enterprise_inputs import year_number
 from packages.standards.industry_factor_policy import FACTOR_BASIS_HELP, FACTOR_BASIS_SUFFIX
 from .business_page_style import InfoTip
+from .export_location import EXPORT_PATH_OCCUPIED_MESSAGE, choose_excel_template_path
 from .project_feedback import project_association_notice, workspace_revision_merged
 from .dialogs import InputDialog, MessageBox
 from .pages import BasePage
 from .view_models import AppRoute
-from .industry_review import display_amount
 
 
 class _ActivityChoiceDelegate(QStyledItemDelegate):
@@ -450,6 +451,10 @@ class EnterpriseAccountingPage(BasePage):
     open_project_from_home=open_project
 
     def confirm_project_close(self):
+        focus = QApplication.focusWidget()
+        if focus is not None and self.table.viewport().isAncestorOf(focus):
+            # Closing the window can reach this check before Qt commits the cell.
+            focus.clearFocus()
         if self.canonical()==(self.saved or self.initial):
             return True
         choice=MessageBox.question(self,"保存项目","是否保存本次输入？",
@@ -516,11 +521,14 @@ class EnterpriseAccountingPage(BasePage):
             self.record_requested.emit(self.links[-1])
 
     def _template(self):
-        path,_=QFileDialog.getSaveFileName(self,"保存企业输入模板",self.spec["title"]+"年度输入.xlsx","Excel (*.xlsx)")
-        if path:
+        selection = choose_excel_template_path(self, "保存企业输入模板", f"{self.spec['title']}年度输入.xlsx")
+        if selection:
+            path, overwrite = selection
             try:
-                self.workbook.write_template(Path(path))
+                self.workbook.write_template(path, overwrite=overwrite)
                 self.feedback.setText("企业输入模板已保存。")
+            except FileExistsError:
+                self.feedback.setText(f"{EXPORT_PATH_OCCUPIED_MESSAGE}\n{path}")
             except (OSError,ValueError) as exc:
                 self.feedback.setText(str(exc))
 

@@ -140,6 +140,13 @@ def _detail(
 
 
 class G05MultiElectricityTests(unittest.TestCase):
+    def test_electricity_amount_rejects_nonfinite_and_binary_float_input(self) -> None:
+        detail = _detail("detail.purchased.ordinary", "1",
+                         ElectricityAcquisitionMode.PURCHASED, ElectricityAttribute.ORDINARY)
+        for amount in (float(0.1), "NaN", Decimal("sNaN"), "Infinity"):
+            with self.subTest(amount=amount), self.assertRaises(DomainValidationError):
+                replace(detail, electricity_amount=amount)
+
     def test_same_enterprise_resolves_three_details_independently(self) -> None:
         details = (
             _detail(

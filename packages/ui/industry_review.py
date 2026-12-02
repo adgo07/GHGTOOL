@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFileDialog
     QVBoxLayout, QWidget)
 
 from packages.application.industry_workbook import read_industry_workbook, write_industry_template
+from .export_location import EXPORT_PATH_OCCUPIED_MESSAGE, choose_excel_template_path
 
 
 class IndustryReviewDialog(QDialog):
@@ -86,11 +87,17 @@ class IndustryReviewDialog(QDialog):
         self.result.setToolTip(str(amount))
 
     def save_template(self):
-        name,_ = QFileDialog.getSaveFileName(self,"保存输入模板",self.standard.standard_number.replace("/","") + " 分项输入.xlsx","Excel 工作簿 (*.xlsx)")
-        if name:
+        filename = self.standard.standard_number.replace("/", "") + " 分项输入.xlsx"
+        selection = choose_excel_template_path(self, "保存输入模板", filename)
+        if selection:
+            path, overwrite = selection
             try:
-                write_industry_template(Path(name),self.standard.standard_id,self.standard.standard_number,self.formulas)
+                write_industry_template(
+                    path, self.standard.standard_id, self.standard.standard_number, self.formulas, overwrite=overwrite
+                )
                 self.result.setText("已保存分项输入模板。")
+            except FileExistsError:
+                self.result.setText(f"{EXPORT_PATH_OCCUPIED_MESSAGE}\n{path}")
             except (OSError,ValueError) as exc:
                 self.result.setText(str(exc))
 

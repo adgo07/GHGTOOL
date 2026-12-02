@@ -6,6 +6,7 @@ from io import BytesIO
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from openpyxl import load_workbook
 
@@ -125,6 +126,19 @@ class AppendixBTemplateAcceptanceTests(unittest.TestCase):
             downloaded = destination.read_bytes()
         self.assertEqual(downloaded, content)
         self.assertEqual(sha256(downloaded).hexdigest(), APPROVED_TEMPLATE_SHA256)
+
+    def test_failed_template_replacement_preserves_existing_file(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            destination = folder / "appendix-b.xlsx"
+            destination.write_bytes(b"previous workbook")
+
+            with patch("os.replace", side_effect=PermissionError("file in use")):
+                with self.assertRaises(PermissionError):
+                    self.service.copy_to(destination)
+
+            self.assertEqual(destination.read_bytes(), b"previous workbook")
+            self.assertEqual(list(folder.iterdir()), [destination])
 
 
 if __name__ == "__main__":

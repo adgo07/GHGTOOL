@@ -1,4 +1,4 @@
-"""Business-neutral pages and safe empty/placeholder states."""
+"""Desktop pages for home, settings, saved records and workbook import."""
 
 from __future__ import annotations
 
@@ -29,7 +29,6 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QHeaderView,
     QHBoxLayout,
-    QVBoxLayout,
     QLabel,
     QLineEdit,
 
@@ -66,7 +65,9 @@ from packages.application.standard_registry import OfflineCapability, StandardRe
 from packages.excel.ingress import WorkbookFatalError
 from .report_export import export_saved_record_report, report_supplementary_dialog
 from .export_location import (
+    EXPORT_PATH_OCCUPIED_MESSAGE,
     choose_export_path,
+    confirm_export_overwrite,
     service_for_parent,
     show_export_success,
     template_export_filename,
@@ -932,29 +933,6 @@ class HomePage(BasePage):
         self.recent_layout.addWidget(self._build_recent_record_table(records))
 
 
-class PlaceholderPage(BasePage):
-    """Reachable G03 route with no later-stage business implementation."""
-
-    def __init__(
-        self,
-        route: AppRoute,
-        title: str,
-        description: str,
-        message: str,
-        parent: QWidget | None = None,
-    ) -> None:
-        super().__init__(route, parent)
-        self.add_header(title, description)
-        card, layout = _card("当前版本", self)
-        message_label = QLabel(message, card)
-        message_label.setObjectName("emptyStateDescription")
-        message_label.setWordWrap(True)
-        layout.addWidget(message_label)
-        layout.addStretch(1)
-        self.body_layout.addWidget(card)
-        self.body_layout.addStretch(1)
-
-
 class SettingsPage(BasePage):
     """Product-wide export settings."""
 
@@ -1303,7 +1281,7 @@ class RecordLibraryPage(BasePage):
 
     def _apply_filters(
         self,
-        *_args: object,
+        *filter_signal: object,
         select_record_id: str | None = None,
     ) -> None:
         change_token = _record_repository_change_token(self.record_repository)
@@ -1319,7 +1297,7 @@ class RecordLibraryPage(BasePage):
         )
         query = self.search_input.text().strip().casefold()
         status = self.status_filter.currentData()
-        self._records = tuple(
+        records = tuple(
             record
             for record in self._all_summaries
             if (status == "ALL" or record.status.value == status)
@@ -1338,6 +1316,10 @@ class RecordLibraryPage(BasePage):
                 )).casefold()
             )
         )
+        # A keystroke that leaves the matching rows unchanged needs no Qt rebuild.
+        if filter_signal and not self._associations_dirty and records == self._records:
+            return
+        self._records = records
         self.record_list.setUpdatesEnabled(False)
         try:
             self.record_list.clearSpans()
@@ -1480,10 +1462,13 @@ class RecordLibraryPage(BasePage):
         else:
             self._apply_filters(select_record_id=record_id)
         row = self._row_for_record(record_id)
-        found = row >= 0
-        if found:
+        if row >= 0:
             self._open_record_row(row)
-        return found
+            if self._detail_record_id == record_id:
+                return True
+        self._clear_details("这条记录已无法读取；请刷新列表后重试。")
+        self._back_to_list()
+        return False
 
     def _row_for_record(self, record_id: str) -> int:
         for row in range(len(self._records)):
@@ -1521,6 +1506,7 @@ class RecordLibraryPage(BasePage):
         self._detail_record = None
         self.record_total_value.setText("—")
         self.record_identity.clear()
+        self.delete_button.setEnabled(False)
         self.export_word_button.setEnabled(False)
         self.national_reference_button.hide()
         self.summary_view.clear(message)
@@ -1558,6 +1544,7 @@ class RecordLibraryPage(BasePage):
             return
         self._detail_record_id = summary.record_id
         self._detail_record = record
+        self.delete_button.setEnabled(callable(getattr(self.record_repository, "delete", None)))
         self.national_reference_button.setVisible(any(
             snapshot.national_factor is not None for snapshot in record.parameter_snapshots
         ))
@@ -1669,7 +1656,8 @@ class RecordLibraryPage(BasePage):
             (item for item in self._records if item.record_id == self._detail_record_id),
             None,
         )
-        if summary is None or self.record_repository is None:
+        delete = getattr(self.record_repository, "delete", None)
+        if summary is None or not callable(delete):
             return
         answer = QMessageBox.question(
             self,
@@ -1682,9 +1670,14 @@ class RecordLibraryPage(BasePage):
         )
         if answer != QMessageBox.StandardButton.Yes:
             return
-        delete = getattr(self.record_repository, "delete", None)
-        if callable(delete):
-            delete(summary.record_id, actor="current_user", reason="用户二次确认删除")
+        try:
+            deleted = delete(summary.record_id, actor="current_user", reason="用户二次确认删除")
+        except Exception:
+            _LOGGER.exception("Unable to delete selected formal record")
+            QMessageBox.warning(self, "记录删除失败", "无法删除所选记录。请检查本地记录数据后重试。")
+            return
+        if not deleted:
+            QMessageBox.information(self, "记录不可用", "所选记录已无法读取，记录列表将刷新。")
         self._detail_record = None
         self._detail_record_id = None
         self.invalidate_record_views()
@@ -1830,19 +1823,14 @@ class ExcelImportPage(BasePage):
         path = Path(target)
         if path.suffix.lower() != ".xlsx":
             path = path.with_suffix(".xlsx")
-        if path.exists():
-            answer = QMessageBox.question(
-                self,
-                "确认覆盖文件",
-                f"同名 Excel 模板已存在：\n{path}\n是否覆盖？",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                QMessageBox.StandardButton.No,
-                button_texts={QMessageBox.StandardButton.Yes: "替换"},
-            )
-            if answer != QMessageBox.StandardButton.Yes:
-                return
+        overwrite = confirm_export_overwrite(self, path, "Excel 模板")
+        if overwrite is None:
+            return
         try:
-            template_service.copy_to(path, standard_id=self.standard_id)
+            template_service.copy_to(path, standard_id=self.standard_id, overwrite=overwrite)
+        except FileExistsError:
+            QMessageBox.critical(self, "模板未保存", f"{EXPORT_PATH_OCCUPIED_MESSAGE}\n{path}")
+            return
         except Exception:
             _LOGGER.exception("Unable to copy workbook template")
             QMessageBox.critical(
@@ -2292,10 +2280,18 @@ class ExcelImportPage(BasePage):
             accepts_input(unit.canonical_input) for unit in canonical_units
         )
 
+    def invalidate_project_data(self) -> None:
+        self._projects_dirty = True
+
+    def refresh_if_dirty(self) -> None:
+        if self._projects_dirty:
+            self._refresh_saved_projects()
+
     def _refresh_saved_projects(self, selected_project_id: str | None = None) -> None:
         blocker = QSignalBlocker(self.saved_projects)
         previous = selected_project_id or self.saved_projects.currentData()
         self.saved_projects.clear()
+        self._projects_dirty = False
         workspaces = ()
         placeholder = "项目存储不可用"
         if self.project_service is not None:
@@ -2304,6 +2300,7 @@ class ExcelImportPage(BasePage):
                 placeholder = "暂无已保存项目"
             except Exception:
                 _LOGGER.exception("Unable to list workbook projects")
+                self._projects_dirty = True
                 placeholder = "无法读取项目"
                 self.status_label.setText("无法读取已保存项目。请检查本地项目数据后重试。")
         self.saved_projects.setPlaceholderText(placeholder)
@@ -2907,31 +2904,4 @@ def create_page(
     if route is AppRoute.SETTINGS:
         return SettingsPage(view_model, parent)
 
-    placeholders = {
-        AppRoute.STANDARDS: (
-            "标准库",
-            "查看已登记标准、适用范围与核算要求",
-            "标准目录当前不可用。",
-        ),
-
-        AppRoute.RECORDS: (
-            "核算记录",
-            "查看历史核算结果",
-            "核算记录台账将在后续阶段实现。",
-        ),
-        AppRoute.FACTORS: (
-            "参数与因子库",
-            "查看核算参数、缺省值及排放因子",
-            "参数与排放因子查询将在后续阶段实现。",
-        ),
-        AppRoute.SETTINGS: (
-            "设置",
-            "软件当前可调整的选项",
-            "当前版本暂无可调整的设置项。",
-        ),
-    }
-    try:
-        title, description, message = placeholders[route]
-    except KeyError as exc:
-        raise ValueError(f"unsupported G03 route: {route!r}") from exc
-    return PlaceholderPage(route, title, description, message, parent)
+    raise ValueError(f"unsupported route: {route!r}")

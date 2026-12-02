@@ -34,7 +34,7 @@ def template_tables(spec):
         yield key, f"{i} {safe_label}"[:31], label, fields
 
 
-def write_enterprise_template(path, standard_id, spec):
+def write_enterprise_template(path, standard_id, spec, *, overwrite: bool = True):
     spec = annual_factor_form(standard_id, spec)
     book=Workbook()
     try:
@@ -75,7 +75,7 @@ def write_enterprise_template(path, standard_id, spec):
         meta=book.create_sheet("_template")
         meta.append([SOURCE_AWARE_ENTERPRISE_TEMPLATE, standard_id])
         meta.sheet_state="hidden"
-        save_workbook(book,Path(path))
+        save_workbook(book, Path(path), overwrite=overwrite)
     finally:
         book.close()
 
@@ -198,8 +198,8 @@ class EnterpriseWorkbookAdapter:
         self.spec = annual_factor_form(standard_id, self._formula_spec)
         self.preview = preview
 
-    def write_template(self, path):
-        write_enterprise_template(path, self.standard_id, self._formula_spec)
+    def write_template(self, path, *, overwrite: bool = True):
+        write_enterprise_template(path, self.standard_id, self._formula_spec, overwrite=overwrite)
 
     def read_input(self, path, input_id):
         header, tables = read_enterprise_template(path, self.standard_id, self._formula_spec)

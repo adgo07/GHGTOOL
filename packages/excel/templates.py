@@ -6,8 +6,10 @@ from hashlib import sha256
 from importlib.resources import files
 from io import BytesIO
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 from openpyxl import load_workbook
+from packages.infrastructure.export_files import publish_export_file
 
 from packages.standards.carbon_material import STANDARD_ID, STANDARD_VERSION
 from .appendix_b_legacy_structure import LEGACY_HEADER_CELLS, LEGACY_HEADER_MERGES
@@ -119,7 +121,7 @@ class ExcelTemplateService:
             raise ValueError("正式 Excel 模板校验失败，请重新安装完整软件。")
         return content
 
-    def copy_to(self, target: str | Path, standard_id: str = STANDARD_ID) -> Path:
+    def copy_to(self, target: str | Path, standard_id: str = STANDARD_ID, *, overwrite: bool = True) -> Path:
         # Read and verify before touching the destination. Never re-save with openpyxl.
         content = self.read_bytes(standard_id)
         destination = Path(target)
@@ -128,7 +130,15 @@ class ExcelTemplateService:
         master = self.get(standard_id).approved_master_path
         if isinstance(master, Path) and destination.resolve() == master.resolve():
             raise ValueError("不能覆盖软件内的正式模板资源。")
-        destination.write_bytes(content)
+        temporary_path = None
+        try:
+            with NamedTemporaryFile(dir=destination.parent, suffix=".xlsx", delete=False) as handle:
+                temporary_path = Path(handle.name)
+                handle.write(content)
+            publish_export_file(temporary_path, destination, overwrite=overwrite)
+        finally:
+            if temporary_path is not None:
+                temporary_path.unlink(missing_ok=True)
         return destination
 
     def validate_structure(self, workbook, standard_id: str = STANDARD_ID) -> str:

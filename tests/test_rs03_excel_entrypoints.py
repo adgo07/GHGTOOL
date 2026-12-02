@@ -378,7 +378,7 @@ class Rs03ExcelEntrypointTests(unittest.TestCase):
         with (
             patch.object(page, "_report_supplementary_dialog", return_value={"prepared_on": "2026-10-07"}),
             patch("packages.ui.report_export.choose_export_path", return_value=(str(destination), "")),
-            patch("packages.ui.report_export.os.replace", side_effect=OSError("private filesystem detail")),
+            patch("packages.infrastructure.export_files.os.replace", side_effect=OSError("private filesystem detail")),
             patch(
                 "packages.ui.report_export.QMessageBox.question",
                 return_value=QMessageBox.StandardButton.Yes,

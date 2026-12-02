@@ -8,7 +8,6 @@ from contextlib import contextmanager
 from datetime import date
 import hashlib
 import logging
-import os
 from pathlib import Path
 from typing import Protocol
 from uuid import uuid4
@@ -31,10 +30,13 @@ from packages.application.reporting.supplementary import SUPPLEMENTARY_FIELDS, s
 from packages.core.models import AccountingRecord
 from packages.core.repositories import RecordRepository, ReportRecordUnavailableError
 from packages.core.xml_text import unsupported_xml_character, xml_display_text
+from packages.infrastructure.export_files import publish_export_file
 from packages.infrastructure.reporting import render_report_docx
 from .export_location import (
+    EXPORT_PATH_OCCUPIED_MESSAGE,
     ExportLocationService,
     choose_export_path,
+    confirm_export_overwrite,
     open_exclusive_export_temporary_file,
     report_export_filename,
     service_for_parent,
@@ -56,10 +58,10 @@ class Renderer(Protocol):
     def __call__(self, model: ReportModel) -> bytes: ...
 
 
-def write_report_atomically(path: Path, content: bytes) -> None:
-    """Replace a target only after the complete report has been written."""
+def write_report_atomically(path: Path, content: bytes, *, overwrite: bool = True) -> None:
+    """Publish a target only after the complete report has been written."""
     with _staged_report(path, content) as temporary_path:
-        os.replace(temporary_path, path)
+        publish_export_file(temporary_path, path, overwrite=overwrite)
 
 
 @contextmanager
@@ -183,17 +185,9 @@ def export_saved_record_report(
     path = Path(target)
     if path.suffix.lower() != suffix:
         path = path.with_suffix(suffix)
-    if path.exists():
-        answer = QMessageBox.question(
-            parent,
-            "确认覆盖文件",
-            f"同名 Word 文件已存在：\n{path}\n是否覆盖？",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No,
-            button_texts={QMessageBox.StandardButton.Yes: "替换"},
-        )
-        if answer != QMessageBox.StandardButton.Yes:
-            return False
+    overwrite = confirm_export_overwrite(parent, path, "Word 文件")
+    if overwrite is None:
+        return False
 
     try:
         report = build_saved_record_report(
@@ -229,12 +223,12 @@ def export_saved_record_report(
             with _staged_report(path, document_bytes) as temporary_path:
                 def publish() -> None:
                     nonlocal published
-                    os.replace(temporary_path, path)
+                    publish_export_file(temporary_path, path, overwrite=overwrite)
                     published = True
 
                 publisher(record.record_id, publish, **event)
         else:
-            write_report_atomically(path, document_bytes)
+            write_report_atomically(path, document_bytes, overwrite=overwrite)
             published = True
             if not callable(history_writer):
                 raise RuntimeError("report export audit writer is unavailable")
@@ -242,7 +236,7 @@ def export_saved_record_report(
     except ReportRecordUnavailableError:
         _show_record_deleted(parent)
         return False
-    except Exception:
+    except Exception as error:
         _LOGGER.exception("Unable to complete Word report export for record %s at %s", record.record_id, path)
         if published:
             QMessageBox.warning(
@@ -250,6 +244,8 @@ def export_saved_record_report(
                 "报告已保存，审计未完成",
                 f"Word 核算报告已保存到：\n{path}\n该文件可使用；导出审计未完成，正式记录未改。请保留该文件，并保存诊断信息以便排查。",
             )
+        elif isinstance(error, FileExistsError):
+            QMessageBox.critical(parent, "报告文件未保存", f"{EXPORT_PATH_OCCUPIED_MESSAGE}\n{path}")
         else:
             QMessageBox.critical(
                 parent,
