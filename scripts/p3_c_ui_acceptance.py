@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 
-def write_scope_proof(output_dir: Path, base_revision: str) -> None:
+def write_scope_proof(output_dir: Path, base_revision: str, *, word_sha256: str | None = None) -> None:
     """Prove reporting and non-target UI layers match the integrated base."""
     import subprocess
 
@@ -80,15 +80,14 @@ def write_scope_proof(output_dir: Path, base_revision: str) -> None:
     ]
     if not all(item["unchanged_ast"] for item in unchanged_classes):
         raise AssertionError("non-record page class changed")
-    sample = output_dir / "P3-C_FormalRecord_Appendix_B.docx"
     proof = {
         "base": base,
         "head": head,
         "scope": "GHG-UI-P3-C Presentation",
         "protected_files": protected_rows,
         "unchanged_other_page_classes": unchanged_classes,
-        "word_sample": sample.name if sample.exists() else None,
-        "word_sample_sha256": hashlib.sha256(sample.read_bytes()).hexdigest() if sample.exists() else None,
+        "word_sample": "P3-C_FormalRecord_Appendix_B.docx" if word_sha256 else None,
+        "word_sample_sha256": word_sha256,
     }
     (output_dir / "scope-and-rpt02-proof.json").write_text(
         json.dumps(proof, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
@@ -240,7 +239,7 @@ def main() -> int:
         app.processEvents()
     evidence["scope_proof"] = None
     if args.scope_base:
-        write_scope_proof(args.output_dir, args.scope_base)
+        write_scope_proof(args.output_dir, args.scope_base, word_sha256=evidence.get("word_sha256"))
         evidence["scope_proof"] = "scope-and-rpt02-proof.json"
     (args.output_dir/f"{prefix}-proof.json").write_text(
         json.dumps(evidence, ensure_ascii=False, indent=2), encoding="utf-8")

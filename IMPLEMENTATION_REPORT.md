@@ -23,4 +23,6 @@ Windows，Python 3.12.14；Qt 使用 `QT_QPA_PLATFORM=offscreen`。
 | `python -m unittest tests.test_pr48_mapping_arithmetic` | 显式运行 7 项通过；使用 discover 单独匹配该文件时收集 0 项 |
 | `git diff --check` | 通过 |
 
+本地交叉回归分两组执行，计数包含重叠用例。生产及工具改动相关的规则、目录、记录、Excel、报告与 GUI 共 19 个模块，261 项通过。测试清理相关的 9 个模块（EXB 导入、热力、物料草稿、G00、G01、Numeric Pilot、Numeric Adoption、物料核算和区域年度交付），138 项通过。当前 P3-C 离屏验收在独立输出目录运行，1366×768、100% 下通过 21 项。范围核验另以归档 PR #42 提交作正控，自比、工作树保护文件改动和已提交越界三个反例均遭拒绝。
+
 受限进程无法初始化 PySide6 DLL，涉及 GUI 的专项已改在本地正常 Windows 进程复验。GitHub Actions 全量、打包、ZIP 往返和 smoke 的结果以本 PR 对应提交的检查记录为准。
