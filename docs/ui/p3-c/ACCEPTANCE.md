@@ -9,6 +9,8 @@
 - 只改记录页Presentation与对应测试/证据；正式Record和Word业务实现不改。
 - RPT02公共导出一致性与保护文件证据见`evidence/scope-and-rpt02-proof.json`。
 
+当前脚本默认验证记录页与 Word，并在当次回执的 `scope_proof` 字段标明是否另做范围核验。核对 P3-C 改动范围时，在目标提交使用独立输出目录，传入 `--scope-base 4792d30bf0f31a7bb55d5cb5c13e0cae86bd7813`。范围核验要求基线为目标的祖先，并检查指定保护文件以及 `pages.py` 中其他页面类。归档回执对应当时的目标提交。
+
 ## 验收场景
 
 | 场景 | 目标 | 状态 |

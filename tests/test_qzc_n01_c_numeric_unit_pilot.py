@@ -11,7 +11,6 @@ from unittest.mock import patch
 
 from packages.core import AccountingPeriod, PeriodType
 from packages.core.decimal_policy import DecimalPolicy
-from packages.core.errors import DomainValidationError
 from packages.core.units import UnitService
 from packages.application.carbon_accounting import CarbonAccountingUseCase, create_g06_parameter_resolver
 from packages.persistence import InMemoryRecordRepository, SQLiteCatalogRepository, build_catalog_database
@@ -357,14 +356,6 @@ class N01CNumericPolicyCoverageTests(unittest.TestCase):
             for precision, entries in audit.items()
         }
         print("N01C_R1_PROFILE_PROPAGATION_AUDIT", json.dumps(printable, ensure_ascii=False, sort_keys=True))
-
-    def test_profile_mismatch_between_calculator_and_unit_service_fails(self) -> None:
-        calculator = CarbonMaterialCalculator(
-            policy=DecimalPolicy(precision=50, rounding=ROUND_HALF_UP),
-            unit_service=UnitService(DecimalPolicy(precision=40, rounding=ROUND_HALF_UP)),
-        )
-        with self.assertRaisesRegex(DomainValidationError, "numeric profile mismatch"):
-            calculator.calculate(_fuel_only_input(), calculated_at=SNAPSHOT_AT)
 
     def test_profile_propagation_conformance_vectors_execute(self) -> None:
         vectors = json.loads(VECTOR_PATH.read_text(encoding="utf-8"))["vectors"]

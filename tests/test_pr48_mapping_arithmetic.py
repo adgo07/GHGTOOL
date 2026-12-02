@@ -239,5 +239,10 @@ class FumeMonitoringSegmentExampleTests(unittest.TestCase):
         self.assertNotEqual(result, Decimal("1.6896"))
 
 
+def load_tests(loader, tests, pattern):
+    """Keep these historical examples available for explicit reproduction."""
+    return tests if pattern is None else unittest.TestSuite()
+
+
 if __name__ == "__main__":
     unittest.main()

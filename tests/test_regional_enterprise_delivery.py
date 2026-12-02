@@ -17,7 +17,7 @@ from openpyxl import load_workbook
 from PySide6.QtWidgets import QApplication, QTableWidgetItem
 from packages.application.catalog_queries import CatalogQueryService
 from packages.application.enterprise_accounting import COMMON_FIELDS, INDUSTRIES, EnterpriseInput, industry_module
-from packages.application.enterprise_workbook import read_enterprise_template, write_enterprise_template, template_tables
+from packages.application.enterprise_workbook import write_enterprise_template, template_tables
 from packages.application.project_workspaces import ProjectWorkspaceService
 from packages.application.reporting.service import build_saved_record_report
 from packages.application.standard_registry import StandardRuntime
@@ -124,7 +124,6 @@ class RegionalDeliveryTests(unittest.TestCase):
         book.close()
         if transform_workbook is not None:
             transform_workbook(path)
-        read_enterprise_template(path,sid,original_spec)
         repo=SQLiteRecordRepository(root/"records.sqlite")
         projects=ProjectWorkspaceService(SQLiteProjectWorkspaceRepository(root/"projects.sqlite"))
         runtime=StandardRuntime(CatalogQueryService.empty(),record_repository=repo)

@@ -319,8 +319,6 @@ def _modes(standard, table, field, unit, row):
             return ("国家库", "供热方")
         if standard == "gbt_32151_12_2018":
             return ("国家库",)
-        if standard in {"gbt_32151_20_2024", "gbt_32151_37_2024"}:
-            return ("国家库", "实测", "供热方")
         return ("国家库", "实测", "供热方")
     return ("国家库", "实测", "检测报告", "供应商", "计算")
 

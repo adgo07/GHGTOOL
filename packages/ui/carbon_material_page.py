@@ -4485,18 +4485,15 @@ class CarbonMaterialAccountingPage(BasePage):
     def _remove_fuel_row(self, row: QWidget) -> None:
         if row not in self._fuel_rows or not self._fuel_rows or row is self._fuel_rows[0]:
             return
-        if len(self._fuel_rows) == 1:
-            return
-        else:
-            self._fuel_rows.remove(row)  # type: ignore[arg-type]
-            self.fuel_rows_layout.removeWidget(row)
-            row.setParent(None)
-            row.deleteLater()
-            self.fuel_rows_layout.invalidate()
-            self.fuel_rows_host.updateGeometry()
-            self._bind_fuel_aliases(self._fuel_rows[0])
-            self._fuel_rows[0].remove_button.hide()
-            self._mark_input_dirty()
+        self._fuel_rows.remove(row)  # type: ignore[arg-type]
+        self.fuel_rows_layout.removeWidget(row)
+        row.setParent(None)
+        row.deleteLater()
+        self.fuel_rows_layout.invalidate()
+        self.fuel_rows_host.updateGeometry()
+        self._bind_fuel_aliases(self._fuel_rows[0])
+        self._fuel_rows[0].remove_button.hide()
+        self._mark_input_dirty()
         self._refresh_source_cards()
         self._schedule_layout_refresh()
 
@@ -4699,12 +4696,6 @@ class CarbonMaterialAccountingPage(BasePage):
                     previous_value = previous[("lhv", "carbon", "oxidation").index(key)]
                     if previous_value and edit.text().strip() == previous_value:
                         edit.clear()
-                    fallback = None
-                    if fallback is not None and row.fuel_type.currentText().strip():
-                        index = source_combo.findData(fallback)
-                        if index >= 0:
-                            source_combo.setCurrentIndex(index)
-                            modes[key] = fallback
                 edit.setReadOnly(source_policy.value_locked)
             else:
                 edit.setReadOnly(source_policy.value_locked)
@@ -4799,9 +4790,7 @@ class CarbonMaterialAccountingPage(BasePage):
         )
         if direct:
             row.parameter_summary.setText("直接实测单位活动量含碳量；氧化率采用可用缺省值或按需填写。")
-        elif factors is None or any(
-                mode == "STANDARD_DEFAULT" and default_values[key] is None
-                for key, mode in zip(("lhv", "carbon", "oxidation"), effective_modes)):
+        elif factors is None:
             row.parameter_summary.setText("本期有燃料参数缺少适用缺省值，请补充对应实测数据。")
         elif all(mode == "STANDARD_DEFAULT" for mode in effective_modes):
             row.parameter_summary.setText("已取得适用低位发热量和国家因子库燃料参数。")

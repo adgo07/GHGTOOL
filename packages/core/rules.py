@@ -629,13 +629,6 @@ class EffectiveRuleResolver:
                     continue
                 if conflict.rule_id in overridden:
                     continue
-                if (
-                    overrides
-                    and len(overrides) == 1
-                    and conflict.rule_id in set(overrides[0].supersedes_rule_ids)
-                    and conflict.rule_id in overridden
-                ):
-                    continue
                 problems.append(
                     ValidationProblem(
                         "GEN-RULE-CONFLICT-REVIEW",

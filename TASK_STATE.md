@@ -1,6 +1,10 @@
+# 审查清理与回归验收
+
+已清理规则解析、记录序列化、Excel、桌面显示和验收工具中的局部冗余，修正重复测试发现及历史记录、因子来源和 Word 断言。实施范围与本地专项结果见[本次报告](IMPLEMENTATION_REPORT.md)。上一轮桌面验收见[原提交报告](https://github.com/adgo07/GHGTOOL/blob/70dd5c6/IMPLEMENTATION_REPORT.md)。
+
 # 桌面核算与复核界面
 
-已完成首页入口、年度行业表单、冻结记录表、操作留痕及 Word 导出窗口的本地验收。测试命令和适用边界见[实施报告](IMPLEMENTATION_REPORT.md)。
+已完成首页入口、年度行业表单、冻结记录表、操作留痕及 Word 导出窗口的本地验收。测试命令和适用边界见[该阶段报告](https://github.com/adgo07/GHGTOOL/blob/70dd5c6/IMPLEMENTATION_REPORT.md)。
 
 # 全行业产品范围
 

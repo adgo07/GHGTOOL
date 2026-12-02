@@ -1141,8 +1141,6 @@ class AppendixBWorkbookImporter:
         choices = self.queries.electricity_regions_by_level(period, direction=direction)
         if region in choices.get("区域", ()):
             return "区域"
-        if region in choices.get("省级", ()):
-            return "省级"
         return "省级"
 
     def _electricity_catalog_matches(self, region: str | None, period: AccountingPeriod, value: Decimal, *, direction: str):

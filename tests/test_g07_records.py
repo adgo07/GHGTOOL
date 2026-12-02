@@ -422,11 +422,20 @@ class G07UiTests(unittest.TestCase):
 
     def test_historical_snapshot_stays_stable_after_catalog_parameter_change(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
             catalog_path = build_catalog_database(
                 DEFAULT_SOURCE_PATH,
-                Path(directory) / "catalog.sqlite",
+                root / "catalog.sqlite",
                 app_version="g07-history-stability",
             )
+            config = AppConfig(
+                catalog_database=catalog_path,
+                records_database=root / "records.sqlite",
+                projects_database=root / "projects.sqlite",
+                user_database=root / "user.sqlite",
+                log_directory=root / "logs",
+            )
+            records = SQLiteRecordRepository(config.resolved_records_database())
             catalog_repository = SQLiteCatalogRepository(catalog_path)
             current_parameter = catalog_repository.list_parameters()[0]
             base_record = _record("record.ui.catalog-stable")
@@ -436,7 +445,7 @@ class G07UiTests(unittest.TestCase):
                 unit_used=current_parameter.canonical_unit,
             )
             record = replace(base_record, parameter_snapshots=(historical_parameter,))
-            self.repository.create_with_details(
+            records.create_with_details(
                 record,
                 raw_input={
                     "activity_amount": "12345.678",
@@ -451,12 +460,31 @@ class G07UiTests(unittest.TestCase):
                 },
                 effective_rule_set=("CAR-RULE-HISTORY-001",),
             )
-            self.records_page.search_input.setText(record.record_id)
-            self.application.processEvents()
-            self.records_page.record_list.cellWidget(
-                self.records_page.record_list.currentRow(), 6
-            ).click()
-            before = _business_basis_text(self.records_page)
+            def render_history(expected_name, expected_location):
+                window = create_main_window(config)
+                try:
+                    shell = window.centralWidget()
+                    self.assertIsNot(shell.record_repository, records)
+                    self.assertEqual(shell.record_repository.get(record.record_id), record)
+                    current = next(
+                        item for item in shell.catalog_service.repository.list_parameters()
+                        if item.parameter_id == current_parameter.parameter_id
+                    )
+                    self.assertEqual(current.name, expected_name)
+                    self.assertEqual(current.source_location, expected_location)
+                    window.show()
+                    shell.navigate(AppRoute.RECORDS)
+                    page = shell.pages[AppRoute.RECORDS]
+                    page.search_input.setText(record.record_id)
+                    self.application.processEvents()
+                    page.record_list.cellWidget(page.record_list.currentRow(), 6).click()
+                    return _business_basis_text(page)
+                finally:
+                    window.close()
+                    dispose_test_widget(window)
+                    self.application.processEvents()
+
+            before = render_history(current_parameter.name, current_parameter.source_location)
             self.assertIn("G07 测试选择理由", before)
             self.assertIn("12345.678", before)
 
@@ -469,21 +497,12 @@ class G07UiTests(unittest.TestCase):
                 connection.commit()
             finally:
                 connection.close()
-            changed_parameter = next(
-                item
-                for item in SQLiteCatalogRepository(catalog_path).list_parameters()
-                if item.parameter_id == current_parameter.parameter_id
-            )
-            self.assertEqual(changed_parameter.name, "已变更的当前 Catalog 参数")
-            self.assertEqual(changed_parameter.source_location, "当前目录的新定位")
-
-            self.records_page.refresh_records()
-            self.application.processEvents()
-            after = _business_basis_text(self.records_page)
+            after = render_history("已变更的当前 Catalog 参数", "当前目录的新定位")
             self.assertEqual(after, before)
             self.assertIn("12345.678", after)
             self.assertNotIn("已变更的当前 Catalog 参数", after)
             self.assertNotIn("当前目录的新定位", after)
+
     def test_default_application_uses_records_sqlite_across_restart(self) -> None:
         with patch.dict(os.environ, {"LOCALAPPDATA": self.directory.name}, clear=False):
             config = AppConfig(log_directory=Path(self.directory.name) / "logs")

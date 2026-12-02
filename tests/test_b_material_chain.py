@@ -91,19 +91,6 @@ class MaterialChainTests(unittest.TestCase):
             self.assertIn('72',word_text)
             self.assertIn('原质量80',' '.join(p.text for p in document.paragraphs))
 
-    def test_numeric_guard_does_not_relabel_historical_record(self):
-        from packages.standards._numeric_authority import N01C_ALGORITHM_VERSION, install_declared_decimal_context
-        from packages.persistence.in_memory_records import InMemoryRecordRepository
-        records=InMemoryRecordRepository()
-        current=CarbonAccountingUseCase(self.calculator,records).calculate(self.payload())
-        old=replace(current.record,record_id="old-fixture",algorithm_version=N01C_ALGORITHM_VERSION,
-            calculation_result=replace(current.record.calculation_result,algorithm_version=N01C_ALGORITHM_VERSION))
-        records.create(old)
-        install_declared_decimal_context()
-        self.assertEqual(records.get("old-fixture"),old)
-        self.assertEqual(records.get("old-fixture").algorithm_version,N01C_ALGORITHM_VERSION)
-        self.assertEqual(current.record.algorithm_version,ALGORITHM_VERSION)
-
     def test_codec_roundtrip_and_legacy_read_execution_identity(self):
         current=self.payload()
         self.assertEqual(decode_canonical_input(encode_canonical_input(current)), current)

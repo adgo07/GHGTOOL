@@ -11,13 +11,17 @@ from unittest.mock import patch
 
 from packages.application.carbon_accounting import CarbonAccountingUseCase, create_g06_parameter_resolver
 from packages.application.carbon_material_input_codec import encode_canonical_input, decode_canonical_input
+from packages.core.models import ParameterType
+from packages.core.parameter_resolution import ParameterResolutionContext
 from packages.persistence import InMemoryRecordRepository, SQLiteCatalogRepository, build_catalog_database
 from packages.reference_data import DEFAULT_SOURCE_PATH
 from packages.standards.carbon_material import (
-    CarbonMaterialCalculator, HeatInput, HeatFactorMode, InputValue, ParameterSourceKind,
+    STANDARD_ID, CarbonMaterialCalculator, HeatInput, HeatFactorMode, InputValue, ParameterSourceKind,
     SOURCE_PURCHASED_HEAT, EmissionSourceState, EmissionSourceStatus,
 )
+from packages.standards.carbon_material_business_policy import evaluate_heat_factor, heat_source_context
 from scripts.project_heat_rules import verify_heat_projection
+from tests.carbon_national_fixture import retired_catalog_resolver
 from tests.test_b1_fuel_lifecycle import fuel_input, parameter
 
 
@@ -204,29 +208,56 @@ class HeatRuntimeTests(unittest.TestCase):
 
 
     def test_retired_heat_sources_cannot_be_used_in_new_accounting(self):
-        from datetime import date
         from tests.carbon_national_fixture import patch_carbon_factors
         self.enterContext(patch_carbon_factors())
-        original=SQLiteCatalogRepository(self.root/"catalog.sqlite")
-        base_value=input_with(heat())
-        value=replace(base_value,period=replace(base_value.period,start=date(2024,1,1),end=date(2024,12,31)))
-        blocked = self.calc.calculate(value)
+        blocked = self.formal.calculate(self.historical_c3_input())
         self.assertFalse(blocked.successful)
         self.assertTrue(any(problem.code == "CAR-VAL-HEAT-SOURCE-POLICY" for problem in blocked.problems))
         self.assertFalse(any(s.parameter_id == "heat_emission_factor_default" for s in blocked.parameter_snapshots))
-        for change in ({"source_table_id":"tab-32150-756-757"}, {"asset_id":"missing-asset"},
-                       {"valid_from":date(2025,3,1)}, {"binding_id":"unapproved-c3-copy"}):
+        self.assertEqual(self.records.list_all(), ())
+
+    def historical_c3_input(self):
+        value = input_with(heat())
+        return replace(value, period=replace(value.period, start=date(2024, 1, 1), end=date(2024, 12, 31)))
+
+    def test_historical_c3_binding_defects_block_field_qualification(self):
+        catalog = SQLiteCatalogRepository(self.root / "catalog.sqlite")
+        factor_id = "heat_default_gbt32151_34_c3"
+        binding_id = "binding-heat_default_gbt32151_34_c3"
+        context = ParameterResolutionContext(
+            parameter_id="heat_emission_factor_default",
+            standard_id=STANDARD_ID,
+            subject_id="purchased_heat",
+            parameter_type=ParameterType.HEAT_EMISSION_FACTOR,
+            accounting_period=self.historical_c3_input().period,
+            confirmed_factor_id=factor_id,
+            confirmation_reason="验证历史 C.3 绑定",
+        )
+        resolver = retired_catalog_resolver(catalog)
+        control = resolver.resolve(context)
+        self.assertEqual(control.recommended.factor_id, factor_id)
+        self.assertEqual(control.recommended.factor.value, Decimal("0.11"))
+        qualified = heat_source_context(resolver, control, business_source="STANDARD_DEFAULT")
+        self.assertEqual(qualified["binding_id"], binding_id)
+        self.assertEqual(qualified["binding_status"], "VERIFIED")
+        self.assertEqual(evaluate_heat_factor(qualified)["status"], "READY")
+
+        bindings = catalog.list_reference_data_bindings()
+        self.assertEqual(sum(item.binding_id == binding_id for item in bindings), 1)
+
+        for change in ({"source_table_id": "tab-32150-756-757"}, {"asset_id": "missing-asset"},
+                       {"valid_from": date(2025, 3, 1)}, {"binding_id": "unapproved-c3-copy"}):
             with self.subTest(change=change):
-                class Corrupt:
-                    def __getattr__(self,name):return getattr(original,name)
-                    def list_reference_data_bindings(self):
-                        return tuple(replace(item,**change) if item.binding_id=="binding-heat_default_gbt32151_34_c3" else item
-                                     for item in original.list_reference_data_bindings())
-                calc=CarbonMaterialCalculator(parameter_resolver=create_g06_parameter_resolver(Corrupt()))
-                records=InMemoryRecordRepository()
-                outcome=CarbonAccountingUseCase(calc,records).calculate(value)
-                self.assertFalse(outcome.successful,outcome.problems)
-                self.assertEqual(len(records.list_all()),0)
+                with patch.object(catalog, "list_reference_data_bindings", return_value=tuple(
+                    replace(item, **change) if item.binding_id == binding_id else item
+                    for item in bindings
+                )):
+                    resolver = retired_catalog_resolver(catalog)
+                    selected = resolver.resolve(context)
+                    self.assertEqual(selected.recommended.factor_id, factor_id)
+                    rejected = heat_source_context(resolver, selected, business_source="STANDARD_DEFAULT")
+                self.assertEqual(rejected["binding_status"], "ABSENT")
+                self.assertEqual(evaluate_heat_factor(rejected)["status"], "BLOCKED")
 
 
     def test_auto_unit_normalization_actual_working_lexemes_and_ambient_independence(self):

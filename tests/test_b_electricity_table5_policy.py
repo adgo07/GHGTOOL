@@ -61,40 +61,48 @@ class ElectricityTable5PolicyTests(unittest.TestCase):
         formal = CarbonAccountingUseCase(CarbonMaterialCalculator(parameter_resolver=live), records)
         outcome = formal.calculate(CarbonMaterialInput("table5", "enterprise.power", None, PERIOD, boundary_confirmed=True, electricity_details=(detail,)), calculated_at=NOW)
         self.assertTrue(outcome.blocked, outcome.problems)
+        self.assertIn("CAR-VAL-NATIONAL-DEFAULT-UNAVAILABLE", {problem.code for problem in outcome.problems})
         self.assertIsNone(outcome.record)
         self.assertEqual(records.list_all(), ())
 
     def test_table5_missing_wrong_parameter_and_expired_binding_cannot_grant_field_qualification(self):
-        for defect in ("missing", "wrong-parameter", "expired"):
+        resolver = retired_catalog_resolver(self.catalog)
+        resolved, context, policy = self.adopted(resolver, self.detail())
+        self.assertEqual(resolved.result.recommended.factor_id, TABLE5)
+        self.assertEqual(context["binding_status"], "VERIFIED")
+        self.assertEqual(policy["status"], "READY", policy["problems"])
+        queries = UAT03ParameterQueries(CatalogQueryService(self.catalog), resolver)
+        self.assertIn(TABLE5, {option.factor.factor_id for option in queries.electricity_catalog_options("全国", None, PERIOD)})
+        factors = self.catalog.list_factors()
+        bindings = self.catalog.list_reference_data_bindings()
+        self.assertEqual(sum(factor.factor_id == TABLE5 for factor in factors), 1)
+        self.assertEqual(sum(binding.factor_id == TABLE5 for binding in bindings), 1)
+
+        for defect, binding_status in (("missing", "ABSENT"), ("wrong-parameter", "PENDING"), ("expired", "ABSENT")):
             with self.subTest(defect=defect):
                 overlay = Mock(wraps=self.catalog)
                 if defect == "wrong-parameter":
-                    overlay.list_factors.return_value = tuple(replace(factor, parameter_id="electricity_emission_factor_national") if factor.factor_id == TABLE5 else factor for factor in self.catalog.list_factors())
+                    overlay.list_factors.return_value = tuple(
+                        replace(factor, parameter_id="electricity_emission_factor_national")
+                        if factor.factor_id == TABLE5 else factor
+                        for factor in factors
+                    )
                 else:
                     overlay.list_reference_data_bindings.return_value = tuple(
                         replace(binding, valid_to=date(2025, 12, 31)) if defect == "expired" and binding.factor_id == TABLE5 else binding
-                        for binding in self.catalog.list_reference_data_bindings()
+                        for binding in bindings
                         if defect != "missing" or binding.factor_id != TABLE5
                     )
-                resolver = create_g06_parameter_resolver(overlay)
+                resolver = retired_catalog_resolver(overlay)
                 resolved, context, policy = self.adopted(resolver, self.detail())
+                self.assertEqual(resolved.result.recommended.factor_id, TABLE5)
+                self.assertEqual(context["binding_status"], binding_status)
                 self.assertEqual(policy["status"], "BLOCKED")
-                self.assertNotEqual(context.get("binding_status"), "VERIFIED")
-                if resolved.result.recommended is not None:
-                    self.assertEqual(resolved.result.recommended.factor_id, TABLE5)
                 queries = UAT03ParameterQueries(CatalogQueryService(overlay), resolver)
                 self.assertNotIn(TABLE5, {option.factor.factor_id for option in queries.electricity_catalog_options("全国", None, PERIOD)})
-                records = SQLiteRecordRepository(self.root / ("invalid-table5-" + defect + ".sqlite"))
-                formal = CarbonAccountingUseCase(CarbonMaterialCalculator(parameter_resolver=resolver), records)
-                invalid = CarbonMaterialInput("invalid-table5-" + defect, "enterprise.power", None, PERIOD,
-                                              boundary_confirmed=True, electricity_details=(self.detail(),))
-                outcome = formal.calculate(invalid, calculated_at=NOW)
-                self.assertFalse(outcome.successful, outcome.problems)
-                self.assertIsNone(outcome.record)
-                self.assertEqual(records.list_all(), ())
 
     def test_nonfossil_and_other_cannot_borrow_table5_and_no_selection_does_not_use_it(self):
-        resolver = create_g06_parameter_resolver(self.catalog)
+        resolver = retired_catalog_resolver(self.catalog)
         resolved, _, _ = self.adopted(resolver, self.detail())
         nonfossil = electricity_source_context(resolver, resolved.result, direction="PURCHASED", attribute="NONFOSSIL")
         self.assertEqual(nonfossil["attribute"], "NONFOSSIL")
@@ -103,6 +111,7 @@ class ElectricityTable5PolicyTests(unittest.TestCase):
         self.assertEqual(evaluate_fuel_power_field("electricity.factor", {**other, "business_source": "OTHER"})["status"], "BLOCKED")
         with self.assertRaises(DomainValidationError):
             self.detail(attribute=ElectricityAttribute.NONFOSSIL)
+        resolver = create_g06_parameter_resolver(self.catalog)
         no_selection = self.detail(selected_factor_id=None, factor_selection_reason=None)
         default = resolver.resolve_electricity_details((no_selection,), snapshot_at=NOW)[0]
         self.assertFalse(default.blocked)

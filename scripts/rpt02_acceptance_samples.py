@@ -827,10 +827,6 @@ def _multi_source_canonical_input():
         replace(electricity_base, detail_id="rpt02-multi-purchased-electricity-b", electricity_amount="40"),
     )
     exported_power_base = base.exported_electricity[0]
-    exported_electricity = (
-        exported_power_base,
-        replace(exported_power_base, line_id="rpt02-multi-exported-electricity-b"),
-    )
 
     def demo_amount(original: InputValue, value: str) -> InputValue:
         return InputValue(
