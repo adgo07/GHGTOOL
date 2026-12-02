@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSizePolicy,
+    QSpinBox,
     QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
@@ -546,13 +547,12 @@ class StandardLibraryPage(BasePage):
             trial.setObjectName("industryFormulaButton")
             trial.clicked.connect(lambda: self._open_subcalculations(standard, formulas))
             actions_layout.addWidget(trial)
-        # Preserve the existing start-accounting gate, not a new UI policy.
         can_start = (
             self._can_account(standard)
             and detail.status is CatalogStatus.CURRENT
         )
         if can_start:
-            accounting_label = "开始测试核算" if testing else "按此标准核算"
+            accounting_label = f"按此标准核算（{STANDARD_TESTING_LABEL}）" if testing else "按此标准核算"
             accounting_tooltip = ""
         elif (
             standard.calculation_status == "COMMON_RULES_ONLY"
@@ -888,9 +888,14 @@ class ParameterFactorLibraryPage(BasePage):
         )
         self.release_filter = self._combo(self.national_panel)
         self.category_filter = self._combo(self.national_panel)
+        self.binding_filter = self._combo(self.national_panel)
+        self.binding_filter.addItem("全部条目（已绑定优先）", None)
+        self.binding_filter.addItem("仅看本软件已绑定", True)
+        self.binding_filter.addItem("仅看未绑定条目", False)
         self._grid_field(national, "搜索", self.national_search, 0, 0, 2)
         self._grid_field(national, "国家库发布版次", self.release_filter, 2, 0)
         self._grid_field(national, "条目类别", self.category_filter, 2, 1)
+        self._grid_field(national, "软件绑定", self.binding_filter, 4, 0, 2)
         self.release_filter.addItem("全部版次", None)
         self.category_filter.addItem("全部类别", None)
         try:
@@ -958,9 +963,15 @@ class ParameterFactorLibraryPage(BasePage):
         pagination_layout.addStretch(1)
         self.previous_button = QPushButton("上一页", self.pagination)
         self.page_indicator = QLabel(self.pagination)
+        self.page_jump = QSpinBox(self.pagination)
+        self.page_jump.setAccessibleName("跳转到页")
+        self.page_jump.setPrefix("跳至 ")
+        self.page_jump.setSuffix(" 页")
+        self.page_jump.setKeyboardTracking(False)
         self.next_button = QPushButton("下一页", self.pagination)
         pagination_layout.addWidget(self.previous_button)
         pagination_layout.addWidget(self.page_indicator)
+        pagination_layout.addWidget(self.page_jump)
         pagination_layout.addWidget(self.next_button)
         results_layout.addWidget(self.pagination)
         list_layout.addWidget(results, 1)
@@ -995,6 +1006,7 @@ class ParameterFactorLibraryPage(BasePage):
         self.accounting_year_filter.currentIndexChanged.connect(self._accounting_year_changed)
         self.release_filter.currentIndexChanged.connect(self._refresh)
         self.category_filter.currentIndexChanged.connect(self._refresh)
+        self.binding_filter.currentIndexChanged.connect(self._refresh)
         self.national_search.textChanged.connect(self._refresh)
         self.standard_search.textChanged.connect(self._standard_search_changed)
         self.result_table.itemSelectionChanged.connect(self._update_detail_button)
@@ -1003,6 +1015,7 @@ class ParameterFactorLibraryPage(BasePage):
         self.detail_back_button.clicked.connect(self._close_detail)
         self.previous_button.clicked.connect(lambda: self._turn_page(-1))
         self.next_button.clicked.connect(lambda: self._turn_page(1))
+        self.page_jump.valueChanged.connect(self._go_to_page)
 
     @staticmethod
     def _label(text: str, parent: QWidget, object_name: str) -> QLabel:
@@ -1196,7 +1209,9 @@ class ParameterFactorLibraryPage(BasePage):
                     self.national_search.text(),
                     release_year=self.release_filter.currentData(),
                     source_category=self.category_filter.currentData(),
+                    bound=self.binding_filter.currentData(),
                 )
+                self._results = tuple(sorted(self._results, key=lambda row: not row.bound))
             elif (standard_id := self.standard_filter.currentData()) is not None:
                 self._results = self._query.standard_entries(
                     standard_id,
@@ -1220,6 +1235,10 @@ class ParameterFactorLibraryPage(BasePage):
 
     def _turn_page(self, direction: int) -> None:
         self._page_number += direction
+        self._render_result_page()
+
+    def _go_to_page(self, number: int) -> None:
+        self._page_number = number - 1
         self._render_result_page()
 
     def _render_result_page(self) -> None:
@@ -1269,6 +1288,9 @@ class ParameterFactorLibraryPage(BasePage):
         self.empty_message.setText(self._empty_message if not total else "")
         self.empty_message.setVisible(not total)
         self.pagination.setVisible(page_count > 1)
+        with QSignalBlocker(self.page_jump):
+            self.page_jump.setRange(1, max(1, page_count))
+            self.page_jump.setValue(self._page_number + 1)
         self.page_indicator.setText(f"第 {self._page_number + 1} 页，共 {page_count} 页")
         self.previous_button.setEnabled(self._page_number > 0)
         self.next_button.setEnabled(self._page_number + 1 < page_count)

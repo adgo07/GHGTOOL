@@ -1079,7 +1079,7 @@ class RecordLibraryPage(BasePage):
         self._summaries_dirty = True
         self._loaded_record_token: object | None = None
         self._associations_dirty = True
-        self._association_cache: dict[str, str] = {}
+        self._association_cache: dict[str, tuple[str, str]] = {}
         self._record_read_failed = False
         self._detail_record_id: str | None = None
         self._detail_record: AccountingRecord | None = None
@@ -1100,7 +1100,7 @@ class RecordLibraryPage(BasePage):
         self.search_input = QLineEdit(filter_card)
         self.search_input.setObjectName("recordSearchInput")
         self.search_input.setAccessibleName("搜索核算记录")
-        self.search_input.setPlaceholderText("搜索企业名称、期间、标准或记录编号")
+        self.search_input.setPlaceholderText("搜索企业、项目、核算单元、期间或记录编号")
         self.search_input.setClearButtonEnabled(True)
         self.search_input.textChanged.connect(self._apply_filters)
         filter_row.addWidget(self.search_input, 1)
@@ -1113,6 +1113,18 @@ class RecordLibraryPage(BasePage):
         self.status_filter.currentIndexChanged.connect(self._apply_filters)
         filter_row.addWidget(self.status_filter)
         filter_layout.addLayout(filter_row)
+        scope_row = QHBoxLayout()
+        self.year_filter = QComboBox(filter_card)
+        self.year_filter.setAccessibleName("核算期间起始年份")
+        self.standard_filter = QComboBox(filter_card)
+        self.standard_filter.setAccessibleName("记录标准版次")
+        self.standard_filter.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.standard_filter.setMinimumContentsLength(12)
+        for combo in (self.year_filter, self.standard_filter):
+            scope_row.addWidget(combo)
+            combo.currentIndexChanged.connect(self._apply_filters)
+        scope_row.addStretch(1)
+        filter_layout.addLayout(scope_row)
         list_layout.addWidget(filter_card)
 
         records_card, records_layout = surface("", self.list_view, "recordListSurface")
@@ -1217,7 +1229,7 @@ class RecordLibraryPage(BasePage):
         from .record_tables import RecordReportTab
 
         self.summary_view = RecordReportTab("recordSummaryView", include_audit=False, parent=self.detail_tabs)
-        self.input_basis_view = RecordReportTab("recordInputBasisView", include_audit=False, parent=self.detail_tabs)
+        self.input_basis_view = RecordReportTab("recordInputBasisView", include_audit=False, searchable=True, parent=self.detail_tabs)
         self.detail_tabs.addTab(self.summary_view, "基本信息与结果")
         self.detail_tabs.addTab(self.input_basis_view, "输入数据与计算依据")
         detail_card_layout.addWidget(self.detail_tabs, 1)
@@ -1303,9 +1315,30 @@ class RecordLibraryPage(BasePage):
                 key=lambda record: (record.created_at, record.record_id),
                 reverse=True,
             ))
+            self._refresh_scope_filters()
             self._loaded_record_token = _record_repository_change_token(self.record_repository)
             self._summaries_dirty = False
         self._apply_filters(select_record_id=select_record_id)
+
+    def _refresh_scope_filters(self) -> None:
+        years = sorted({s.period_start.year for s in self._all_summaries}, reverse=True)
+        editions = {(s.standard_id, s.standard_version) for s in self._all_summaries}
+        standards = sorted(
+            ((standard_label(sid, version, self.standard_registry), (sid, version))
+             for sid, version in editions), key=lambda item: item[0],
+        )
+        for combo, label, choices in (
+            (self.year_filter, "全部起始年份", [(str(year), year) for year in years]),
+            (self.standard_filter, "全部标准版次", standards),
+        ):
+            selected = combo.currentData()
+            with QSignalBlocker(combo):
+                combo.clear()
+                combo.addItem(label, None)
+                for text, value in choices:
+                    combo.addItem(text, value)
+                    if selected == value:
+                        combo.setCurrentIndex(combo.count() - 1)
 
     def _apply_filters(
         self,
@@ -1326,14 +1359,21 @@ class RecordLibraryPage(BasePage):
         )
         query = self.search_input.text().strip().casefold()
         status = self.status_filter.currentData()
+        year = self.year_filter.currentData()
+        edition = self.standard_filter.currentData()
+        associations_changed = self._associations_dirty
+        associations = self._workspace_associations()
         records = tuple(
             record
             for record in self._all_summaries
             if (status == "ALL" or record.status.value == status)
+            and (year is None or year == record.period_start.year)
+            and (edition is None or edition == (record.standard_id, record.standard_version))
             and (
                 not query
                 or query in " ".join((
                     record.enterprise_name or "",
+                    *associations.get(record.record_id, ()),
                     _summary_period_label(record),
                     standard_label(record.standard_id, record.standard_version, self.standard_registry),
                     format_amount(record.total_amount, record.total_unit),
@@ -1346,7 +1386,7 @@ class RecordLibraryPage(BasePage):
             )
         )
         # A keystroke that leaves the matching rows unchanged needs no Qt rebuild.
-        if filter_signal and not self._associations_dirty and records == self._filtered_records:
+        if filter_signal and not associations_changed and records == self._filtered_records:
             return
         self._filtered_records = records
         if select_record_id:
@@ -1368,15 +1408,15 @@ class RecordLibraryPage(BasePage):
             self.record_list.clearContents()
             self.record_list.setRowCount(len(self._records))
             selected_row = -1
-            associations = self._workspace_associations()
             for index, summary in enumerate(self._records):
                 company = summary.enterprise_name or "未填写企业名称"
-                workspace = associations.get(summary.record_id, "未关联项目")
+                project_parts = associations.get(summary.record_id, ("未关联项目",))
+                subline = " / ".join(dict.fromkeys(name for name in project_parts if name and name != company))
                 total = format_amount(summary.total_amount, summary.total_unit)
                 created = summary.created_at.astimezone().date().isoformat()
                 period = _summary_period_label(summary)
                 values = (
-                    f"{company}\n{workspace}",
+                    f"{company}\n{subline}" if subline else company,
                     period,
                     standard_label(summary.standard_id, summary.standard_version, self.standard_registry),
                     total,
@@ -1479,11 +1519,13 @@ class RecordLibraryPage(BasePage):
         else:
             self.search_input.clear()
             self.status_filter.setCurrentIndex(0)
+            self.year_filter.setCurrentIndex(0)
+            self.standard_filter.setCurrentIndex(0)
 
-    def _workspace_associations(self) -> dict[str, str]:
+    def _workspace_associations(self) -> dict[str, tuple[str, str]]:
         if not self._associations_dirty:
             return self._association_cache
-        associations: dict[str, str] = {}
+        associations: dict[str, tuple[str, str]] = {}
         if self.project_service is None:
             self._association_cache = associations
             self._associations_dirty = False
@@ -1491,9 +1533,8 @@ class RecordLibraryPage(BasePage):
         try:
             for workspace in self.project_service.list_all():
                 for unit in workspace.units:
-                    label = f"{workspace.name} / {unit.name}"
                     for record_id in unit.record_ids:
-                        associations.setdefault(record_id, label)
+                        associations.setdefault(record_id, (workspace.name, unit.name))
         except Exception:
             self._association_cache = {}
             return self._association_cache
@@ -1505,9 +1546,9 @@ class RecordLibraryPage(BasePage):
         self.search_input.blockSignals(True)
         self.search_input.clear()
         self.search_input.blockSignals(False)
-        self.status_filter.blockSignals(True)
-        self.status_filter.setCurrentIndex(0)
-        self.status_filter.blockSignals(False)
+        for combo in (self.status_filter, self.year_filter, self.standard_filter):
+            with QSignalBlocker(combo):
+                combo.setCurrentIndex(0)
         record_is_cached = any(item.record_id == record_id for item in self._all_summaries)
         change_token = _record_repository_change_token(self.record_repository)
         records_changed = (

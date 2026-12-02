@@ -6,16 +6,209 @@ import unittest
 from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-from PySide6.QtWidgets import QApplication, QComboBox, QPushButton, QToolButton
+from PySide6.QtCore import QPoint, QTimer, Qt
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QComboBox, QLineEdit, QPushButton, QToolButton
+from openpyxl import load_workbook
 
 from apps.carbon_accounting_desktop.app import create_main_window
 from apps.carbon_accounting_desktop.config import AppConfig
-from packages.application.enterprise_accounting import INDUSTRIES
-from packages.persistence import build_catalog_database
+from packages.application.enterprise_accounting import COMMON_FIELDS, INDUSTRIES
+from packages.application.enterprise_workbook import template_tables
+from packages.application.project_workspaces import ProjectWorkspaceService
+from packages.persistence import SQLiteRecordRepository, build_catalog_database
+from packages.persistence.projects_repository import SQLiteProjectWorkspaceRepository
 from packages.ui.view_models import AppRoute
 
 
 class NarrowEnterprisePageTests(unittest.TestCase):
+    def test_annual_import_preview_and_error_recovery_at_trial_sizes(self):
+        app = QApplication.instance() or QApplication([])
+        standard = "gbt_32151_8_2023"
+        for width, height in ((1366, 768), (1440, 900)):
+            with self.subTest(width=width, height=height), TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                catalog_file = build_catalog_database(output_path=root / "catalog.sqlite")
+                config = AppConfig(catalog_database=catalog_file, records_database=root/"records.sqlite",
+                                   projects_database=root/"projects.sqlite", user_database=root/"user.sqlite")
+                projects = ProjectWorkspaceService(SQLiteProjectWorkspaceRepository(config.projects_database))
+                with patch.dict(os.environ, {"LOCALAPPDATA": temporary}):
+                    win = create_main_window(config, project_service=projects)
+                    win.resize(width, height)
+                    win.show()
+                    app.processEvents()
+                    win.activateWindow()
+                    shell = win.centralWidget()
+                    try:
+                        shell._request_standard_accounting(standard)
+                        app.processEvents()
+                        page = shell.pages[AppRoute.NEW_ACCOUNTING]
+                        area = shell.main_scroll_area
+
+                        def in_view(widget):
+                            bounds = widget.rect().translated(widget.mapTo(area.viewport(), QPoint()))
+                            return area.viewport().rect().contains(bounds)
+
+                        def click(widget):
+                            area.ensureWidgetVisible(widget, 0, 8)
+                            app.processEvents()
+                            self.assertTrue(in_view(widget), widget.text())
+                            QTest.mouseClick(widget, Qt.MouseButton.LeftButton)
+                            app.processEvents()
+                            app.processEvents()
+
+                        year = page.fields["year"]
+                        area.ensureWidgetVisible(year, 0, 8)
+                        QTest.mouseClick(year, Qt.MouseButton.LeftButton)
+                        QTest.keyClicks(year, "abcd")
+                        QTest.keyClick(year, Qt.Key.Key_Tab)
+                        self.assertIn("四位公历年份", page.feedback.text())
+                        year.clear()
+
+                        book_path = root / "企业输入.xlsx"
+                        page.workbook.write_template(book_path)
+                        book = load_workbook(book_path)
+                        try:
+                            header = {"year": 2026, "enterprise_name": "试用水泥企业", "scope_confirmed": "是"}
+                            for row, (key, _, _) in enumerate((*COMMON_FIELDS, *page.spec["headers"]), 2):
+                                if key in header:
+                                    book["企业信息"].cell(row, 2, header[key])
+                            for key, sheet, _, fields in template_tables(page.spec):
+                                if key == "fuel_solid":
+                                    values = {"id": "fuel-1", "quantity": "10", "ncv": "12", "carbon_per_gj": ".025",
+                                              "oxidation_pct": "100", **{
+                                                  f"{field}_factor_basis": "实测：合成检测单"
+                                                  for field in ("ncv", "carbon_per_gj", "oxidation_pct")
+                                              }}
+                                    book[sheet].append([values.get(field) for field, _, _ in fields])
+                                    break
+                            book.save(book_path)
+                        finally:
+                            book.close()
+
+                        with patch("packages.ui.enterprise_page.QFileDialog.getOpenFileName",
+                                   return_value=(str(book_path), "")) as picker:
+                            QTest.mouseClick(shell._navigation_buttons[AppRoute.EXCEL_IMPORT], Qt.MouseButton.LeftButton)
+                            app.processEvents()
+                            app.processEvents()
+                            page = shell.page_stack.currentWidget()
+                            self.assertEqual(page.standard_id, standard)
+                            self.assertTrue(in_view(page.import_button))
+                            self.assertTrue(page.import_button.hasFocus())
+                            picker.assert_not_called()
+                            click(page.import_button)
+                        self.assertIn("预览 · 年度排放量", page.feedback.text())
+                        self.assertTrue(in_view(page.feedback))
+                        repo = SQLiteRecordRepository(config.records_database)
+                        self.assertFalse(repo.list_all())
+
+                        page.selector.setCurrentIndex(page.selector.findData("fuel_solid"))
+                        columns = {field[0]: i for i, field in enumerate(page.spec["tables"]["fuel_solid"][1])}
+                        self.assertTrue(page.table.isColumnHidden(columns["id"]))
+                        page.show_identifiers.setChecked(True)
+                        self.assertEqual(page.table.item(0, columns["id"]).text(), "fuel-1")
+                        page.show_identifiers.setChecked(False)
+                        quantity_col = columns["quantity"]
+
+                        def enter_quantity(text):
+                            item = page.table.item(0, quantity_col)
+                            area.ensureWidgetVisible(page.table, 0, 8)
+                            page.table.setCurrentCell(0, quantity_col)
+                            page.table.scrollToItem(item)
+                            app.processEvents()
+                            point = page.table.visualItemRect(item).center()
+                            QTest.mouseClick(page.table.viewport(), Qt.MouseButton.LeftButton, pos=point)
+                            QTest.keyClick(page.table, Qt.Key.Key_F2)
+                            editor = page.table.viewport().findChild(QLineEdit)
+                            self.assertIsNotNone(editor)
+                            editor.selectAll()
+                            QTest.keyClicks(editor, text)
+                            QTest.keyClick(editor, Qt.Key.Key_Return)
+                            app.processEvents()
+                            self.assertEqual(item.text(), text)
+
+                        enter_quantity("abc")
+                        self.assertIn("不是有效数值", page.feedback.text())
+                        page.selector.setCurrentIndex(page.selector.findData("clinker"))
+                        preview = next(b for b in page.findChildren(QPushButton) if b.text()=="预览结果")
+                        click(preview)
+                        self.assertEqual(page.selector.currentData(), "fuel_solid")
+                        self.assertEqual((page.table.currentRow(), page.table.currentColumn()), (0, quantity_col))
+                        self.assertTrue(page.table.hasFocus())
+                        self.assertIn("abc", page.feedback.text())
+                        self.assertIn("第 1 行", page.feedback.text())
+                        self.assertIn("12.5", page.feedback.text())
+                        self.assertTrue(in_view(page.feedback))
+                        self.assertTrue(in_view(page.table))
+                        self.assertIsNotNone(page.table.item(0, quantity_col).data(Qt.ItemDataRole.BackgroundRole))
+                        self.assertFalse(repo.list_all())
+
+                        enter_quantity("10")
+                        self.assertIsNone(page.table.item(0, quantity_col).data(Qt.ItemDataRole.BackgroundRole))
+                        click(preview)
+                        self.assertIn("11.00", page.feedback.text())
+                        self.assertTrue(in_view(page.feedback))
+                        self.assertFalse(repo.list_all())
+                        calculate = next(b for b in page.findChildren(QPushButton) if b.text()=="计算并保存记录")
+                        click(calculate)
+                        self.assertIn("请先保存项目", page.feedback.text())
+                        self.assertTrue(page.save_button.hasFocus())
+                        self.assertTrue(in_view(page.feedback))
+                        self.assertTrue(in_view(page.save_button))
+                        QTest.keyClick(page.save_button, Qt.Key.Key_S, Qt.KeyboardModifier.ControlModifier)
+                        app.processEvents()
+                        self.assertIsNotNone(page.saved, page.feedback.text())
+                        self.assertFalse(repo.list_all())
+                        click(calculate)
+                        click(calculate)
+                        self.assertEqual(len(repo.list_all()), 2)
+
+                        completions = []
+
+                        def search_saved_project():
+                            dialog = app.activeModalWidget()
+                            if dialog is None:
+                                return
+                            try:
+                                search = dialog.findChild(QComboBox)
+                                search.setEditText("水泥")
+                                search.completer().setCompletionPrefix("水泥")
+                                completions.extend(search.completer().completionModel().index(row, 0).data()
+                                                   for row in range(search.completer().completionCount()))
+                                if completions:
+                                    search.setCurrentText(completions[0])
+                            finally:
+                                dialog.accept()
+
+                        open_project = next(b for b in page.findChildren(QPushButton) if b.text()=="打开项目")
+                        area.ensureWidgetVisible(open_project, 0, 8)
+                        app.processEvents()
+                        QTimer.singleShot(0, search_saved_project)
+                        QTest.mouseClick(open_project, Qt.MouseButton.LeftButton)
+                        app.processEvents()
+                        self.assertEqual(len(completions), 1)
+                        self.assertIn("试用水泥企业", completions[0])
+                        self.assertIn("已打开项目", page.feedback.text())
+
+                        widest = max(page.spec["tables"], key=lambda key: len(page.spec["tables"][key][1]))
+                        page.selector.setCurrentIndex(page.selector.findData(widest))
+                        app.processEvents()
+                        viewport_width = area.viewport().width()
+                        self.assertLessEqual(page.minimumSizeHint().width(), viewport_width)
+                        area.ensureWidgetVisible(page.row_factor_library, 0, 8)
+                        self.assertTrue(in_view(page.row_factor_library))
+                        scroll = page.table.horizontalScrollBar()
+                        self.assertGreater(scroll.maximum(), 0)
+                        self.assertTrue(page.wide_table_hint.isVisible())
+                        scroll.setValue(scroll.maximum())
+                        last = page.table.columnCount() - 1
+                        self.assertLessEqual(page.table.columnViewportPosition(last) + page.table.columnWidth(last),
+                                             page.table.viewport().width())
+                    finally:
+                        win.hide()
+                        win.deleteLater()
+                        app.processEvents()
+
     def test_native_navigation_dimensions_and_emission_source_choices(self):
         app = QApplication.instance() or QApplication([])
         with TemporaryDirectory() as temporary:

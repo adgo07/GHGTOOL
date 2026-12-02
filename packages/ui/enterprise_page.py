@@ -1,21 +1,29 @@
 """Annual enterprise inputs, saved canonical projects and append-only calculation."""
 import json
+import re
+from datetime import date
 from uuid import uuid4
 from pathlib import Path
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QPoint, QSignalBlocker, QTimer, Qt, Signal
+from PySide6.QtGui import QColor, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QFileDialog, QFormLayout, QHBoxLayout,
-    QLabel, QLineEdit, QMenu, QPushButton, QSizePolicy, QStyledItemDelegate, QTableWidget, QTableWidgetItem, QToolButton, QWidget)
+    QLabel, QLineEdit, QMenu, QPushButton, QScrollArea, QSizePolicy, QStyledItemDelegate, QTableWidget, QTableWidgetItem,
+    QToolButton, QVBoxLayout, QWidget)
 
 from packages.application.enterprise_accounting import COMMON_FIELDS, EnterpriseInput, industry_module
 from packages.application.factor_library_context import FactorLibraryContext, qualified_market_purchase_condition
+from packages.application.industry_review import formulas_for
 from packages.application.project_workspaces import (
     AccountingUnitType, AccountingUnitWorkspace, ProjectWorkspace,
     ProjectWorkspaceReadOnlyError, ProjectWorkspaceRepositoryError,
 )
 from packages.application.reporting.industry_display import display_amount
+from packages.core.decimal_policy import DecimalPolicyError
 from packages.standards.industry_enterprise_inputs import year_number
+from packages.standards.industry_enterprise_rows import IndustryEnterprise
 from packages.standards.industry_factor_policy import FACTOR_BASIS_HELP, FACTOR_BASIS_SUFFIX
+from packages.standards.industry_formula import POLICY
 from .business_page_style import InfoTip, surface
 from .export_location import EXPORT_PATH_OCCUPIED_MESSAGE, choose_excel_template_path
 from .project_feedback import (
@@ -92,7 +100,13 @@ class EnterpriseAccountingPage(BasePage):
         self.current_table=None
         self.rows={}
         self.fields={}
+        self._field_layouts = {}
         self._project_editors = []
+        self._marked_cell = None
+        self._feedback_target = None
+        self._compacts_activity_rows = isinstance(module, IndustryEnterprise)
+        formulas = formulas_for(self.standard_id)
+        self._numeric_fields = {(field.key, field.label, field.unit) for formula in formulas for field in formula.fields}
         title = self.spec["title"]
         self.add_header(presentation.display_title(title) if presentation is not None else title)
         self.project_recovery_notice = ProjectRecoveryNotice(self)
@@ -101,11 +115,12 @@ class EnterpriseAccountingPage(BasePage):
         self.header_actions.addWidget(InfoTip("因子取值依据填写示例", FACTOR_BASIS_HELP, self))
         self.project_factor_library = self._button(self.header_actions,"查看参数与因子",self._open_factor_library)
         self.body_layout.setSpacing(12)
-        self._attach_subcalculations(runtime)
+        self._attach_subcalculations(runtime, formulas)
         form=QFormLayout()
         form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         identity_card, identity_layout = surface("企业与核算边界", self)
+        self._identity_layout = identity_layout
         identity_layout.addLayout(form)
         self.body_layout.addWidget(identity_card)
         for key,label,unit in (*COMMON_FIELDS,*self.spec["headers"]):
@@ -127,9 +142,18 @@ class EnterpriseAccountingPage(BasePage):
             field_label.setWordWrap(True)
             field_label.setMaximumWidth(225)
             field_label.setBuddy(edit)
-            form.addRow(field_label,control)
+            field_container = QWidget(identity_card)
+            field_layout = QVBoxLayout(field_container)
+            field_layout.setContentsMargins(0, 0, 0, 0)
+            field_layout.addWidget(control)
+            self._field_layouts[edit] = field_layout
+            form.addRow(field_label, field_container)
         identity_layout.addWidget(self.confirm)
+        self.fields["year"].setPlaceholderText("例如 2025")
+        self.fields["year"].setInputMethodHints(Qt.InputMethodHint.ImhDigitsOnly)
+        self.fields["year"].editingFinished.connect(self._check_year)
         activity_card, activity_layout = surface("活动数据", self)
+        self._activity_layout = activity_layout
         self.body_layout.addWidget(activity_card)
         tools=QHBoxLayout()
         self.selector=QComboBox(self)
@@ -146,11 +170,15 @@ class EnterpriseAccountingPage(BasePage):
             self.selector.completer().setFilterMode(Qt.MatchFlag.MatchContains)
             self.selector.lineEdit().setPlaceholderText("输入关键词查找活动")
             self.selector.lineEdit().editingFinished.connect(self._restore_activity_caption)
-        table_label = QLabel("活动明细", activity_card)
+        table_label = QLabel("活动明细（可搜索）" if self.selector.isEditable() else "活动明细", activity_card)
         table_label.setBuddy(self.selector)
         tools.addWidget(table_label)
         tools.addWidget(self.selector,1)
         activity_layout.addLayout(tools)
+        activity_hint = QLabel("填写本年度实际发生的活动，未发生的活动可留空。", activity_card)
+        activity_hint.setObjectName("secondaryText")
+        activity_hint.setWordWrap(True)
+        activity_layout.addWidget(activity_hint)
         self.factor_guidance = QLabel("本表的因子须填写取值依据。选用国家库时请核对适用对象、期间和地域。", self)
         self.factor_guidance.setWordWrap(True)
         self.factor_guidance.setObjectName("factorSourceHint")
@@ -160,13 +188,29 @@ class EnterpriseAccountingPage(BasePage):
         if self.spec.get("field_choices"):
             self.table.setItemDelegate(_ActivityChoiceDelegate(self.table))
         self.table.itemChanged.connect(self._clear_result)
+        self.table.itemChanged.connect(self._check_cell)
         self.table.currentCellChanged.connect(
             lambda row, _column, _previous_row, _previous_column: self.row_factor_library.setEnabled(row >= 0)
         )
         self.table.setMinimumHeight(165)
+        self.table.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self._default_edit_triggers = self.table.editTriggers()
         self.table.setAlternatingRowColors(True)
         activity_layout.addWidget(self.table)
+        table_options = QHBoxLayout()
+        self.show_identifiers = QCheckBox("显示自定义明细编号", activity_card)
+        self.show_identifiers.setToolTip("留空时，软件按活动和行次自动编号。已有编号会原样保留。")
+        self.show_identifiers.toggled.connect(self._update_identifier_column)
+        table_options.addWidget(self.show_identifiers)
+        self.wide_table_hint = QLabel("向右滚动查看其余列", activity_card)
+        self.wide_table_hint.setObjectName("secondaryText")
+        self.wide_table_hint.hide()
+        self.table.horizontalScrollBar().rangeChanged.connect(
+            lambda low, high: self.wide_table_hint.setVisible(high > low)
+        )
+        table_options.addWidget(self.wide_table_hint)
+        table_options.addStretch(1)
+        activity_layout.addLayout(table_options)
         row_actions = QHBoxLayout()
         self._project_editors.append(self._button(row_actions,"增加一行",self._add))
         self._project_editors.append(self._button(row_actions,"删除选中行",self._remove))
@@ -178,18 +222,26 @@ class EnterpriseAccountingPage(BasePage):
 
         self._project_editors.append(self.confirm)
         review_card, review_layout = surface("项目与核算结果", self)
+        self._review_layout = review_layout
         self.body_layout.addWidget(review_card)
         files=QHBoxLayout()
         self._button(files,"新建项目",self.new_project)
         self._button(files,"打开项目",self.show_project_manager)
-        self._project_editors.append(self._button(files,"保存项目",self.save_project))
+        self.save_button = self._button(files,"保存项目",self.save_project)
+        self._project_editors.append(self.save_button)
+        save_key = QKeySequence(QKeySequence.StandardKey.Save)
+        self.save_button.setToolTip(f"保存项目（{save_key.toString(QKeySequence.SequenceFormat.NativeText)}）")
+        self._save_shortcut = QShortcut(save_key, self, context=Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        self._save_shortcut.activated.connect(self.save_button.click)
         review_layout.addLayout(files)
         imports=QHBoxLayout()
         self._button(imports,"下载输入模板",self._template)
-        self._project_editors.append(self._button(imports,"导入已填模板",self._import))
+        self.import_button = self._button(imports,"导入已填模板",self._import)
+        self._project_editors.append(self.import_button)
         review_layout.addLayout(imports)
         actions=QHBoxLayout()
-        self._button(actions,"预览结果",self.preview)
+        preview_button = self._button(actions,"预览结果",self.preview)
+        preview_button.setAccessibleDescription("直接核对填报数据和年度排放量，无需先保存项目。")
         calculate_button = self._button(actions,"计算并保存记录",self.calculate)
         calculate_button.setProperty("visualRole", "primary")
         self._project_editors.append(calculate_button)
@@ -212,12 +264,10 @@ class EnterpriseAccountingPage(BasePage):
         self._switch()
         self.initial=self.canonical()
 
-    def _attach_subcalculations(self,runtime):
-        from packages.application.industry_review import formulas_for
+    def _attach_subcalculations(self,runtime,formulas):
         standard=next((row[0] for row in runtime.catalog.search_standards() if row[0].standard_id==self.standard_id),None)
         if standard is None:
             return
-        formulas=formulas_for(self.standard_id)
         if formulas:
             from .industry_review import IndustryReviewDialog
             def review():
@@ -292,15 +342,157 @@ class EnterpriseAccountingPage(BasePage):
         layout.addWidget(button)
         return button
 
-    def _show_feedback(self, text: str, kind: str = "info") -> None:
+    def _show_feedback(self, text: str, kind: str = "info", *, target=None, reveal=True) -> None:
+        self._feedback_target = target
+        if target is self.table or target is self.selector:
+            self._activity_layout.insertWidget(self._activity_layout.indexOf(self.table), self.feedback)
+        elif target is self.confirm:
+            self._identity_layout.insertWidget(self._identity_layout.indexOf(self.confirm), self.feedback)
+        elif target in self._field_layouts:
+            self._field_layouts[target].addWidget(self.feedback)
+        else:
+            self._review_layout.addWidget(self.feedback)
         self.feedback.setProperty("severity", kind)
         self.feedback.style().unpolish(self.feedback)
         self.feedback.style().polish(self.feedback)
         self.feedback.setText(text)
         self.feedback.show()
+        if reveal:
+            if target is not None:
+                target.setFocus(Qt.FocusReason.OtherFocusReason)
+            QTimer.singleShot(0, self, self._reveal_feedback)
+
+    def _reveal_feedback(self):
+        if not self.feedback.isVisible():
+            return
+        widgets = (self.feedback, self._feedback_target) if self._feedback_target is not None else (self.feedback,)
+        self._reveal_widgets(*widgets)
+
+    def _reveal_widgets(self, *widgets):
+        area = self.parentWidget()
+        while area is not None and not isinstance(area, QScrollArea):
+            area = area.parentWidget()
+        if area is None:
+            return
+        content = area.widget()
+        positions = [(widget.mapTo(content, QPoint()).y(), widget.height()) for widget in widgets]
+        top = min(y for y, _height in positions)
+        bottom = max(y + height for y, height in positions)
+        height = min(bottom - top, max(1, area.viewport().height() - 16))
+        area.ensureVisible(0, top + height // 2, 0, height // 2 + 8)
+
+    def _unmark_cell(self):
+        if self._marked_cell is not None:
+            row, column = self._marked_cell
+            item = self.table.item(row, column)
+            if item is not None:
+                with QSignalBlocker(self.table):
+                    item.setData(Qt.ItemDataRole.BackgroundRole, None)
+                    item.setToolTip("")
+            self._marked_cell = None
+
+    def _mark_cell(self, row, column, message, *, select):
+        self._unmark_cell()
+        with QSignalBlocker(self.table):
+            item = self.table.item(row, column)
+            if item is None:
+                item = QTableWidgetItem()
+                self.table.setItem(row, column, item)
+            item.setBackground(QColor("#f9d7d7"))
+            item.setToolTip(message)
+        self._marked_cell = (row, column)
+        if select:
+            if self.table.isColumnHidden(column):
+                self.show_identifiers.setChecked(True)
+            self.table.setCurrentCell(row, column)
+            self.table.scrollToItem(item)
+
+    def _check_year(self):
+        edit = self.fields["year"]
+        entered = edit.text().strip()
+        if entered:
+            try:
+                date(int(entered), 1, 1)
+            except ValueError:
+                self._show_feedback(f"核算年度“{self._display_invalid_value(entered)}”无效。请填写四位公历年份，例如 2025。", "error",
+                                    target=edit, reveal=False)
+
+    @staticmethod
+    def _display_invalid_value(value):
+        return value if len(value) <= 40 else value[:40] + "…"
+
+    def _check_cell(self, item):
+        fields = self.spec["tables"][self.current_table][1]
+        key, label, unit = fields[item.column()]
+        entered = item.text().strip()
+        # Formula metadata identifies numeric cells. Fields with a similar unit
+        # or name can still represent a code, method, or narrative.
+        if not entered or (key, label, unit) not in self._numeric_fields:
+            return
+        try:
+            POLICY.parse(entered)
+        except DecimalPolicyError:
+            title = self.spec["tables"][self.current_table][0]
+            shown = self._display_invalid_value(entered)
+            message = f"{title}第 {item.row() + 1} 行 · {label}：“{shown}”不是有效数值，请填写数值，例如 12.5。"
+            self._mark_cell(item.row(), item.column(), message, select=False)
+            self._show_feedback(message, "error", target=self.table, reveal=False)
+
+    def _show_calculation_problems(self, messages):
+        # Older industry validators identify locations with business captions.
+        # Move to a cell only when the reported row and caption are unambiguous.
+        self._unmark_cell()
+        target = None
+        first = messages[0]
+        for table_key, (title, fields) in self.spec["tables"].items():
+            match = re.match(rf"{re.escape(title)}\s*第\s*(\d+)\s*行(.*)", first)
+            if match is None:
+                continue
+            target = self.selector
+            self.selector.setCurrentIndex(self.selector.findData(table_key))
+            reported_row, message = match.groups()
+            row_indices = list(range(self.table.rowCount()))
+            if self._compacts_activity_rows and message.startswith("："):
+                row_indices = [index for index, row in enumerate(self.rows.get(table_key, ())) if any(row.values())]
+            if 1 <= int(reported_row) <= len(row_indices):
+                row = row_indices[int(reported_row) - 1]
+                matches = [column for column, (_, label, _) in enumerate(fields)
+                           if label.split("（")[0] in message]
+                if len(matches) == 1:
+                    column = matches[0]
+                    key, label, _ = fields[column]
+                    if "请填写取值依据" in message:
+                        column = next((index for index, field in enumerate(fields)
+                                       if field[0] == f"{key}{FACTOR_BASIS_SUFFIX}"), column)
+                        label = fields[column][1]
+                    first = f"{title}第 {row + 1} 行 · {label}\n{message[1:]}" if message.startswith("：") else first
+                    if "请填写有效的" in message and (item := self.table.item(row, column)):
+                        if entered := item.text().strip():
+                            first += f" 当前填写“{self._display_invalid_value(entered)}”，例如可填写 12.5。"
+                    self._mark_cell(row, column, first, select=True)
+                else:
+                    first_column = next(index for index in range(self.table.columnCount())
+                                        if not self.table.isColumnHidden(index))
+                    self.table.setCurrentCell(row, first_column)
+                    self.table.scrollTo(self.table.model().index(row, first_column))
+                target = self.table
+            break
+        else:
+            if ("四位" in first and "年" in first) or first.startswith("核算年度"):
+                target = self.fields["year"]
+            elif not self.confirm.isChecked() and "确认" in first and "边界" in first:
+                target = self.confirm
+            else:
+                matches = [edit for edit in self.fields.values()
+                           if edit.accessibleName().split("（")[0] in first]
+                if len(matches) == 1:
+                    target = matches[0]
+        self._show_feedback("请核对填报数据\n" + "\n".join((first, *messages[1:])), "error", target=target)
 
     def _clear_result(self,*args):
         if hasattr(self,"feedback"):
+            self._unmark_cell()
+            self._feedback_target = None
             self.feedback.clear()
             self.feedback.hide()
             self.view_record.hide()
@@ -361,6 +553,8 @@ class EnterpriseAccountingPage(BasePage):
         ]
 
     def _switch(self,*args):
+        if self._feedback_target in (self.table, self.selector):
+            self._clear_result()
         self._capture()
         self.current_table=self.selector.currentData()
         fields=self.spec["tables"][self.current_table][1]
@@ -369,6 +563,8 @@ class EnterpriseAccountingPage(BasePage):
         self.table.blockSignals(True)
         try:
             self.table.clearContents()
+            for column in range(self.table.columnCount()):
+                self.table.showColumn(column)
             self.table.setColumnCount(len(fields))
             self.table.setHorizontalHeaderLabels([label+(f"（{unit}）" if unit else "") for _,label,unit in fields])
             rows=self.rows.get(self.current_table,[])
@@ -385,19 +581,29 @@ class EnterpriseAccountingPage(BasePage):
                 self.table.setColumnWidth(c,min(340,max(100,self.table.columnWidth(c))))
         finally:
             self.table.blockSignals(False)
+        self._update_identifier_column()
         self.row_factor_library.setEnabled(self.table.currentRow() >= 0)
 
+    def _update_identifier_column(self, *_args):
+        fields = self.spec["tables"][self.current_table][1]
+        id_column = next((index for index, (key, label, _) in enumerate(fields)
+                          if key == "id" and "选填" in label), None)
+        self.show_identifiers.setVisible(id_column is not None)
+        if id_column is not None:
+            self.table.setColumnHidden(id_column, not self.show_identifiers.isChecked())
+
     def _add(self):
+        self._clear_result()
         r=self.table.rowCount()
         self.table.insertRow(r)
-        self.table.setCurrentCell(r,0)
-        self.table.edit(self.table.model().index(r,0))
-        self._clear_result()
+        column = next(index for index in range(self.table.columnCount()) if not self.table.isColumnHidden(index))
+        self.table.setCurrentCell(r,column)
+        self.table.edit(self.table.model().index(r,column))
 
     def _remove(self):
         if self.table.currentRow()>=0:
-            self.table.removeRow(self.table.currentRow())
             self._clear_result()
+            self.table.removeRow(self.table.currentRow())
 
     def canonical(self):
         self._capture()
@@ -432,6 +638,7 @@ class EnterpriseAccountingPage(BasePage):
             return False
         if not self._can_write_project():
             return False
+        self._commit_active_cell()
         value=self.canonical()
         try:
             saved_project = self.projects.save(self._workspace(value))
@@ -477,9 +684,26 @@ class EnterpriseAccountingPage(BasePage):
             f"{i}　{project.name}" + ("（待恢复，只读）" if project.project_id in recovery_ids else "")
             for i, project in enumerate(projects, 1)
         ]
-        title,accepted=InputDialog.getItem(self,"打开项目","已保存的项目",labels,editable=False)
-        if accepted:
-            self.open_project(projects[labels.index(title)].project_id)
+        dialog = InputDialog(self)
+        try:
+            dialog.setWindowTitle("打开项目")
+            dialog.setLabelText("选择项目，也可输入名称关键词搜索")
+            dialog.setOkButtonText("打开项目")
+            dialog.setComboBoxItems(labels)
+            dialog.setComboBoxEditable(True)
+            search = dialog.findChild(QComboBox)
+            search.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+            search.completer().setFilterMode(Qt.MatchFlag.MatchContains)
+            search.completer().setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+            search.lineEdit().selectAll()
+            if dialog.exec() == dialog.DialogCode.Accepted:
+                title = dialog.textValue()
+                if title in labels:
+                    self.open_project(projects[labels.index(title)].project_id)
+                else:
+                    self._show_feedback("请从搜索结果中选择一个已保存的项目。", "warning")
+        finally:
+            dialog.deleteLater()
 
     def open_project(self,project_id):
         try:
@@ -536,11 +760,14 @@ class EnterpriseAccountingPage(BasePage):
             return False
         return True
 
-    def confirm_project_close(self):
+    def _commit_active_cell(self):
         focus = QApplication.focusWidget()
         if focus is not None and self.table.viewport().isAncestorOf(focus):
-            # Closing the window can reach this check before Qt commits the cell.
             focus.clearFocus()
+
+    def confirm_project_close(self):
+        # Closing the window can reach this check before Qt commits the cell.
+        self._commit_active_cell()
         if self.canonical()==(self.saved or self.initial):
             return True
         choice=MessageBox.question(self,"保存项目","是否保存本次输入？",
@@ -559,12 +786,13 @@ class EnterpriseAccountingPage(BasePage):
     def _run(self,formal):
         if formal and not self._can_write_project():
             return
+        self._commit_active_cell()
         value=self.canonical()
         if formal and self.formal is None:
             self._show_feedback("当前无法保存核算记录。", "error")
             return
         if formal and value != self.saved:
-            self._show_feedback("请先保存项目。", "warning")
+            self._show_feedback("请先保存项目。也可以先预览结果。", "warning", target=self.save_button)
             return
         try:
             outcome=(self.formal if formal else self.calculator).calculate(value)
@@ -572,7 +800,7 @@ class EnterpriseAccountingPage(BasePage):
             self._show_feedback(str(exc), "error")
             return
         if not outcome.successful:
-            self._show_feedback("请核对填报数据\n" + "\n".join(p.message for p in outcome.problems), "error")
+            self._show_calculation_problems([p.message for p in outcome.problems])
             return
         total=display_amount(outcome.result.total_amount)
         text=("年度排放量" if formal else "预览 · 年度排放量")+f"　{total} {outcome.result.total_unit}"
@@ -619,6 +847,11 @@ class EnterpriseAccountingPage(BasePage):
                 self._show_feedback(f"{EXPORT_PATH_OCCUPIED_MESSAGE}\n{path}", "error")
             except (OSError,ValueError) as exc:
                 self._show_feedback(str(exc), "error")
+
+    def focus_workbook_import(self):
+        if self.import_button.isVisible():
+            self.import_button.setFocus(Qt.FocusReason.OtherFocusReason)
+            self._reveal_widgets(self.import_button)
 
     def _import(self):
         if not self._can_write_project():

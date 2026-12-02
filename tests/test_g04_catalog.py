@@ -217,20 +217,20 @@ class G04CatalogTests(unittest.TestCase):
         upcoming = self.service.search_standards(status=CatalogStatus.UPCOMING)
         self.assertEqual(
             [item[0].standard_id for item in upcoming],
-            ["gbt_32151_11_2026", "gbt_32151_49_2026", "gbt_32151_5_2026"],
+            ["gbt_32151_5_2026", "gbt_32151_11_2026", "gbt_32151_49_2026"],
         )
         self.assertEqual(
             [item[0].standard_id for item in self.service.search_standards(publication_year=2023)],
             [
+                "gbt_32151_7_2023",
+                "gbt_32151_8_2023",
+                "gbt_32151_9_2023",
                 "gbt_32151_10_2023",
                 "gbt_32151_13_2023",
                 "gbt_32151_14_2023",
                 "gbt_32151_15_2023",
                 "gbt_32151_16_2023",
                 "gbt_32151_17_2023",
-                "gbt_32151_7_2023",
-                "gbt_32151_8_2023",
-                "gbt_32151_9_2023",
             ],
         )
 
@@ -393,9 +393,11 @@ class G04CatalogTests(unittest.TestCase):
         page.status_filter.setCurrentIndex(page.status_filter.findData(CatalogStatus.UPCOMING))
         self.application.processEvents()
         self.assertEqual(table.rowCount(), 3)
-        self.assertEqual(table.item(2, 2).text(), "即将实施")
-        self.assertEqual(table.item(2, 4).text(), "测试")
-        table.setCurrentCell(2, 1)
+        steel_row = next(row for row in range(table.rowCount())
+                         if table.item(row, 0).data(Qt.ItemDataRole.UserRole) == "gbt_32151_5_2026")
+        self.assertEqual(table.item(steel_row, 2).text(), "即将实施")
+        self.assertEqual(table.item(steel_row, 4).text(), "测试")
+        table.setCurrentCell(steel_row, 1)
         table.setFocus()
         QTest.keyClick(table, Qt.Key.Key_Return)
         for _ in range(4):

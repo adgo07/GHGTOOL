@@ -128,6 +128,11 @@ def _standard_number_key(text: str) -> str:
     return text
 
 
+def _standard_number_order(text: str) -> tuple[str | int, ...]:
+    return tuple(int(part) if index % 2 else part
+                 for index, part in enumerate(re.split(r"([0-9]+)", _standard_number_key(text))))
+
+
 def _matches(query: str, values: Iterable[object]) -> bool:
     normalized_query = _normalized_text(query)
     if not normalized_query:
@@ -353,7 +358,7 @@ class CatalogQueryService:
             # The third tuple item is retained for the existing page adapter,
             # but it is not an inferred or user-visible industry classification.
             results.append((standard, current_status, "—"))
-        results.sort(key=lambda item: (item[0].standard_number, item[0].standard_id))
+        results.sort(key=lambda item: (_standard_number_order(item[0].standard_number), item[0].standard_id))
         return tuple(results)
 
     def get_standard_detail(self, standard_id: str) -> StandardDetail | None:

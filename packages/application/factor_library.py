@@ -248,9 +248,10 @@ class FactorLibraryQuery:
         return tuple(sorted({row.category for row in self._national_rows}))
 
     def national_entries(self, query="", *, release_year=None, source_category=None,
-                         published_on=None, available_on=None) -> tuple[NationalLibraryRow, ...]:
+                         published_on=None, available_on=None, bound=None) -> tuple[NationalLibraryRow, ...]:
         return tuple(row for row in self._national_rows
                      if (release_year is None or release_year == row.entry.edition_year)
+                     and (bound is None or row.bound == bound)
                      and (source_category is None or source_category == row.category)
                      and (published_on is None or published_on in (row.entry.published_at, row.entry.available_from))
                      and (available_on is None or available_on == row.entry.available_from)
