@@ -135,6 +135,12 @@ class EnterpriseAccountingPage(BasePage):
         for key,(name,_) in self.spec["tables"].items():
             self.selector.addItem(name,key)
             self.selector.setItemData(self.selector.count()-1,name,Qt.ItemDataRole.ToolTipRole)
+        if self.selector.count() > 7:
+            self.selector.setEditable(True)
+            self.selector.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+            self.selector.completer().setFilterMode(Qt.MatchFlag.MatchContains)
+            self.selector.lineEdit().setPlaceholderText("输入关键词查找活动")
+            self.selector.lineEdit().editingFinished.connect(self._restore_activity_caption)
         tools.addWidget(QLabel("活动明细",self))
         tools.addWidget(self.selector,1)
         self._project_editors.append(self._button(tools,"增加一行",self._add))
@@ -313,6 +319,10 @@ class EnterpriseAccountingPage(BasePage):
             parameter=parameter,
         )
         self.factor_library_requested.emit(context, self.table)
+
+    def _restore_activity_caption(self):
+        # A search fragment must never become the identity of a different activity.
+        self.selector.setEditText(self.selector.itemText(self.selector.currentIndex()))
 
     def _capture(self):
         if self.current_table is None:

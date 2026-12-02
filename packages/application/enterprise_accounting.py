@@ -158,6 +158,21 @@ def _validate_reportable_input(spec, header, tables):
                     raise ValueError(f"{title}第 {index} 行的{label}含不支持的字符 {character}，请删除该字符后重试。")
 
 
+def _reported_input_layout(spec, header, tables):
+    """Freeze the business labels for fields actually supplied with this record."""
+    def supplied_fields(fields, rows):
+        return [(key, label, unit) for key, label, unit in fields
+                if any(row.get(key) not in (None, "") for row in rows)]
+
+    return {
+        "headers": supplied_fields((*COMMON_FIELDS, *spec["headers"]), [header]),
+        "tables": [
+            (key, title, supplied_fields(fields, tables[key]))
+            for key, (title, fields) in spec["tables"].items() if tables.get(key)
+        ],
+    }
+
+
 class EnterpriseCalculator:
     def __init__(self, standard_id, implementation_date=None, *,
                  implementation=None, method="calculate_enterprise", title=None):
@@ -262,7 +277,8 @@ class EnterpriseCalculator:
         evidence=EnterpriseEvidence(core_input,result["standard_version"],rule_ids,
             _json({"header":data["header"],"tables":data["tables"],"adopted_input":result["input_snapshot"]}),
             _json(trace),_json({"parameters":parameters}),
-            _json({"standard_name":self.title,"year":year}),_json({"annual":True}))
+            _json({"standard_name":self.title,"year":year,
+                   "input_layout":_reported_input_layout(spec, data["header"], data["tables"])}),_json({"annual":True}))
         return EnterpriseOutcome(value,version,warnings,formal,tuple(snapshots),evidence)
 
 
@@ -363,6 +379,32 @@ def enterprise_report(record, raw, trace, provenance, reporting, qualification, 
     sections=[ReportSection("enterprise","年度核算",tuple(summary),tuple(f"{k}：{v}" for k,v in info))]
     if params:
         sections.append(ReportSection("parameters","核算依据",(table("adopted","采用的活动数据及参数",("项目","采用值","单位","来源或条款"),params),)))
+    layout = reporting.get("input_layout")
+    if layout:
+        contributions = [
+            (line["label"], line.get("clause") or "见采用参数及原始资料", line["amount"], line["unit"])
+            for line in trace["lines"]
+        ]
+        if contributions:
+            sections.append(ReportSection("calculation", "核算分项复核", (
+                table("calculation-lines", "冻结记录中的分项结果",
+                      ("分项", "计算依据", "计算值（含正负号）", "单位"), contributions),
+            )))
+        inputs = []
+        groups = [("企业信息", layout["headers"], [raw["header"]])]
+        groups.extend((label, fields, raw["tables"][key]) for key, label, fields in layout["tables"])
+        for group_number, (label, fields, rows) in enumerate(groups):
+            entries = []
+            for row_number, row in enumerate(rows, 1):
+                for key, caption, unit in fields:
+                    value = row.get(key)
+                    if value not in (None, ""):
+                        if isinstance(value, bool):
+                            value = "是" if value else "否"
+                        entries.append((row_number, caption, value, unit))
+            if entries:
+                inputs.append(table(f"input-{group_number}", label, ("原表行", "填报项目", "原始填报值", "单位或选项"), entries))
+        sections.append(ReportSection("inputs", "企业填报资料", tuple(inputs)))
     return ReportModel("1",record.record_id,title+"年度核算简表",record.standard_version,
         str(record.input_snapshot.period.start.year)+" 年",str(supplementary["prepared_on"] or ""),info,
         tuple(sections),tuple(p.message for p in record.problems),
