@@ -214,7 +214,8 @@ class StandardDispatchTest(unittest.TestCase):
         first = replace(self.fake("example"), version="2015")
         second = replace(self.fake("example"), version="2024")
         runtime = StandardRuntime(CatalogQueryService.empty(), registry=StandardRegistry((first, second)))
-        projects = Mock()
+        projects = Mock(spec=ProjectWorkspaceService)
+        projects.recovery_issues.return_value = ()
         projects.list_all.return_value = ()
         projects.get.side_effect = [
             SimpleNamespace(standard_id=second.standard_id, standard_version=second.version),
@@ -255,7 +256,8 @@ class StandardDispatchTest(unittest.TestCase):
         second_project = ProjectWorkspaceService.new_workspace(
             "较新项目", standard_id=second.standard_id, standard_version=second.version,
         )
-        projects = Mock()
+        projects = Mock(spec=ProjectWorkspaceService)
+        projects.recovery_issues.return_value = ()
         projects.list_all.return_value = (second_project, first_project)
         projects.get.side_effect = {p.project_id: p for p in projects.list_all.return_value}.get
         shell = AppShell(carbon_accounting_view_model(), Path("absent-logo"), Path("absent-icons"),

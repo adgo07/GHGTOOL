@@ -52,3 +52,4 @@
 - Windows 宿主 Python 3.12.14 的购电、附录 B、炭素计算等 7 个模块 93 项通过，含异常预览/正式核算阻断、重导和历史报告复核。
 - `python -m unittest tests.test_project_workspaces tests.test_offline_standard_dispatch` 共 23 项通过。三种界面的只读与恢复专项 6 项通过，排放源目录与只读导航专项 17 项通过。运行组有重复。早期宽测的测试夹具在 Windows 未关闭连接，修复后该用例两次通过。
 - `python -m unittest tests.test_p3_c_records_ui tests.test_g04_catalog` 初次运行 33 项，32 通过，原单页 126 行断言失败。将该断言改为检查分页及 Ctrl+End 的全局末条记录后，相关两项回归均通过，目录并发更新用例通过。
+PR #77 首轮 GitHub 合并回归运行 1,609 项，1 项失败。标准分派用例的项目服务替身没有实现新增的恢复状态查询，已将其限定为真实服务接口并显式返回空异常列表。本地复跑 `python -m unittest tests.test_standard_dispatch` 10 项通过，覆盖取消选择及跨版次打开项目。
