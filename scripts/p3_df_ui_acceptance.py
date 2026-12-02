@@ -66,19 +66,6 @@ def _source_hashes() -> dict[str, str]:
     }
 
 
-def _find_row(table: object, predicate) -> int:
-    row_count = int(table.rowCount())
-    column_count = int(table.columnCount())
-    for row in range(row_count):
-        values = tuple(
-            table.item(row, column).text() if table.item(row, column) is not None else ""
-            for column in range(column_count)
-        )
-        if predicate(values):
-            return row
-    raise AssertionError(f"未找到真实目录行；当前行数={row_count}")
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description="P3-DF 参数与因子库及新建核算 Qt 离屏验收")
     parser.add_argument("--scale", choices=SCALES, required=True)

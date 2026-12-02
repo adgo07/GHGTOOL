@@ -8,7 +8,7 @@
 
 - `python -m unittest tests.test_family_ui tests.test_pr46_fuel_confirmation tests.test_g06_fgd_ui -v`：32/32，131.791s（ci-fixes.log）。原失败几何断言保留，并增加失败矩形信息。
 - `python -m unittest tests.test_pr59_compatibility_navigation tests.test_accounting_source_directory.SourceDirectoryTests.test_validation_opens_conversion_and_external_disclosures_without_input_changes -v`：10/10，103.667s（navigation-final.log）。覆盖连续定位、切换源取消、目标删除/销毁、旧项目恢复、内外折叠展开。
-- 复用原FamilyUi真实Qt测试场景另存离屏图：修后内框(38,424,528,40)完整位于604×480视口；外框(85,536,528,40)完整位于708×600视口，焦点仍是目标。见[定位修复图](docs/ui/new-accounting-v2/integration-review/21-ci-navigation-offscreen.png)。不是原生点击证据。
+- 复用原FamilyUi真实Qt测试场景另存离屏图：修后内框(38,424,528,40)完整位于604×480视口；外框(85,536,528,40)完整位于708×600视口，焦点仍是目标。见[定位修复图](../ui/new-accounting-v2/integration-review/21-ci-navigation-offscreen.png)。不是原生点击证据。
 
 原生限定复验OPEN：两次明确选择GHG窗口，工具返回正确窗口元数据但截图为另一应用；Astra未发送任何输入并只关闭自有隔离实例。此前原生PASS不覆盖最后滚动定位修复；本次以实际Qt视口/焦点回归验证，未冒称原生复验通过。该工具限制不代表已知未修复产品失败。其他EXE/Office/系统多屏DPI等既有OPEN不变。
 
@@ -51,7 +51,7 @@
 
 ## 原生验收与交付边界
 
-Astra 以独立合成数据从本工作区实际启动原生窗口；精简文案、因子提示鼠标/Space/Escape、燃料/电力/热力/煅烧代表增删折叠、外部补充访问不自动声明、热力实际预览、宽窄切换及 PR64 标准表回归通过。性能修改后重复条目及最终工序/物料重新启动复验，父代理复核原图。[本轮原图及来源](docs/ui/new-accounting-v2/integration-review/README.md)。
+Astra 以独立合成数据从本工作区实际启动原生窗口；精简文案、因子提示鼠标/Space/Escape、燃料/电力/热力/煅烧代表增删折叠、外部补充访问不自动声明、热力实际预览、宽窄切换及 PR64 标准表回归通过。性能修改后重复条目及最终工序/物料重新启动复验，父代理复核原图。[本轮原图及来源](../ui/new-accounting-v2/integration-review/README.md)。
 
 这不是正式 Release/全标准 SUPPORTED/EXE/Office/真实企业数据/系统多屏DPI验收，相关原有 OPEN 继续保留。GitHub 当前新 head 尚待推送后检查；仅在全量与 Standalone required checks 均成功、head 未变化时合并，不绕过保护、不付费提高额度。
 
@@ -104,7 +104,7 @@ R21为python -B -m cProfile scripts/uir04_scale_acceptance.py --scale 1.0 --work
 
 astra R8视觉门禁通过，可以完整回归：本轮实际查看18张代表图，结合R5全部92张审查及R6燃料复核，已关闭裁切、配色/父子边界、灰块、重复标签，旧项目/换算定位代表场景正常。92/92图片、171/171全页源码、148/148旧项目源码及两脚本hash吻合；hash核验不等于本轮逐张查看。原会话回执已保全。
 
-[25张原样代表图](docs/ui/new-accounting-v2/README.md)共3342938字节，[清单](docs/ui/new-accounting-v2/capture-manifest.json)绑定R8原图及源a0dabc8，含原HOLD的燃料宽/窄两图。完整70+22图：全页Record0；legacy仅13-shared-result为1条合成Record，其余0。显式声明图True与结束False分列。直接reveal图不冒称树点击；真实树点击由PR59/R17及legacy覆盖。R1～R8原件/所有失败保留；早期视觉ZIP370文件38881505字节SHA256=79eaaddd1768f45eeccf0f7bd978c41e5c020a80424859e09794ea392c7922cb仅为历史快照，不冒称含后续全量/CI/制品。
+[25张原样代表图](../ui/new-accounting-v2/README.md)共3342938字节，[清单](../ui/new-accounting-v2/capture-manifest.json)绑定R8原图及源a0dabc8，含原HOLD的燃料宽/窄两图。完整70+22图：全页Record0；legacy仅13-shared-result为1条合成Record，其余0。显式声明图True与结束False分列。直接reveal图不冒称树点击；真实树点击由PR59/R17及legacy覆盖。R1～R8原件/所有失败保留；早期视觉ZIP370文件38881505字节SHA256=79eaaddd1768f45eeccf0f7bd978c41e5c020a80424859e09794ea392c7922cb仅为历史快照，不冒称含后续全量/CI/制品。
 
 本地 `python -B -m unittest discover -s tests -t . -v` 首轮在 f1b75ab 中断，缺少退出码和汇总。日志末尾热力用例单独复跑 1/1，5.959 秒。第二轮 dd276bb 完整运行 1150 项，4395.666 秒，4 项失败、2 项报错，退出码 1。原始日志和 375 项源码哈希已保全。
 

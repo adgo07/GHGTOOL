@@ -1,8 +1,13 @@
 """机械投影本包采用的脱硫字段，保留燃料/电力原采用身份。"""
 from __future__ import annotations
 import argparse
+import sys
 from pathlib import Path
-from scripts.project_fuel_power_rules import ROOT, projected_bytes
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from scripts.project_fuel_power_rules import projected_bytes
 
 FGD_FIELDS = ("fgd.ratio", "fgd.factor", "fgd.conversion")
 FGD_ADOPTION_ID = "GHGTOOL_FGD_R11_V1"

@@ -42,6 +42,7 @@ from scripts.verify_release_archive import verify_release_archive
 from scripts.project_fuel_power_rules import verify_projection
 from scripts.project_material_rules import verify_material_projection
 from scripts.project_heat_rules import verify_heat_projection
+from scripts.project_fgd_rules import verify_fgd_projection
 
 
 APP_NAME = "QingzhouCarbonAccounting"
@@ -165,7 +166,7 @@ def _write_manifest(
         item.relative_to(artifact)
         for item in artifact.rglob("*")
         if item.is_file()
-        and item.name != "build-manifest.json"
+        and item != artifact / "build-manifest.json"
         and not any(part.startswith(".") for part in item.relative_to(artifact).parts)
     ):
         entries.append(
@@ -325,6 +326,22 @@ def _validate_approved_template_inputs(project_root: Path = PROJECT_ROOT) -> Non
             raise RuntimeError(f"approved Excel template is missing or has an unexpected hash: {expected}")
 
 
+def _publish_artifact(candidate: Path, destination: Path, *, clean: bool) -> None:
+    if not clean or not destination.exists():
+        candidate.rename(destination)
+        return
+
+    # Keep the last verified package on the same volume until publication succeeds.
+    previous = candidate.parent.with_name(candidate.parent.name + "-previous")
+    destination.rename(previous)
+    try:
+        candidate.rename(destination)
+    except OSError:
+        previous.rename(destination)
+        raise
+    shutil.rmtree(previous)
+
+
 def build_standalone(
     output_root: str | Path = "dist", *, clean: bool = False, standard_profile: str = "full",
 ) -> Path:
@@ -342,6 +359,7 @@ def build_standalone(
     verify_projection()
     verify_material_projection()
     verify_heat_projection()
+    verify_fgd_projection()
     # Fail before creating/replacing an artifact when the declared physical runtime differs.
     from decimal import Decimal
     from packages.core.decimal_policy import DecimalPolicy
@@ -349,20 +367,21 @@ def build_standalone(
     from packages.standards.carbon_material_steam_if97 import evaluate_if97_steam
     evaluate_if97_steam(steam_kind=SteamKind.SUPERHEATED,pressure_mpa=Decimal(".0035"),temperature_c=Decimal("26.85"),
         policy=DecimalPolicy(),numeric_profile_id="GHGTOOL_CARBON_DECIMAL40_CURRENT")
-    output_directory = Path(output_root)
+    output_directory = Path(output_root).resolve()
     if standard_profile != "full":
         output_directory /= standard_profile
-    artifact = output_directory / APP_NAME
-    if artifact.exists():
+    destination = output_directory / APP_NAME
+    if destination.exists():
         if not clean:
-            raise FileExistsError(f"release directory already exists: {artifact}; use --clean")
-        if artifact.resolve().parent != output_directory.resolve():
+            raise FileExistsError(f"release directory already exists: {destination}; use --clean")
+        if destination.resolve().parent != output_directory or not destination.is_dir():
             raise RuntimeError("refusing to clean an artifact outside output directory")
-        shutil.rmtree(artifact)
 
     output_directory.mkdir(parents=True, exist_ok=True)
-    temp_root = Path(tempfile.mkdtemp(prefix="qz-g08-build-"))
-    try:
+    with tempfile.TemporaryDirectory(prefix="qz-g08-package-", dir=output_directory) as staging, tempfile.TemporaryDirectory(prefix="qz-g08-build-") as work:
+        stage_root = Path(staging)
+        artifact = stage_root / APP_NAME
+        temp_root = Path(work)
         catalog_path = temp_root / "databases" / "catalog.sqlite"
         catalog_path.parent.mkdir(parents=True, exist_ok=True)
         app_version = _project_version()
@@ -391,7 +410,7 @@ def build_standalone(
             "--contents-directory",
             ".",
             "--distpath",
-            str(output_directory),
+            str(stage_root),
             "--workpath",
             str(temp_root / "pyinstaller-work"),
             "--specpath",
@@ -447,10 +466,9 @@ def build_standalone(
         if issues:
             raise RuntimeError("standalone audit failed: " + "; ".join(issues))
         verify_release_archive(artifact)
-        print(f"built standalone: {artifact}")
-        return artifact
-    finally:
-        shutil.rmtree(temp_root, ignore_errors=True)
+        _publish_artifact(artifact, destination, clean=clean)
+        print(f"built standalone: {destination}")
+        return destination
 
 
 def main() -> int:

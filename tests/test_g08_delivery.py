@@ -35,6 +35,7 @@ from scripts.build_standalone import (
     _remove_unused_virtual_keyboard,
     _remove_unused_pdf_image_plugin,
     _validate_approved_template_inputs,
+    _publish_artifact,
     _write_manifest,
 )
 from scripts.inspect_release import (
@@ -445,6 +446,10 @@ class G08DeliveryTests(unittest.TestCase):
                 COMPATIBILITY_TEMPLATE_SHA256,
             )
             self.assertEqual(inspect_release(artifact), ())
+            manifest_path = artifact / "build-manifest.json"
+            manifest_path.write_text(json.dumps(dict(manifest, catalog_data_version="stale")), encoding="utf-8")
+            self.assertIn("manifest catalog_data_version differs from canonical source", inspect_release(artifact))
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
             national_content = national_factors.read_bytes()
             national_factors.write_bytes(b"{}")
             self.assertIn("missing or inconsistent verified national emission factor data", inspect_release(artifact))
@@ -477,6 +482,37 @@ class G08DeliveryTests(unittest.TestCase):
                 "forbidden source/document/secret file: docs/rpt02/samples/sample.docx",
                 issues,
             )
+
+    def test_failed_package_publication_restores_previous_directory(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            active = root / "release"
+            active.mkdir()
+            (active / "previous.exe").touch()
+            staging = root / "staging"
+            staging.mkdir()
+            with self.assertRaises(FileNotFoundError):
+                _publish_artifact(staging / "missing", active, clean=True)
+            self.assertTrue((active / "previous.exe").is_file())
+            candidate = staging / "package"
+            candidate.mkdir()
+            (candidate / "new.exe").touch()
+            _publish_artifact(candidate, active, clean=True)
+            self.assertTrue((active / "new.exe").is_file())
+            self.assertFalse((active / "previous.exe").exists())
+
+    def test_invalid_manifest_shape_and_duplicate_entries_report_findings(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = root / "build-manifest.json"
+            for content, issue in (
+                (None, "release manifest must be an object"),
+                ({"files": None}, "manifest files must be a list"),
+                ({"files": [{"path": "x"}, {"path": "x"}]}, "duplicate manifest file: x"),
+            ):
+                with self.subTest(issue=issue):
+                    manifest.write_text(json.dumps(content), encoding="utf-8")
+                    self.assertIn(issue, inspect_release(root))
 
     def test_uploaded_archive_preserves_manifest_file_set(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
