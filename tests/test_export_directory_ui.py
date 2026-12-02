@@ -213,7 +213,7 @@ class ExportDirectoryUiTests(unittest.TestCase):
                     self.entries.append((record_id, values))
 
             audit_repository = AuditRepository()
-            record = SimpleNamespace(record_id="record.export.same-name")
+            record = SimpleNamespace(record_id="record.export.same-name", standard_id="gbt_32151_34_2024")
             parent = QWidget()
             dialog = lambda *_args: (str(target), "Word 文档 (*.docx)")
             with (
