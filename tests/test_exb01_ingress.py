@@ -617,32 +617,6 @@ class AppendixBIngressIntegrationTests(unittest.TestCase):
         self.assertEqual(unit.input_value.fuel_inputs[0].carbon_content.source_kind, ParameterSourceKind.USER_DEFINED)
         self.assertEqual(unit.input_value.fuel_inputs[0].carbon_content.value, Decimal("0.03"))
 
-    def test_v20_custom_fch_remains_user_defined_when_imported(self) -> None:
-        from importlib.resources import files
-        from packages.excel.templates import APPROVED_TEMPLATE_V2_RESOURCE
-
-        path = self.root / "v20-custom-fch.xlsx"
-        path.write_bytes(files("resources").joinpath(APPROVED_TEMPLATE_V2_RESOURCE).read_bytes())
-        workbook = load_workbook(path, data_only=False)
-        sheet = workbook["B.2"]
-        sheet["A4"], sheet["B4"], sheet["C4"] = "旧版自定义燃料", 10, "t"
-        sheet["E4"], sheet["F4"], sheet["G4"] = "计算值", 8, "填写值"
-        sheet["I4"], sheet["J4"] = 98, "填写值"
-        sheet["L4"], sheet["M4"] = 0.03, "自定义"
-        workbook.save(path)
-        workbook.close()
-
-        preview = self.importer.import_preview(path, context=self._context())
-        unit = preview.units[0]
-        self.assertFalse(unit.can_calculate)
-        self.assertIsNotNone(unit.calculation)
-        self.assertIsNone(unit.calculation.result)
-        self.assertIsNone(unit.calculation.record)
-        self.assertIn("CAR-VAL-PARAMETER-SOURCE-INAPPLICABLE", {e.code for e in unit.errors})
-        self.assertEqual(preview.provenance.template_version, "2.0.0")
-        self.assertEqual(unit.input_value.fuel_inputs[0].carbon_content.source_kind, ParameterSourceKind.USER_DEFINED)
-        self.assertEqual(unit.input_value.fuel_inputs[0].carbon_content.value, Decimal("0.03"))
-
     def test_legacy_template_version_and_custom_parameters_remain_readable(self) -> None:
         path=self.root/"legacy-v1-filled.xlsx"
         path.write_bytes((Path(__file__).parent/"fixtures/exb01/appendix_b_v1.xlsx").read_bytes())

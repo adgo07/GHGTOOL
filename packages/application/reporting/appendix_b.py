@@ -343,9 +343,10 @@ def _process_table(key, process, step, ordinal, source, raw):
     last = len(rows)
     rows.append(('排放量（tCO₂）', '', '', _step_result(step) or '历史未记录', '', ''))
     merges.extend(((last, 0, last, 2), (last, 3, last, 5)))
-    return replace(_table(key, rows, source=source, raw=raw, suffix=f'-{ordinal}', merges=merges),
+    table = _table(key, rows, source=source, raw=raw, suffix=f'-{ordinal}', merges=merges)
+    return replace(table,
                    context_label=process.get('instance_name') or f'过程单元{ordinal}',
-                   footnotes=tuple(_table(key, (), source=source, raw=raw).footnotes) + tuple(method_notes))
+                   footnotes=table.footnotes + tuple(method_notes))
 
 
 def build_appendix_b_sections(record, raw, trace, snapshots, *, enterprise_name=None):

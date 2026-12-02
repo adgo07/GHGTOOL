@@ -15,14 +15,24 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 
-def write_scope_proof(output_dir: Path) -> None:
+def write_scope_proof(output_dir: Path, base_revision: str) -> None:
     """Prove reporting and non-target UI layers match the integrated base."""
     import subprocess
 
     def git_blob(revision: str, path: str) -> bytes:
         return subprocess.check_output(["git", "show", f"{revision}:{path}"], cwd=ROOT)
 
-    base = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    def commit_id(revision: str) -> str:
+        return subprocess.check_output(
+            ["git", "rev-parse", "--verify", "--end-of-options", f"{revision}^{{commit}}"],
+            cwd=ROOT, text=True,
+        ).strip()
+
+    base = commit_id(base_revision)
+    head = commit_id("HEAD")
+    if base == head:
+        raise ValueError("范围验收需要独立的集成基线；当前提交与基线相同。")
+    subprocess.run(["git", "merge-base", "--is-ancestor", base, head], cwd=ROOT, check=True)
     protected = [
         "packages/application/reporting/model.py",
         "packages/application/reporting/appendix_b.py",
@@ -37,6 +47,10 @@ def write_scope_proof(output_dir: Path) -> None:
         "packages/core/models.py",
         "platform-lock.json",
     ]
+    subprocess.run(
+        ["git", "diff", "--quiet", head, "--", *protected, "packages/ui/pages.py"],
+        cwd=ROOT, check=True,
+    )
     protected_rows = []
     for relative in protected:
         baseline = git_blob(base, relative).replace(b"\r\n", b"\n")
@@ -47,7 +61,8 @@ def write_scope_proof(output_dir: Path) -> None:
             "baseline_sha256": hashlib.sha256(baseline).hexdigest(),
             "current_sha256": hashlib.sha256(current).hexdigest(),
         })
-    assert all(item["unchanged"] for item in protected_rows), "protected production file changed"
+    if not all(item["unchanged"] for item in protected_rows):
+        raise AssertionError("protected production file changed")
 
     def classes(source: bytes) -> dict[str, str]:
         tree = ast.parse(source.decode("utf-8"))
@@ -63,10 +78,12 @@ def write_scope_proof(output_dir: Path) -> None:
         {"class": name, "unchanged_ast": baseline_classes.get(name) == current_classes.get(name)}
         for name in sorted(other_names)
     ]
-    assert all(item["unchanged_ast"] for item in unchanged_classes), "non-record page class changed"
+    if not all(item["unchanged_ast"] for item in unchanged_classes):
+        raise AssertionError("non-record page class changed")
     sample = output_dir / "P3-C_FormalRecord_Appendix_B.docx"
     proof = {
         "base": base,
+        "head": head,
         "scope": "GHG-UI-P3-C Presentation",
         "protected_files": protected_rows,
         "unchanged_other_page_classes": unchanged_classes,
@@ -85,6 +102,7 @@ def main() -> int:
     parser.add_argument("--width", type=int, default=1366)
     parser.add_argument("--height", type=int, default=768)
     parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--scope-base", help="另行核对指定集成基线与当前提交的 P3-C 保护范围")
     args = parser.parse_args()
     os.environ["QT_QPA_PLATFORM"] = args.platform
     os.environ["QT_SCALE_FACTOR"] = args.scale
@@ -122,7 +140,8 @@ def main() -> int:
     }
     def check(value, name):
         evidence["checks"].append({"name": name, "passed": bool(value)})
-        assert value, name
+        if not value:
+            raise AssertionError(name)
 
     with tempfile.TemporaryDirectory(prefix="p3c-ui-") as directory:
         stage = Path(directory)
@@ -219,9 +238,12 @@ def main() -> int:
         window.close()
         window.deleteLater()
         app.processEvents()
+    evidence["scope_proof"] = None
+    if args.scope_base:
+        write_scope_proof(args.output_dir, args.scope_base)
+        evidence["scope_proof"] = "scope-and-rpt02-proof.json"
     (args.output_dir/f"{prefix}-proof.json").write_text(
         json.dumps(evidence, ensure_ascii=False, indent=2), encoding="utf-8")
-    write_scope_proof(args.output_dir)
     print(f"PASS {prefix}: {len(evidence['checks'])} checks")
     return 0
 

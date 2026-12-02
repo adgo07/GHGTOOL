@@ -2010,7 +2010,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         bundle = load_bundle(args.paths, primary_rule_set_id=args.primary_rule_set_id)
-        review_text = json.dumps(_json_safe(bundle.review_rows()), ensure_ascii=False, indent=2) + "\n"
+        review = bundle.review_rows()
+        review_text = json.dumps(_json_safe(review), ensure_ascii=False, indent=2) + "\n"
         if args.review_json:
             args.review_json.parent.mkdir(parents=True, exist_ok=True)
             args.review_json.write_text(review_text, encoding="utf-8")
@@ -2020,7 +2021,6 @@ def main(argv: Sequence[str] | None = None) -> int:
             args.technical_review_json.parent.mkdir(parents=True, exist_ok=True)
             args.technical_review_json.write_text(json.dumps(technical, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         if args.review_json is None:
-            review = bundle.review_rows()
             print(json.dumps({
                 "status": "VALID", "primary_rule_set_id": bundle.primary.rule_set_id,
                 "fields": len(review["fields"]), "operations": len(review["operations"]),

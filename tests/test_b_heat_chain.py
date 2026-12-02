@@ -10,7 +10,7 @@ from packages.application.carbon_accounting import CarbonAccountingUseCase
 from packages.application.project_workspaces import ProjectWorkspaceService
 from packages.persistence import SQLiteProjectWorkspaceRepository, SQLiteRecordRepository
 from packages.standards.carbon_material import SOURCE_PURCHASED_HEAT, SOURCE_EXPORTED_HEAT, HeatFactorMode
-from tests.test_b_material_draft_scope import MaterialDraftScopeTests
+from tests import test_b_material_draft_scope
 
 
 class HeatQtTests(unittest.TestCase):
@@ -22,7 +22,7 @@ class HeatQtTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
-    page = MaterialDraftScopeTests.page
+    page = test_b_material_draft_scope.MaterialDraftScopeTests.page
 
     @staticmethod
     def prepare(gui):

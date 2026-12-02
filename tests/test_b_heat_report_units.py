@@ -111,9 +111,12 @@ class HeatReportUnitTests(unittest.TestCase):
         self.assertEqual(table.rows[0].cells[3].value,'历史未记录')
 
     def test_pre_heat_record_display_path_is_preserved(self):
-        rid=self.save(InputValue('.0035','MPa'),InputValue('26.85','C'),known=True)
+        rid=self.save(InputValue('3500','Pa'),InputValue('300','K'),known=True)
         record=self.records.get(rid)
         record=replace(record,algorithm_version='CAR-SM01-2026-10-18-FUME.2',
             calculation_result=replace(record.calculation_result,algorithm_version='CAR-SM01-2026-10-18-FUME.2'))
-        table,_=self.report(rid,record=record)
-        self.assertEqual((table.rows[0].cells[3].value,table.rows[0].cells[4].value),('3.50E-3','26.85'))
+        table,word_rows=self.report(rid,record=record)
+        for row in table.rows:
+            self.assertEqual((row.cells[3].value, row.cells[4].value), ('3500.00', '300.00'))
+            word_row = next(cells for cells in word_rows if cells[0] == row.cells[0].value)
+            self.assertEqual(word_row[3:5], ['3500.00', '300.00'])

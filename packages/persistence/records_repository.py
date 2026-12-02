@@ -199,14 +199,8 @@ def _parameter_snapshot(payload: dict[str, Any]) -> ParameterSnapshot:
 
 def _record_payload(record: AccountingRecord) -> dict[str, Any]:
     return {
-        "record_id": record.record_id,
-        "standard_id": record.standard_id,
-        "standard_version": record.standard_version,
-        "algorithm_version": record.algorithm_version,
-        "created_at": record.created_at.isoformat(),
         "input_snapshot": _encode(record.input_snapshot),
         "calculation_result": _encode(record.calculation_result),
-        "status": record.status.value,
         "parameter_snapshots": _encode(record.parameter_snapshots),
         "problems": _encode(record.problems),
     }

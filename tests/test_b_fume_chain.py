@@ -9,6 +9,7 @@ from io import BytesIO
 from pathlib import Path
 import json,tempfile,unittest
 from unittest.mock import patch
+from docx import Document
 from openpyxl import load_workbook
 from PySide6.QtWidgets import QApplication
 import tests.test_b_fgd_acceptance_fixes as qt_fixtures
@@ -35,6 +36,18 @@ def report(repository,record_id):
         trace_snapshot=repository.get_trace_snapshot(record_id),reporting_snapshot=repository.get_reporting_snapshot(record_id),
         provenance_snapshot=repository.get_provenance_snapshot(record_id),report_qualification=repository.get_report_qualification(record_id))
 
+def assert_two_segment_word(test, model):
+    document = Document(BytesIO(render_docx(model)))
+    table, = [table for table in document.tables if "进入焚烧炉" in table.cell(0, 0).text]
+    test.assertEqual(len(table.rows), 3)
+    flows = [Decimal(row.cells[0].text.replace(",", "")) for row in table.rows[1:]]
+    test.assertEqual(flows, [Decimal("1000"), Decimal("500")])
+    notes = [paragraph.text for paragraph in document.paragraphs]
+    for start in ("2025-01-01", "2025-01-02"):
+        test.assertTrue(any(f"监测段：{start}" in text for text in notes), start)
+    test.assertTrue(any("2025-01-04" in text and "不补零" in text for text in notes))
+
+
 class FumeFormalTests(unittest.TestCase):
     def test_mapping_partial_formal_snapshot_and_word_frozen(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -56,8 +69,7 @@ class FumeFormalTests(unittest.TestCase):
                 self.assertIn("不补零",str(section))
                 self.assertIn("2025-01-04",str(section))
                 self.assertIn("监测段",str(section.tables[0].rows[0].note))
-                data=render_docx(model)
-                self.assertGreater(len(data),30000)
+                assert_two_segment_word(self, model)
             self.assertEqual(len(records.list_all()),1)
     def test_full_coverage_hours_and_per_segment_parameters(self):
         for duration in ("1",InputValue("24","h")):
@@ -301,7 +313,7 @@ class FumeQtExcelTests(unittest.TestCase):
             self.assertTrue(result.successful,result.problems);self.assertEqual(len(records.list_all()),1)
             with patch.object(gui.calculator,"calculate",side_effect=AssertionError("不得重算")),patch.object(gui._parameter_resolver,"resolve",side_effect=AssertionError("不得回查")):
                 model=report(records,result.record.record_id);self.assertEqual(model.input_template_version,"2.9.0")
-                self.assertIn("不补零",str(model));self.assertGreater(len(render_docx(model)),30000)
+                assert_two_segment_word(self, model)
                 from packages.ui.record_tables import ReportTableCard
                 from PySide6.QtWidgets import QLabel
                 from packages.application.reporting.presentation import report_text,report_html

@@ -254,7 +254,6 @@ class ReportTableCard(QFrame):
         weights = report.column_weights or tuple(1.0 for _ in range(column_count))
         total_weight = sum(max(0.1, value) for value in weights)
         target_width = max(620, min(1280, 92 * column_count))
-        table_width = 0
         table.ensurePolished()
         metrics = table.fontMetrics()
         for column, weight in enumerate(weights):
@@ -266,7 +265,6 @@ class ReportTableCard(QFrame):
                 for line in table.item(row, column).text().splitlines()), default=0)
             width = max(width, min(240, header_width + 40))
             table.setColumnWidth(column, width)
-            table_width += width
         table.setMinimumWidth(0)
         table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         table.resizeRowsToContents()

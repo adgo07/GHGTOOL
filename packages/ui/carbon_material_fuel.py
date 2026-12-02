@@ -134,14 +134,12 @@ class _FuelRow(QWidget):
         self.fuel_type.lineEdit().setPlaceholderText("搜索或输入燃料名称")
         self.fuel_type.setMinimumWidth(190)
         self.fuel_type.lineEdit().setMaxLength(120)
-        search_terms = []
         for option in self._fuel_options:
             label = option.label.strip()
             if not label or label in {"煤", "煤炭", "其他", "其它"}:
                 continue
             self.fuel_type.addItem(label, option.fuel_type)
             self.fuel_type.setItemData(self.fuel_type.count() - 1, option.subject_id, Qt.ItemDataRole.UserRole + 1)
-            search_terms.extend((label, *option.aliases))
         self.fuel_type.set_search_names((option.label, option.aliases) for option in self._fuel_options)
         self._committed_name = self.fuel_type.currentText().strip()
         self.fuel_type.lineEdit().installEventFilter(self)

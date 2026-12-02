@@ -32,6 +32,7 @@ class ExternalExcelTests(unittest.TestCase):
             heat.HeatQtTests.prepare(gui)
             page=shell.pages[AppRoute.EXCEL_IMPORT]
             context=page.excel_adapter.context(period=gui._period(),boundary_confirmed=True,enterprise_name='外部补充整链')
+            reopened_positive = None
             for include,amount,status,valid in [('不纳入','NaN','NOT_INCLUDED',True),('纳入',None,'PENDING',True),('纳入',0,'COMPLETED_ZERO',True),('纳入',20,'COMPLETED_POSITIVE',True),('纳入',-1,None,False),('纳入','20',None,False),('纳入',1234567890123456,None,False),('不纳入','=1+1',None,False),('纳入','=1+1',None,False),('纳入','NaN',None,False)]:
                 with self.subTest(include=include,amount=amount):
                     wb=load_workbook(BytesIO(ExcelTemplateService.default().read_bytes()))
@@ -50,18 +51,21 @@ class ExternalExcelTests(unittest.TestCase):
                     workspace=projects.new_workspace('外部补充')
                     projects.save(replace(workspace,units=(replace(workspace.units[0],canonical_input=value),)))
                     recovered=ProjectWorkspaceService(SQLiteProjectWorkspaceRepository(root/'projects.sqlite')).get(workspace.project_id)
-                    self.assertEqual(recovered.units[0].canonical_input,value)
-                    result=gui.calculator.calculate(value)
+                    reopened_input = recovered.units[0].canonical_input
+                    self.assertEqual(reopened_input,value)
+                    result=gui.calculator.calculate(reopened_input)
                     self.assertTrue(result.successful,result.problems)
                     import json
                     node=json.loads(result.evidence.trace_snapshot_json)['software_supplement']
                     self.assertEqual(node['status'],status)
                     self.assertEqual(result.result.total_amount,Decimal('.392'))
-                    if status=='COMPLETED_POSITIVE':self.assertEqual(Decimal(node['supplementary_total_tco2']),Decimal('20.392'))
+                    if status=='COMPLETED_POSITIVE':
+                        self.assertEqual(Decimal(node['supplementary_total_tco2']),Decimal('20.392'))
+                        reopened_positive = reopened_input
             # Saving twice appends immutable records.
-            value=replace(value,external_co2=replace(value.external_co2,amount_lexeme='20'))
+            self.assertIsNotNone(reopened_positive)
             for count in (1,2):
-                result=CarbonAccountingUseCase(gui.calculator,records).calculate(value)
+                result=CarbonAccountingUseCase(gui.calculator,records).calculate(reopened_positive)
                 self.assertTrue(result.successful,result.problems);self.assertEqual(len(records.list_all()),count)
 
 if __name__=='__main__':unittest.main()
