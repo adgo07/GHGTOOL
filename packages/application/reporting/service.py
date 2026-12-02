@@ -36,6 +36,7 @@ def build_saved_record_report(
         standard_registry=standard_registry,
         supplementary_info=supplementary_info,
         snapshot_schema_version=evidence.schema_version,
+        carbon_cover=isinstance(evidence.creation, Mapping) and evidence.creation.get("word_pagination") == "compact-v1",
     )
     if isinstance(model, ReportModel) and isinstance(evidence.creation, Mapping) and evidence.creation.get("word_pagination") == "compact-v1":
         return replace(model, compact_pagination=True)

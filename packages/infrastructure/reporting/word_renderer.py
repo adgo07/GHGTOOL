@@ -183,7 +183,10 @@ def render_report_docx(model: ReportModel, destination: str | Path | None = None
     _set_run_font(run, size=18, bold=True, color="000000")
     subtitle = document.add_paragraph()
     subtitle.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    run = subtitle.add_run(xml_display_text(f"核算期间：{model.period_text}    编制日期：{model.prepared_on}"))
+    subtitle_text = f"核算期间：{model.period_text}"
+    if not model.cover_fields:
+        subtitle_text += f"    编制日期：{model.prepared_on}"
+    run = subtitle.add_run(xml_display_text(subtitle_text))
     _set_run_font(run, size=10, color="000000")
     if model.standard_version and model.standard_version not in model.standard_name:
         run = document.add_paragraph().add_run(xml_display_text(f"适用版本：{model.standard_version}"))
@@ -191,6 +194,13 @@ def render_report_docx(model: ReportModel, destination: str | Path | None = None
 
     document.core_properties.version = xml_display_text(model.schema_version)
     document.core_properties.comments = xml_display_text(f"业务表式：{model.layout_id}（{model.schema_version}）；来源母版 SHA256：{model.template_sha256}；输入模板：{model.input_template_version or '未记录'} 母版 SHA256：{model.input_template_sha256 or '未记录'}")
+    for label, value in model.cover_fields:
+        cover_field = document.add_paragraph()
+        cover_field.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        run = cover_field.add_run(xml_display_text(f"{label}：{value}"))
+        _set_run_font(run, size=12, color="000000")
+    if model.cover_fields:
+        document.add_page_break()
     current_landscape = False
     for report_section in model.sections:
         renderable_tables = tuple(table for table in report_section.tables if table.rows)

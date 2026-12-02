@@ -14,6 +14,7 @@ from packages.application.enterprise_accounting import COMMON_FIELDS, Enterprise
 from packages.application.enterprise_workbook import (
     LEGACY_ENTERPRISE_TEMPLATE, read_enterprise_template, template_tables, write_enterprise_template,
 )
+from packages.application.reporting.annual_sources import parameter_rows
 from packages.core.models import ParameterSelectionMethod
 from packages.infrastructure.reporting.word_renderer import render_report_docx
 from tests.annual_source_fixture import reviewed_test_input, isolated_source_bindings
@@ -43,6 +44,58 @@ def frozen_report(standard, header, tables):
 
 
 class FrozenIndustryBriefTests(unittest.TestCase):
+    def test_frozen_parameter_source_does_not_use_position_or_pick_an_ambiguous_row(self):
+        submitted = {"quantity": "3.0", "factor": ".50", "factor_factor_basis": "实测凭证 A-1"}
+        raw = {
+            "tables": {"fuel": [{}, submitted]},
+            "adopted_input": {"tables": {"fuel": [{"id": "fuel-1", "quantity": "3", "factor": "0.5"}]}},
+        }
+        parameter = {"line_id": "fuel-1", "key": "factor", "label": "采用因子", "unit": "tCO₂/t", "value": "0.5"}
+        provenance = {"parameters": [parameter]}
+        rows, missing = parameter_rows(raw, {}, provenance)
+        self.assertEqual(rows[0][-1], "实测凭证 A-1")
+        self.assertEqual(missing, ())
+        raw["tables"]["fuel"].append(submitted | {"factor_factor_basis": "另一条凭证"})
+        rows, missing = parameter_rows(raw, {}, provenance)
+        self.assertEqual(rows[0][-1], "来源未记录")
+        self.assertEqual(missing, ("采用因子",))
+
+    def test_cement_report_keeps_activity_and_factor_evidence_separate(self):
+        standard = "gbt_32151_8_2023"
+        result = checked_result(standard, {}, {
+            "fuel_solid": [{"label": "燃料甲", "quantity": "3", "ncv": "22",
+                            "carbon_per_gj": ".025", "oxidation_pct": "98", "source_note": "燃料台账 A-7"}],
+            "bought_power": [{"label": "厂区电力", "quantity": "6", "factor": ".5", "source_note": "购电发票 A-8"}],
+            "sold_power": [{"label": "厂区电力", "quantity": "2", "factor": ".5", "source_note": "输出台账 A-9"}],
+        })
+        self.assertTrue(result.successful, result.problems)
+        evidence = result.evidence
+        record = SimpleNamespace(
+            standard_id=standard, standard_version=evidence.standard_version, input_snapshot=evidence.input_snapshot,
+            calculation_result=result.result, record_id="test.report", created_at=datetime(2026, 11, 25, tzinfo=timezone.utc),
+            problems=result.problems,
+        )
+        model = enterprise_report(record, *[json.loads(getattr(evidence, name)) for name in (
+            "raw_input_snapshot_json", "trace_snapshot_json", "provenance_snapshot_json",
+            "reporting_snapshot_json", "report_qualification_json",
+        )], supplementary_info={"permit_number": "示例许可 1"})
+        document = Document(BytesIO(render_report_docx(model)))
+        paragraphs = "\n".join(paragraph.text for paragraph in document.paragraphs)
+        self.assertIn("2026-01-01 至 2026-12-31", paragraphs)
+        self.assertIn("报告主体（盖章）", paragraphs)
+        self.assertIn("法定代表人或授权代表签字", paragraphs)
+        self.assertIn("核算结论", paragraphs)
+        self.assertIn("尚缺表 B.2, B.3", paragraphs)
+        rows = [[cell.text for cell in row.cells] for table in document.tables for row in table.rows]
+        self.assertIn(["排污许可证编号", "示例许可 1"], rows)
+        self.assertTrue(any(row[-1] == "燃料台账 A-7" for row in rows))
+        parameter_rows = [row for row in rows if len(row) == 4 and "单位热值含碳量" in row[0]]
+        self.assertEqual(1, len(parameter_rows))
+        self.assertIn("合成证据", parameter_rows[0][-1])
+        self.assertNotIn("燃料台账 A-7", parameter_rows[0][-1])
+        self.assertTrue(any(row[0].startswith("购入 ·") and Decimal(row[-1]) == 3 for row in rows))
+        self.assertTrue(any(row[0].startswith("输出 ·") and Decimal(row[-1]) == -1 for row in rows))
+
     def test_existing_cement_stamping_and_sulfuric_acid_workbooks_remain_readable(self):
         cases = ("gbt_32151_8_2023", "gbt_32151_51_2025", "gbt_32151_54_2025")
         for standard in cases:

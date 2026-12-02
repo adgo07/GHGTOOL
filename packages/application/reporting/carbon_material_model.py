@@ -22,7 +22,7 @@ from packages.standards.carbon_material import (
     SOURCE_PURCHASED_HEAT,
 )
 
-from .supplementary import supplementary_defaults
+from .supplementary import export_evidence_sections, supplementary_defaults
 from .types import REPORT_SCHEMA_VERSION,ReportCell,ReportRow,ReportTable,ReportSection,ReportModel
 
 
@@ -243,6 +243,7 @@ def _build_carbon_material_report_model(
     supplementary_info: Mapping[str, object] | None = None,
     snapshot_schema_version: int = 1,
     today: date | None = None,
+    carbon_cover: bool = False,
 ) -> ReportModel:
     """Build a report solely from the selected immutable record and its snapshots."""
 
@@ -356,6 +357,27 @@ def _build_carbon_material_report_model(
     excel_ingress = ingress.get("source") in {"EXCEL_APPENDIX_B", "EXCEL_R2"}
     input_template_version = str(workbook_evidence.get("template_version") or "") if excel_ingress else ""
     input_template_sha256 = str(workbook_evidence.get("template_master_sha256") or "") if excel_ingress else ""
+    cover_fields = ()
+    if carbon_cover and qualification.get("eligible"):
+        cover_fields = (("报告主体（盖章）", enterprise_name), ("报告年度", str(period.start.year)), ("编制日期", prepared_on))
+        sections.extend((
+            ReportSection("activity-source-notes", "活动数据及来源说明", (), (
+                "参见表 B.2 至 B.9 及本报告所列来源信息。监测计划和未随核算记录保存的原始凭证由编制人补充。",
+            )),
+            ReportSection("factor-source-notes", "排放因子数据及来源说明", (), (
+                "参见附表所列取值及来源。取样、检测方法及未随核算记录保存的支撑说明由编制人补充。",
+            )),
+        ))
+        total = f"{frozen_totals(record, trace)['ET']} tCO₂"
+        sections.append(ReportSection("conclusion", "核算结论", (), (
+            f"本次核算记录的排放总量为 {total}。报告期间、分项及未覆盖的监测时段以本报告的核算信息为准。",
+        )))
+        sections.append(ReportSection("signature", "报告签署（由报告主体确认）", (), (
+            "本企业承诺对本报告的真实性负责。",
+            "法定代表人或授权代表签字 ________________",
+            "日期 ______ 年 ____ 月 ____ 日",
+        )))
+    sections.extend(export_evidence_sections(supplementary))
     return ReportModel(
         schema_version=REPORT_SCHEMA_VERSION if frozen_software_supplement(trace) is not None else "3.0.0",
         record_id=record.record_id,
@@ -371,6 +393,7 @@ def _build_carbon_material_report_model(
         input_template_sha256=input_template_sha256,
         input_template_version=input_template_version,
         layout_id=LAYOUT_ID,
+        cover_fields=cover_fields,
     )
 
 
