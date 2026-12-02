@@ -6,9 +6,9 @@ import unittest
 from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QTimer, Qt
+from PySide6.QtCore import QCoreApplication, QEvent, QPoint, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QComboBox, QLineEdit, QPlainTextEdit, QPushButton, QToolButton
+from PySide6.QtWidgets import QApplication, QComboBox, QDialog, QLineEdit, QPlainTextEdit, QPushButton, QToolButton
 from openpyxl import load_workbook
 from openpyxl.utils import get_column_letter
 
@@ -126,17 +126,6 @@ class NarrowEnterprisePageTests(unittest.TestCase):
                                 self.assertTrue(page.import_button.hasFocus())
                                 with self.assertRaisesRegex(ValueError, "请输入数值或文字"):
                                     page.workbook.read_input(strict_path, page.unit_id)
-                                listed = []
-
-                                def read_all_errors():
-                                    dialog = app.activeModalWidget()
-                                    if dialog is None:
-                                        return
-                                    try:
-                                        listed.append(dialog.findChild(QPlainTextEdit).toPlainText())
-                                    finally:
-                                        dialog.accept()
-
                                 detail = page._import_details_button
                                 detail_bounds = detail.rect().translated(detail.mapTo(area.viewport(), QPoint()))
                                 group = page._import_group
@@ -147,11 +136,15 @@ class NarrowEnterprisePageTests(unittest.TestCase):
                                 self.assertTrue(in_view(page.import_button))
                                 feedback_start = page.feedback.mapTo(area.viewport(), QPoint(0, page.feedback.fontMetrics().height()))
                                 self.assertTrue(area.viewport().rect().contains(feedback_start))
-                                QTimer.singleShot(0, read_all_errors)
-                                QTest.mouseClick(page._import_details_button, Qt.MouseButton.LeftButton)
-                                self.assertEqual(len(listed), 1)
+                                QTest.mouseClick(detail, Qt.MouseButton.LeftButton)
+                                dialog = page.findChild(QDialog, "annualImportProblemsDialog")
+                                self.assertIsNotNone(dialog)
+                                self.assertTrue(dialog.isVisible())
+                                listed = dialog.findChild(QPlainTextEdit).toPlainText()
                                 for raw in ("=5+5", "#VALUE!", "bad-heat-xl", "bad-ox-xl"):
-                                    self.assertIn(raw, listed[0])
+                                    self.assertIn(raw, listed)
+                                QTest.mouseClick(dialog.findChild(QPushButton), Qt.MouseButton.LeftButton)
+                                self.assertFalse(dialog.isVisible())
                                 win.activateWindow()
                                 app.processEvents()
                                 picker.return_value = (str(book_path), "")
@@ -237,38 +230,22 @@ class NarrowEnterprisePageTests(unittest.TestCase):
                         click(calculate)
                         self.assertEqual(len(repo.list_all()), 2)
 
-                        completions = []
-
-                        def search_saved_project():
-                            dialog = app.activeModalWidget()
-                            if dialog is None:
-                                return
-                            try:
-                                search = dialog.findChild(QComboBox)
-                                search.setEditText("水泥")
-                                search.completer().setCompletionPrefix("水泥")
-                                completions.extend(search.completer().completionModel().index(row, 0).data()
-                                                   for row in range(search.completer().completionCount()))
-                                if completions:
-                                    index = search.findText(completions[0])
-                                    search.setCurrentIndex(index)
-                                    search.setEditText(search.itemText(index))
-                                    confirm = next(button for button in dialog.findChildren(QPushButton)
-                                                   if button.text() == "打开项目")
-                                    QTest.mouseClick(confirm, Qt.MouseButton.LeftButton)
-                            finally:
-                                if dialog.isVisible():
-                                    dialog.reject()
-
                         open_project = next(b for b in page.findChildren(QPushButton) if b.text()=="打开项目")
-                        area.ensureWidgetVisible(open_project, 0, 8)
-                        app.processEvents()
-                        QTimer.singleShot(0, search_saved_project)
-                        QTest.mouseClick(open_project, Qt.MouseButton.LeftButton)
-                        app.processEvents()
-                        app.processEvents()
+                        click(open_project)
+                        dialog = page.findChild(QDialog, "annualOpenProjectDialog")
+                        self.assertIsNotNone(dialog)
+                        self.assertTrue(dialog.isVisible())
+                        search = dialog.findChild(QComboBox)
+                        search.setEditText("水泥")
+                        search.completer().setCompletionPrefix("水泥")
+                        completions = [search.completer().completionModel().index(row, 0).data()
+                                       for row in range(search.completer().completionCount())]
                         self.assertEqual(len(completions), 1)
                         self.assertIn("试用水泥企业", completions[0])
+                        search.setCurrentText(completions[0])
+                        confirm = next(b for b in dialog.findChildren(QPushButton) if b.text() == "打开项目")
+                        QTest.mouseClick(confirm, Qt.MouseButton.LeftButton)
+                        app.processEvents()
                         self.assertIn("已打开项目", page.feedback.text())
 
                         widest = max(page.spec["tables"], key=lambda key: len(page.spec["tables"][key][1]))

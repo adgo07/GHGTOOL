@@ -708,25 +708,28 @@ class EnterpriseAccountingPage(BasePage):
             for i, project in enumerate(projects, 1)
         ]
         dialog = InputDialog(self)
-        try:
-            dialog.setWindowTitle("打开项目")
-            dialog.setLabelText("选择项目，也可输入名称关键词搜索")
-            dialog.setOkButtonText("打开项目")
-            dialog.setComboBoxItems(labels)
-            dialog.setComboBoxEditable(True)
-            search = dialog.findChild(QComboBox)
-            search.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
-            search.completer().setFilterMode(Qt.MatchFlag.MatchContains)
-            search.completer().setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
-            search.lineEdit().selectAll()
-            if dialog.exec() == dialog.DialogCode.Accepted:
-                title = search.currentText()
-                if title in labels:
-                    self.open_project(projects[labels.index(title)].project_id)
-                else:
-                    self._show_feedback("请从搜索结果中选择一个已保存的项目。", "warning")
-        finally:
-            dialog.deleteLater()
+        dialog.setObjectName("annualOpenProjectDialog")
+        dialog.setWindowTitle("打开项目")
+        dialog.setLabelText("选择项目，也可输入名称关键词搜索")
+        dialog.setOkButtonText("打开项目")
+        dialog.setComboBoxItems(labels)
+        dialog.setComboBoxEditable(True)
+        search = dialog.findChild(QComboBox)
+        search.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        search.completer().setFilterMode(Qt.MatchFlag.MatchContains)
+        search.completer().setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+        search.lineEdit().selectAll()
+
+        def open_selected_project():
+            title = search.currentText()
+            if title in labels:
+                self.open_project(projects[labels.index(title)].project_id)
+            else:
+                self._show_feedback("请从搜索结果中选择一个已保存的项目。", "warning")
+
+        dialog.accepted.connect(open_selected_project)
+        dialog.finished.connect(dialog.deleteLater)
+        dialog.open()
 
     def open_project(self,project_id):
         try:
@@ -884,6 +887,7 @@ class EnterpriseAccountingPage(BasePage):
 
     def _show_import_problem_list(self):
         dialog = QDialog(self)
+        dialog.setObjectName("annualImportProblemsDialog")
         dialog.setWindowTitle("工作簿数值格式问题")
         dialog.resize(680, 420)
         layout = QVBoxLayout(dialog)
@@ -894,9 +898,9 @@ class EnterpriseAccountingPage(BasePage):
                                         for problem in self._import_problems))
         layout.addWidget(details)
         self._button(layout, "关闭", dialog.accept)
-        dialog.exec()
-        dialog.deleteLater()
-        self._import_details_button.setFocus(Qt.FocusReason.OtherFocusReason)
+        dialog.finished.connect(lambda: self._import_details_button.setFocus(Qt.FocusReason.OtherFocusReason))
+        dialog.finished.connect(dialog.deleteLater)
+        dialog.open()
 
     def _show_import_problems(self, problems, *, loaded):
         self._import_problems = problems
