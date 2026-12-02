@@ -169,6 +169,29 @@ class G04CatalogTests(unittest.TestCase):
         self.window.deleteLater()
         self.application.processEvents()
 
+    def test_reference_identity_reads_one_revision_during_concurrent_catalog_update(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "catalog.sqlite"
+            build_catalog_database(DEFAULT_SOURCE_PATH, path)
+            service = CatalogQueryService(SQLiteCatalogRepository(path))
+            with closing(sqlite3.connect(path)) as writer:
+                writer.execute("PRAGMA journal_mode=WAL")
+                original = service.reference_data_identity()
+                read_standards = SQLiteCatalogRepository.list_standards
+
+                def change_after_first_read(reader):
+                    standards = read_standards(reader)
+                    with writer:
+                        writer.execute("UPDATE source_documents SET notes='revision two'")
+                        writer.execute("UPDATE catalog_manifest SET data_version='revision-two'")
+                    return standards
+
+                with patch.object(SQLiteCatalogRepository, "list_standards", change_after_first_read):
+                    self.assertEqual(service.reference_data_identity(), original)
+                updated = service.reference_data_identity()
+                self.assertEqual(updated["data_version"], "revision-two")
+                self.assertNotEqual(updated["content_sha256"], original["content_sha256"])
+
     def test_standard_search_status_year_and_date_derived_status(self) -> None:
         self.assertEqual(len(self.service.search_standards()), 53)
         result = self.service.search_standards("32151.34")

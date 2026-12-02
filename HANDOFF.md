@@ -1,6 +1,6 @@
 # Windows 产品实施交接
 
-Windows 默认启动全目录配置，包含炭素和另外 51 个测试行业版次。当前审查发现、复现条件和待决定事项见[实施报告](IMPLEMENTATION_REPORT.md)。以下命令分别打开炭素和建筑石膏独立配置。
+Windows 默认启动全目录配置，包含炭素和另外 51 个测试行业版次。当前审查结果、处理决定和恢复步骤见[实施报告](IMPLEMENTATION_REPORT.md)。以下命令分别打开炭素和建筑石膏独立配置。
 
 ```powershell
 python -m apps.carbon_accounting_desktop --standard-profile carbon-material

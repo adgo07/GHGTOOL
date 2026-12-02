@@ -86,6 +86,35 @@ class Rs03PendingLinkRecoveryTests(unittest.TestCase):
         workbook.close()
         return destination
 
+    def test_damaged_recovery_marker_keeps_excel_records_viewable(self) -> None:
+        self._set_import_context()
+        self.page._preview_workbook(self.workbook_path)
+        self.page.project_name.setText("待恢复表格项目")
+        self.page.save_project_button.click()
+        self.page.calculate_button.click()
+        workspace = self.projects.list_all()[0]
+        records = self.records.list_all()
+        self.assertEqual(len(records), 1)
+
+        with closing(sqlite3.connect(self.projects_path)) as connection:
+            connection.execute(
+                "INSERT INTO pending_record_links VALUES (?, ?, ?, ?, ?)",
+                (records[0].record_id, workspace.project_id, workspace.active_unit_id, "{", "2026-12-02T00:00:00Z"),
+            )
+            connection.commit()
+        self.page.project_service = ProjectWorkspaceService(SQLiteProjectWorkspaceRepository(self.projects_path))
+        self.assertTrue(self.page.open_project(workspace.project_id))
+        self.assertIn("待恢复表格项目", self.page.project_recovery_notice.summary.text())
+        self.assertTrue(self.page.open_record_button.isEnabled())
+        self.assertFalse(self.page.calculate_button.isEnabled())
+        self.page.project_recovery_notice.open_record_button.click()
+        self.assertIs(self.shell.current_route, AppRoute.RECORDS)
+        self.assertEqual(self.shell.pages[AppRoute.RECORDS]._detail_record_id, records[0].record_id)
+        with patch.object(self.page.calculation_use_case, "calculate") as calculate:
+            self.page._calculate_selected_unit()
+            calculate.assert_not_called()
+        self.assertEqual(self.records.list_all(), records)
+
     def test_pending_link_recovery_preserves_legacy_r2_evidence_and_record(self) -> None:
         self._set_import_context()
         with patch("packages.ui.pages.QMessageBox.warning"):

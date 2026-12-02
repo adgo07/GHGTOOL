@@ -45,6 +45,7 @@ from .design_tokens import (
 )
 from .icons import load_tinted_icon
 from .branding import BrandLogo
+from .project_feedback import project_recovery_ids
 from .wheel_guard import protect_wheel_inputs
 from .dialogs import InputDialog, MessageBox
 from .pages import create_page
@@ -470,9 +471,11 @@ class AppShell(QWidget):
 
     def _request_home_project_manager(self) -> None:
         projects = ()
+        recovery_ids = set()
         if self.project_service is not None:
             try:
                 projects = self.project_service.list_all()
+                recovery_ids = project_recovery_ids(self.project_service)
             except Exception:
                 _LOGGER.exception("Unable to list saved projects")
                 MessageBox.warning(self, "项目列表无法打开", "无法读取本地项目。请检查项目数据后重试。")
@@ -492,7 +495,8 @@ class AppShell(QWidget):
                     standard = f"{implementation.title} · {implementation.version}"
                 else:
                     standard = f"{project.standard_version} 版（当前不可打开）"
-                labels.append(f"{index}　{project.name} · {standard}")
+                suffix = "（待恢复，只读）" if project.project_id in recovery_ids else ""
+                labels.append(f"{index}　{project.name}{suffix} · {standard}")
             label, accepted = InputDialog.getItem(
                 self, "全部项目", "已保存项目", labels, editable=False, confirm_text="打开项目",
             )

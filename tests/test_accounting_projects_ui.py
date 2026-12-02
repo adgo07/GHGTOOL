@@ -4,6 +4,7 @@ import os
 import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal
@@ -115,6 +116,37 @@ class AccountingProjectUiTests(unittest.TestCase):
         row.oxidation.setText("98")
         row.oxidation_source.setCurrentIndex(row.oxidation_source.findData("MEASURED"))
         row.source_reference.setText(source_reference)
+
+    def test_damaged_recovery_marker_opens_carbon_project_read_only(self) -> None:
+        self.page.project_name.setText("待恢复炭素项目")
+        self.page.enterprise_name.setEditText("已保存企业")
+        self.assertTrue(self.page._save_project())
+        blocked = self.page._workspace
+        with closing(sqlite3.connect(self.root / "projects.sqlite")) as connection:
+            connection.execute(
+                "INSERT INTO pending_record_links VALUES (?, ?, ?, ?, ?)",
+                ("record.bad", blocked.project_id, blocked.active_unit_id, "{", "2026-12-02T00:00:00Z"),
+            )
+            connection.commit()
+
+        self.assertTrue(self.page.open_project_from_home(blocked.project_id))
+        self.assertIn("待恢复炭素项目", self.page.project_recovery_notice.summary.text())
+        self.assertFalse(self.page.save_project_button.isEnabled())
+        self.assertFalse(self.page.delete_project_button.isEnabled())
+        self.assertFalse(self.page.quick_calculate_button.isEnabled())
+        self.assertEqual(self.page.enterprise_name.currentText(), "已保存企业")
+        self.page.source_directory.activate("fuel")
+        self.assertFalse(self.page._source_is_enabled(F01))
+        with patch.object(self.page.calculation_use_case, "calculate") as calculate:
+            self.page._run_calculation()
+            calculate.assert_not_called()
+        self.assertFalse(self.page._save_project())
+
+        self.page.start_project_button.click()
+        self.assertNotEqual(self.page._workspace.project_id, blocked.project_id)
+        self.assertTrue(self.page.save_project_button.isEnabled())
+        self.assertTrue(self.page._save_project())
+        self.assertEqual(self.project_service.get(blocked.project_id), blocked)
 
     def test_portable_draft_reopens_incomplete_values_without_widget_state(self) -> None:
         self.page.project_name.setText("可恢复草稿")

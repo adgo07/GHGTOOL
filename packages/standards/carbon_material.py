@@ -79,7 +79,7 @@ from packages.core.units import UnitError, UnitService, UnitDefinition
 
 STANDARD_ID = "gbt_32151_34_2024"
 STANDARD_VERSION = "2024"
-ALGORITHM_VERSION = "CAR-SM01-2026-11-30-NCSC.1"
+ALGORITHM_VERSION = "CAR-SM01-2026-12-02-NCSC.2"
 CO2_ID = "GEN-GAS-CO2"
 SOURCE_FUEL = "CAR-SRC-FUEL-001"
 SOURCE_CALCINATION = "CAR-SRC-CALCINATION-001"
@@ -1458,6 +1458,26 @@ def _problem(code: str, level: IssueLevel, message: str, field_id: str | None = 
     return ValidationProblem(code, level, message, field_id, details)
 
 
+def _purchased_electricity_scope_problems(input_value: CarbonMaterialInput) -> tuple[ValidationProblem, ...]:
+    problems = []
+    purchases = (detail for detail in input_value.electricity_details
+                 if detail.acquisition_mode is ElectricityAcquisitionMode.PURCHASED)
+    for index, detail in enumerate(purchases, 1):
+        mismatches = []
+        if detail.enterprise_id != input_value.enterprise_id:
+            mismatches.append("主体")
+        if detail.accounting_period != input_value.period:
+            mismatches.append("期间")
+        if mismatches:
+            problems.append(_problem(
+                "CAR-VAL-PURCHASED-ELECTRICITY-SCOPE", IssueLevel.ERROR,
+                f"第 {index} 条购电明细的核算{'、'.join(mismatches)}与本次核算不一致。"
+                "请核对原始购电资料和项目的主体、期间，修正明细。表格导入项目可修正后重新导入。",
+                detail.detail_id,
+            ))
+    return tuple(problems)
+
+
 def _parameter_method(source_kind: ParameterSourceKind) -> ParameterSelectionMethod:
     return {
         ParameterSourceKind.STANDARD_DEFAULT: ParameterSelectionMethod.STANDARD_REQUIRED,
@@ -2321,6 +2341,8 @@ class CarbonMaterialCalculator:
             problem = _problem("CAR-VAL-INPUT-TEXT", IssueLevel.ERROR,
                                f"{location}含不支持的字符 {character}，请删除该字符后重试。")
             return CarbonMaterialCalculationOutcome(input_value, None, (problem,), (), ())
+        if scope_problems := _purchased_electricity_scope_problems(input_value):
+            return CarbonMaterialCalculationOutcome(input_value, None, scope_problems, (), ())
         problems: list[ValidationProblem] = []
         implementation_period_warning = self._standard_implementation_period_warning(input_value.period)
         if implementation_period_warning is not None:
@@ -2776,9 +2798,7 @@ class CarbonMaterialCalculator:
                     if quantity is None:
                         continue
                     if (detail.acquisition_mode is ElectricityAcquisitionMode.PURCHASED
-                            and detail.attribute is ElectricityAttribute.NONFOSSIL
-                            and detail.accounting_period == input_value.period
-                            and detail.enterprise_id == input_value.enterprise_id):
+                            and detail.attribute is ElectricityAttribute.NONFOSSIL):
                         eligible_green_quantities.append(quantity)
                     amount = purchased_electricity_emission(quantity, resolution.result.recommended.factor.value)
                     purchased_power_total += amount

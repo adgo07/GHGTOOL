@@ -73,6 +73,25 @@ class P3CRecordUiTests(unittest.TestCase):
         self.app.processEvents()
         self.directory.cleanup()
 
+    def test_paging_keeps_all_matches_searchable_and_opens_record_on_later_page(self):
+        self.page.PAGE_SIZE = 1
+        self.page.refresh_records(force_reload=True)
+        first, second = self.page._all_summaries
+        self.assertEqual(self.page.record_list.rowCount(), 1)
+        self.assertEqual(self.page._records, (first,))
+        self.page.next_page.click()
+        self.assertEqual(self.page._records, (second,))
+        self.assertFalse(self.page.next_page.isEnabled())
+        self.page.previous_page.click()
+        self.assertEqual(self.page._records, (first,))
+        self.assertTrue(self.page.open_record(second.record_id))
+        self.assertEqual(self.page._detail_record_id, second.record_id)
+        self.page.back_to_records_button.click()
+        self.assertEqual(self.page._records, (second,))
+        self.page.search_input.setText(first.record_id)
+        self.assertEqual(self.page._records, (first,))
+        self.assertTrue(self.page.next_page.isHidden())
+
     def test_list_opens_independent_detail_with_two_continuous_tabs(self):
         self.assertIs(self.page.view_stack.currentWidget(), self.page.list_view)
         self.assertEqual(
@@ -101,7 +120,7 @@ class P3CRecordUiTests(unittest.TestCase):
             self.repo.create(replace(base, input_snapshot=replace(
                 base.input_snapshot, enterprise_name=f"列表演示企业 {index:03}")))
         self.page.refresh_records()
-        self.assertEqual(self.page.record_list.rowCount(), 126)
+        self.assertEqual(self.page.record_list.rowCount(), 50)
         self.assertIn("共 126 条", self.page.result_count.text())
         self.page.record_list.setFocus()
         QTest.keyClick(
@@ -109,7 +128,8 @@ class P3CRecordUiTests(unittest.TestCase):
             Qt.Key.Key_End,
             Qt.KeyboardModifier.ControlModifier,
         )
-        self.assertEqual(self.page.record_list.currentRow(), 125)
+        self.assertEqual(self.page.record_list.currentRow(), 25)
+        self.assertEqual(self.page._records[-1], self.page._all_summaries[-1])
         selected = self.page._records[-1]
         QTest.keyClick(self.page.record_list, Qt.Key.Key_Return)
         self.assertIs(self.page.view_stack.currentWidget(), self.page.detail_view)
@@ -118,7 +138,7 @@ class P3CRecordUiTests(unittest.TestCase):
         self.page.search_input.setText("p3c.more.123")
         self.assertEqual(self.page.record_list.rowCount(), 1)
         self.page.search_input.clear()
-        self.assertEqual(self.page.record_list.rowCount(), 126)
+        self.assertEqual(self.page.record_list.rowCount(), 50)
 
     def test_display_standard_and_period_search_status_and_empty_results(self):
         first_open_button = self.page.record_list.cellWidget(0, 6)

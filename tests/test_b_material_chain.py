@@ -27,7 +27,7 @@ class MaterialChainTests(unittest.TestCase):
         calculator=self.calculator
         value=calculator.calculate(self.payload())
         self.assertTrue(value.successful, value.problems)
-        self.assertEqual(ALGORITHM_VERSION,"CAR-SM01-2026-11-30-NCSC.1")
+        self.assertEqual(ALGORITHM_VERSION,"CAR-SM01-2026-12-02-NCSC.2")
         self.assertEqual(value.algorithm_version,ALGORITHM_VERSION)
         self.assertEqual(value.result.algorithm_version,ALGORITHM_VERSION)
         self.assertEqual(value.result.total_amount, Decimal("228.0666666666666666666666666666666666667"))

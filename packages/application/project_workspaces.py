@@ -23,6 +23,21 @@ class ProjectWorkspaceConflictError(ProjectWorkspaceRepositoryError):
     """The requested change started from a different saved project revision."""
 
 
+class ProjectWorkspaceReadOnlyError(ProjectWorkspaceRepositoryError):
+    """A project requires recovery before it can accept changes."""
+
+
+@dataclass(frozen=True, slots=True)
+class ProjectRecoveryIssue:
+    project_id: str
+    record_id: str
+    unit_id: str
+    detail: str
+
+    def read_only_error(self) -> ProjectWorkspaceReadOnlyError:
+        return ProjectWorkspaceReadOnlyError("该项目有待恢复的核算记录关联，恢复完成前仅可查看。")
+
+
 class ProjectRecordAssociationError(ProjectWorkspaceRepositoryError):
     """Describe which part of a successful record's project link needs recovery."""
 
@@ -205,6 +220,18 @@ class ProjectWorkspaceService:
 
     def list_all(self) -> tuple[ProjectWorkspace, ...]:
         return self.repository.list_all()
+
+    def recovery_issues(self, project_id: str | None = None) -> tuple[ProjectRecoveryIssue, ...]:
+        reader = getattr(self.repository, "recovery_issues", None)
+        return reader(project_id) if callable(reader) else ()
+
+    def recovery_issue(self, project_id: str) -> ProjectRecoveryIssue | None:
+        return next(iter(self.recovery_issues(project_id)), None)
+
+    def assert_writable(self, project_id: str) -> None:
+        issue = self.recovery_issue(project_id)
+        if issue is not None:
+            raise issue.read_only_error()
 
     def list_updated_at_by_project_id(self) -> dict[str, datetime]:
         """Return saved project update times when the repository supports them.

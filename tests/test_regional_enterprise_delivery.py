@@ -2,8 +2,10 @@
 import io
 import json
 import os
+import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
 from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from unittest.mock import patch
@@ -48,6 +50,39 @@ class RegionalDeliveryTests(unittest.TestCase):
 
     def test_all_enabled_enterprises_have_an_independent_whole_year_example(self):
         self.assertEqual(set(INDUSTRIES),set(fixtures()))
+
+    def test_damaged_recovery_marker_keeps_annual_project_read_only(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "projects.sqlite"
+            projects = ProjectWorkspaceService(SQLiteProjectWorkspaceRepository(path))
+            records = SQLiteRecordRepository(Path(directory) / "records.sqlite")
+            runtime = StandardRuntime(CatalogQueryService.empty(), record_repository=records)
+            page = EnterpriseAccountingPage(runtime, "gbt_32151_10_2023", project_service=projects)
+            try:
+                page.fields["enterprise_name"].setText("待恢复企业")
+                self.assertTrue(page.save_project())
+                project_id = page.project_id
+                with closing(sqlite3.connect(path)) as connection:
+                    connection.execute(
+                        "INSERT INTO pending_record_links VALUES (?, ?, ?, ?, ?)",
+                        ("record.bad", project_id, page.unit_id, "{", "2026-12-02T00:00:00Z"),
+                    )
+                    connection.commit()
+                page.open_project(project_id)
+                self.assertTrue(page.fields["enterprise_name"].isReadOnly())
+                self.assertIn("待恢复企业", page.project_recovery_notice.summary.text())
+                with patch.object(page.formal, "calculate") as calculate:
+                    page.calculate()
+                    calculate.assert_not_called()
+                self.assertFalse(page.save_project())
+                page.new_project()
+                self.assertNotEqual(page.project_id, project_id)
+                self.assertFalse(page.fields["enterprise_name"].isReadOnly())
+                self.assertTrue(page.save_project())
+                self.assertEqual(records.list_all(), ())
+            finally:
+                page.deleteLater()
+                self.app.processEvents()
 
     def test_stale_dimensions_preserve_both_purchase_rows_through_saved_project(self):
         sid = "gbt_32151_10_2023"

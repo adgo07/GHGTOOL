@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from PySide6.QtCore import QSignalBlocker, QPointF, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QSignalBlocker, QPointF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap, QPolygonF
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -51,6 +51,8 @@ from packages.application.project_workspaces import (
     AccountingUnitWorkspace,
     ProjectRecordAssociationError,
     ProjectWorkspace,
+    ProjectWorkspaceReadOnlyError,
+    ProjectWorkspaceRepositoryError,
     ProjectWorkspaceService,
 )
 from packages.core.models import AccountingPeriod, AccountingRecord, PeriodType, RecordStatus
@@ -82,7 +84,10 @@ from .record_presentation import (
 )
 from .standard_presentation import StandardPresentations
 from .branding import BrandLogo
-from .project_feedback import project_association_notice, workspace_revision_merged
+from .project_feedback import (
+    ProjectRecoveryNotice, assert_project_writable, project_association_notice,
+    project_recovery_ids, workspace_revision_merged,
+)
 
 from .design_tokens import (
     COMPACT_HOME_PAGE_SIDE_MARGIN,
@@ -629,6 +634,8 @@ class HomePage(BasePage):
         self,
         workspace: ProjectWorkspace,
         updated_at: datetime | None,
+        *,
+        read_only: bool = False,
     ) -> QWidget:
         resume = QFrame()
         resume.setObjectName("resumeProjectCard")
@@ -686,7 +693,7 @@ class HomePage(BasePage):
             details_layout.addWidget(updated)
 
         description = QLabel(
-            f"{len(workspace.units)} 个核算单元",
+            f"{len(workspace.units)} 个核算单元" + (" · 待恢复，只读" if read_only else ""),
             details,
         )
         description.setObjectName("homeProjectDescription")
@@ -694,9 +701,10 @@ class HomePage(BasePage):
         details_layout.addWidget(description)
         layout.addWidget(details, 1)
 
-        button = QPushButton("继续编辑", resume)
+        button_label = "查看项目" if read_only else "继续编辑"
+        button = QPushButton(button_label, resume)
         button.setObjectName("resumeProjectButton")
-        button.setAccessibleName(f"继续编辑项目：{workspace.name}")
+        button.setAccessibleName(f"{button_label}：{workspace.name}")
         button.setCursor(Qt.CursorShape.PointingHandCursor)
         button.clicked.connect(
             lambda _checked=False, project_id=workspace.project_id:
@@ -862,6 +870,7 @@ class HomePage(BasePage):
             else:
                 try:
                     projects = tuple(self.project_service.list_all())
+                    recovery_ids = project_recovery_ids(self.project_service)
                     reader = getattr(self.project_service, "list_updated_at_by_project_id", None)
                     timestamps = reader() if callable(reader) else {}
                     projects = tuple(sorted(
@@ -893,6 +902,7 @@ class HomePage(BasePage):
                         self._build_project_resume_card(
                             latest,
                             updated_at if isinstance(updated_at, datetime) else None,
+                            read_only=latest.project_id in recovery_ids,
                         )
                     )
                     self.project_layout.addStretch(1)
@@ -1040,6 +1050,8 @@ class SettingsPage(BasePage):
 class RecordLibraryPage(BasePage):
     """Snapshot-backed business views over immutable calculation records."""
 
+    PAGE_SIZE = 50
+
     def __init__(
         self,
         record_repository: RecordRepository | None,
@@ -1058,6 +1070,8 @@ class RecordLibraryPage(BasePage):
         self._navigate = navigate
         self.standard_registry = standard_registry if standard_registry is not None else StandardRegistry(())
         self.standard_presentations = standard_presentations if standard_presentations is not None else {}
+        self._page_index = 0
+        self._filtered_records: tuple[RecordSummary, ...] = ()
         self._records: tuple[RecordSummary, ...] = ()
         self._all_summaries: tuple[RecordSummary, ...] = ()
         self._summaries_dirty = True
@@ -1103,6 +1117,7 @@ class RecordLibraryPage(BasePage):
         self.result_count = QLabel(records_card)
         self.result_count.setObjectName("recordResultCount")
         self.record_list = ReadableTable(records_card)
+        self.record_list.installEventFilter(self)
         self.record_list.setObjectName("recordTable")
         self.record_list.setAccessibleName("核算记录列表")
         self.record_list.setAccessibleDescription(
@@ -1140,7 +1155,15 @@ class RecordLibraryPage(BasePage):
             lambda row, _column: self._open_record_row(row)
         )
         records_layout.addWidget(self.record_list, 1)
-        records_layout.addWidget(self.result_count)
+        pagination = QHBoxLayout()
+        pagination.addWidget(self.result_count, 1)
+        self.previous_page = QPushButton("上一页", records_card)
+        self.next_page = QPushButton("下一页", records_card)
+        self.previous_page.clicked.connect(lambda: self._apply_filters(target_page=self._page_index - 1))
+        self.next_page.clicked.connect(lambda: self._apply_filters(target_page=self._page_index + 1))
+        pagination.addWidget(self.previous_page)
+        pagination.addWidget(self.next_page)
+        records_layout.addLayout(pagination)
         self.empty_action = QPushButton("清除筛选", records_card)
         self.empty_action.setObjectName("recordEmptyAction")
         self.empty_action.clicked.connect(self._empty_action)
@@ -1283,6 +1306,7 @@ class RecordLibraryPage(BasePage):
         self,
         *filter_signal: object,
         select_record_id: str | None = None,
+        target_page: int | None = None,
     ) -> None:
         change_token = _record_repository_change_token(self.record_repository)
         if not self._record_read_failed and change_token is not None and change_token != self._loaded_record_token:
@@ -1317,9 +1341,22 @@ class RecordLibraryPage(BasePage):
             )
         )
         # A keystroke that leaves the matching rows unchanged needs no Qt rebuild.
-        if filter_signal and not self._associations_dirty and records == self._records:
+        if filter_signal and not self._associations_dirty and records == self._filtered_records:
             return
-        self._records = records
+        self._filtered_records = records
+        if select_record_id:
+            position = next((i for i, record in enumerate(records) if record.record_id == select_record_id), 0)
+            target_page = position // self.PAGE_SIZE
+        elif filter_signal:
+            target_page = 0
+        last_page = max(0, (len(records) - 1) // self.PAGE_SIZE)
+        self._page_index = min(max(0, self._page_index if target_page is None else target_page), last_page)
+        start = self._page_index * self.PAGE_SIZE
+        self._records = records[start:start + self.PAGE_SIZE]
+        self.previous_page.setVisible(last_page > 0)
+        self.next_page.setVisible(last_page > 0)
+        self.previous_page.setEnabled(self._page_index > 0)
+        self.next_page.setEnabled(self._page_index < last_page)
         self.record_list.setUpdatesEnabled(False)
         try:
             self.record_list.clearSpans()
@@ -1385,7 +1422,10 @@ class RecordLibraryPage(BasePage):
             self.record_list.resizeRowsToContents()
             for row in range(len(self._records)):
                 self.record_list.setRowHeight(row, max(48, self.record_list.rowHeight(row)))
-            self.result_count.setText("记录数量暂不可用" if self._record_read_failed else f"{len(self._records)} 条记录 / 共 {len(self._all_summaries)} 条 · 历史记录只读")
+            count_text = f"{len(records)} 条记录 / 共 {len(self._all_summaries)} 条 · 历史记录只读"
+            if last_page:
+                count_text = f"第 {self._page_index + 1} / {last_page + 1} 页 · {count_text}"
+            self.result_count.setText("记录数量暂不可用" if self._record_read_failed else count_text)
             self.delete_button.setEnabled(bool(self._records))
             self.export_word_button.setEnabled(bool(self._records))
             self.empty_action.setVisible(not self._records and (self._record_read_failed or bool(self._all_summaries) or self._navigate is not None))
@@ -1413,6 +1453,18 @@ class RecordLibraryPage(BasePage):
                 self._show_selected_record(detail_row)
             else:
                 self._back_to_list()
+
+    def eventFilter(self, watched, event):
+        if (watched is self.record_list and event.type() == QEvent.Type.KeyPress
+                and event.modifiers() == Qt.KeyboardModifier.ControlModifier
+                and event.key() in (Qt.Key.Key_Home, Qt.Key.Key_End)
+                and len(self._filtered_records) > self.PAGE_SIZE):
+            last = event.key() == Qt.Key.Key_End
+            page = (len(self._filtered_records) - 1) // self.PAGE_SIZE if last else 0
+            self._apply_filters(target_page=page)
+            self.record_list.setCurrentCell(len(self._records) - 1 if last else 0, 0)
+            return True
+        return super().eventFilter(watched, event)
 
     def _empty_action(self):
         if self._record_read_failed:
@@ -2286,6 +2338,7 @@ class ExcelImportPage(BasePage):
     def refresh_if_dirty(self) -> None:
         if self._projects_dirty:
             self._refresh_saved_projects()
+            self._update_controls()
 
     def _refresh_saved_projects(self, selected_project_id: str | None = None) -> None:
         blocker = QSignalBlocker(self.saved_projects)
@@ -2293,10 +2346,12 @@ class ExcelImportPage(BasePage):
         self.saved_projects.clear()
         self._projects_dirty = False
         workspaces = ()
+        recovery_ids = set()
         placeholder = "项目存储不可用"
         if self.project_service is not None:
             try:
                 workspaces = self.project_service.list_all()
+                recovery_ids = project_recovery_ids(self.project_service)
                 placeholder = "暂无已保存项目"
             except Exception:
                 _LOGGER.exception("Unable to list workbook projects")
@@ -2308,7 +2363,8 @@ class ExcelImportPage(BasePage):
             if self._workspace_matches(workspace) and self._supports_project_units(
                 [unit for unit in workspace.units if unit.canonical_input is not None]
             ):
-                self.saved_projects.addItem(workspace.name, workspace.project_id)
+                suffix = "（待恢复，只读）" if workspace.project_id in recovery_ids else ""
+                self.saved_projects.addItem(workspace.name + suffix, workspace.project_id)
         index = self.saved_projects.findData(previous)
         if self.saved_projects.count():
             self.saved_projects.setCurrentIndex(max(index, 0))
@@ -2449,11 +2505,19 @@ class ExcelImportPage(BasePage):
         self.preview_panel.set_details("\n".join(lines))
 
     def _update_controls(self) -> None:
+        if self._workspace is None:
+            self.project_recovery_notice.set_issue(None)
+            read_only = False
+        else:
+            read_only = self.project_recovery_notice.refresh(
+                self.project_service, self._workspace.project_id, self._workspace.name,
+            )
         can_upgrade = getattr(self.excel_adapter, "can_upgrade_workspace", None)
         if self.material_upgrade_button is not None:
             self.material_upgrade_button.setVisible(
                 bool(self._workspace is not None and callable(can_upgrade) and can_upgrade(self._workspace))
             )
+            self.material_upgrade_button.setEnabled(not read_only)
         for control in (
             self.import_enterprise_name, self.import_period_type,
             self.import_period_start, self.import_period_end,
@@ -2473,6 +2537,7 @@ class ExcelImportPage(BasePage):
         can_calculate = (
             self.calculation_use_case is not None
             and self.project_service is not None
+            and not read_only
             and unit is not None
             and unit.canonical_input is not None
         )
@@ -2531,6 +2596,8 @@ class ExcelImportPage(BasePage):
         upgrade = getattr(self.excel_adapter, "upgrade_workspace", None)
         if self._workspace is None or self.project_service is None or not callable(upgrade):
             return
+        if not self._can_write_project():
+            return
         answer = QMessageBox.question(self, "确认输入规则升级",
             self.excel_presentation.upgrade_confirmation,
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
@@ -2539,6 +2606,9 @@ class ExcelImportPage(BasePage):
         try:
             upgraded = upgrade(self._workspace)
             self.project_service.save(upgraded)
+        except ProjectWorkspaceReadOnlyError:
+            self._update_controls()
+            return
         except Exception:
             _LOGGER.exception("Unable to save upgraded workspace")
             self.status_label.setText("升级未完成，原项目保持不变。")
@@ -2547,11 +2617,26 @@ class ExcelImportPage(BasePage):
         self.open_project(upgraded.project_id)
         self.status_label.setText(self.excel_presentation.upgrade_completed)
 
+    def _can_write_project(self) -> bool:
+        try:
+            assert_project_writable(self.project_service, self._workspace.project_id)
+        except ProjectWorkspaceReadOnlyError:
+            self._update_controls()
+            self.status_label.setText("项目有待恢复的核算记录关联，仅可查看。")
+            return False
+        except (ProjectWorkspaceRepositoryError, OSError):
+            _LOGGER.exception("Unable to check whether the workbook project is writable")
+            self.status_label.setText("无法检查项目是否可写。请检查本地项目数据后重试。")
+            return False
+        return True
+
     def _calculate_selected_unit(self) -> None:
         unit = self._selected_unit()
         if self.calculation_use_case is None or self.project_service is None or self._workspace is None or unit is None or unit.canonical_input is None:
             self.status_label.setText("正式核算未配置或尚未打开已保存的核算单元。")
             self._update_controls()
+            return
+        if not self._can_write_project():
             return
         try:
             fingerprint = hashlib.sha256(
@@ -2748,6 +2833,9 @@ class ExcelImportPage(BasePage):
         self.body_layout.addWidget(preview_section)
 
         action_section, project_layout = surface("项目与记录", self, "excelImportActionSection")
+        self.project_recovery_notice = ProjectRecoveryNotice(action_section)
+        self.project_recovery_notice.record_requested.connect(self.record_requested)
+        project_layout.addWidget(self.project_recovery_notice)
         self._import_action_labels = {}
         actions = QGridLayout()
         actions.setHorizontalSpacing(12)

@@ -145,6 +145,50 @@ class NationalCarbonDefaultTests(TestCase):
         self.assertEqual(second.evidence.effective_rule_ids, ())
         self.assertEqual(overlapping.evidence, expected.evidence)
 
+    def test_purchased_electricity_requires_same_enterprise_and_period(self):
+        base = fuel_input()
+        electricity = ElectricityConsumptionDetail(
+            "power.second", base.enterprise_id, STANDARD_ID, PERIOD, "15", "MWh",
+            ElectricityAcquisitionMode.PURCHASED, ElectricityAttribute.ORDINARY,
+            factor_override=UserProvidedParameterValue("0.41", "tCO₂/MWh"),
+        )
+        first = replace(electricity, detail_id="power.first", electricity_amount=Decimal("0"))
+        value = replace(base, electricity_details=(first, electricity), source_states=(
+            *base.source_states, EmissionSourceState(SOURCE_PURCHASED_ELECTRICITY, EmissionSourceStatus.INVOLVED),
+        ))
+        different_period = AccountingPeriod(PeriodType.ANNUAL, date(2026, 1, 1), date(2026, 12, 31))
+        preview = CarbonAccountingPreviewUseCase(self.formal.calculator)
+        calculated_at = datetime(2026, 12, 2, tzinfo=timezone.utc)
+        for detail, mismatch in (
+            (replace(electricity, enterprise_id="enterprise.other"), "主体"),
+            (replace(electricity, accounting_period=different_period), "期间"),
+            (replace(electricity, enterprise_id="enterprise.other", accounting_period=different_period), "主体、期间"),
+        ):
+            with self.subTest(mismatch=mismatch):
+                draft = replace(value, electricity_details=(first, detail))
+                reopened = decode_canonical_input(encode_canonical_input(draft))
+                self.assertEqual(reopened, draft)
+                with patch.object(self.formal.calculator.parameter_resolver, "resolve_electricity_details") as resolve:
+                    for use_case in (preview, self.formal):
+                        rejected = use_case.calculate(reopened, calculated_at=calculated_at)
+                        self.assertTrue(rejected.blocked)
+                        self.assertIsNone(rejected.result)
+                        self.assertIsNone(rejected.record)
+                        problem, = rejected.problems
+                        self.assertEqual(problem.code, "CAR-VAL-PURCHASED-ELECTRICITY-SCOPE")
+                        self.assertEqual(problem.field_id, "power.second")
+                        self.assertIn(f"第 2 条购电明细的核算{mismatch}", problem.message)
+                    resolve.assert_not_called()
+                self.assertEqual(self.records.list_all(), ())
+
+        with tempfile.TemporaryDirectory() as directory:
+            catalog = SQLiteCatalogRepository(build_catalog_database(output_path=Path(directory) / "catalog.sqlite"))
+            calculator = CarbonMaterialCalculator(parameter_resolver=create_g06_parameter_resolver(catalog))
+            accepted = CarbonAccountingUseCase(calculator, self.records).calculate(value, calculated_at=calculated_at)
+        self.assertTrue(accepted.successful, accepted.problems)
+        self.assertEqual(accepted.result.total_amount, Decimal("14.774"))
+        self.assertEqual(len(self.records.list_all()), 1)
+
     def test_exact_dates_direction_region_and_dimensional_mapping(self):
         asset = test_data(
             [{"role": "electricity.factor", "subject_id": "常规电力", "direction": "purchase",

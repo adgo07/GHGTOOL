@@ -4,18 +4,24 @@ from uuid import uuid4
 from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QFormLayout, QHBoxLayout,
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QFileDialog, QFormLayout, QHBoxLayout,
     QLabel, QLineEdit, QMenu, QPushButton, QSizePolicy, QStyledItemDelegate, QTableWidget, QTableWidgetItem, QToolButton, QWidget)
 
 from packages.application.enterprise_accounting import COMMON_FIELDS, EnterpriseInput, industry_module
 from packages.application.factor_library_context import FactorLibraryContext, qualified_market_purchase_condition
-from packages.application.project_workspaces import AccountingUnitType, AccountingUnitWorkspace, ProjectWorkspace
+from packages.application.project_workspaces import (
+    AccountingUnitType, AccountingUnitWorkspace, ProjectWorkspace,
+    ProjectWorkspaceReadOnlyError, ProjectWorkspaceRepositoryError,
+)
 from packages.application.reporting.industry_display import display_amount
 from packages.standards.industry_enterprise_inputs import year_number
 from packages.standards.industry_factor_policy import FACTOR_BASIS_HELP, FACTOR_BASIS_SUFFIX
 from .business_page_style import InfoTip
 from .export_location import EXPORT_PATH_OCCUPIED_MESSAGE, choose_excel_template_path
-from .project_feedback import project_association_notice, workspace_revision_merged
+from .project_feedback import (
+    ProjectRecoveryNotice, assert_project_writable, project_association_notice,
+    project_recovery_ids, workspace_revision_merged,
+)
 from .dialogs import InputDialog, MessageBox
 from .pages import BasePage
 from .view_models import AppRoute
@@ -86,8 +92,12 @@ class EnterpriseAccountingPage(BasePage):
         self.current_table=None
         self.rows={}
         self.fields={}
+        self._project_editors = []
         title = self.spec["title"]
         self.add_header(presentation.display_title(title) if presentation is not None else title)
+        self.project_recovery_notice = ProjectRecoveryNotice(self)
+        self.project_recovery_notice.record_requested.connect(self.record_requested)
+        self.body_layout.addWidget(self.project_recovery_notice)
         self.header_actions.addWidget(InfoTip("因子取值依据填写示例", FACTOR_BASIS_HELP, self))
         self.project_factor_library = self._button(self.header_actions,"查看参数与因子",self._open_factor_library)
         self.body_layout.setSpacing(12)
@@ -110,6 +120,7 @@ class EnterpriseAccountingPage(BasePage):
                 edit.setAccessibleDescription(FACTOR_BASIS_HELP)
             edit.textChanged.connect(self._clear_result)
             self.fields[key]=edit
+            self._project_editors.append(control)
             field_label=QLabel(caption,self)
             field_label.setWordWrap(True)
             field_label.setMaximumWidth(225)
@@ -126,8 +137,8 @@ class EnterpriseAccountingPage(BasePage):
             self.selector.setItemData(self.selector.count()-1,name,Qt.ItemDataRole.ToolTipRole)
         tools.addWidget(QLabel("活动明细",self))
         tools.addWidget(self.selector,1)
-        self._button(tools,"增加一行",self._add)
-        self._button(tools,"删除选中行",self._remove)
+        self._project_editors.append(self._button(tools,"增加一行",self._add))
+        self._project_editors.append(self._button(tools,"删除选中行",self._remove))
         self.row_factor_library = self._button(tools,"查看本行参数",self._open_row_factor_library)
         self.row_factor_library.setEnabled(False)
         self.body_layout.addLayout(tools)
@@ -143,21 +154,24 @@ class EnterpriseAccountingPage(BasePage):
             lambda row, _column, _previous_row, _previous_column: self.row_factor_library.setEnabled(row >= 0)
         )
         self.table.setMinimumHeight(165)
+        self._default_edit_triggers = self.table.editTriggers()
         self.body_layout.addWidget(self.table)
         self.selector.currentIndexChanged.connect(self._switch)
         self.body_layout.addWidget(self.confirm)
+        self._project_editors.append(self.confirm)
         files=QHBoxLayout()
         self._button(files,"新建项目",self.new_project)
         self._button(files,"打开项目",self.show_project_manager)
-        self._button(files,"保存项目",self.save_project)
+        self._project_editors.append(self._button(files,"保存项目",self.save_project))
         self.body_layout.addLayout(files)
         imports=QHBoxLayout()
         self._button(imports,"下载输入模板",self._template)
-        self._button(imports,"导入已填模板",self._import)
+        self._project_editors.append(self._button(imports,"导入已填模板",self._import))
         self.body_layout.addLayout(imports)
         actions=QHBoxLayout()
         self._button(actions,"预览结果",self.preview)
         calculate_button = self._button(actions,"计算并保存记录",self.calculate)
+        self._project_editors.append(calculate_button)
         self.view_record=self._button(actions,"查看记录",self._view_record)
         self.view_record.hide()
         self.body_layout.addLayout(actions)
@@ -380,10 +394,15 @@ class EnterpriseAccountingPage(BasePage):
         if self.projects is None:
             self.feedback.setText("本次会话未配置项目存储。")
             return False
+        if not self._can_write_project():
+            return False
         value=self.canonical()
         try:
             saved_project = self.projects.save(self._workspace(value))
             self.revision = saved_project.revision
+        except ProjectWorkspaceReadOnlyError:
+            self._show_project_recovery()
+            return False
         except Exception as exc:
             self.feedback.setText(f"项目保存失败：{exc}")
             return False
@@ -401,6 +420,7 @@ class EnterpriseAccountingPage(BasePage):
         self.revision=None
         self._load(EnterpriseInput.make(self.standard_id,self.unit_id,{},{}))
         self.initial=self.canonical()
+        self._show_project_recovery()
 
     def show_project_manager(self):
         if not self.projects:
@@ -410,13 +430,17 @@ class EnterpriseAccountingPage(BasePage):
                 project for project in self.projects.list_all()
                 if project.standard_identity == (self.standard_id, self.standard_version)
             ]
+            recovery_ids = project_recovery_ids(self.projects)
         except Exception:
             self.feedback.setText("无法读取已保存项目。请检查本地项目数据后重试。")
             return
         if not projects:
             self.feedback.setText("此行业尚无已保存项目。")
             return
-        labels=[f"{i}　{p.name}" for i,p in enumerate(projects,1)]
+        labels = [
+            f"{i}　{project.name}" + ("（待恢复，只读）" if project.project_id in recovery_ids else "")
+            for i, project in enumerate(projects, 1)
+        ]
         title,accepted=InputDialog.getItem(self,"打开项目","已保存的项目",labels,editable=False)
         if accepted:
             self.open_project(projects[labels.index(title)].project_id)
@@ -446,9 +470,35 @@ class EnterpriseAccountingPage(BasePage):
         self.revision=project.revision
         self._load(value)
         self.saved=value
+        self._show_project_recovery(project.name)
+        self.view_record.setVisible(bool(self.links))
         self.feedback.setText("已打开项目。")
 
     open_project_from_home=open_project
+
+    def _show_project_recovery(self, project_name=None):
+        name = project_name or self.fields["enterprise_name"].text().strip() or self.spec["title"]
+        read_only = self.project_recovery_notice.refresh(self.projects, self.project_id, name)
+        for control in self._project_editors:
+            if isinstance(control, QLineEdit):
+                control.setReadOnly(read_only)
+            else:
+                control.setEnabled(not read_only)
+        self.table.setEditTriggers(
+            QAbstractItemView.EditTrigger.NoEditTriggers if read_only else self._default_edit_triggers
+        )
+
+    def _can_write_project(self):
+        try:
+            assert_project_writable(self.projects, self.project_id)
+        except ProjectWorkspaceReadOnlyError:
+            self._show_project_recovery()
+            self.feedback.setText("项目有待恢复的核算记录关联，仅可查看。")
+            return False
+        except (ProjectWorkspaceRepositoryError, OSError):
+            self.feedback.setText("无法检查项目是否可写。请检查本地项目数据后重试。")
+            return False
+        return True
 
     def confirm_project_close(self):
         focus = QApplication.focusWidget()
@@ -471,6 +521,8 @@ class EnterpriseAccountingPage(BasePage):
         self._run(True)
 
     def _run(self,formal):
+        if formal and not self._can_write_project():
+            return
         value=self.canonical()
         if formal and self.formal is None:
             self.feedback.setText("当前无法保存核算记录。")
@@ -533,6 +585,8 @@ class EnterpriseAccountingPage(BasePage):
                 self.feedback.setText(str(exc))
 
     def _import(self):
+        if not self._can_write_project():
+            return
         path,_=QFileDialog.getOpenFileName(self,"导入企业输入模板","","Excel (*.xlsx)")
         if not path:
             return

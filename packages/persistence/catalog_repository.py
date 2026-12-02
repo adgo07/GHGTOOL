@@ -5,10 +5,11 @@ from __future__ import annotations
 import json
 import sqlite3
 from contextlib import contextmanager
+from copy import copy
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
-from typing import Iterator
+from typing import Iterator, NamedTuple
 
 from packages.core.models import OfficialStatus, ParameterType, ReviewStatus, SourceType, ValueType
 from packages.standards.catalog import (
@@ -58,16 +59,41 @@ def _tuple_json(value: str, field: str) -> tuple[str, ...]:
     return tuple(decoded)
 
 
+class _CatalogManifest(NamedTuple):
+    catalog_id: str
+    data_version: str
+
+
 class SQLiteCatalogRepository(CatalogRepository):
     """Load catalog rows without giving the presentation layer SQLite access."""
 
     def __init__(self, path: str | Path) -> None:
         self.path = Path(path)
+        self._snapshot_connection: sqlite3.Connection | None = None
         if not self.path.is_file():
             raise CatalogRepositoryError(f"catalog database does not exist: {self.path}")
 
     @contextmanager
+    def read_snapshot(self) -> Iterator["SQLiteCatalogRepository"]:
+        """Pin the rows and their catalog version to one read transaction."""
+        with self._connection() as connection:
+            connection.execute("BEGIN")
+            reader = copy(self)
+            reader._snapshot_connection = connection
+            yield reader
+
+    def manifest(self) -> _CatalogManifest:
+        with self._connection() as connection:
+            row = connection.execute("SELECT catalog_id, data_version FROM catalog_manifest").fetchone()
+        if row is None:
+            raise CatalogRepositoryError("catalog manifest is missing")
+        return _CatalogManifest(row["catalog_id"], row["data_version"])
+
+    @contextmanager
     def _connection(self) -> Iterator[sqlite3.Connection]:
+        if self._snapshot_connection is not None:
+            yield self._snapshot_connection
+            return
         try:
             connection = sqlite3.connect(
                 f"{self.path.resolve().as_uri()}?mode=ro",

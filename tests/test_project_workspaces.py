@@ -20,6 +20,7 @@ from packages.application import (
 from packages.application.project_workspaces import (
     ProjectRecordAssociationError,
     ProjectWorkspaceConflictError,
+    ProjectWorkspaceReadOnlyError,
 )
 from packages.persistence import (
     MigrationError,
@@ -404,6 +405,89 @@ class ProjectWorkspacePersistenceTests(unittest.TestCase):
                 )
             finally:
                 connection.close()
+
+    def test_bad_pending_link_isolates_only_its_project_until_recovery(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "projects.sqlite"
+            repository = SQLiteProjectWorkspaceRepository(database)
+            service = ProjectWorkspaceService(repository)
+            affected = service.save(service.new_workspace("待恢复项目"))
+            available = service.save(service.new_workspace("其他项目"))
+
+            def queue_link(project: ProjectWorkspace, record_id: str) -> ProjectWorkspace:
+                linked = service.with_record_link(
+                    project, project.active_unit_id, record_id,
+                    result_snapshot={"record_id": record_id}, input_fingerprint="input",
+                )
+                with patch.object(repository, "_save", side_effect=ProjectWorkspaceRepositoryError("interrupted")):
+                    with self.assertRaises(ProjectRecordAssociationError):
+                        service.save_after_record(linked, record_id)
+                return linked
+
+            bad_id = "record.affected"
+            queue_link(affected, bad_id)
+            queue_link(available, "record.available")
+            with closing(sqlite3.connect(database)) as connection, connection:
+                original_payload = connection.execute(
+                    "SELECT workspace_json FROM pending_record_links WHERE record_id=?", (bad_id,),
+                ).fetchone()[0]
+                connection.execute(
+                    "UPDATE pending_record_links SET workspace_json=? WHERE record_id=?", ("{damaged", bad_id),
+                )
+
+            # An already-open repository also detects a newly damaged marker.
+            with self.assertRaises(ProjectWorkspaceReadOnlyError):
+                service.save(replace(affected, name="无法保存的改名"))
+
+            reopened = ProjectWorkspaceService(SQLiteProjectWorkspaceRepository(database))
+            self.assertEqual({project.project_id for project in reopened.list_all()}, {affected.project_id, available.project_id})
+            self.assertEqual(reopened.get(affected.project_id), affected)
+            issue = reopened.recovery_issue(affected.project_id)
+            self.assertIsNotNone(issue)
+            self.assertEqual((issue.project_id, issue.record_id, issue.unit_id),
+                             (affected.project_id, bad_id, affected.active_unit_id))
+            self.assertIsNone(reopened.recovery_issue(available.project_id))
+            with self.assertRaises(ProjectWorkspaceReadOnlyError):
+                reopened.assert_writable(affected.project_id)
+            with self.assertRaises(ProjectWorkspaceReadOnlyError):
+                reopened.delete(affected.project_id)
+            attempted = service.with_record_link(
+                affected, affected.active_unit_id, "record.new",
+                result_snapshot={"record_id": "record.new"}, input_fingerprint="input",
+            )
+            with self.assertRaises(ProjectWorkspaceReadOnlyError):
+                reopened.save_after_record(attempted, "record.new")
+            recovered_available = reopened.get(available.project_id)
+            self.assertEqual(recovered_available.units[0].record_ids, ("record.available",))
+            reopened.save(replace(recovered_available, name="可保存的项目"))
+            self.assertTrue(reopened.delete(available.project_id))
+
+            with closing(sqlite3.connect(database)) as connection, connection:
+                self.assertEqual(connection.execute(
+                    "SELECT record_id,workspace_json FROM pending_record_links",
+                ).fetchall(), [(bad_id, "{damaged")])
+                connection.execute(
+                    "UPDATE pending_record_links SET workspace_json=? WHERE record_id=?", (original_payload, bad_id),
+                )
+
+            restored = ProjectWorkspaceService(SQLiteProjectWorkspaceRepository(database))
+            self.assertEqual(restored.recovery_issues(), ())
+            restored.assert_writable(affected.project_id)
+            saved = restored.get(affected.project_id)
+            self.assertEqual(saved.units[0].record_ids, (bad_id,))
+            self.assertEqual(restored.save(replace(saved, name="项目已恢复")).name, "项目已恢复")
+
+    def test_pending_link_storage_failure_remains_a_repository_error(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "projects.sqlite"
+            repository = SQLiteProjectWorkspaceRepository(database)
+            with closing(sqlite3.connect(database)) as connection, connection:
+                connection.execute("ALTER TABLE pending_record_links RENAME TO unavailable_links")
+
+            with self.assertRaisesRegex(ProjectWorkspaceRepositoryError, "cannot inspect pending record links"):
+                SQLiteProjectWorkspaceRepository(database)
+            with self.assertRaisesRegex(ProjectWorkspaceRepositoryError, "cannot inspect pending record links"):
+                repository.recovery_issues()
 
     def test_pending_marker_clear_failure_does_not_overwrite_newer_explicit_save(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
