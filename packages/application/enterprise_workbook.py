@@ -1,5 +1,7 @@
 """Enterprise input templates. The import result is canonical and remains a preview."""
 import re
+from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 from zipfile import BadZipFile
 
@@ -13,14 +15,56 @@ from openpyxl.utils.exceptions import InvalidFileException
 from packages.excel.ingress import load_input_workbook, read_worksheet_numeric_lexemes
 from packages.standards.industry_electricity_scope import PROOF_COLUMN, SCOPE_COLUMNS
 from packages.standards.industry_factor_policy import FACTOR_BASIS_HELP, FACTOR_BASIS_SUFFIX, annual_factor_form
+from packages.standards.industry_formula import POLICY
 
 from .enterprise_accounting import COMMON_FIELDS, EnterpriseInput, industry_module
+from .industry_review import numeric_formula_fields
 from .industry_workbook import save_workbook
 
 
 LEGACY_ENTERPRISE_TEMPLATE = "ghgtool.enterprise.v1"
 EXTENDED_ENTERPRISE_TEMPLATE = "ghgtool.enterprise.v2"
 SOURCE_AWARE_ENTERPRISE_TEMPLATE = "ghgtool.enterprise.v3"
+
+
+@dataclass(frozen=True, slots=True)
+class WorkbookNumericProblem:
+    sheet: str
+    cell: str
+    excel_row: int
+    field_key: str
+    field_label: str
+    original: str
+    message: str
+    table_key: str | None
+    input_row: int | None
+    blocks_import: bool = False
+
+
+def _value_with_diagnostics(cell, sheet, lexemes, field, numeric_fields, problems, *, table=None, input_row=None):
+    def report(message, original, *, blocks_import=False):
+        problems.append(WorkbookNumericProblem(sheet, cell.coordinate, cell.row, field[0], _label(field),
+                                              original, message, table, input_row, blocks_import))
+
+    is_numeric = field in numeric_fields or (table is None and field[0] == "year")
+    try:
+        value = _value(cell, sheet, lexemes)
+    except ValueError:
+        if not is_numeric:
+            raise
+        raw = getattr(cell.value, "text", cell.value)
+        report("请在工作簿中填写可读取的数值。", str(raw), blocks_import=True)
+        return ""
+    if value and is_numeric:
+        try:
+            if table is None and field[0] == "year":
+                date(int(value), 1, 1)
+            else:
+                POLICY.parse(value)
+        except ValueError:
+            hint = "请填写公历年份，例如 2025。" if table is None and field[0] == "year" else "请填写数值，例如 12.5。"
+            report(hint, cell.value if isinstance(cell.value, str) else value)
+    return value
 
 
 def _label(field):
@@ -114,8 +158,10 @@ def _matching_fields(headings, current, legacy):
     return None
 
 
-def read_enterprise_template(path,standard_id,spec):
+def read_enterprise_template(path,standard_id,spec,*,numeric_problems=None):
     formula_spec = spec
+    if numeric_problems is not None:
+        numeric_fields = numeric_formula_fields(standard_id)
     try:
         source=Path(path).read_bytes()
         lexemes=read_worksheet_numeric_lexemes(source)
@@ -151,7 +197,13 @@ def read_enterprise_template(path,standard_id,spec):
                 continue
             if not row or row[0].value!=_label(field) or any(c.value is not None for c in row[2:]):
                 raise ValueError(f"企业信息表的{field[1]}或单位已变更。")
-            header[field[0]]=_value(row[1],"企业信息",lexemes) if len(row)>1 else ""
+            value = ""
+            if len(row) > 1:
+                if numeric_problems is None:
+                    value = _value(row[1], "企业信息", lexemes)
+                else:
+                    value = _value_with_diagnostics(row[1], "企业信息", lexemes, field, numeric_fields, numeric_problems)
+            header[field[0]] = value
         if any(any(c.value is not None for c in row) for row in main):
             raise ValueError("企业信息表含无法识别的数据。")
         if header["scope_confirmed"] not in ("是","否",""):
@@ -182,7 +234,14 @@ def read_enterprise_template(path,standard_id,spec):
                     continue
                 if any(c.value is not None for c in row[len(fields):]):
                     raise ValueError(f"{title} 第 {number} 行含未知数据列。")
-                values = {field[0]: _value(cell, title, lexemes) for field, cell in zip(fields, row)}
+                if numeric_problems is None:
+                    values = {field[0]: _value(cell, title, lexemes) for field, cell in zip(fields, row)}
+                else:
+                    values = {
+                        field[0]: _value_with_diagnostics(cell, title, lexemes, field, numeric_fields, numeric_problems,
+                                                         table=key, input_row=len(items))
+                        for field, cell in zip(fields, row)
+                    }
                 items.append({field: value for field, value in values.items() if field in known or value != ""})
             tables[key]=items
         return header,tables
@@ -204,6 +263,13 @@ class EnterpriseWorkbookAdapter:
     def read_input(self, path, input_id):
         header, tables = read_enterprise_template(path, self.standard_id, self._formula_spec)
         return EnterpriseInput.make(self.standard_id, input_id, header, tables)
+
+    def read_input_with_diagnostics(self, path, input_id):
+        problems = []
+        header, tables = read_enterprise_template(path, self.standard_id, self._formula_spec, numeric_problems=problems)
+        if any(problem.blocks_import for problem in problems):
+            return None, tuple(problems)
+        return EnterpriseInput.make(self.standard_id, input_id, header, tables), tuple(problems)
 
     def import_preview(self, path, input_id):
         return self.preview.calculate(self.read_input(path, input_id))

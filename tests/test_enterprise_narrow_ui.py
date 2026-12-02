@@ -8,8 +8,9 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import QPoint, QTimer, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QComboBox, QLineEdit, QPushButton, QToolButton
+from PySide6.QtWidgets import QApplication, QComboBox, QLineEdit, QPlainTextEdit, QPushButton, QToolButton
 from openpyxl import load_workbook
+from openpyxl.utils import get_column_letter
 
 from apps.carbon_accounting_desktop.app import create_main_window
 from apps.carbon_accounting_desktop.config import AppConfig
@@ -66,23 +67,41 @@ class NarrowEnterprisePageTests(unittest.TestCase):
                         year.clear()
 
                         book_path = root / "企业输入.xlsx"
+                        strict_path = root / "含公式和错误值.xlsx"
                         page.workbook.write_template(book_path)
                         book = load_workbook(book_path)
+                        locations = {}
                         try:
                             header = {"year": 2026, "enterprise_name": "试用水泥企业", "scope_confirmed": "是"}
                             for row, (key, _, _) in enumerate((*COMMON_FIELDS, *page.spec["headers"]), 2):
                                 if key in header:
                                     book["企业信息"].cell(row, 2, header[key])
                             for key, sheet, _, fields in template_tables(page.spec):
-                                if key == "fuel_solid":
-                                    values = {"id": "fuel-1", "quantity": "10", "ncv": "12", "carbon_per_gj": ".025",
-                                              "oxidation_pct": "100", **{
-                                                  f"{field}_factor_basis": "实测：合成检测单"
-                                                  for field in ("ncv", "carbon_per_gj", "oxidation_pct")
-                                              }}
-                                    book[sheet].append([values.get(field) for field, _, _ in fields])
-                                    break
+                                if key not in ("fuel_solid", "fuel_gas"):
+                                    continue
+                                original, row, identifier = (("badsolid", 5, "fuel-1") if key == "fuel_solid"
+                                                              else ("badgas", 7, "fuel-2"))
+                                values = {"id": identifier, "quantity": original, "ncv": "12", "carbon_per_gj": ".025",
+                                          "oxidation_pct": "100", **{
+                                              f"{field}_factor_basis": "实测：合成检测单"
+                                              for field in ("ncv", "carbon_per_gj", "oxidation_pct")
+                                          }}
+                                for column, (field, _, _) in enumerate(fields, 1):
+                                    book[sheet].cell(row, column, values.get(field))
+                                    if field == "quantity":
+                                        locations[key] = (sheet, f"{get_column_letter(column)}{row}", row, original)
                             book.save(book_path)
+                            if width == 1366:
+                                for key, raw in (("fuel_solid", "=5+5"), ("fuel_gas", "#VALUE!")):
+                                    sheet, cell, _, _ = locations[key]
+                                    book[sheet][cell] = raw
+                                for key, field_key, raw in (("fuel_solid", "ncv", "bad-heat-xl"),
+                                                            ("fuel_gas", "oxidation_pct", "bad-ox-xl")):
+                                    sheet, _, row, _ = locations[key]
+                                    fields = page.spec["tables"][key][1]
+                                    column = next(i for i, field in enumerate(fields, 1) if field[0] == field_key)
+                                    book[sheet].cell(row, column, raw)
+                                book.save(strict_path)
                         finally:
                             book.close()
 
@@ -96,24 +115,60 @@ class NarrowEnterprisePageTests(unittest.TestCase):
                             self.assertTrue(in_view(page.import_button))
                             self.assertTrue(page.import_button.hasFocus())
                             picker.assert_not_called()
+                            if width == 1366:
+                                picker.return_value = (str(strict_path), "")
+                                original_form = page.canonical()
+                                click(page.import_button)
+                                self.assertEqual(page.canonical(), original_form)
+                                self.assertIn("发现 4 处数值格式问题", page.feedback.text())
+                                self.assertIn("=5+5", page.feedback.text())
+                                self.assertIn("#VALUE!", page.feedback.text())
+                                self.assertTrue(page.import_button.hasFocus())
+                                with self.assertRaisesRegex(ValueError, "请输入数值或文字"):
+                                    page.workbook.read_input(strict_path, page.unit_id)
+                                listed = []
+
+                                def read_all_errors():
+                                    dialog = app.activeModalWidget()
+                                    if dialog is None:
+                                        return
+                                    try:
+                                        listed.append(dialog.findChild(QPlainTextEdit).toPlainText())
+                                    finally:
+                                        dialog.accept()
+
+                                self.assertTrue(in_view(page._import_details_button))
+                                QTimer.singleShot(0, read_all_errors)
+                                QTest.mouseClick(page._import_details_button, Qt.MouseButton.LeftButton)
+                                self.assertEqual(len(listed), 1)
+                                for raw in ("=5+5", "#VALUE!", "bad-heat-xl", "bad-ox-xl"):
+                                    self.assertIn(raw, listed[0])
+                                picker.return_value = (str(book_path), "")
                             click(page.import_button)
-                        self.assertIn("预览 · 年度排放量", page.feedback.text())
+                        self.assertIn("发现 2 处数值格式问题", page.feedback.text())
+                        for sheet, cell, row, original in locations.values():
+                            self.assertIn(f"{sheet} · 第 {row} 行（{cell}）", page.feedback.text())
+                            self.assertIn(original, page.feedback.text())
                         self.assertTrue(in_view(page.feedback))
                         repo = SQLiteRecordRepository(config.records_database)
                         self.assertFalse(repo.list_all())
 
-                        page.selector.setCurrentIndex(page.selector.findData("fuel_solid"))
+                        self.assertEqual(page.selector.currentData(), "fuel_solid")
                         columns = {field[0]: i for i, field in enumerate(page.spec["tables"]["fuel_solid"][1])}
                         self.assertTrue(page.table.isColumnHidden(columns["id"]))
                         page.show_identifiers.setChecked(True)
                         self.assertEqual(page.table.item(0, columns["id"]).text(), "fuel-1")
                         page.show_identifiers.setChecked(False)
                         quantity_col = columns["quantity"]
+                        self.assertEqual((page.table.currentRow(), page.table.currentColumn()), (0, quantity_col))
+                        self.assertTrue(page.table.hasFocus())
 
                         def enter_quantity(text):
-                            item = page.table.item(0, quantity_col)
+                            fields = page.spec["tables"][page.selector.currentData()][1]
+                            column = next(i for i, field in enumerate(fields) if field[0] == "quantity")
+                            item = page.table.item(0, column)
                             area.ensureWidgetVisible(page.table, 0, 8)
-                            page.table.setCurrentCell(0, quantity_col)
+                            page.table.setCurrentCell(0, column)
                             page.table.scrollToItem(item)
                             app.processEvents()
                             point = page.table.visualItemRect(item).center()
@@ -127,10 +182,18 @@ class NarrowEnterprisePageTests(unittest.TestCase):
                             app.processEvents()
                             self.assertEqual(item.text(), text)
 
+                        enter_quantity("10")
+                        page.selector.setCurrentIndex(page.selector.findData("fuel_gas"))
+                        enter_quantity("10")
+                        preview = next(b for b in page.findChildren(QPushButton) if b.text() == "预览结果")
+                        click(preview)
+                        self.assertIn("预览 · 年度排放量", page.feedback.text())
+                        self.assertIn("22.00", page.feedback.text())
+                        self.assertFalse(repo.list_all())
+                        page.selector.setCurrentIndex(page.selector.findData("fuel_solid"))
                         enter_quantity("abc")
                         self.assertIn("不是有效数值", page.feedback.text())
                         page.selector.setCurrentIndex(page.selector.findData("clinker"))
-                        preview = next(b for b in page.findChildren(QPushButton) if b.text()=="预览结果")
                         click(preview)
                         self.assertEqual(page.selector.currentData(), "fuel_solid")
                         self.assertEqual((page.table.currentRow(), page.table.currentColumn()), (0, quantity_col))
@@ -146,7 +209,7 @@ class NarrowEnterprisePageTests(unittest.TestCase):
                         enter_quantity("10")
                         self.assertIsNone(page.table.item(0, quantity_col).data(Qt.ItemDataRole.BackgroundRole))
                         click(preview)
-                        self.assertIn("11.00", page.feedback.text())
+                        self.assertIn("22.00", page.feedback.text())
                         self.assertTrue(in_view(page.feedback))
                         self.assertFalse(repo.list_all())
                         calculate = next(b for b in page.findChildren(QPushButton) if b.text()=="计算并保存记录")

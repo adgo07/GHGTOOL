@@ -7,13 +7,13 @@ from pathlib import Path
 
 from PySide6.QtCore import QPoint, QSignalBlocker, QTimer, Qt, Signal
 from PySide6.QtGui import QColor, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QFileDialog, QFormLayout, QHBoxLayout,
-    QLabel, QLineEdit, QMenu, QPushButton, QScrollArea, QSizePolicy, QStyledItemDelegate, QTableWidget, QTableWidgetItem,
-    QToolButton, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout,
+    QHBoxLayout, QLabel, QLineEdit, QMenu, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QStyledItemDelegate,
+    QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout, QWidget)
 
 from packages.application.enterprise_accounting import COMMON_FIELDS, EnterpriseInput, industry_module
 from packages.application.factor_library_context import FactorLibraryContext, qualified_market_purchase_condition
-from packages.application.industry_review import formulas_for
+from packages.application.industry_review import formulas_for, numeric_formula_fields
 from packages.application.project_workspaces import (
     AccountingUnitType, AccountingUnitWorkspace, ProjectWorkspace,
     ProjectWorkspaceReadOnlyError, ProjectWorkspaceRepositoryError,
@@ -104,9 +104,10 @@ class EnterpriseAccountingPage(BasePage):
         self._project_editors = []
         self._marked_cell = None
         self._feedback_target = None
+        self._import_problems = ()
         self._compacts_activity_rows = isinstance(module, IndustryEnterprise)
         formulas = formulas_for(self.standard_id)
-        self._numeric_fields = {(field.key, field.label, field.unit) for formula in formulas for field in formula.fields}
+        self._numeric_fields = numeric_formula_fields(self.standard_id)
         title = self.spec["title"]
         self.add_header(presentation.display_title(title) if presentation is not None else title)
         self.project_recovery_notice = ProjectRecoveryNotice(self)
@@ -261,6 +262,9 @@ class EnterpriseAccountingPage(BasePage):
         self.feedback.setTextFormat(Qt.TextFormat.PlainText)
         self.feedback.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse | Qt.TextInteractionFlag.TextSelectableByKeyboard)
         review_layout.addWidget(self.feedback)
+        self._import_details_button = QPushButton("查看全部导入问题", self)
+        self._import_details_button.clicked.connect(self._show_import_problem_list)
+        self._import_details_button.hide()
         self._switch()
         self.initial=self.canonical()
 
@@ -344,6 +348,7 @@ class EnterpriseAccountingPage(BasePage):
 
     def _show_feedback(self, text: str, kind: str = "info", *, target=None, reveal=True) -> None:
         self._feedback_target = target
+        self._import_details_button.hide()
         if target is self.table or target is self.selector:
             self._activity_layout.insertWidget(self._activity_layout.indexOf(self.table), self.feedback)
         elif target is self.confirm:
@@ -366,6 +371,8 @@ class EnterpriseAccountingPage(BasePage):
         if not self.feedback.isVisible():
             return
         widgets = (self.feedback, self._feedback_target) if self._feedback_target is not None else (self.feedback,)
+        if self._import_details_button.isVisible():
+            widgets += (self._import_details_button,)
         self._reveal_widgets(*widgets)
 
     def _reveal_widgets(self, *widgets):
@@ -496,6 +503,7 @@ class EnterpriseAccountingPage(BasePage):
             self.feedback.clear()
             self.feedback.hide()
             self.view_record.hide()
+            self._import_details_button.hide()
 
     def _factor_library_context(self, *, activity=None, conditions=None, parameter=None):
         try:
@@ -853,6 +861,48 @@ class EnterpriseAccountingPage(BasePage):
             self.import_button.setFocus(Qt.FocusReason.OtherFocusReason)
             self._reveal_widgets(self.import_button)
 
+    def _import_problem_text(self, problem, *, full_value=False):
+        raw = problem.original if full_value else self._display_invalid_value(problem.original)
+        return (f"{problem.sheet} · 第 {problem.excel_row} 行（{problem.cell}）· {problem.field_label}"
+                f"\n原值“{raw}”。{problem.message}")
+
+    def _show_import_problem_list(self):
+        dialog = QDialog(self)
+        dialog.setWindowTitle("工作簿数值格式问题")
+        dialog.resize(680, 420)
+        layout = QVBoxLayout(dialog)
+        details = QPlainTextEdit(dialog)
+        details.setAccessibleName("按工作表列出的数值格式问题")
+        details.setReadOnly(True)
+        details.setPlainText("\n\n".join(self._import_problem_text(problem, full_value=True)
+                                        for problem in self._import_problems))
+        layout.addWidget(details)
+        self._button(layout, "关闭", dialog.accept)
+        dialog.exec()
+        dialog.deleteLater()
+
+    def _show_import_problems(self, problems, *, loaded):
+        self._import_problems = problems
+        target = self.import_button
+        first = problems[0]
+        if loaded and first.table_key is None:
+            target = self.fields[first.field_key]
+        elif loaded:
+            self.selector.setCurrentIndex(self.selector.findData(first.table_key))
+            fields = self.spec["tables"][first.table_key][1]
+            column = next(i for i, field in enumerate(fields) if field[0] == first.field_key)
+            self._mark_cell(first.input_row, column, self._import_problem_text(first), select=True)
+            target = self.table
+        guidance = ("已载入填报页，请修正后重新预览或导入。" if loaded else
+                    "请在工作簿中修正列出的问题，再重新导入。")
+        messages = [f"发现 {len(problems)} 处数值格式问题。{guidance}",
+                    *(self._import_problem_text(problem) for problem in problems[:3])]
+        self._show_feedback("\n".join(messages), "error", target=target)
+        if len(problems) > 3 or any(len(problem.original) > 40 for problem in problems):
+            layout = self.feedback.parentWidget().layout()
+            layout.insertWidget(layout.indexOf(self.feedback) + 1, self._import_details_button)
+            self._import_details_button.show()
+
     def _import(self):
         if not self._can_write_project():
             return
@@ -860,10 +910,16 @@ class EnterpriseAccountingPage(BasePage):
         if not path:
             return
         try:
-            value = self.workbook.read_input(Path(path), self.unit_id)
+            value, problems = self.workbook.read_input_with_diagnostics(Path(path), self.unit_id)
+            if value is None:
+                self._show_import_problems(problems, loaded=False)
+                return
             if self.canonical() != (self.saved or self.initial) and not self.confirm_project_close():
                 return
             self._load(value)
-            self.preview()
+            if problems:
+                self._show_import_problems(problems, loaded=True)
+            else:
+                self.preview()
         except (OSError,ValueError) as exc:
             self._show_feedback(str(exc), "error")
