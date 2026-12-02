@@ -63,6 +63,18 @@ class P3DFFactorTests(unittest.TestCase):
                 self.assertEqual(cell.toolTip(), cell.text())
                 self.assertFalse(cell.flags() & Qt.ItemFlag.ItemIsEditable)
 
+    def test_binding_filter_and_page_jump_keep_reference_entries_reachable(self):
+        page = self.page
+        self.assertTrue(page._visible_results[0].bound)
+        all_rows = page._results
+        page.binding_filter.setCurrentIndex(2)
+        self.assertEqual(page._results, tuple(row for row in all_rows if not row.bound))
+        page.page_jump.setValue(2)
+        self.assertEqual(page._visible_results[0], page._results[page._PAGE_SIZE])
+        page.binding_filter.setCurrentIndex(1)
+        self.assertEqual(page.page_jump.value(), 1)
+        self.assertEqual(page._results, tuple(row for row in all_rows if row.bound))
+
     def test_both_modes_offer_keyboard_help_on_factor_precedence_and_exceptions(self):
         page = self.page
         help_button = page.findChild(QToolButton, "informationTip")

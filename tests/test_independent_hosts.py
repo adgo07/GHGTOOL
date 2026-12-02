@@ -29,7 +29,8 @@ class IndependentImports(MetaPathFinder):
             "reporting.carbon_material_model", "reporting.appendix_b", "reporting.software_supplement",
         },
         "building-gypsum": {"building_gypsum_implementation", "enterprise_accounting",
-                            "industry_review", "reporting.industry_display"},
+                            "industry_review", "reporting.industry_display", "reporting.annual_sources",
+                            "reporting.annual_format"},
     }
     gypsum_domain = {
         "building_gypsum", "industry_additive_enterprise", "industry_annual_energy",

@@ -8,13 +8,15 @@ from math import ceil
 import re
 
 from PySide6.QtCore import Qt, QSize
-from PySide6.QtGui import QAbstractTextDocumentLayout, QTextDocument, QPalette
+from PySide6.QtGui import QAbstractTextDocumentLayout, QKeySequence, QShortcut, QTextDocument, QPalette
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QFrame,
     QHeaderView,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
+    QPushButton,
     QScrollArea,
     QStyle,
     QStyledItemDelegate,
@@ -291,6 +293,7 @@ class RecordReportTab(QWidget):
         object_name: str,
         *,
         include_audit: bool,
+        searchable: bool = False,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -301,6 +304,26 @@ class RecordReportTab(QWidget):
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
+        self._match_index = -1
+        self.find_field = None
+        if searchable:
+            toolbar = QHBoxLayout()
+            self.find_field = QLineEdit(self)
+            self.find_field.setPlaceholderText("查找本页字段、数值或依据")
+            self.find_field.setAccessibleName("查找冻结记录内容")
+            self.find_field.setClearButtonEnabled(True)
+            next_match = QPushButton("下一处", self)
+            self.find_status = QLabel(self)
+            toolbar.addWidget(self.find_field, 1)
+            toolbar.addWidget(next_match)
+            toolbar.addWidget(self.find_status)
+            outer.addLayout(toolbar)
+            self.find_field.textChanged.connect(self._restart_find)
+            self.find_field.returnPressed.connect(self._find_next)
+            next_match.clicked.connect(self._find_next)
+            find_shortcut = QShortcut(QKeySequence.StandardKey.Find, self)
+            find_shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+            find_shortcut.activated.connect(self.find_field.setFocus)
         self.scroll_area = QScrollArea(self)
         self.scroll_area.setObjectName(f"{object_name}ScrollArea")
         self.scroll_area.setWidgetResizable(True)
@@ -325,6 +348,8 @@ class RecordReportTab(QWidget):
         return True
 
     def _clear_layout(self) -> None:
+        if self.find_field is not None:
+            self.find_field.clear()
         while (item := self.content_layout.takeAt(0)) is not None:
             widget = item.widget()
             if widget is not None:
@@ -336,6 +361,33 @@ class RecordReportTab(QWidget):
         self.audit_table = None
         self.audit_panel = None
         self.audit_toggle = None
+
+    def _restart_find(self) -> None:
+        self._match_index = -1
+        self.find_status.clear()
+
+    def _find_next(self) -> None:
+        query = self.find_field.text().strip()
+        if not query:
+            return
+        matches = []
+        for card in self.report_table_cards:
+            matches.extend(card.table_widget.findItems(query, Qt.MatchFlag.MatchContains))
+        matches.extend(label for label in self.business_basis_labels if query.casefold() in label.text().casefold())
+        if not matches:
+            self.find_status.setText("未找到")
+            return
+        self._match_index = (self._match_index + 1) % len(matches)
+        self.find_status.setText(f"{self._match_index + 1} / {len(matches)}")
+        match = matches[self._match_index]
+        if isinstance(match, QTableWidgetItem):
+            table = match.tableWidget()
+            table.setCurrentItem(match)
+            table.scrollToItem(match)
+            point = table.viewport().mapTo(self.content, table.visualItemRect(match).center())
+            self.scroll_area.ensureVisible(point.x(), point.y())
+        else:
+            self.scroll_area.ensureWidgetVisible(match)
 
     def clear(self, message: str) -> None:
         self._clear_layout()

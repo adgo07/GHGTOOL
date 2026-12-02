@@ -11,10 +11,14 @@ from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
+    QDialog,
+    QDialogButtonBox,
     QFrame,
     QHBoxLayout,
-    QInputDialog,
     QLabel,
+    QLineEdit,
+    QListWidget,
+    QListWidgetItem,
     QPushButton,
     QScrollArea,
     QSizePolicy,
@@ -44,6 +48,7 @@ from .design_tokens import (
     responsive_page_margin,
 )
 from .icons import load_tinted_icon
+from .name_selector import normalized_name
 from .branding import BrandLogo
 from .project_feedback import project_recovery_ids
 from .wheel_guard import protect_wheel_inputs
@@ -386,6 +391,111 @@ class AppShell(QWidget):
             label = f"{label} · {implementation.version}"
         return self.standard_presentations[implementation.identity].display_title(label)
 
+    def _standard_choice_dialog(self, choices, on_choose):
+        dialog = QDialog(self)
+        dialog.setObjectName("standardChoiceDialog")
+        dialog.setWindowTitle("选择核算行业")
+        dialog.resize(620, 460)
+        layout = QVBoxLayout(dialog)
+        search = QLineEdit(dialog)
+        search.setObjectName("standardChoiceSearch")
+        search.setAccessibleName("搜索行业名称或标准编号")
+        search.setPlaceholderText("搜索行业名称或标准编号")
+        search.setClearButtonEnabled(True)
+        layout.addWidget(search)
+        options = QListWidget(dialog)
+        options.setObjectName("standardChoiceList")
+        options.setAccessibleName("可选择的核算行业")
+        options.setWordWrap(True)
+        layout.addWidget(options, 1)
+        empty = QLabel("没有匹配的行业，请尝试更短的名称或标准编号。", dialog)
+        empty.setWordWrap(True)
+        layout.addWidget(empty)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, dialog
+        )
+        confirm = buttons.button(QDialogButtonBox.StandardButton.Ok)
+        confirm.setText("选择")
+        confirm.setProperty("visualRole", "primary")
+        buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("取消")
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        choices_by_identity = {item.identity: item for item in choices}
+        standards = {(standard.standard_id, standard.version): standard
+                     for standard, _, _ in self.catalog_service.search_standards()}
+        dashes = str.maketrans("—–‐‑−", "-----")
+        items = []
+        for identity in dict.fromkeys((*standards, *choices_by_identity)):
+            implementation = choices_by_identity.get(identity)
+            if implementation is None:
+                continue
+            standard = standards.get(identity)
+            label = self._standard_choice_label(implementation)
+            if standard is not None:
+                title = implementation.title if implementation.title != standard.standard_number else standard.standard_name
+                label = self.standard_presentations[identity].display_title(f"{standard.standard_number} · {title}")
+            item = QListWidgetItem(label, options)
+            item.setData(Qt.ItemDataRole.UserRole, identity)
+            name = standard.standard_name if standard is not None else ""
+            searchable = normalized_name(f"{label} {name}").translate(dashes)
+            items.append((item, searchable.replace(" ", "")))
+        current_identity = self.selected_standard_id, self.selected_standard_version
+
+        def filter_choices(query):
+            tokens = normalized_name(query).replace("碳素", "炭素").translate(dashes).split()
+            matches = []
+            for item, searchable in items:
+                match = all(token in searchable for token in tokens)
+                item.setHidden(not match)
+                if match:
+                    matches.append(item)
+            current = next((item for item in matches if item.data(Qt.ItemDataRole.UserRole) == current_identity), None)
+            options.setCurrentItem(current if current is not None else next(iter(matches), None))
+            empty.setVisible(not matches)
+            confirm.setEnabled(bool(matches))
+
+        def accept_item(item):
+            if item is None or item.isHidden():
+                return
+            identity = item.data(Qt.ItemDataRole.UserRole)
+            selected = choices_by_identity[tuple(identity)]
+            dialog.accept()
+            on_choose(selected)
+
+        search.textChanged.connect(filter_choices)
+        confirm.setDefault(True)
+        buttons.accepted.connect(lambda: accept_item(options.currentItem()))
+        options.itemActivated.connect(accept_item)
+        filter_choices("")
+        search.setFocus()
+        return dialog
+
+    def _choose_standard(self, choices):
+        selected = None
+
+        def remember(implementation):
+            nonlocal selected
+            selected = implementation
+
+        dialog = self._standard_choice_dialog(choices, remember)
+        try:
+            dialog.exec()
+            return selected
+        finally:
+            dialog.deleteLater()
+
+    def _search_standard(self) -> None:
+        route = self.current_route
+        if route not in _STANDARD_ROUTES:
+            return
+        def switch(implementation):
+            self.selected_standard_id, self.selected_standard_version = implementation.identity
+            self.navigate(route)
+
+        dialog = self._standard_choice_dialog(self._standard_choices(route), switch)
+        dialog.finished.connect(dialog.deleteLater)
+        dialog.open()
+
     def _select_standard_for(self, route: AppRoute) -> bool:
         registry = self.standard_runtime.registry
         choices = self._standard_choices(route)
@@ -400,11 +510,9 @@ class AppShell(QWidget):
         elif self.selected_standard_id is None and self.default_standard_identity in {item.identity for item in choices}:
             selected = registry.require(*self.default_standard_identity)
         else:
-            labels = tuple(self._standard_choice_label(item) for item in choices)
-            label, accepted = QInputDialog.getItem(self, "选择核算标准", "核算标准", labels, editable=False)
-            if not accepted:
+            selected = self._choose_standard(choices)
+            if selected is None:
                 return False
-            selected = choices[labels.index(label)]
         self.selected_standard_id = selected.standard_id
         self.selected_standard_version = selected.version
         return True
@@ -542,7 +650,7 @@ class AppShell(QWidget):
             f"""
             QFrame#sidebar {{ background: {_SIDEBAR_BACKGROUND}; }}
             QWidget#brandArea, QLabel#brandLogo, QLabel#sidebarProductName {{ background: transparent; }}
-            QLabel#sidebarProductName {{ color: #537891; font-size: 11px; font-weight: 650; }}
+            QLabel#sidebarProductName {{ color: {_SIDEBAR_MUTED_TEXT}; font-size: 11px; font-weight: 650; }}
             QPushButton#navButton {{
                 background: transparent; min-height:44px; max-height:44px; border:1px solid transparent; border-radius: {NAV_ITEM_RADIUS}px;
                 color: {_SIDEBAR_MUTED_TEXT}; font-size: 13px; font-weight: 600;
@@ -634,10 +742,22 @@ class AppShell(QWidget):
         main_layout.setContentsMargins(0, 0, 0, 0)
         main_layout.setSpacing(0)
 
-        self.standard_selector = QComboBox(main_content)
+        self.standard_toolbar = QWidget(main_content)
+        toolbar_layout = QHBoxLayout(self.standard_toolbar)
+        toolbar_layout.setContentsMargins(16, 8, 16, 0)
+        selector_label = QLabel("当前核算行业", self.standard_toolbar)
+        toolbar_layout.addWidget(selector_label)
+        self.standard_selector = QComboBox(self.standard_toolbar)
         self.standard_selector.setAccessibleName("当前核算行业")
+        self.standard_selector.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.standard_selector.setMinimumContentsLength(14)
         self.standard_selector.activated.connect(self._switch_standard)
-        main_layout.addWidget(self.standard_selector)
+        selector_label.setBuddy(self.standard_selector)
+        toolbar_layout.addWidget(self.standard_selector, 1)
+        self.standard_search_button = QPushButton("搜索并切换行业…", self.standard_toolbar)
+        self.standard_search_button.clicked.connect(self._search_standard)
+        toolbar_layout.addWidget(self.standard_search_button)
+        main_layout.addWidget(self.standard_toolbar)
         self.main_scroll_area = ContentScrollArea(main_content)
         self.main_scroll_area.setObjectName("mainScrollArea")
         self.main_scroll_area.setWidgetResizable(True)
@@ -712,7 +832,7 @@ class AppShell(QWidget):
             self.standard_selector.setItemData(index, item.version, Qt.ItemDataRole.UserRole + 1)
             if item.identity == selected_identity:
                 self.standard_selector.setCurrentIndex(index)
-        self.standard_selector.setVisible(len(choices) > 1)
+        self.standard_toolbar.setVisible(len(choices) > 1)
         background = HOME_CANVAS_GRADIENT if route is AppRoute.HOME else PAGE_BACKGROUND
         self.scroll_host.set_background(background)
         if route is AppRoute.SETTINGS and previous_route is not AppRoute.SETTINGS:
@@ -767,6 +887,10 @@ class AppShell(QWidget):
         if self._pending_route_scroll_restore:
             self._pending_route_scroll_restore = False
             self._restore_content_scroll_position()
+            if self._visible_route is AppRoute.EXCEL_IMPORT:
+                focus_import = getattr(self.page_stack.currentWidget(), "focus_workbook_import", None)
+                if callable(focus_import):
+                    focus_import()
 
     def _apply_content_geometry(self) -> None:
         if not hasattr(self, "page_stack"):

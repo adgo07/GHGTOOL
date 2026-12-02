@@ -11,6 +11,7 @@ from zipfile import ZipFile
 
 from packages.application.carbon_accounting import CarbonAccountingUseCase
 from packages.application.reporting.model import build_report_model
+from packages.application.reporting.service import build_saved_record_report
 from packages.infrastructure.reporting import render_report_docx
 from packages.persistence import SQLiteRecordRepository
 from packages.standards.carbon_material import (
@@ -84,6 +85,22 @@ class HeatReportUnitTests(unittest.TestCase):
                     self.assertEqual((row.cells[3].value,row.cells[4].value),expected)
                     word_row=next(r for r in word_rows if r[0]==direction)
                     self.assertEqual(tuple(word_row[3:5]),expected)
+
+    def test_saved_annual_word_uses_per_export_identity_and_preserves_absent_source_status(self):
+        rid = self.save(InputValue(".1", "MPa"), None, saturated=True)
+        original = self.database.read_bytes()
+        model = build_saved_record_report(
+            self.records, self.records.get(rid),
+            supplementary_info={"organization_nature": "示例企业单位性质", "industry": "示例所属行业"},
+        )
+        self.assertEqual(len(model.cover_fields), 3)
+        with ZipFile(BytesIO(render_report_docx(model))) as document:
+            text = document.read("word/document.xml").decode()
+        self.assertIn("示例企业单位性质", text)
+        self.assertIn("示例所属行业", text)
+        self.assertIn("未启用", text)
+        self.assertIn("未记录的排放源状态需要查验原始填报资料", text)
+        self.assertEqual(self.database.read_bytes(), original)
 
     def test_known_raw_explicit_units_convert_without_property_recalculation(self):
         rid=self.save(InputValue('3500','Pa'),InputValue('300','K'),known=True)

@@ -10,9 +10,9 @@ import tempfile
 import unittest
 from datetime import date
 from pathlib import Path
-from PySide6.QtCore import QCoreApplication, QEvent, Qt
+from PySide6.QtCore import QCoreApplication, QEvent, QPoint, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QTabWidget, QHeaderView
+from PySide6.QtWidgets import QApplication, QDialog, QDialogButtonBox, QLabel, QLineEdit, QListWidget, QPushButton, QTabWidget, QHeaderView
 from apps.carbon_accounting_desktop.app import create_main_window
 from apps.carbon_accounting_desktop.config import AppConfig
 from packages.application.catalog_queries import CatalogQueryService
@@ -85,6 +85,80 @@ class StandardLibraryPilotTests(unittest.TestCase):
             self.assertEqual(badge.text(), table.item(row, 2).text())
             self.assertLessEqual(badge.height(), table.rowHeight(row))
 
+    def test_catalog_uses_numeric_part_order(self):
+        table = self.page.standard_table
+        numbers = [table.item(row, 0).text() for row in range(table.rowCount())]
+        self.assertEqual(numbers[0], "GB/T 32150—2025")
+        parts = [int(number.split(".")[1].split("—")[0]) for number in numbers[1:]]
+        self.assertEqual(parts, sorted(parts))
+        self.assertEqual(parts[0:3], [1, 2, 3])
+
+    def test_search_dialog_filters_and_commits_selected_industry(self):
+        self.shell.navigate(AppRoute.NEW_ACCOUNTING)
+        self.flush()
+        self.assertTrue(self.shell.standard_search_button.isVisible())
+        original_page = self.shell.page_stack.currentWidget()
+        self.shell.standard_search_button.click()
+        self.flush()
+        dialog = self.shell.findChild(QDialog, "standardChoiceDialog")
+        self.assertIsNotNone(dialog)
+        self.assertTrue(dialog.isVisible())
+        try:
+            search = dialog.findChild(QLineEdit, "standardChoiceSearch")
+            options = dialog.findChild(QListWidget, "standardChoiceList")
+            confirm = dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Ok)
+            search.setText("不存在的行业")
+            self.assertFalse(confirm.isEnabled())
+            search.setText("ＧＢ／Ｔ３２１５１．８-２０２３ 水泥")
+            matches = [options.item(i).text() for i in range(options.count())
+                       if not options.item(i).isHidden()]
+            self.assertEqual(matches, ["GB/T 32151.8—2023 · 水泥生产企业（测试）"])
+            self.assertIs(self.shell.page_stack.currentWidget(), original_page)
+            self.assertTrue(confirm.isEnabled())
+            confirm.click()
+        finally:
+            remaining_dialog = self.shell.findChild(QDialog, "standardChoiceDialog")
+            if remaining_dialog is not None and remaining_dialog.isVisible():
+                remaining_dialog.reject()
+        self.flush()
+        self.assertIsNone(self.shell.findChild(QDialog, "standardChoiceDialog"))
+        page = self.shell.page_stack.currentWidget()
+        self.assertIsNot(page, original_page)
+        self.assertIs(page, self.shell.pages[AppRoute.NEW_ACCOUNTING])
+        self.assertEqual(page.standard_id, "gbt_32151_8_2023")
+        self.assertEqual(self.shell.standard_selector.currentData(), "gbt_32151_8_2023")
+
+    def test_home_and_business_pages_fit_trial_window_sizes(self):
+        viewport = self.shell.main_scroll_area.viewport()
+        for width, height in ((1366, 768), (1440, 900)):
+            with self.subTest(width=width, height=height):
+                # The default offscreen screen is 800px wide. Give the shown
+                # window the requested logical dimensions after initial fitting.
+                self.window.resize(width, height)
+                self.shell.navigate(AppRoute.HOME)
+                self.flush()
+                self.assertEqual(self.window.size().toTuple(), (width, height))
+                for button in self.shell.pages[AppRoute.HOME].entry_buttons.values():
+                    title = button.findChild(QLabel, "homeEntryTitle")
+                    self.assertGreaterEqual(button.height(), 118)
+                    self.assertGreaterEqual(title.height(), title.fontMetrics().height())
+                    self.assertTrue(button.rect().contains(title.geometry()))
+
+                self.shell.navigate(AppRoute.STANDARDS)
+                self.flush()
+                table = self.page.standard_table
+                self.assertEqual(table.horizontalScrollBar().maximum(), 0)
+                for widget in (self.page.status_filter, table):
+                    self.assertLessEqual(widget.mapTo(viewport, QPoint(widget.width(), 0)).x(), viewport.width())
+
+                self.shell._request_standard_accounting("gbt_32151_8_2023")
+                self.flush()
+                page = self.shell.pages[AppRoute.NEW_ACCOUNTING]
+                self.assertLessEqual(page.width(), viewport.width())
+                for text in ("查看本行参数", "保存项目", "计算并保存记录"):
+                    button = next(button for button in page.findChildren(QPushButton) if button.text() == text)
+                    self.assertLessEqual(button.mapTo(viewport, QPoint(button.width(), 0)).x(), viewport.width())
+
     def test_detail_has_one_copy_of_title_number_and_separate_statuses(self):
         self.open_standard("gbt_32151_34_2024")
         detail = self.service.get_standard_detail("gbt_32151_34_2024")
@@ -119,7 +193,7 @@ class StandardLibraryPilotTests(unittest.TestCase):
         self.assertEqual(status.text(), "现行")
         self.assertEqual(self.page.findChild(QLabel, "standardSoftwareSupport").text(), "测试")
         start = self.page.findChild(QPushButton, "startAccountingButton")
-        self.assertEqual(start.text(), "开始测试核算")
+        self.assertEqual(start.text(), "按此标准核算（测试）")
         self.assertTrue(start.isEnabled())
         start.click()
         self.flush()

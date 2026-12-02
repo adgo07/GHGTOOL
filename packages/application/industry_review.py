@@ -33,3 +33,10 @@ def formulas_for(standard_id: str) -> tuple[Formula, ...]:
         from packages.standards.building_gypsum import FORMULAS
         return FORMULAS
     return _index().get(standard_id, ())
+
+
+@lru_cache
+def numeric_formula_fields(standard_id: str) -> frozenset[tuple[str, str, str]]:
+    """Match a declared form field by key, caption and unit before treating it as numeric."""
+    return frozenset((field.key, field.label, field.unit)
+                     for formula in formulas_for(standard_id) for field in formula.fields)

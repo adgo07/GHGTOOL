@@ -1,3 +1,7 @@
+# 单企业试用问题复核
+
+以主线 PR #81 合并版本复核 44 项试用发现。逐项处理、测试条件及待企业补充的事项见[阶段报告](IMPLEMENTATION_REPORT.md)。企业台账、批量业务及跨企业汇总经用户决定另立项。
+
 # 审查清理与回归验收
 
 已清理规则解析、记录序列化、Excel、桌面显示和验收工具中的局部冗余，修正重复测试发现及历史记录、因子来源和 Word 断言。实施范围与本地专项结果见[本次报告](IMPLEMENTATION_REPORT.md)。上一轮桌面验收见[原提交报告](https://github.com/adgo07/GHGTOOL/blob/70dd5c6/IMPLEMENTATION_REPORT.md)。

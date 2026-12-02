@@ -30,7 +30,7 @@ from PySide6.QtWidgets import (
 
 from packages.application.standard_registry import StandardRegistry
 from packages.application.reporting import ReportModel, build_saved_record_report
-from packages.application.reporting.supplementary import SUPPLEMENTARY_FIELDS, supplementary_defaults
+from packages.application.reporting.supplementary import EXPORT_EVIDENCE_FIELDS, report_supplementary_fields, supplementary_defaults
 from packages.core.models import AccountingRecord
 from packages.core.repositories import RecordRepository, ReportRecordUnavailableError
 from packages.core.xml_text import unsupported_xml_character, xml_display_text
@@ -117,11 +117,19 @@ def report_supplementary_dialog(
     context.setWordWrap(True)
     form.addRow(context)
     widgets: dict[str, QLineEdit] = {}
-    for key, label in SUPPLEMENTARY_FIELDS:
+    for key, label in report_supplementary_fields(record.standard_id):
         edit = QLineEdit(dialog)
         edit.setAccessibleName(label)
         edit.setText(xml_display_text(str(defaults[key] or "")))
         widgets[key] = edit
+        form.addRow(label, edit)
+    evidence_widgets = {}
+    for key, label in EXPORT_EVIDENCE_FIELDS:
+        edit = QTextEdit(dialog)
+        edit.setAccessibleName(label)
+        edit.setMaximumHeight(90)
+        edit.setPlainText(xml_display_text(str(defaults.get(key) or "")))
+        evidence_widgets[key] = edit
         form.addRow(label, edit)
     prepared_on = QDateEdit(dialog)
     prepared_on.setAccessibleName("编制日期")
@@ -153,6 +161,7 @@ def report_supplementary_dialog(
     if dialog.exec() != QDialog.DialogCode.Accepted:
         return None
     result: dict[str, object] = {key: edit.text().strip() for key, edit in widgets.items()}
+    result.update((key, edit.toPlainText().strip()) for key, edit in evidence_widgets.items())
     result["prepared_on"] = prepared_on.date().toString("yyyy-MM-dd")
     result["supplementary_note"] = note.toPlainText().strip()
     return result
@@ -185,7 +194,8 @@ def export_saved_record_report(
         return False
     if supplementary is None:
         return False
-    for key, label in (*SUPPLEMENTARY_FIELDS, ("prepared_on", "编制日期"), ("supplementary_note", "补充说明")):
+    fields = report_supplementary_fields(record.standard_id) + EXPORT_EVIDENCE_FIELDS
+    for key, label in (*fields, ("prepared_on", "编制日期"), ("supplementary_note", "补充说明")):
         if character := unsupported_xml_character(supplementary.get(key)):
             QMessageBox.critical(parent, "报告未导出", f"{label}含不支持的字符 {character}，请删除该字符后重试。")
             return False

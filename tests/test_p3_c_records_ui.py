@@ -140,10 +140,40 @@ class P3CRecordUiTests(unittest.TestCase):
         self.page.search_input.clear()
         self.assertEqual(self.page.record_list.rowCount(), 50)
 
+    def test_project_search_deduplicates_labels_and_resets_scope_for_direct_open(self):
+        from types import SimpleNamespace
+        name = self.repo.get("p3c.one").input_snapshot.enterprise_name
+        unit = SimpleNamespace(name=name, record_ids=("p3c.one",))
+        self.page.project_service = SimpleNamespace(
+            list_all=lambda: (SimpleNamespace(name="年审项目", units=(unit,)),))
+        self.page.invalidate_project_associations()
+        self.page.search_input.setText("年审项目")
+        self.assertEqual([row.record_id for row in self.page._filtered_records], ["p3c.one"])
+        self.assertEqual(self.page.record_list.item(0, 0).text(), name + "\n年审项目")
+        self.page.year_filter.setCurrentIndex(1)
+        self.page.standard_filter.setCurrentIndex(1)
+        self.assertEqual([row.record_id for row in self.page._filtered_records], ["p3c.one"])
+        self.assertTrue(self.page.open_record("p3c.two"))
+        self.assertIsNone(self.page.year_filter.currentData())
+        self.assertIsNone(self.page.standard_filter.currentData())
+
+    def test_find_saved_basis(self):
+        self.assertTrue(self.page.open_record("p3c.one"))
+        self.page.detail_tabs.setCurrentIndex(1)
+        pane = self.page.input_basis_view
+        label = next(label for label in pane.business_basis_labels if label.text().strip())
+        pane.find_field.setText(label.text().splitlines()[0])
+        QTest.keyClick(pane.find_field, Qt.Key.Key_Return)
+        self.assertIn(" / ", pane.find_status.text())
+        pane.find_field.setText("此处没有该业务字段")
+        QTest.keyClick(pane.find_field, Qt.Key.Key_Return)
+        self.assertEqual(pane.find_status.text(), "未找到")
+
     def test_display_standard_and_period_search_status_and_empty_results(self):
         first_open_button = self.page.record_list.cellWidget(0, 6)
         self.page.search_input.setText("GB/T 32151.34")
         self.assertEqual(self.page.record_list.rowCount(), 2)
+
         self.assertIs(self.page.record_list.cellWidget(0, 6), first_open_button)
         self.page.search_input.setText("2025年度")
         self.assertEqual(self.page.record_list.rowCount(), 2)
