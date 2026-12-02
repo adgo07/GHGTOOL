@@ -10,9 +10,9 @@ import tempfile
 import unittest
 from datetime import date
 from pathlib import Path
-from PySide6.QtCore import QCoreApplication, QEvent, QPoint, Qt, QTimer
+from PySide6.QtCore import QCoreApplication, QEvent, QPoint, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QDialogButtonBox, QLabel, QLineEdit, QListWidget, QPushButton, QTabWidget, QHeaderView
+from PySide6.QtWidgets import QApplication, QDialog, QDialogButtonBox, QLabel, QLineEdit, QListWidget, QPushButton, QTabWidget, QHeaderView
 from apps.carbon_accounting_desktop.app import create_main_window
 from apps.carbon_accounting_desktop.config import AppConfig
 from packages.application.catalog_queries import CatalogQueryService
@@ -97,30 +97,35 @@ class StandardLibraryPilotTests(unittest.TestCase):
         self.shell.navigate(AppRoute.NEW_ACCOUNTING)
         self.flush()
         self.assertTrue(self.shell.standard_search_button.isVisible())
-        observations = []
-
-        def exercise_dialog():
-            dialog = QApplication.activeModalWidget()
-            if dialog is None:
-                return
+        original_page = self.shell.page_stack.currentWidget()
+        self.shell.standard_search_button.click()
+        self.flush()
+        dialog = self.shell.findChild(QDialog, "standardChoiceDialog")
+        self.assertIsNotNone(dialog)
+        self.assertTrue(dialog.isVisible())
+        try:
             search = dialog.findChild(QLineEdit, "standardChoiceSearch")
             options = dialog.findChild(QListWidget, "standardChoiceList")
             confirm = dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Ok)
             search.setText("不存在的行业")
-            observations.append(confirm.isEnabled())
+            self.assertFalse(confirm.isEnabled())
             search.setText("ＧＢ／Ｔ３２１５１．８-２０２３ 水泥")
-            observations.append([options.item(i).text() for i in range(options.count())
-                                 if not options.item(i).isHidden()])
-            if confirm.isEnabled():
-                confirm.click()
-            else:
-                dialog.reject()
-
-        QTimer.singleShot(0, self.window, exercise_dialog)
-        self.shell.standard_search_button.click()
+            matches = [options.item(i).text() for i in range(options.count())
+                       if not options.item(i).isHidden()]
+            self.assertEqual(matches, ["GB/T 32151.8—2023 · 水泥生产企业（测试）"])
+            self.assertIs(self.shell.page_stack.currentWidget(), original_page)
+            self.assertTrue(confirm.isEnabled())
+            confirm.click()
+        finally:
+            remaining_dialog = self.shell.findChild(QDialog, "standardChoiceDialog")
+            if remaining_dialog is not None and remaining_dialog.isVisible():
+                remaining_dialog.reject()
         self.flush()
-        self.assertEqual(observations, [False, ["GB/T 32151.8—2023 · 水泥生产企业（测试）"]])
-        self.assertEqual(self.shell.pages[AppRoute.NEW_ACCOUNTING].standard_id, "gbt_32151_8_2023")
+        self.assertIsNone(self.shell.findChild(QDialog, "standardChoiceDialog"))
+        page = self.shell.page_stack.currentWidget()
+        self.assertIsNot(page, original_page)
+        self.assertIs(page, self.shell.pages[AppRoute.NEW_ACCOUNTING])
+        self.assertEqual(page.standard_id, "gbt_32151_8_2023")
         self.assertEqual(self.shell.standard_selector.currentData(), "gbt_32151_8_2023")
 
     def test_home_and_business_pages_fit_trial_window_sizes(self):

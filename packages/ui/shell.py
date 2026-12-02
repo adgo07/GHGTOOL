@@ -391,7 +391,7 @@ class AppShell(QWidget):
             label = f"{label} · {implementation.version}"
         return self.standard_presentations[implementation.identity].display_title(label)
 
-    def _choose_standard(self, choices):
+    def _standard_choice_dialog(self, choices, on_choose):
         dialog = QDialog(self)
         dialog.setObjectName("standardChoiceDialog")
         dialog.setWindowTitle("选择核算行业")
@@ -418,7 +418,6 @@ class AppShell(QWidget):
         confirm.setText("选择")
         confirm.setProperty("visualRole", "primary")
         buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("取消")
-        buttons.accepted.connect(dialog.accept)
         buttons.rejected.connect(dialog.reject)
         layout.addWidget(buttons)
         choices_by_identity = {item.identity: item for item in choices}
@@ -455,15 +454,33 @@ class AppShell(QWidget):
             empty.setVisible(not matches)
             confirm.setEnabled(bool(matches))
 
+        def accept_item(item):
+            if item is None or item.isHidden():
+                return
+            identity = item.data(Qt.ItemDataRole.UserRole)
+            selected = choices_by_identity[tuple(identity)]
+            dialog.accept()
+            on_choose(selected)
+
         search.textChanged.connect(filter_choices)
-        options.itemActivated.connect(lambda _item: dialog.accept())
+        confirm.setDefault(True)
+        buttons.accepted.connect(lambda: accept_item(options.currentItem()))
+        options.itemActivated.connect(accept_item)
         filter_choices("")
         search.setFocus()
+        return dialog
+
+    def _choose_standard(self, choices):
+        selected = None
+
+        def remember(implementation):
+            nonlocal selected
+            selected = implementation
+
+        dialog = self._standard_choice_dialog(choices, remember)
         try:
-            if dialog.exec() == QDialog.DialogCode.Accepted and options.currentItem() is not None:
-                identity = options.currentItem().data(Qt.ItemDataRole.UserRole)
-                return choices_by_identity[tuple(identity)]
-            return None
+            dialog.exec()
+            return selected
         finally:
             dialog.deleteLater()
 
@@ -471,10 +488,13 @@ class AppShell(QWidget):
         route = self.current_route
         if route not in _STANDARD_ROUTES:
             return
-        selected = self._choose_standard(self._standard_choices(route))
-        if selected is not None:
-            self.selected_standard_id, self.selected_standard_version = selected.identity
+        def switch(implementation):
+            self.selected_standard_id, self.selected_standard_version = implementation.identity
             self.navigate(route)
+
+        dialog = self._standard_choice_dialog(self._standard_choices(route), switch)
+        dialog.finished.connect(dialog.deleteLater)
+        dialog.open()
 
     def _select_standard_for(self, route: AppRoute) -> bool:
         registry = self.standard_runtime.registry

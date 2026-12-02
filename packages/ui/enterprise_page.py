@@ -235,11 +235,15 @@ class EnterpriseAccountingPage(BasePage):
         self._save_shortcut = QShortcut(save_key, self, context=Qt.ShortcutContext.WidgetWithChildrenShortcut)
         self._save_shortcut.activated.connect(self.save_button.click)
         review_layout.addLayout(files)
-        imports=QHBoxLayout()
-        self._button(imports,"下载输入模板",self._template)
-        self.import_button = self._button(imports,"导入已填模板",self._import)
+        self._import_group = QWidget(review_card)
+        self._import_layout = QVBoxLayout(self._import_group)
+        self._import_layout.setContentsMargins(0, 0, 0, 0)
+        self._import_actions = QHBoxLayout()
+        self._button(self._import_actions,"下载输入模板",self._template)
+        self.import_button = self._button(self._import_actions,"导入已填模板",self._import)
         self._project_editors.append(self.import_button)
-        review_layout.addLayout(imports)
+        self._import_layout.addLayout(self._import_actions)
+        review_layout.addWidget(self._import_group)
         actions=QHBoxLayout()
         preview_button = self._button(actions,"预览结果",self.preview)
         preview_button.setAccessibleDescription("直接核对填报数据和年度排放量，无需先保存项目。")
@@ -356,6 +360,8 @@ class EnterpriseAccountingPage(BasePage):
             self._identity_layout.insertWidget(self._identity_layout.indexOf(self.confirm), self.feedback)
         elif target in self._field_layouts:
             self._field_layouts[target].addWidget(self.feedback)
+        elif target is self.import_button:
+            self._import_layout.addWidget(self.feedback)
         else:
             self._review_layout.addWidget(self.feedback)
         self.feedback.setProperty("severity", kind)
@@ -366,12 +372,18 @@ class EnterpriseAccountingPage(BasePage):
         if kind == "error" and QAccessible.isActive():
             QAccessible.updateAccessibility(QAccessibleAnnouncementEvent(self.feedback, text))
         if reveal:
-            if target is not None:
-                target.setFocus(Qt.FocusReason.OtherFocusReason)
-            QTimer.singleShot(0, self, self._reveal_feedback)
+            self._focus_feedback()
+
+    def _focus_feedback(self):
+        if self._feedback_target is not None:
+            self._feedback_target.setFocus(Qt.FocusReason.OtherFocusReason)
+        QTimer.singleShot(0, self, self._reveal_feedback)
 
     def _reveal_feedback(self):
         if not self.feedback.isVisible():
+            return
+        if self._feedback_target is self.import_button:
+            self._reveal_widgets(self._import_group)
             return
         widgets = (self.feedback, self._feedback_target) if self._feedback_target is not None else (self.feedback,)
         if self._import_details_button.isVisible():
@@ -708,7 +720,7 @@ class EnterpriseAccountingPage(BasePage):
             search.completer().setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
             search.lineEdit().selectAll()
             if dialog.exec() == dialog.DialogCode.Accepted:
-                title = dialog.textValue()
+                title = search.currentText()
                 if title in labels:
                     self.open_project(projects[labels.index(title)].project_id)
                 else:
@@ -866,8 +878,9 @@ class EnterpriseAccountingPage(BasePage):
 
     def _import_problem_text(self, problem, *, full_value=False):
         raw = problem.original if full_value else self._display_invalid_value(problem.original)
+        separator = "\n" if full_value else " · "
         return (f"{problem.sheet} · 第 {problem.excel_row} 行（{problem.cell}）· {problem.field_label}"
-                f"\n原值“{raw}”。{problem.message}")
+                f"{separator}原值“{raw}”。{problem.message}")
 
     def _show_import_problem_list(self):
         dialog = QDialog(self)
@@ -901,11 +914,15 @@ class EnterpriseAccountingPage(BasePage):
                     "请在工作簿中修正列出的问题，再重新导入。")
         messages = [f"发现 {len(problems)} 处数值格式问题。{guidance}",
                     *(self._import_problem_text(problem) for problem in problems[:3])]
-        self._show_feedback("\n".join(messages), "error", target=target)
+        self._show_feedback("\n".join(messages), "error", target=target, reveal=False)
         if len(problems) > 3 or any(len(problem.original) > 40 for problem in problems):
-            layout = self.feedback.parentWidget().layout()
-            layout.insertWidget(layout.indexOf(self.feedback) + 1, self._import_details_button)
+            if target is self.import_button:
+                self._import_actions.addWidget(self._import_details_button)
+            else:
+                layout = self.feedback.parentWidget().layout()
+                layout.insertWidget(layout.indexOf(self.feedback) + 1, self._import_details_button)
             self._import_details_button.show()
+        self._focus_feedback()
 
     def _import(self):
         if not self._can_write_project():
@@ -926,4 +943,4 @@ class EnterpriseAccountingPage(BasePage):
             else:
                 self.preview()
         except (OSError,ValueError) as exc:
-            self._show_feedback(str(exc), "error")
+            self._show_feedback(str(exc), "error", target=self.import_button)
