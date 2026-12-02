@@ -20,6 +20,7 @@ from packages.core.repositories import SettingsRepository
 
 _LOGGER = logging.getLogger(__name__)
 EXPORT_DIRECTORY_SETTING_KEY = "export.directory"
+EXPORT_PATH_OCCUPIED_MESSAGE = "目标位置已有同名文件。请重新选择保存位置。"
 _INVALID_FILENAME_CHARACTERS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 _WINDOWS_RESERVED_NAMES = {
     "CON", "PRN", "AUX", "NUL",
@@ -172,6 +173,11 @@ class ExportLocationService:
         selected = Path(value).expanduser()
         if not selected.is_absolute():
             raise ExportLocationError("导出文件夹必须是绝对路径。")
+        save_entry = getattr(self.settings_repository, "save_entry", None)
+        if callable(save_entry):
+            save_entry(SettingEntry(EXPORT_DIRECTORY_SETTING_KEY, str(selected)))
+            return selected
+
         current = self.settings_repository.load()
         values = {entry.key: entry.value for entry in current.entries}
         values[EXPORT_DIRECTORY_SETTING_KEY] = str(selected)
@@ -218,12 +224,12 @@ class ExportLocationService:
 
 def service_for_parent(parent: QWidget) -> ExportLocationService:
     """Read the service installed by desktop composition, with a system default."""
-    direct = getattr(parent, "export_location_service", None)
-    if isinstance(direct, ExportLocationService):
-        return direct
-    shared = getattr(parent.window(), "export_location_service", None)
-    if isinstance(shared, ExportLocationService):
-        return shared
+    current: QWidget | None = parent
+    while current is not None:
+        service = getattr(current, "export_location_service", None)
+        if isinstance(service, ExportLocationService):
+            return service
+        current = current.parentWidget()
     return ExportLocationService()
 
 
@@ -263,6 +269,36 @@ def choose_export_path(
     return dialog(parent, title, str(initial_path), filter_text)
 
 
+def confirm_export_overwrite(parent: QWidget, path: Path, file_type: str) -> bool | None:
+    """Return whether replacement was approved, or None if the user cancelled."""
+    if not os.path.lexists(path):
+        return False
+    if QMessageBox.question(
+        parent,
+        "确认覆盖文件",
+        f"同名 {file_type} 已存在：\n{path}\n是否覆盖？",
+        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+        QMessageBox.StandardButton.No,
+        button_texts={QMessageBox.StandardButton.Yes: "替换"},
+    ) == QMessageBox.StandardButton.Yes:
+        return True
+    return None
+
+
+def choose_excel_template_path(parent: QWidget, title: str, filename: str) -> tuple[Path, bool] | None:
+    """Choose a template target and confirm replacing an existing workbook."""
+    target, _ = choose_export_path(parent, title, filename, "Excel 工作簿 (*.xlsx)")
+    if not target:
+        return None
+    path = Path(target)
+    if path.suffix.lower() != ".xlsx":
+        path = path.with_suffix(".xlsx")
+    overwrite = confirm_export_overwrite(parent, path, "Excel 模板")
+    if overwrite is None:
+        return None
+    return path, overwrite
+
+
 def open_export_directory(directory: str | Path) -> bool:
     """Ask Windows to open the folder containing a saved export."""
     return bool(QDesktopServices.openUrl(QUrl.fromLocalFile(str(Path(directory).resolve()))))
@@ -289,9 +325,12 @@ def show_export_success(
 
 __all__ = [
     "EXPORT_DIRECTORY_SETTING_KEY",
+    "EXPORT_PATH_OCCUPIED_MESSAGE",
     "ExportLocationError",
     "ExportLocationService",
+    "choose_excel_template_path",
     "choose_export_path",
+    "confirm_export_overwrite",
     "open_export_directory",
     "report_export_filename",
     "sanitize_filename_component",

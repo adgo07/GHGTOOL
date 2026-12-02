@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
@@ -68,3 +69,9 @@ class IndustryWorkbookTests(unittest.TestCase):
             read_industry_workbook(self.path,"other_2024",(self.f,))
         self.edit(lambda b: setattr(b[title]["B4"],"value","损失电量（kWh）"))
         with self.assertRaisesRegex(ValueError,"表头|单位"): self.read()
+
+    def test_date_format_is_rejected_in_numeric_input_cell(self):
+        self.edit(lambda book: book.worksheets[0].append(["测试", date(2026, 1, 1), 0.25]))
+
+        with self.assertRaisesRegex(ValueError, "B5.*数值单元格"):
+            self.read()

@@ -22,6 +22,10 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
 
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
 from packages.core.business_field_policy import (
     condition_matches, apply_policy, evaluate_field, _uses_unbound_fuel_source_qualification,
 )
@@ -177,12 +181,6 @@ def _token(value: Any, path: str) -> str:
     if not _TOKEN.fullmatch(result):
         _fail(path, "must be a stable TOKEN")
     return result
-
-
-def _nullable_token(value: Any, path: str) -> str | None:
-    if value is None:
-        return None
-    return _token(value, path)
 
 
 def _enum(value: Any, values: Iterable[str], path: str) -> str:

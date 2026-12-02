@@ -118,8 +118,12 @@ class _JsonSchemaValidator:
             except ValueError:
                 self.errors.append(f"{path}: invalid ISO date")
         elif format_name == "uri":
-            parsed = urlparse(value)
-            if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+            try:
+                parsed = urlparse(value)
+                absolute_http = parsed.scheme in {"http", "https"} and bool(parsed.hostname)
+            except ValueError:
+                absolute_http = False
+            if not absolute_http:
                 self.errors.append(f"{path}: URI must be an absolute HTTP(S) URL")
 
     @staticmethod
@@ -529,6 +533,15 @@ def validate_catalog(
     return catalog
 
 
+def _reject_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise CanonicalValidationError(f"duplicate JSON key: {key!r}")
+        result[key] = value
+    return result
+
+
 def load_validated_catalog(
     source_path: str | Path = DEFAULT_SOURCE_PATH,
     schema_path: str | Path = DEFAULT_SCHEMA_PATH,
@@ -539,8 +552,8 @@ def load_validated_catalog(
     if source.suffix.lower() in {".yaml", ".yml"}:
         raise CanonicalValidationError("G02 uses JSON as the canonical format; YAML requires an approved loader")
     try:
-        catalog = json.loads(source.read_text(encoding="utf-8"))
-        schema = json.loads(Path(schema_path).read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+        catalog = json.loads(source.read_text(encoding="utf-8"), object_pairs_hook=_reject_duplicate_json_keys)
+        schema = json.loads(Path(schema_path).read_text(encoding="utf-8"), object_pairs_hook=_reject_duplicate_json_keys)
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise CanonicalValidationError(str(exc)) from exc
     return validate_catalog(catalog, schema)

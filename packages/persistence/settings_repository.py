@@ -67,5 +67,9 @@ class SQLiteSettingsRepository:
         except sqlite3.Error as exc:
             raise SettingsRepositoryError("cannot save user settings") from exc
 
+    def save_entry(self, entry: SettingEntry) -> None:
+        """Update one preference without writing values that other windows own."""
+        self.save(Settings(settings_id="user.settings", entries=(entry,)))
+
 
 __all__ = ["SQLiteSettingsRepository", "SettingsRepositoryError"]

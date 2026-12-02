@@ -2,8 +2,13 @@
 from copy import deepcopy
 from hashlib import sha256
 import json
+import sys
 from pathlib import Path
-from scripts.project_fuel_power_rules import ROOT, projected_bytes
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from scripts.project_fuel_power_rules import projected_bytes
 
 HEAT_ADOPTION_ID = "GHGTOOL_HEAT_R11_C3_V2"
 HEAT_RUNTIME_PATH = Path("resources/business_rules/heat.json")

@@ -1,7 +1,6 @@
 """Input-only Excel adapter for industry subcalculations. Preview never writes a Record."""
 from __future__ import annotations
 
-import os
 import re
 from dataclasses import dataclass
 from decimal import Decimal
@@ -15,6 +14,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.utils.exceptions import InvalidFileException
 
 from packages.excel.ingress import load_input_workbook, read_worksheet_numeric_lexemes
+from packages.infrastructure.export_files import publish_export_file
 from packages.standards.industry_formula import Formula
 
 FORMAT = "ghgtool.industry.input.v1"
@@ -33,7 +33,9 @@ def _headers(formula: Formula) -> tuple[str, ...]:
     return ("明细名称（选填）", *(f"{f.label}（{f.unit}）" for f in formula.fields))
 
 
-def write_industry_template(path: Path, standard_id: str, name: str, formulas: tuple[Formula, ...]) -> None:
+def write_industry_template(
+    path: Path, standard_id: str, name: str, formulas: tuple[Formula, ...], *, overwrite: bool = True
+) -> None:
     if not formulas:
         raise ValueError("此标准尚无分项模板。")
     book = Workbook()
@@ -58,18 +60,18 @@ def write_industry_template(path: Path, standard_id: str, name: str, formulas: t
         meta.append(entry)
     meta.sheet_state = "hidden"
     try:
-        save_workbook(book, path)
+        save_workbook(book, path, overwrite=overwrite)
     finally:
         book.close()
 
 
-def save_workbook(book: Workbook, path: Path) -> None:
+def save_workbook(book: Workbook, path: Path, *, overwrite: bool = True) -> None:
     temp = None
     try:
         with NamedTemporaryFile(dir=Path(path).parent, suffix=".xlsx", delete=False) as handle:
             temp = Path(handle.name)
         book.save(temp)
-        os.replace(temp, path)
+        publish_export_file(temp, path, overwrite=overwrite)
     finally:
         if temp is not None:
             temp.unlink(missing_ok=True)
@@ -120,7 +122,7 @@ def read_industry_workbook(path: Path, standard_id: str, formulas: tuple[Formula
                 for column, field in enumerate(formula.fields, 2):
                     value = cells[column-1] if column <= len(cells) else None
                     try:
-                        if isinstance(value, str) or isinstance(value, bool):
+                        if value is not None and type(value) not in (int, float):
                             raise ValueError(f"{field.label}请使用数值单元格。")
                         coord = f"{get_column_letter(column)}{number}"
                         values[field.key] = field.parse(lexemes.get((title,coord)))

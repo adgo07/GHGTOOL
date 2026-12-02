@@ -203,7 +203,7 @@ class ExportLocationTests(unittest.TestCase):
             self.assertEqual(target.read_bytes(), b"old report")
             self.assertEqual(list(target.parent.iterdir()), [target])
 
-            with patch("packages.ui.report_export.os.replace", side_effect=PermissionError("denied")):
+            with patch("packages.infrastructure.export_files.os.replace", side_effect=PermissionError("denied")):
                 with self.assertRaises(PermissionError):
                     write_report_atomically(target, b"new report")
             self.assertEqual(target.read_bytes(), b"old report")

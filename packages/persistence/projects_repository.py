@@ -20,9 +20,11 @@ from packages.application.project_workspaces import (
     InputDraft,
     LEGACY_PROJECT_STANDARD,
     ProjectRecordAssociationError,
+    ProjectRecoveryIssue,
     ProjectWorkspace,
     ProjectWorkspaceConflictError,
     ProjectWorkspaceDataError,
+    ProjectWorkspaceReadOnlyError,
     ProjectWorkspaceRepositoryError,
 )
 
@@ -35,7 +37,7 @@ def _dump(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 
 
-def _load(value: str, field: str) -> Any:
+def _load(value: str | bytes, field: str) -> Any:
     def object_without_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
         result: dict[str, Any] = {}
         for key, item in pairs:
@@ -148,46 +150,56 @@ def _workspace_payload(workspace: ProjectWorkspace, registry: StandardRegistry) 
 
 def _pending_standard_identity(payload: Any) -> tuple[str, str]:
     if not isinstance(payload, dict) or not isinstance(payload.get("units"), list):
-        raise ProjectWorkspaceRepositoryError("invalid pending project workspace payload")
+        raise ProjectWorkspaceDataError("invalid pending project workspace payload")
     if "standard_id" not in payload and "standard_version" not in payload:
         identities = set()
         for unit in payload["units"]:
             if not isinstance(unit, dict):
-                raise ProjectWorkspaceRepositoryError("invalid pending accounting unit payload")
+                raise ProjectWorkspaceDataError("invalid pending accounting unit payload")
             canonical_payload = unit.get("canonical_input")
             if canonical_payload is not None:
                 if not isinstance(canonical_payload, str):
-                    raise ProjectWorkspaceRepositoryError("invalid pending canonical input payload")
+                    raise ProjectWorkspaceDataError("invalid pending canonical input payload")
                 envelope = _load(canonical_payload, "pending canonical input")
                 if not isinstance(envelope, dict):
-                    raise ProjectWorkspaceRepositoryError("invalid pending canonical input envelope")
+                    raise ProjectWorkspaceDataError("invalid pending canonical input envelope")
                 if envelope.get("codec") == "ghgtool.carbon_material_input":
                     identity = LEGACY_PROJECT_STANDARD
                 elif envelope.get("codec") == "ghgtool.standard_input":
                     identity = envelope.get("standard_id"), envelope.get("standard_version")
                     if any(type(part) is not str or not part.strip() for part in identity):
-                        raise ProjectWorkspaceRepositoryError("invalid pending canonical input standard identity")
+                        raise ProjectWorkspaceDataError("invalid pending canonical input standard identity")
                 else:
-                    raise ProjectWorkspaceRepositoryError("unknown pending canonical input envelope")
+                    raise ProjectWorkspaceDataError("unknown pending canonical input envelope")
                 identities.add(identity)
         if len(identities) > 1:
-            raise ProjectWorkspaceRepositoryError("pending units use different standard identities")
+            raise ProjectWorkspaceDataError("pending units use different standard identities")
         return next(iter(identities), LEGACY_PROJECT_STANDARD)
     standard_id, version = payload.get("standard_id"), payload.get("standard_version")
     if any(type(part) is not str or not part.strip() for part in (standard_id, version)):
-        raise ProjectWorkspaceRepositoryError("invalid pending project standard identity")
+        raise ProjectWorkspaceDataError("invalid pending project standard identity")
     return standard_id, version
 
 
-def _workspace_from_payload(payload: Any, registry: StandardRegistry) -> ProjectWorkspace:
-    implementation = registry.require(*_pending_standard_identity(payload))
+def _workspace_from_payload(
+    payload: dict[str, Any], registry: StandardRegistry, identity: tuple[str, str],
+) -> ProjectWorkspace:
+    implementation = registry.require(*identity)
     units: list[AccountingUnitWorkspace] = []
     for item in payload["units"]:
         if not isinstance(item, dict):
-            raise ProjectWorkspaceRepositoryError("invalid pending accounting unit payload")
+            raise ProjectWorkspaceDataError("invalid pending accounting unit payload")
+        record_ids = item.get("record_ids", [])
+        if not isinstance(record_ids, list) or any(type(value) is not str or not value for value in record_ids):
+            raise ProjectWorkspaceDataError("invalid pending record identifiers")
+        position = item.get("position")
+        if any(type(item.get(key)) is not str for key in ("unit_id", "name")):
+            raise ProjectWorkspaceDataError("invalid pending accounting unit metadata")
+        if type(position) is not int or not 0 <= position < 2**63:
+            raise ProjectWorkspaceDataError("invalid pending accounting unit position")
         canonical_payload = item.get("canonical_input")
         if canonical_payload is not None and not isinstance(canonical_payload, str):
-            raise ProjectWorkspaceRepositoryError("invalid pending canonical input payload")
+            raise ProjectWorkspaceDataError("invalid pending canonical input payload")
         canonical_input = (
             decode_canonical_input(canonical_payload, standard_registry=registry, expected_standard=implementation.identity)
             if canonical_payload is not None
@@ -196,18 +208,18 @@ def _workspace_from_payload(payload: Any, registry: StandardRegistry) -> Project
         provenance = item.get("ingress_provenance")
         if provenance is not None:
             if not isinstance(provenance, dict):
-                raise ProjectWorkspaceRepositoryError("invalid pending ingress provenance payload")
+                raise ProjectWorkspaceDataError("invalid pending ingress provenance payload")
             _validate_plain_json(provenance, "pending ingress_provenance")
         units.append(
             AccountingUnitWorkspace(
-                unit_id=str(item["unit_id"]),
-                name=str(item["name"]),
+                unit_id=item["unit_id"],
+                name=item["name"],
                 unit_type=AccountingUnitType(str(item["unit_type"])),
-                position=int(item["position"]),
+                position=position,
                 form_state=item["form_state"],
                 portable_draft=_draft_from_payload(item.get("portable_draft"), implementation),
                 result_snapshot=item.get("result_snapshot"),
-                record_ids=tuple(str(record_id) for record_id in item.get("record_ids", ())),
+                record_ids=tuple(record_ids),
                 input_fingerprint=(
                     str(item["input_fingerprint"])
                     if item.get("input_fingerprint") is not None
@@ -217,15 +229,28 @@ def _workspace_from_payload(payload: Any, registry: StandardRegistry) -> Project
                 ingress_provenance=provenance,
             )
         )
+    if any(type(payload.get(key)) is not str for key in ("project_id", "name", "active_unit_id")):
+        raise ProjectWorkspaceDataError("invalid pending project metadata")
     return ProjectWorkspace(
-        project_id=str(payload["project_id"]),
-        name=str(payload["name"]),
-        active_unit_id=str(payload["active_unit_id"]),
+        project_id=payload["project_id"],
+        name=payload["name"],
+        active_unit_id=payload["active_unit_id"],
         units=tuple(units),
         revision=payload.get("revision"),
         standard_id=implementation.standard_id,
         standard_version=implementation.version,
     )
+
+
+def _pending_record_unit(
+    pending: ProjectWorkspace, record_id: str, unit_id: str,
+) -> AccountingUnitWorkspace:
+    linked_units = [unit for unit in pending.units if record_id in unit.record_ids]
+    if len(linked_units) != 1 or linked_units[0].unit_id != unit_id:
+        raise ProjectWorkspaceDataError(
+            f"pending record {record_id} does not identify exactly one recovery unit"
+        )
+    return linked_units[0]
 
 
 def _merge_pending_record_link(
@@ -244,23 +269,16 @@ def _merge_pending_record_link(
     """
 
     if pending.project_id != current.project_id or pending.standard_identity != current.standard_identity:
-        raise ProjectWorkspaceRepositoryError(
+        raise ProjectWorkspaceDataError(
             f"pending record {record_id} belongs to a different project"
         )
-    pending_units = [
-        unit for unit in pending.units
-        if unit.unit_id == unit_id and record_id in unit.record_ids
-    ]
-    if len(pending_units) != 1:
-        raise ProjectWorkspaceRepositoryError(
-            f"pending record {record_id} does not identify exactly one recovery unit"
-        )
+    pending_unit = _pending_record_unit(pending, record_id, unit_id)
 
     current_links = [unit for unit in current.units if record_id in unit.record_ids]
     if current_links:
         if len(current_links) == 1 and current_links[0].unit_id == unit_id:
             return current
-        raise ProjectWorkspaceRepositoryError(
+        raise ProjectWorkspaceDataError(
             f"record {record_id} is already linked to a different accounting unit"
         )
 
@@ -272,7 +290,6 @@ def _merge_pending_record_link(
             f"cannot recover record {record_id}: accounting unit {unit_id} is unavailable"
         )
 
-    pending_unit = pending_units[0]
     target_index = target_indexes[0]
     current_unit = current.units[target_index]
     record_ids_list = list(current_unit.record_ids)
@@ -324,6 +341,10 @@ class _RecordLinkMarkerUnavailable(ProjectWorkspaceRepositoryError):
     """The association was canceled by concurrent project deletion."""
 
 
+class _ProjectStorageError(ProjectWorkspaceRepositoryError):
+    """SQLite could not complete an operation against the project store."""
+
+
 class SQLiteProjectWorkspaceRepository:
     """Stores editable project state; it has no table or FK into records.sqlite."""
 
@@ -348,7 +369,7 @@ class SQLiteProjectWorkspaceRepository:
         try:
             return sqlite3.connect(self.path)
         except sqlite3.Error as exc:
-            raise ProjectWorkspaceRepositoryError("cannot open project database") from exc
+            raise _ProjectStorageError("cannot open project database") from exc
 
     def save(self, workspace: ProjectWorkspace) -> ProjectWorkspace:
         return self._save(workspace)
@@ -367,6 +388,10 @@ class SQLiteProjectWorkspaceRepository:
         try:
             connection.execute("PRAGMA foreign_keys = ON")
             connection.execute("BEGIN IMMEDIATE")
+            self._assert_writable(
+                connection, workspace.project_id,
+                new_record_id=record_link[0] if record_link is not None and not recovering else None,
+            )
             registry = self.standard_registry
             implementation = registry.require(*workspace.standard_identity)
             existing = connection.execute(
@@ -375,7 +400,7 @@ class SQLiteProjectWorkspaceRepository:
                 (workspace.project_id,),
             ).fetchone()
             if existing is not None and tuple(existing[3:5]) != workspace.standard_identity:
-                raise ValueError("已保存项目的标准与版本不能更改。")
+                raise ProjectWorkspaceDataError("已保存项目的标准与版本不能更改。")
             revision = int(existing[5]) if existing else None
             if record_link is not None:
                 marker = connection.execute(
@@ -454,9 +479,12 @@ class SQLiteProjectWorkspaceRepository:
                 )
             connection.commit()
             return replace(workspace, revision=next_revision)
-        except (sqlite3.Error, TypeError, ValueError) as exc:
+        except sqlite3.Error as exc:
             connection.rollback()
-            raise ProjectWorkspaceRepositoryError(f"cannot save project {workspace.project_id}: {exc}") from exc
+            raise _ProjectStorageError(f"cannot save project {workspace.project_id}: {exc}") from exc
+        except (TypeError, ValueError) as exc:
+            connection.rollback()
+            raise ProjectWorkspaceDataError(f"cannot save project {workspace.project_id}: {exc}") from exc
         finally:
             connection.close()
 
@@ -469,9 +497,10 @@ class SQLiteProjectWorkspaceRepository:
                 f"record {record_id} must belong to exactly one accounting unit"
             )
         now = datetime.now(timezone.utc).isoformat()
-        connection = sqlite3.connect(self.path)
         try:
-            with connection:
+            with closing(sqlite3.connect(self.path)) as connection, connection:
+                connection.execute("BEGIN IMMEDIATE")
+                self._assert_writable(connection, workspace.project_id)
                 connection.execute(
                     "INSERT INTO pending_record_links(record_id,project_id,unit_id,workspace_json,created_at) "
                     "VALUES(?,?,?,?,?) ON CONFLICT(record_id) DO NOTHING",
@@ -483,16 +512,13 @@ class SQLiteProjectWorkspaceRepository:
                         now,
                     ),
                 )
-        except (sqlite3.Error, TypeError, ValueError) as exc:
+        except (sqlite3.Error, TypeError, ValueError, _ProjectStorageError) as exc:
             raise ProjectRecordAssociationError(
                 f"record {record_id} was created, but its project recovery marker was not saved; "
                 f"project association was not attempted: {exc}",
                 recovery_pending=False,
                 association_saved=False,
             ) from exc
-        finally:
-            connection.close()
-
         try:
             saved = self._save(workspace, record_link=(record_id, linked_units[0].unit_id))
         except _RecordLinkMarkerUnavailable as exc:
@@ -527,37 +553,107 @@ class SQLiteProjectWorkspaceRepository:
             ) from exc
 
     def _recover_pending_links(self) -> None:
-        connection = sqlite3.connect(self.path)
-        try:
-            rows = connection.execute(
-                "SELECT record_id,project_id,unit_id,workspace_json "
-                "FROM pending_record_links ORDER BY created_at,record_id"
-            ).fetchall()
-        except sqlite3.Error as exc:
-            raise ProjectWorkspaceRepositoryError(f"cannot inspect pending record links: {exc}") from exc
-        finally:
-            connection.close()
-        for record_id, project_id, unit_id, workspace_json in rows:
-            try:
-                payload = _load(str(workspace_json), "pending_record_links.workspace_json")
-                if not self.standard_registry.supports(*_pending_standard_identity(payload)):
-                    # The installation that supports this version can resume replay.
-                    continue
-                pending = _workspace_from_payload(payload, self.standard_registry)
-                if pending.project_id != str(project_id):
-                    raise ProjectWorkspaceRepositoryError(
-                        f"pending record {record_id} has inconsistent project metadata"
-                    )
-                self._save(pending, record_link=(str(record_id), str(unit_id)), recovering=True)
-                self._clear_pending_link(str(record_id))
-            except (_RecordLinkTargetUnavailable, _RecordLinkMarkerUnavailable):
-                # Keep recovery evidence for the already immutable record.
-                # A removed project or unit must not prevent opening other projects.
+        checked, issues = self._read_pending_links()
+        isolated_projects = {issue.project_id for issue in issues}
+        for record_id, project_id, unit_id, pending in checked:
+            if project_id in isolated_projects:
                 continue
-            except (KeyError, TypeError, ValueError, ProjectWorkspaceRepositoryError) as exc:
-                raise ProjectWorkspaceRepositoryError(
-                    f"cannot recover pending project association for record {record_id}: {exc}"
-                ) from exc
+            try:
+                self._save(pending, record_link=(record_id, unit_id), recovering=True)
+            except (_RecordLinkTargetUnavailable, _RecordLinkMarkerUnavailable,
+                    ProjectWorkspaceDataError, ProjectWorkspaceReadOnlyError):
+                # The project may have changed since the recovery snapshot was read.
+                isolated_projects.add(project_id)
+                continue
+            self._clear_pending_link(record_id)
+
+    def recovery_issues(self, project_id: str | None = None) -> tuple[ProjectRecoveryIssue, ...]:
+        return self._read_pending_links(project_id)[1]
+
+    def _read_pending_links(self, project_id: str | None = None) -> tuple[
+        list[tuple[str, str, str, ProjectWorkspace]], tuple[ProjectRecoveryIssue, ...]
+    ]:
+        try:
+            with closing(self._connect()) as connection:
+                connection.execute("BEGIN")
+                return self._check_pending_links(connection, project_id)
+        except sqlite3.Error as exc:
+            raise _ProjectStorageError(f"cannot inspect pending record links: {exc}") from exc
+
+    def _assert_writable(
+        self, connection: sqlite3.Connection, project_id: str, *, new_record_id: str | None = None,
+    ) -> None:
+        _, issues = self._check_pending_links(connection, project_id)
+        for issue in issues:
+            if issue.record_id != new_record_id:
+                raise issue.read_only_error()
+
+    def _check_pending_links(
+        self, connection: sqlite3.Connection, project_id: str | None = None,
+    ) -> tuple[
+        list[tuple[str, str, str, ProjectWorkspace]], tuple[ProjectRecoveryIssue, ...]
+    ]:
+        checked = []
+        issues = []
+        try:
+            # Read payload bytes so invalid text in one marker can be isolated.
+            query = "SELECT record_id,project_id,unit_id,CAST(workspace_json AS BLOB) FROM pending_record_links"
+            order = " ORDER BY created_at,record_id"
+            rows = (
+                connection.execute(query + order)
+                if project_id is None
+                else connection.execute(query + " WHERE project_id=?" + order, (project_id,))
+            )
+            for record_id, saved_project_id, unit_id, workspace_json in rows:
+                try:
+                    pending = self._inspect_pending_link(
+                        connection, record_id, saved_project_id, unit_id, workspace_json,
+                    )
+                except (KeyError, TypeError, ValueError, RecursionError,
+                        ProjectWorkspaceDataError, _RecordLinkTargetUnavailable) as exc:
+                    issues.append(ProjectRecoveryIssue(saved_project_id, record_id, unit_id, str(exc)))
+                else:
+                    if pending is not None:
+                        checked.append((record_id, saved_project_id, unit_id, pending))
+        except sqlite3.Error as exc:
+            raise _ProjectStorageError(f"cannot inspect pending record links: {exc}") from exc
+        return checked, tuple(issues)
+
+    def _inspect_pending_link(
+        self, connection: sqlite3.Connection, record_id: str, project_id: str, unit_id: str,
+        workspace_json: bytes,
+    ) -> ProjectWorkspace | None:
+        payload = _load(workspace_json, "pending_record_links.workspace_json")
+        identity = _pending_standard_identity(payload)
+        if payload.get("project_id") != project_id:
+            raise ProjectWorkspaceDataError("pending link has inconsistent project metadata")
+        project = connection.execute(
+            "SELECT project_id,name,active_unit_id,standard_id,standard_version,revision "
+            "FROM projects WHERE project_id=?", (project_id,),
+        ).fetchone()
+        if project is not None and tuple(project[3:5]) != identity:
+            raise ProjectWorkspaceDataError("pending link has inconsistent standard identity")
+        if not self.standard_registry.supports(*identity):
+            # The installation supporting this version can resume replay.
+            return None
+        pending = _workspace_from_payload(payload, self.standard_registry, identity)
+        _pending_record_unit(pending, record_id, unit_id)
+        if project is None:
+            if pending.revision is not None:
+                raise _RecordLinkTargetUnavailable("pending link's saved project is unavailable")
+        else:
+            current = self._read_workspace(connection, project)
+            already_linked = any(record_id in unit.record_ids for unit in current.units)
+            if already_linked or pending.revision != current.revision:
+                _merge_pending_record_link(current, pending, record_id, unit_id, recovering=True)
+                return pending
+        for unit in pending.units:
+            if connection.execute(
+                "SELECT 1 FROM accounting_units WHERE unit_id=? AND project_id<>?",
+                (unit.unit_id, project_id),
+            ).fetchone() is not None:
+                raise ProjectWorkspaceDataError("pending link has an accounting unit from another project")
+        return pending
 
     def get(self, project_id: str) -> ProjectWorkspace | None:
         connection = self._connect()
@@ -594,11 +690,11 @@ class SQLiteProjectWorkspaceRepository:
 
     def list_updated_at_by_project_id(self) -> dict[str, datetime]:
         """Read existing project update timestamps without changing project data."""
-        connection = sqlite3.connect(self.path)
         try:
-            rows = connection.execute(
-                "SELECT project_id,updated_at FROM projects ORDER BY updated_at DESC, project_id"
-            ).fetchall()
+            with closing(sqlite3.connect(self.path)) as connection:
+                rows = connection.execute(
+                    "SELECT project_id,updated_at FROM projects ORDER BY updated_at DESC, project_id"
+                ).fetchall()
             timestamps: dict[str, datetime] = {}
             for project_id, raw_timestamp in rows:
                 try:
@@ -617,14 +713,14 @@ class SQLiteProjectWorkspaceRepository:
             raise
         except (sqlite3.Error, TypeError, ValueError, OverflowError) as exc:
             raise ProjectWorkspaceRepositoryError(f"cannot read project update timestamps: {exc}") from exc
-        finally:
-            connection.close()
 
     def delete(self, project_id: str) -> bool:
         connection = self._connect()
         try:
             connection.execute("PRAGMA foreign_keys = ON")
             with connection:
+                connection.execute("BEGIN IMMEDIATE")
+                self._assert_writable(connection, project_id)
                 connection.execute("DELETE FROM pending_record_links WHERE project_id=?", (project_id,))
                 cursor = connection.execute("DELETE FROM projects WHERE project_id=?", (project_id,))
             return cursor.rowcount > 0

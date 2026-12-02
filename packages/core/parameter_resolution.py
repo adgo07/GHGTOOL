@@ -5,10 +5,10 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta, timezone
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from enum import Enum
 
-from .decimal_policy import DecimalPolicy
+from .decimal_policy import DecimalPolicy, DecimalPolicyError
 from .errors import DomainValidationError, IssueLevel, ValidationProblem
 from .models import (
     AccountingPeriod,
@@ -495,8 +495,8 @@ class ElectricityConsumptionDetail:
         if not isinstance(self.electricity_unit, str) or not self.electricity_unit.strip() or "\n" in self.electricity_unit or "\r" in self.electricity_unit:
             raise DomainValidationError("electricity_unit is required")
         try:
-            amount = Decimal(str(self.electricity_amount))
-        except (InvalidOperation, ValueError) as exc:
+            amount = DecimalPolicy().parse(self.electricity_amount)
+        except DecimalPolicyError as exc:
             raise DomainValidationError("electricity_amount is not a valid decimal") from exc
         if amount < 0:
             raise DomainValidationError("electricity_amount cannot be negative")

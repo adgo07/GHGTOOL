@@ -279,7 +279,7 @@ class HeatExcelTests(HeatQtTests):
             result=CarbonAccountingUseCase(gui.calculator,records).calculate(reopened.units[0].canonical_input)
             self.assertTrue(result.successful,result.problems)
             self.assertEqual(result.result.total_amount,expected.result.total_amount)
-            self.assertEqual(result.record.algorithm_version,"CAR-SM01-2026-11-30-NCSC.1")
+            self.assertEqual(result.record.algorithm_version,"CAR-SM01-2026-12-02-NCSC.2")
             rid=result.record.record_id
             trace=json.dumps(records.get_trace_snapshot(rid),ensure_ascii=False)
             for key in ("property_library_output_j_per_kg_lexeme","property_working_pressure_pa_lexeme","property_working_temperature_k_lexeme","actual_phase","GHGTOOL_COOLPROP_IF97_PROPERTY_V1"):

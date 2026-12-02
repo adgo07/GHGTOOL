@@ -75,6 +75,7 @@ from packages.application.project_workspaces import (
     ProjectRecordAssociationError,
     InputDraft,
     ProjectWorkspaceConflictError,
+    ProjectWorkspaceReadOnlyError,
     ProjectWorkspaceDataError,
     ProjectWorkspaceRepositoryError,
     ProjectWorkspace,
@@ -143,7 +144,10 @@ from .carbon_material_fuel import _FuelRow
 from .carbon_material_legacy_state import legacy_fuel_type,legacy_fuel_path,legacy_carbon_basis
 from packages.standards.carbon_material_process_inputs import PROCESS_MATERIAL_ROLES as _PROCESS_MATERIAL_ROLES, PROCESS_MATERIAL_DEFAULT_CATEGORY_INDICES as _PROCESS_MATERIAL_DEFAULT_CATEGORY_INDICES, PROCESS_MATERIAL_DEFAULT_ROLE as _PROCESS_MATERIAL_DEFAULT_ROLE
 from .report_export import export_saved_record_report
-from .project_feedback import project_association_notice, workspace_revision_merged
+from .project_feedback import (
+    ProjectRecoveryNotice, assert_project_writable, project_association_notice,
+    project_recovery_ids, workspace_revision_merged,
+)
 from .field_specs import SOURCE_LABELS, get_field_spec, ui_to_domain_value
 from .source_cards import SourceCard, SourceCardPresentationState, SourceHeaderSwitch
 from .compact_choices import SegmentedChoiceControl
@@ -730,6 +734,7 @@ class CarbonMaterialAccountingPage(BasePage):
         )
         self._active_unit_index = 0
         self._project_dirty = False
+        self._project_read_only = False
         self._restoring_workspace = False
         self._geometry_refresh_pending = False
         self._application_event_filter_installed = False
@@ -851,6 +856,13 @@ class CarbonMaterialAccountingPage(BasePage):
         self.quick_calculate_button.setProperty("visualRole", "primary")
         self.quick_calculate_button.clicked.connect(self._run_calculation)
         self.header_actions.addWidget(self.quick_calculate_button)
+        self.project_recovery_notice = ProjectRecoveryNotice(self)
+        self.project_recovery_notice.record_requested.connect(self.record_requested)
+        self.body_layout.addWidget(self.project_recovery_notice)
+        self.start_project_button = QPushButton("新建项目", self)
+        self.start_project_button.clicked.connect(self._start_project_from_read_only)
+        self.body_layout.addWidget(self.start_project_button, 0, Qt.AlignmentFlag.AlignLeft)
+        self.start_project_button.hide()
 
         identity, identity_layout = _card("核算信息与边界", self)
         identity.setProperty("layoutSample", True)
@@ -1137,6 +1149,9 @@ class CarbonMaterialAccountingPage(BasePage):
         self.external_label.textChanged.connect(self._on_external_draft_changed)
         self._refresh_external_controls()
         self.body_layout.addWidget(external_card)
+        self._project_input_sections = (
+            identity, *self._source_cards.values(), *self._unified_energy_cards.values(), external_card,
+        )
 
         result_card, result_layout = _card("核算结果", self)
         self.result_card = result_card
@@ -1343,6 +1358,7 @@ class CarbonMaterialAccountingPage(BasePage):
         self.saved_projects = QComboBox(card)
         self.saved_projects.setObjectName("savedAccountingProjects")
         self.saved_projects.setAccessibleName("已保存项目")
+        self._recovery_project_ids = set()
         saved_label = QLabel("已保存项目", card)
         saved_label.setBuddy(self.saved_projects)
         project_row.addWidget(saved_label)
@@ -1354,6 +1370,7 @@ class CarbonMaterialAccountingPage(BasePage):
         self.delete_project_button = QPushButton("删除项目", card)
         self.delete_project_button.setObjectName("deleteAccountingProjectButton")
         self.delete_project_button.clicked.connect(self._delete_selected_project)
+        self.saved_projects.currentIndexChanged.connect(self._update_delete_project_button)
         project_row.addWidget(self.delete_project_button)
         layout.addLayout(project_row)
 
@@ -1419,29 +1436,76 @@ class CarbonMaterialAccountingPage(BasePage):
         del blocker
         self._refresh_unit_result_summary()
 
+    def invalidate_project_data(self) -> None:
+        self._projects_dirty = True
+
+    def refresh_if_dirty(self) -> None:
+        if self._projects_dirty:
+            self._refresh_saved_projects()
+
     def _refresh_saved_projects(self) -> bool:
         blocker = QSignalBlocker(self.saved_projects)
         current_id = self.saved_projects.currentData()
         self.saved_projects.clear()
         read_ok = True
+        self._recovery_project_ids = set()
         if self.project_service is not None:
             try:
                 workspaces = self.project_service.list_all()
+                self._recovery_project_ids = project_recovery_ids(self.project_service)
             except (ProjectWorkspaceRepositoryError, OSError) as exc:
                 self._show_project_store_error("读取已保存项目", exc)
                 read_ok = False
                 workspaces = ()
             for workspace in workspaces:
                 if workspace.standard_identity == self._workspace.standard_identity:
-                    self.saved_projects.addItem(workspace.name, workspace.project_id)
+                    suffix = "（待恢复，只读）" if workspace.project_id in self._recovery_project_ids else ""
+                    self.saved_projects.addItem(workspace.name + suffix, workspace.project_id)
         index = self.saved_projects.findData(current_id)
         if index >= 0:
             self.saved_projects.setCurrentIndex(index)
         del blocker
         enabled = self.project_service is not None and self.saved_projects.count() > 0
         self.open_project_button.setEnabled(enabled)
-        self.delete_project_button.setEnabled(enabled)
+        self._update_delete_project_button()
+        if hasattr(self, "_project_input_sections") and read_ok:
+            self._show_project_recovery()
+        self._projects_dirty = not read_ok
         return read_ok
+
+    def _update_delete_project_button(self) -> None:
+        project_id = self.saved_projects.currentData()
+        self.delete_project_button.setEnabled(bool(project_id) and project_id not in self._recovery_project_ids)
+
+    def _show_project_recovery(self) -> None:
+        self._project_read_only = self.project_recovery_notice.refresh(
+            self.project_service, self._workspace.project_id, self._workspace.name,
+        )
+        self.start_project_button.setVisible(self._project_read_only)
+        self.project_name.setReadOnly(self._project_read_only)
+        for control in (
+            *self._project_input_sections, self.save_project_button, self.calculate_button,
+            self.quick_calculate_button, self.add_unit_button, self.rename_unit_button,
+            self.delete_unit_button, self.manage_process_button,
+        ):
+            control.setEnabled(not self._project_read_only)
+        self.source_directory.set_read_only(self._project_read_only)
+
+    def _can_write_project(self, action: str, project_id: str | None = None) -> bool:
+        target = project_id or self._workspace.project_id
+        try:
+            assert_project_writable(self.project_service, target)
+        except ProjectWorkspaceReadOnlyError:
+            if target == self._workspace.project_id:
+                self._show_project_recovery()
+            else:
+                self._refresh_saved_projects()
+            self.project_save_status.setText("项目有待恢复的核算记录关联，仅可查看。")
+            return False
+        except (ProjectWorkspaceRepositoryError, OSError) as exc:
+            self._show_project_store_error(action, exc)
+            return False
+        return True
 
     def _show_project_store_error(self, action: str, error: Exception) -> None:
         _LOGGER.exception("Unable to access saved project data")
@@ -2774,6 +2838,10 @@ class CarbonMaterialAccountingPage(BasePage):
             return
         if index == self._active_unit_index:
             return
+        if self._project_read_only:
+            self._active_unit_index = index
+            self._restore_saved_unit(self._unit())
+            return
         self._workspace = self._workspace_with_current_form()
         selected = self._workspace.units[index]
         self._active_unit_index = index
@@ -2783,6 +2851,8 @@ class CarbonMaterialAccountingPage(BasePage):
         self.project_save_status.setText(f"项目有未保存的修改（当前单元：{selected.name}）。")
 
     def _add_accounting_unit(self) -> None:
+        if self._project_read_only:
+            return
         kinds = ("全厂", "生产工序", "其他核算范围")
         kind, accepted = QInputDialog.getItem(self, "添加核算单元", "单元类型", kinds, 1, False, confirm_text="下一步")
         if not accepted:
@@ -2807,6 +2877,8 @@ class CarbonMaterialAccountingPage(BasePage):
         self.project_save_status.setText("项目有未保存的修改。")
 
     def _rename_accounting_unit(self) -> None:
+        if self._project_read_only:
+            return
         unit = self._unit()
         name, accepted = QInputDialog.getText(self, "修改核算单元名称", "核算单元名称", text=unit.name, confirm_text="保存名称")
         if not accepted or not name.strip():
@@ -2819,6 +2891,8 @@ class CarbonMaterialAccountingPage(BasePage):
         self.project_save_status.setText("项目有未保存的修改。")
 
     def _delete_accounting_unit(self) -> None:
+        if self._project_read_only:
+            return
         if len(self._workspace.units) <= 1:
             QMessageBox.information(self, "无法删除", "项目必须至少保留一个核算单元。")
             return
@@ -2835,6 +2909,8 @@ class CarbonMaterialAccountingPage(BasePage):
         self.project_save_status.setText("项目有未保存的修改。历史核算记录未删除。")
 
     def _save_project(self) -> bool:
+        if not self._can_write_project("保存项目"):
+            return False
         name = self.project_name.text().strip()
         if not name:
             QMessageBox.warning(self, "项目名称不能为空", "请填写项目名称后再保存。")
@@ -2847,6 +2923,9 @@ class CarbonMaterialAccountingPage(BasePage):
                 message = "项目已在其他位置更新或删除。请重新打开已保存版本后再修改，当前输入仍保留在此页面。"
                 self.project_save_status.setText(message)
                 QMessageBox.warning(self, "项目保存冲突", message)
+                return False
+            except ProjectWorkspaceReadOnlyError:
+                self._show_project_recovery()
                 return False
             except (ProjectWorkspaceRepositoryError, OSError) as exc:
                 self._show_project_store_error("保存项目", exc)
@@ -2885,6 +2964,7 @@ class CarbonMaterialAccountingPage(BasePage):
         self._refresh_enterprise_candidates()
         self._project_dirty = False
         self.project_save_status.setText("项目已打开。")
+        self._show_project_recovery()
         return True
 
     def open_project_from_home(self, project_id: str) -> bool:
@@ -2910,6 +2990,8 @@ class CarbonMaterialAccountingPage(BasePage):
         project_id = self.saved_projects.currentData()
         if not project_id:
             return
+        if not self._can_write_project("删除项目", str(project_id)):
+            return
         answer = QMessageBox.question(
             self,
             "删除项目",
@@ -2920,21 +3002,34 @@ class CarbonMaterialAccountingPage(BasePage):
             return
         try:
             deleted = self.project_service.delete(str(project_id))
+        except ProjectWorkspaceReadOnlyError:
+            self._refresh_saved_projects()
+            return
         except (ProjectWorkspaceRepositoryError, OSError) as exc:
             self._show_project_store_error("删除项目", exc)
             return
         if deleted and str(project_id) == self._workspace.project_id:
-            self._workspace = self.project_service.new_workspace(
-                standard_id=self.standard_id, standard_version=self.standard_version,
-            )
-            self.project_name.setText(self._workspace.name)
-            self._active_unit_index = 0
-            self._refresh_unit_selector(self._workspace.active_unit_id)
-            self._restore_form_state({})
-            self._project_dirty = False
-            self._input_dirty = False
+            self._reset_project()
             self.project_save_status.setText("项目已删除；历史核算记录和审计未删除。")
         self._refresh_saved_projects()
+
+    def _start_project_from_read_only(self) -> None:
+        if self._project_dirty and not self._confirm_save_discard_cancel("新建项目"):
+            return
+        self._reset_project()
+        self.project_save_status.setText("项目尚未保存。")
+
+    def _reset_project(self) -> None:
+        self._workspace = ProjectWorkspaceService.new_workspace(
+            standard_id=self.standard_id, standard_version=self.standard_version,
+        )
+        self.project_name.setText(self._workspace.name)
+        self._active_unit_index = 0
+        self._refresh_unit_selector(self._workspace.active_unit_id)
+        self._restore_form_state({})
+        self._project_dirty = False
+        self._input_dirty = False
+        self._show_project_recovery()
 
     def _refresh_unit_result_summary(self) -> None:
         if not hasattr(self, "unit_result_summary"):
@@ -4056,6 +4151,8 @@ class CarbonMaterialAccountingPage(BasePage):
             self._toggle_source_group(group_id)
 
     def _toggle_source_group(self, group_id: str) -> None:
+        if self._project_read_only:
+            return
         group = next((item for item in self._source_toggle_groups if item[0] == group_id), None)
         if group is None:
             return
@@ -8471,7 +8568,7 @@ class CarbonMaterialAccountingPage(BasePage):
             self._wire_dirty_tracking(widget)
 
     def _mark_input_dirty(self, *_args: object) -> None:
-        if getattr(self, "_restoring_workspace", False):
+        if self._restoring_workspace or self._project_read_only:
             return
         self._input_dirty = True
         self._project_dirty = True
@@ -8926,6 +9023,8 @@ class CarbonMaterialAccountingPage(BasePage):
         return None
 
     def _run_calculation(self) -> None:
+        if not self._can_write_project("计算排放量"):
+            return
         self._stale_result_notice = False
         self.validation_list.clear()
         self._known_source_errors.clear()

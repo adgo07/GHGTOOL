@@ -92,6 +92,7 @@ ALLOWED_RESOURCE_FILES = frozenset({
     'resources/icons/tinted/new-18364f.svg',
     'resources/icons/tinted/new-197cc2.svg',
     'resources/icons/tinted/new-516f86.svg',
+    'resources/icons/tinted/new-ffffff.svg',
     'resources/icons/tinted/records-116fae.svg',
     'resources/icons/tinted/records-18364f.svg',
     'resources/icons/tinted/records-197cc2.svg',
@@ -100,6 +101,7 @@ ALLOWED_RESOURCE_FILES = frozenset({
     'resources/icons/tinted/settings-197cc2.svg',
     'resources/icons/tinted/settings-516f86.svg',
     'resources/icons/tinted/standards-116fae.svg',
+    'resources/icons/tinted/standards-197cc2.svg',
     'resources/icons/tinted/standards-516f86.svg',
     'resources/icons/tinted/standards-ffffff.svg',
     *STEAM_LICENSE_HASHES,
@@ -161,12 +163,12 @@ def _relative_files(root: Path) -> tuple[Path, ...]:
         sorted(
             path.relative_to(root)
             for path in root.rglob("*")
-            if path.is_file() and path.name != MANIFEST_NAME
+            if path.is_file() and path != root / MANIFEST_NAME
         )
     )
 
 
-def _check_catalog(path: Path, issues: list[str], expected_history: dict[int, str] | None) -> str | None:
+def _check_catalog(path: Path, issues: list[str], expected_history: dict[int, str] | None, source: dict) -> str | None:
     if not path.is_file():
         issues.append("missing packaged databases/catalog.sqlite")
         return
@@ -214,9 +216,8 @@ def _check_catalog(path: Path, issues: list[str], expected_history: dict[int, st
         issues.append(
             f"unexpected catalog app compatibility: {catalog_metadata.get('app_compatibility')!r}"
         )
-    if not catalog_metadata.get("data_version"):
-        issues.append("catalog data version is empty")
-    source = json.loads(DEFAULT_SOURCE_PATH.read_text(encoding="utf-8"))
+    if catalog_metadata.get("data_version") != source["manifest"]["data_version"]:
+        issues.append("packaged catalog data version differs from canonical source")
     expected_standards = {row["standard_id"] for row in source["standards"]}
     if packaged_standards != expected_standards:
         missing = sorted(expected_standards - packaged_standards)
@@ -272,7 +273,8 @@ def inspect_release(root: str | Path) -> tuple[str, ...]:
         issues.append(f"missing {APP_EXECUTABLE}")
 
     migration_histories = _check_migrations(artifact, issues)
-    catalog_database_version = _check_catalog(artifact / ALLOWED_SQLITE, issues, migration_histories.get("catalog"))
+    source = json.loads(DEFAULT_SOURCE_PATH.read_text(encoding="utf-8"))
+    catalog_database_version = _check_catalog(artifact / ALLOWED_SQLITE, issues, migration_histories.get("catalog"), source)
     if not (artifact / APPROVED_TEMPLATE_PATH).is_file():
         issues.append(f"missing approved Excel template: {APPROVED_TEMPLATE_PATH.as_posix()}")
     if not (artifact / V8_TEMPLATE_PATH).is_file():
@@ -315,7 +317,8 @@ def inspect_release(root: str | Path) -> tuple[str, ...]:
     for notice, expected in STEAM_LICENSE_HASHES.items():
         if not (artifact / notice).is_file() or _sha256(artifact / notice) != expected:
             issues.append("missing or inconsistent steam licensing notice: " + notice)
-    for path in _relative_files(artifact):
+    relative_files = _relative_files(artifact)
+    for path in relative_files:
         relative = Path(path)
         normalized = relative.as_posix()
         lower = normalized.lower()
@@ -355,8 +358,12 @@ def inspect_release(root: str | Path) -> tuple[str, ...]:
 
     try:
         manifest: dict[str, Any] = json.loads(manifest_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         issues.append(f"invalid {MANIFEST_NAME}: {exc}")
+        return tuple(dict.fromkeys(issues))
+
+    if not isinstance(manifest, dict):
+        issues.append("release manifest must be an object")
         return tuple(dict.fromkeys(issues))
 
     for field in (
@@ -380,6 +387,9 @@ def inspect_release(root: str | Path) -> tuple[str, ...]:
         issues.append("unexpected release artifact name")
     if manifest.get("app_version") != "1.1.0":
         issues.append(f"unexpected manifest app version: {manifest.get('app_version')!r}")
+    for field in ("schema_version", "data_version"):
+        if manifest.get(f"catalog_{field}") != source["manifest"][field]:
+            issues.append(f"manifest catalog_{field} differs from canonical source")
     database_versions = manifest.get("database_schema_versions")
     if not isinstance(database_versions, dict):
         issues.append("manifest missing database_schema_versions")
@@ -397,11 +407,18 @@ def inspect_release(root: str | Path) -> tuple[str, ...]:
         if not isinstance(manifest.get(provenance_field), str) or not manifest[provenance_field].strip():
             issues.append(f"manifest has empty provenance field: {provenance_field}")
 
-    actual_files = {path.as_posix() for path in _relative_files(artifact)}
+    actual_files = {path.as_posix() for path in relative_files}
     manifest_files: dict[str, dict[str, Any]] = {}
-    for entry in manifest.get("files", []):
+    entries = manifest.get("files")
+    if not isinstance(entries, list):
+        issues.append("manifest files must be a list")
+        return tuple(dict.fromkeys(issues))
+    for entry in entries:
         if not isinstance(entry, dict) or not isinstance(entry.get("path"), str):
             issues.append("manifest contains an invalid file entry")
+            continue
+        if entry["path"] in manifest_files:
+            issues.append(f"duplicate manifest file: {entry['path']}")
             continue
         manifest_files[entry["path"]] = entry
 
@@ -413,10 +430,9 @@ def inspect_release(root: str | Path) -> tuple[str, ...]:
         if extra:
             issues.append(f"manifest lists missing files: {extra[:5]}")
 
-    for relative, entry in manifest_files.items():
-        path = artifact / Path(relative)
-        if not path.is_file():
-            continue
+    for relative in sorted(actual_files.intersection(manifest_files)):
+        entry = manifest_files[relative]
+        path = artifact / relative
         expected_hash = entry.get("sha256")
         if expected_hash != _sha256(path):
             issues.append(f"manifest hash mismatch: {relative}")

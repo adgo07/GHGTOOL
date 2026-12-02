@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from contextlib import nullcontext
 from dataclasses import asdict, is_dataclass
 from datetime import date
 from decimal import Decimal
@@ -195,13 +196,17 @@ class CatalogQueryService:
 
     def reference_data_identity(self) -> dict[str, object]:
         """Capture a stable identity for the reference data used by a new Record."""
-        datasets: dict[str, object] = {}
-        for name in ("list_standards", "list_sources", "list_subjects", "list_parameters", "list_factors",
-                     "list_source_tables", "list_reference_data_assets", "list_reference_data_bindings",
-                     "list_conversion_rules"):
-            reader = getattr(self._repository, name, None)
-            if callable(reader):
-                datasets[name.removeprefix("list_")] = tuple(reader())
+        snapshot = getattr(self._repository, "read_snapshot", None)
+        with snapshot() if callable(snapshot) else nullcontext(self._repository) as reader_repository:
+            datasets: dict[str, object] = {}
+            for name in ("list_standards", "list_sources", "list_subjects", "list_parameters", "list_factors",
+                         "list_source_tables", "list_reference_data_assets", "list_reference_data_bindings",
+                         "list_conversion_rules"):
+                reader = getattr(reader_repository, name, None)
+                if callable(reader):
+                    datasets[name.removeprefix("list_")] = tuple(reader())
+            manifest_reader = getattr(reader_repository, "manifest", None)
+            manifest = manifest_reader() if callable(manifest_reader) else None
 
         def encode(value: object) -> object:
             if isinstance(value, Enum):
@@ -219,8 +224,6 @@ class CatalogQueryService:
             return value
 
         serialized = json.dumps(encode(datasets), ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-        manifest_reader = getattr(self._repository, "manifest", None)
-        manifest = manifest_reader() if callable(manifest_reader) else None
         return {
             "identity_schema_version": 1,
             "catalog_id": getattr(manifest, "catalog_id", None),

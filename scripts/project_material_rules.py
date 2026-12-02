@@ -1,8 +1,13 @@
 """机械投影本包采用的材料字段，保留燃料/电力原采用身份。"""
 from __future__ import annotations
 import argparse
+import sys
 from pathlib import Path
-from scripts.project_fuel_power_rules import ROOT, projected_bytes
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from scripts.project_fuel_power_rules import projected_bytes
 
 MATERIAL_FIELDS = ("material.fixed_carbon", "material.volatile_matter")
 MATERIAL_ADOPTION_ID = "GHGTOOL_MATERIAL_R11_V1"

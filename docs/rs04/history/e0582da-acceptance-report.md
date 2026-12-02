@@ -12,7 +12,7 @@
 
 四根文档、CORE_CHECK/GAPS已同步当前事实，保留唯一路线、标准未SUPPORTED、历史10项关闭/009债。PR63/PR64已合并；PR63 head `eb20e81d254d01e774bc4248459ba343a320b841`的[既有Actions42859240059](https://github.com/adgo07/GHGTOOL/actions/runs/42859240059)全量1156/1156、Standalone22/22成功，是既有GitHub回执，本轮未新跑CI或本地全量。
 
-PR63报告原17500字节存档：[历史报告](docs/rs04/pr63-implementation-history.md)，SHA256 `3774dca84e7b3f496225c87128427fcc71d458e754178e7733a5d248fd90ac3e`。CORE_CHECK原17070字节SHA256 `1d821bfcf5740ac7d32dd8dbcafd3f8fb6f8b6006a057720e16dd44b1cb60ad1`；GAPS原7573字节SHA256 `3112fb5af0be1a95bbb095290bd8e94dcfe69c83401020d3a081effbd96cab9a`，见[历史目录](docs/rs04/history/)。root使用git rev-parse HEAD:原路径与git hash-object --path=原路径 历史副本核三组Git规范内容一致、全exit0；对象分别c21ed92cbc5584ba375129d7d9ae0e86ccb677b5 / f3036d8415f0954e828ed83b8c938619a4c41952 / 6077c59a23dd9014f0a6d7961f108d5e8caef9da。Git规范内容与原磁盘byte SHA分列；此前Python subprocess独立核验挂起后中断exit1，未当作通过。
+PR63报告原17500字节存档：[历史报告](../pr63-implementation-history.md)，SHA256 `3774dca84e7b3f496225c87128427fcc71d458e754178e7733a5d248fd90ac3e`。CORE_CHECK原17070字节SHA256 `1d821bfcf5740ac7d32dd8dbcafd3f8fb6f8b6006a057720e16dd44b1cb60ad1`；GAPS原7573字节SHA256 `3112fb5af0be1a95bbb095290bd8e94dcfe69c83401020d3a081effbd96cab9a`，见[历史目录](docs/rs04/history/)。root使用git rev-parse HEAD:原路径与git hash-object --path=原路径 历史副本核三组Git规范内容一致、全exit0；对象分别c21ed92cbc5584ba375129d7d9ae0e86ccb677b5 / f3036d8415f0954e828ed83b8c938619a4c41952 / 6077c59a23dd9014f0a6d7961f108d5e8caef9da。Git规范内容与原磁盘byte SHA分列；此前Python subprocess独立核验挂起后中断exit1，未当作通过。
 
 ## 本轮本地验证
 
@@ -20,14 +20,14 @@ PR63报告原17500字节存档：[历史报告](docs/rs04/pr63-implementation-hi
 
 | 命令/范围 | 实际结果 | 原始日志 |
 |---|---|---|
-| `python -B -m unittest tests.test_numeric_contract_v1_adoption tests.test_qzc_n01_c_numeric_unit_pilot tests.test_pr48_mapping_arithmetic tests.test_b_heat_if97 tests.test_b_heat_runtime tests.test_b_fume_segments -v` | 首次101/101，17.163s、wall21.156s、exit0 | tmp/rs04-regression/core-regression.log；[摘要](docs/rs04/core-regression-summary.json) |
+| `python -B -m unittest tests.test_numeric_contract_v1_adoption tests.test_qzc_n01_c_numeric_unit_pilot tests.test_pr48_mapping_arithmetic tests.test_b_heat_if97 tests.test_b_heat_runtime tests.test_b_fume_segments -v` | 首次101/101，17.163s、wall21.156s、exit0 | tmp/rs04-regression/core-regression.log；[摘要](../core-regression-summary.json) |
 | `python -m unittest tests.test_rs04_golden -v` | 最终新增6/6，5.294s、exit0 | tmp/rs04-golden/golden-six-final.log |
 | `python docs/rs04/acceptance_g08.py -v` | 独立1项0通过/1失败，37.235s、exit1 | tmp/rs04-golden/g08-source-fail-final.log |
 | `git diff --check` | exit0；仅换行提示，无空白错误 | 本轮工具回执 |
 
 101模块回归对子进程设置已存在tmp/rs04-regression为TMP/TEMP。Golden/G08对子进程设置tmp/rs04-golden/temp和Qt offscreen，沙箱内Qt DLL初始化失败，最终用同解释器沙箱外执行；不改依赖。离屏不替代原生验收。
 
-新Golden覆盖完整多源、独立热量路径、材料角色、脱硫批次、监测覆盖及已知焓，固定预期见[Golden证据](docs/rs04/GOLDEN_CASES.md)和conformance JSON。早期夹具/环境失败及临时24项23通过/1错误、17项既有方法运行保留历史，不累计为本轮最终6项结果；失败及修正细节见Golden证据。历史g08-acceptance-final.log的7项/1 mock属性错误不是最终G08来源失败回执，不改报通过。
+新Golden覆盖完整多源、独立热量路径、材料角色、脱硫批次、监测覆盖及已知焓，固定预期见[Golden证据](../GOLDEN_CASES.md)和conformance JSON。早期夹具/环境失败及临时24项23通过/1错误、17项既有方法运行保留历史，不累计为本轮最终6项结果；失败及修正细节见Golden证据。历史g08-acceptance-final.log的7项/1 mock属性错误不是最终G08来源失败回执，不改报通过。
 
 ## G08验收发现
 
@@ -37,13 +37,13 @@ PR63报告原17500字节存档：[历史报告](docs/rs04/pr63-implementation-hi
 
 ## 合成样例与无写保护
 
-[原执行样例摘要](docs/rs04/sample-manifest.json)与[可复现脚本](docs/rs04/prepare_samples.py)。首次通过解释器`-B -c`编译执行tmp/rs04-native/prepare_samples.py；v11空母版原字节SHA256 b1e843a1eb8980c5a9bf4ee11d5b2369abcb89ebf4ca5b8659d8cccaefd166c4。有效预览1/1、负数/公式/文本数字拒绝3/3；四次预览均0Record。明确保存Canonical项目重开相等后，正式Application新增1Record，ET=.308、独立补充20.308断言通过，再从冻结Record渲染合成QA Word；不冒充企业验收。
+[原执行样例摘要](../sample-manifest.json)与[可复现脚本](../prepare_samples.py)。首次通过解释器`-B -c`编译执行tmp/rs04-native/prepare_samples.py；v11空母版原字节SHA256 b1e843a1eb8980c5a9bf4ee11d5b2369abcb89ebf4ca5b8659d8cccaefd166c4。有效预览1/1、负数/公式/文本数字拒绝3/3；四次预览均0Record。明确保存Canonical项目重开相等后，正式Application新增1Record，ET=.308、独立补充20.308断言通过，再从冻结Record渲染合成QA Word；不冒充企业验收。
 
 原运行脚本SHA256 c1ab7b90e69306790fd699f062cd9b8317b4907f19a6a00f03c5eb22aab53577。可复现版随后增加--output-dir、由__file__定位仓根及docs/rs04位置校验、项目导入前非空拒绝；未重新生成样例。首次直接保护检查因sys.path缺根ModuleNotFoundError退出1，仅证明无写；日志sample-guard.log保留。修正后同一命令`python -B docs/rs04/prepare_samples.py --output-dir tmp/rs04-native`明确拒绝exit1，前后全部文件hash相同（初次11个、原生新增副本后12个），原始回执tmp/rs04-regression/sample-guard-rev2.log/json；没有覆写用户或样例数据库。
 
 ## 原生NOT_RUN与未闭门禁
 
-详见[原生逐项报告](docs/rs04/native-acceptance.md)。用户没有看到顶级CU授权提示，不等于拒绝权限；随后工具报告physical Escape停止，已停止全部CU。源码pythonw owner mismatch、console绑定授权300s超时；未向GHG窗口输入，无截图。Excel/Word16.0.20326.20318确认安装，启动命令返回0但未核界面；WPS未发现。06工作簿只预操作副本，非原生保存回导。不将工具失败写成产品UI失败。
+详见[原生逐项报告](../native-acceptance.md)。用户没有看到顶级CU授权提示，不等于拒绝权限；随后工具报告physical Escape停止，已停止全部CU。源码pythonw owner mismatch、console绑定授权300s超时；未向GHG窗口输入，无截图。Excel/Word16.0.20326.20318确认安装，启动命令返回0但未核界面；WPS未发现。06工作簿只预操作副本，非原生保存回导。不将工具失败写成产品UI失败。
 
 原生鼠标/IME/当前v11 Excel回导/Word分页/人工DPI等NOT_RUN；真实企业、干净目标机、全产品许可与Release保持OPEN。中央Excel Numeric OPEN/PARTIAL、G08来源语义FAIL和原生未执行共同阻止完整Gate PASS；不宣布SUPPORTED。
 

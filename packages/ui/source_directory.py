@@ -150,9 +150,10 @@ class SourceDirectory(QWidget):
         results.clicked.connect(self.results_requested.emit)
         links.addWidget(results)
         links.addSpacing(12)
-        tip = QLabel("选择未启用的排放源会启用；停用保留输入。", nav)
-        tip.setWordWrap(True)
-        links.addWidget(tip)
+        self.navigation_tip = QLabel(nav)
+        self.navigation_tip.setWordWrap(True)
+        links.addWidget(self.navigation_tip)
+        self.set_read_only(False)
         layout.addWidget(nav, 0, Qt.AlignmentFlag.AlignTop)
         self.editor_scroll = EditorScrollArea(self)
         self.editor_scroll.setObjectName("sourceDirectoryEditorScroll")
@@ -204,10 +205,20 @@ class SourceDirectory(QWidget):
         super().resizeEvent(event)
         self._adapt_width()
 
+    def set_read_only(self, read_only: bool) -> None:
+        self._read_only = read_only
+        for button in self.enable_buttons.values():
+            button.setEnabled(not read_only)
+        self.navigation_tip.setText(
+            "当前项目只读，可切换查看已启用的排放源。" if read_only
+            else "选择未启用的排放源会启用；停用保留输入。"
+        )
+
     def activate(self, key):
         """Only a deliberate button action requests participation."""
         self.select(key)
-        self.activated.emit(key)
+        if not self._read_only:
+            self.activated.emit(key)
 
     def add_supplement(self, key, title, card):
         """A ninth software entry; visiting never accepts its declaration."""

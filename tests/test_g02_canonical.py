@@ -5,6 +5,7 @@ import json
 import unittest
 from decimal import Decimal
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from packages.core.models import OfficialStatus, ParameterType, ReviewStatus, SourceType, ValueType
 from packages.reference_data import (
@@ -422,6 +423,29 @@ class CanonicalCatalogTests(unittest.TestCase):
         catalog = copy.deepcopy(self.catalog)
         catalog["sources"].append(copy.deepcopy(catalog["sources"][0]))
         with self.assertRaises(CanonicalValidationError):
+            validate_catalog(catalog)
+
+    def test_invalid_catalog_encoding_reports_validation_error(self) -> None:
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "catalog.json"
+            path.write_bytes(bytes([255]))
+            with self.assertRaises(CanonicalValidationError):
+                load_validated_catalog(path)
+
+    def test_duplicate_json_field_blocks_validation_before_overwriting(self) -> None:
+        raw = json.dumps(self.catalog, ensure_ascii=False)
+        modified = raw.replace('"manifest": {', '"manifest": {"canonical_format": "YAML", ', 1)
+        self.assertNotEqual(raw, modified)
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "catalog.json"
+            path.write_text(modified, encoding="utf-8")
+            with self.assertRaisesRegex(CanonicalValidationError, "duplicate JSON key"):
+                load_validated_catalog(path)
+
+    def test_malformed_uri_reports_canonical_validation_error(self) -> None:
+        catalog = copy.deepcopy(self.catalog)
+        catalog["sources"][0]["official_url"] = "https://["
+        with self.assertRaisesRegex(CanonicalValidationError, r"sources\[0\]\.official_url"):
             validate_catalog(catalog)
 
     def test_missing_source_blocks_validation(self) -> None:

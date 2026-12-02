@@ -5,8 +5,9 @@ from __future__ import annotations
 from tests.ui_tree_helpers import dispose_test_widget
 
 from contextlib import closing
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import date, datetime, timezone
+from decimal import Decimal
 from hashlib import sha256
 from io import BytesIO
 import json
@@ -228,6 +229,77 @@ class Rs03ExcelEntrypointTests(unittest.TestCase):
         self.assertIsNone(preview.units[0].calculation.record)
         self.assertEqual(self.repository.list_all(), ())
 
+    def test_open_mismatched_purchase_project_and_reimport_without_changing_frozen_record(self) -> None:
+        self.shell.navigate(AppRoute.EXCEL_IMPORT)
+        self.app.processEvents()
+        page = self.shell.pages[AppRoute.EXCEL_IMPORT]
+        page.project_service = ProjectWorkspaceService(SQLiteProjectWorkspaceRepository(self.root / "projects.sqlite"))
+        workbook_path = self._workbook()
+        workbook = load_workbook(workbook_path)
+        workbook["B.8"]["B3"] = "电网电力"
+        workbook["B.8"]["C3"] = 15
+        workbook["B.8"]["D3"] = Decimal("0.41")
+        workbook.save(workbook_path)
+        workbook.close()
+
+        importer = AppendixBWorkbookImporter(preview_use_case=page.preview_use_case, catalog_service=page.catalog_service)
+        cell = "B.8!D3"
+        reference = "本企业本期电量及因子台账"
+        context = replace(self._context(2025), factor_source_overrides=frozenset({cell}),
+                          factor_source_references={cell: reference})
+        preview = importer.import_preview(workbook_path, context=context)
+        unit, = preview.units
+        self.assertTrue(unit.can_calculate, unit.errors)
+        self.assertEqual(self.repository.list_all(), ())
+        original = unit.input_value
+        detail, = original.electricity_details
+        wrong_period = self._context(2026).period
+        mismatched = replace(original, electricity_details=(replace(detail, enterprise_id="enterprise.legacy-other",
+                                                                   accounting_period=wrong_period),))
+
+        # Reproduce the former check and version to freeze a genuinely mismatched historical input.
+        with (
+            patch("packages.standards.carbon_material._purchased_electricity_scope_problems", return_value=()),
+            patch("packages.standards.carbon_material.ALGORITHM_VERSION", "CAR-SM01-2026-11-30-NCSC.1"),
+        ):
+            legacy = page.calculation_use_case.calculate(mismatched).record
+        self.assertIsNotNone(legacy)
+        self.assertEqual(legacy.algorithm_version, "CAR-SM01-2026-11-30-NCSC.1")
+        frozen = self._frozen_state(legacy.record_id)
+        report = build_saved_record_report(self.repository, legacy)
+        saved = page.project_service.new_workspace("旧购电导入项目")
+        saved = page.project_service.save(replace(saved, units=(
+            replace(saved.units[0], canonical_input=mismatched, record_ids=(legacy.record_id,)),
+        )))
+
+        self.assertTrue(page.open_project(saved.project_id))
+        self.assertIn("第 1 条购电明细的核算主体、期间", page.preview_text.toPlainText())
+        self.assertIn("重新导入", page.preview_text.toPlainText())
+        self.assertNotIn("enterprise.legacy-other", page.preview_text.toPlainText())
+        page.calculate_button.click()
+        self.assertIn("未生成正式记录", page.status_label.text())
+        self.assertEqual(len(self.repository.list_all()), 1)
+
+        with patch("packages.ui.pages.QFileDialog.getOpenFileName", return_value=(str(workbook_path), "")):
+            page.selectFileButton.click()
+        self._set_import_context(page, 2025)
+        page.preview_button.click()
+        presentation = page.excel_presentation
+        choices = presentation.choices[cell]
+        choices.setCurrentIndex(choices.findText("使用有据的其他合法来源"))
+        presentation.factor_evidence_inputs[cell].setText(reference)
+        presentation.retry_button.click()
+        self.assertTrue(page._last_preview.units[0].can_calculate, page._last_preview.units[0].errors)
+        page.save_project_button.click()
+        self.assertEqual(len(self.repository.list_all()), 1)
+        page.calculate_button.click()
+        records = self.repository.list_all()
+        self.assertEqual(len(records), 2, page.status_label.text())
+        corrected = next(record for record in records if record.record_id != legacy.record_id)
+        self.assertEqual(corrected.calculation_result.total_amount, legacy.calculation_result.total_amount)
+        self.assertEqual(self._frozen_state(legacy.record_id), frozen)
+        self.assertEqual(build_saved_record_report(self.repository, legacy), report)
+
     def test_word_export_reads_only_frozen_record_after_catalog_is_unavailable(self) -> None:
         record = self._create_record()
         record_before = self._frozen_state(record.record_id)
@@ -378,7 +450,7 @@ class Rs03ExcelEntrypointTests(unittest.TestCase):
         with (
             patch.object(page, "_report_supplementary_dialog", return_value={"prepared_on": "2026-10-07"}),
             patch("packages.ui.report_export.choose_export_path", return_value=(str(destination), "")),
-            patch("packages.ui.report_export.os.replace", side_effect=OSError("private filesystem detail")),
+            patch("packages.infrastructure.export_files.os.replace", side_effect=OSError("private filesystem detail")),
             patch(
                 "packages.ui.report_export.QMessageBox.question",
                 return_value=QMessageBox.StandardButton.Yes,

@@ -11,7 +11,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from docx import Document
 from PySide6.QtCore import QCoreApplication, QEvent
-from PySide6.QtWidgets import QApplication, QComboBox, QStyleOptionViewItem, QMainWindow, QPushButton, QTableWidgetItem
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QComboBox, QLineEdit, QMessageBox, QStyleOptionViewItem, QMainWindow, QPushButton, QTableWidgetItem
 
 from apps.carbon_accounting_desktop.config import AppConfig
 from apps.carbon_accounting_desktop.product import create_shell
@@ -197,6 +198,29 @@ class RemainingEnterpriseDesktopTests(unittest.TestCase):
             self.click(page, "保存项目")
             self.click(page, "计算并保存记录")
             self.assertEqual(records.get(page.links[-1]).calculation_result.total_amount, Decimal("1.25604"))
+
+    def test_close_checks_the_uncommitted_table_editor(self):
+        with tempfile.TemporaryDirectory() as tmp, self.desktop(Path(tmp)) as (shell, _, projects):
+            page = self.open_editor(shell, GYPSUM)
+            self.enter(page, "power_in", {"amount": 12})
+            self.assertTrue(page.save_project())
+            keys = [key for key, _, _ in page.spec["tables"]["power_in"][1]]
+            column = keys.index("amount")
+            page.table.setCurrentCell(0, column)
+            page.table.editItem(page.table.item(0, column))
+            editor = self.app.focusWidget()
+            self.assertIsInstance(editor, QLineEdit)
+            editor.selectAll()
+            QTest.keyClicks(editor, "123")
+            self.assertEqual(page.table.item(0, column).text(), "12")
+
+            with patch("packages.ui.enterprise_page.MessageBox.question",
+                       return_value=QMessageBox.StandardButton.Cancel) as confirm:
+                self.assertFalse(shell.confirm_before_close())
+            confirm.assert_called_once()
+            self.assertEqual(page.table.item(0, column).text(), "123")
+            saved = projects.get(page.project_id).units[0].canonical_input
+            self.assertEqual(saved.unpack()["tables"]["power_in"][0]["amount"], "12")
 
     def test_positive_sales_deduct_once_and_manual_overlap_blocks_record(self):
         with tempfile.TemporaryDirectory() as tmp, self.desktop(Path(tmp)) as (shell, records, _):
