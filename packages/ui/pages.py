@@ -31,6 +31,8 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QListWidget,
+    QListWidgetItem,
 
     QTextEdit,
     QTabWidget,
@@ -423,7 +425,7 @@ class HomePage(BasePage):
             button.setStyleSheet("""
                 QPushButton#homeEntryButton {
                     background: #FFFFFF; border: 2px solid #dae7f1; border-radius: 14px;
-                    color: transparent; text-align: left;
+                    min-height: 114px; padding: 0; color: transparent; text-align: left;
                 }
                 QPushButton#homeEntryButton:hover {
                     border-color: #a7cce9; background: #FFFFFF;
@@ -1225,6 +1227,9 @@ class RecordLibraryPage(BasePage):
         self.delete_button.setObjectName("deleteRecordButton")
         self.delete_button.clicked.connect(self._delete_selected)
         actions.addWidget(self.delete_button)
+        self.history_button = QPushButton("操作留痕", detail_card)
+        self.history_button.clicked.connect(self._show_record_history)
+        actions.addWidget(self.history_button)
         self.national_reference_button = QPushButton("查看国家库采用依据", detail_card)
         self.national_reference_button.setObjectName("recordNationalReferenceButton")
         self.national_reference_button.clicked.connect(self._show_national_references)
@@ -1559,6 +1564,7 @@ class RecordLibraryPage(BasePage):
         self.record_total_value.setText("—")
         self.record_identity.clear()
         self.delete_button.setEnabled(False)
+        self.history_button.setEnabled(False)
         self.export_word_button.setEnabled(False)
         self.national_reference_button.hide()
         self.summary_view.clear(message)
@@ -1597,6 +1603,7 @@ class RecordLibraryPage(BasePage):
         self._detail_record_id = summary.record_id
         self._detail_record = record
         self.delete_button.setEnabled(callable(getattr(self.record_repository, "delete", None)))
+        self.history_button.setEnabled(callable(getattr(self.record_repository, "list_audit", None)))
         self.national_reference_button.setVisible(any(
             snapshot.national_factor is not None for snapshot in record.parameter_snapshots
         ))
@@ -1697,6 +1704,58 @@ class RecordLibraryPage(BasePage):
                     label.setToolTip(full_basis)
                     label.setAccessibleDescription(full_basis)
         self.detail_heading.setText(record.input_snapshot.enterprise_name or "未填写企业名称")
+
+    def _show_record_history(self) -> None:
+        record = self._detail_record
+        if record is None:
+            return
+        entries, failed = self._read_snapshot("list_audit", record.record_id)
+        if failed:
+            QMessageBox.warning(self, "操作留痕", "暂时无法读取这条记录的操作日志，请重试。")
+            return
+        dialog = QDialog(self)
+        dialog.setWindowTitle("操作留痕")
+        dialog.resize(550, 360)
+        layout = QVBoxLayout(dialog)
+        heading = QLabel(record.input_snapshot.enterprise_name or "核算记录", dialog)
+        heading.setTextFormat(Qt.TextFormat.PlainText)
+        heading.setObjectName("cardTitle")
+        layout.setContentsMargins(20, 16, 20, 16)
+        layout.setSpacing(10)
+        layout.addWidget(heading)
+        order = QLabel("操作时间（本地时间） · 最近操作在前", dialog)
+        layout.addWidget(order)
+        events = QListWidget(dialog)
+        events.setObjectName("recordHistoryEvents")
+        events.setAccessibleName("操作留痕，最近的操作在前")
+        events.setWordWrap(True)
+        events.setAlternatingRowColors(True)
+        layout.addWidget(events)
+        for entry in reversed(entries or ()):
+            fields = entry if isinstance(entry, Mapping) else {
+                key: getattr(entry, key, None) for key in ("action", "occurred_at", "actor", "details")
+            }
+            action = fields.get("action")
+            timestamp = fields.get("occurred_at")
+            if timestamp is None and action == "CREATE":
+                timestamp = record.created_at
+            when = timestamp.astimezone().strftime("%Y-%m-%d %H:%M:%S") if isinstance(timestamp, datetime) else "时间未记录"
+            actor = fields.get("actor")
+            who = {"system": "系统", "current_user": "本机用户"}.get(actor, actor or "操作人未记录")
+            title = {"CREATE": "生成核算记录", "REPORT_EXPORT": "导出报告", "DELETE": "删除记录"}.get(action, "记录操作")
+            details = fields.get("details") or {}
+            lines = [f"{when}　{title}", str(who)]
+            if action == "REPORT_EXPORT" and details.get("document_filename"):
+                lines.append(str(details["document_filename"]))
+            item = QListWidgetItem("\n".join(lines), events)
+            item.setToolTip(item.text())
+        if not events.count():
+            events.addItem("该记录尚无可显示的操作日志。")
+        close = QPushButton("关闭", dialog)
+        close.clicked.connect(dialog.accept)
+        layout.addWidget(close, alignment=Qt.AlignmentFlag.AlignRight)
+        dialog.exec()
+        dialog.deleteLater()
 
     def _show_national_references(self) -> None:
         if self._detail_record is not None:

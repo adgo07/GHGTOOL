@@ -16,7 +16,7 @@ from unittest.mock import patch
 from PySide6.QtCore import QCoreApplication, QEvent, QRect, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtGui import QFontMetrics, QFontDatabase
-from PySide6.QtWidgets import QApplication, QAbstractItemView, QLabel, QPushButton, QToolButton, QWidget
+from PySide6.QtWidgets import QApplication, QAbstractItemView, QDialog, QListWidget, QLabel, QPushButton, QToolButton, QWidget
 from apps.carbon_accounting_desktop.app import create_main_window
 from apps.carbon_accounting_desktop.config import AppConfig
 from packages.application.catalog_queries import CatalogQueryService
@@ -135,6 +135,33 @@ class BusinessPageVisualTests(unittest.TestCase):
             preview.assert_called_once_with(Path("synthetic.xlsx"))
         self.assertFalse(page.calculate_button.isEnabled())
         self.assertEqual(len(self.records.list_all()), 2)
+
+    def test_home_entry_titles_fit_inside_each_button(self):
+        home = self.page(AppRoute.HOME)
+        for button in home.entry_buttons.values():
+            title = button.findChild(QLabel, "homeEntryTitle")
+            self.assertTrue(button.rect().contains(title.geometry()), title.text())
+            self.assertGreaterEqual(title.height(), title.fontMetrics().height())
+
+    def test_record_history_shows_latest_export_and_creation(self):
+        page = self.page(AppRoute.RECORDS)
+        self.assertTrue(page.open_record("ui.sample.one"))
+        self.records.record_report_export("ui.sample.one", export_id="audit-export",
+            document_filename="年度报告.docx", document_sha256="0" * 64, supplementary_info={})
+        rows = []
+
+        def inspect(dialog):
+            events = dialog.findChild(QListWidget)
+            rows.extend(events.item(i).text() for i in range(events.count()))
+            return QDialog.DialogCode.Accepted
+
+        with patch.object(QDialog, "exec", new=inspect):
+            page.history_button.click()
+        self.assertEqual(len(rows), 2)
+        self.assertIn("导出报告", rows[0])
+        self.assertIn("年度报告.docx", rows[0])
+        self.assertIn("生成核算记录", rows[1])
+        self.assertNotIn("时间未记录", "".join(rows))
 
     def test_record_empty_search_then_restore_does_not_leave_column_span(self):
         page = self.page(AppRoute.RECORDS)

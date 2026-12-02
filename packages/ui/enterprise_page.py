@@ -16,7 +16,7 @@ from packages.application.project_workspaces import (
 from packages.application.reporting.industry_display import display_amount
 from packages.standards.industry_enterprise_inputs import year_number
 from packages.standards.industry_factor_policy import FACTOR_BASIS_HELP, FACTOR_BASIS_SUFFIX
-from .business_page_style import InfoTip
+from .business_page_style import InfoTip, surface
 from .export_location import EXPORT_PATH_OCCUPIED_MESSAGE, choose_excel_template_path
 from .project_feedback import (
     ProjectRecoveryNotice, assert_project_writable, project_association_notice,
@@ -105,7 +105,9 @@ class EnterpriseAccountingPage(BasePage):
         form=QFormLayout()
         form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
-        self.body_layout.addLayout(form)
+        identity_card, identity_layout = surface("企业与核算边界", self)
+        identity_layout.addLayout(form)
+        self.body_layout.addWidget(identity_card)
         for key,label,unit in (*COMMON_FIELDS,*self.spec["headers"]):
             if key=="scope_confirmed":
                 self.confirm=QCheckBox("已核对年度边界和全部活动",self)
@@ -126,6 +128,9 @@ class EnterpriseAccountingPage(BasePage):
             field_label.setMaximumWidth(225)
             field_label.setBuddy(edit)
             form.addRow(field_label,control)
+        identity_layout.addWidget(self.confirm)
+        activity_card, activity_layout = surface("活动数据", self)
+        self.body_layout.addWidget(activity_card)
         tools=QHBoxLayout()
         self.selector=QComboBox(self)
         self.selector.setAccessibleName("活动明细类型")
@@ -141,16 +146,15 @@ class EnterpriseAccountingPage(BasePage):
             self.selector.completer().setFilterMode(Qt.MatchFlag.MatchContains)
             self.selector.lineEdit().setPlaceholderText("输入关键词查找活动")
             self.selector.lineEdit().editingFinished.connect(self._restore_activity_caption)
-        tools.addWidget(QLabel("活动明细",self))
+        table_label = QLabel("活动明细", activity_card)
+        table_label.setBuddy(self.selector)
+        tools.addWidget(table_label)
         tools.addWidget(self.selector,1)
-        self._project_editors.append(self._button(tools,"增加一行",self._add))
-        self._project_editors.append(self._button(tools,"删除选中行",self._remove))
-        self.row_factor_library = self._button(tools,"查看本行参数",self._open_row_factor_library)
-        self.row_factor_library.setEnabled(False)
-        self.body_layout.addLayout(tools)
+        activity_layout.addLayout(tools)
         self.factor_guidance = QLabel("本表的因子须填写取值依据。选用国家库时请核对适用对象、期间和地域。", self)
         self.factor_guidance.setWordWrap(True)
-        self.body_layout.addWidget(self.factor_guidance)
+        self.factor_guidance.setObjectName("factorSourceHint")
+        activity_layout.addWidget(self.factor_guidance)
         self.table=QTableWidget(self)
         self.table.setAccessibleName("活动明细")
         if self.spec.get("field_choices"):
@@ -161,36 +165,50 @@ class EnterpriseAccountingPage(BasePage):
         )
         self.table.setMinimumHeight(165)
         self._default_edit_triggers = self.table.editTriggers()
-        self.body_layout.addWidget(self.table)
+        self.table.setAlternatingRowColors(True)
+        activity_layout.addWidget(self.table)
+        row_actions = QHBoxLayout()
+        self._project_editors.append(self._button(row_actions,"增加一行",self._add))
+        self._project_editors.append(self._button(row_actions,"删除选中行",self._remove))
+        self.row_factor_library = self._button(row_actions,"查看本行参数",self._open_row_factor_library)
+        self.row_factor_library.setEnabled(False)
+        row_actions.addStretch(1)
+        activity_layout.addLayout(row_actions)
         self.selector.currentIndexChanged.connect(self._switch)
-        self.body_layout.addWidget(self.confirm)
+
         self._project_editors.append(self.confirm)
+        review_card, review_layout = surface("项目与核算结果", self)
+        self.body_layout.addWidget(review_card)
         files=QHBoxLayout()
         self._button(files,"新建项目",self.new_project)
         self._button(files,"打开项目",self.show_project_manager)
         self._project_editors.append(self._button(files,"保存项目",self.save_project))
-        self.body_layout.addLayout(files)
+        review_layout.addLayout(files)
         imports=QHBoxLayout()
         self._button(imports,"下载输入模板",self._template)
         self._project_editors.append(self._button(imports,"导入已填模板",self._import))
-        self.body_layout.addLayout(imports)
+        review_layout.addLayout(imports)
         actions=QHBoxLayout()
         self._button(actions,"预览结果",self.preview)
         calculate_button = self._button(actions,"计算并保存记录",self.calculate)
+        calculate_button.setProperty("visualRole", "primary")
         self._project_editors.append(calculate_button)
         self.view_record=self._button(actions,"查看记录",self._view_record)
         self.view_record.hide()
-        self.body_layout.addLayout(actions)
+        review_layout.addLayout(actions)
         calculation_hint = "保存项目后，每次计算成功都会新增一条不可编辑的记录。"
         calculate_button.setAccessibleDescription(calculation_hint)
         hint = QLabel(calculation_hint, self)
         hint.setObjectName("secondaryText")
         hint.setWordWrap(True)
-        self.body_layout.addWidget(hint)
+        review_layout.addWidget(hint)
         self.feedback=QLabel(self)
+        self.feedback.setObjectName("annualFeedback")
         self.feedback.setWordWrap(True)
+        self.feedback.hide()
         self.feedback.setTextFormat(Qt.TextFormat.PlainText)
-        self.body_layout.addWidget(self.feedback)
+        self.feedback.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse | Qt.TextInteractionFlag.TextSelectableByKeyboard)
+        review_layout.addWidget(self.feedback)
         self._switch()
         self.initial=self.canonical()
 
@@ -274,9 +292,17 @@ class EnterpriseAccountingPage(BasePage):
         layout.addWidget(button)
         return button
 
+    def _show_feedback(self, text: str, kind: str = "info") -> None:
+        self.feedback.setProperty("severity", kind)
+        self.feedback.style().unpolish(self.feedback)
+        self.feedback.style().polish(self.feedback)
+        self.feedback.setText(text)
+        self.feedback.show()
+
     def _clear_result(self,*args):
         if hasattr(self,"feedback"):
             self.feedback.clear()
+            self.feedback.hide()
             self.view_record.hide()
 
     def _factor_library_context(self, *, activity=None, conditions=None, parameter=None):
@@ -402,7 +428,7 @@ class EnterpriseAccountingPage(BasePage):
 
     def save_project(self):
         if self.projects is None:
-            self.feedback.setText("本次会话未配置项目存储。")
+            self._show_feedback("本次会话未配置项目存储。")
             return False
         if not self._can_write_project():
             return False
@@ -414,10 +440,10 @@ class EnterpriseAccountingPage(BasePage):
             self._show_project_recovery()
             return False
         except Exception as exc:
-            self.feedback.setText(f"项目保存失败：{exc}")
+            self._show_feedback(f"项目保存失败：{exc}", "error")
             return False
         self.saved=value
-        self.feedback.setText("项目已保存。")
+        self._show_feedback("项目已保存。")
         return True
 
     def new_project(self):
@@ -442,10 +468,10 @@ class EnterpriseAccountingPage(BasePage):
             ]
             recovery_ids = project_recovery_ids(self.projects)
         except Exception:
-            self.feedback.setText("无法读取已保存项目。请检查本地项目数据后重试。")
+            self._show_feedback("无法读取已保存项目。请检查本地项目数据后重试。", "error")
             return
         if not projects:
-            self.feedback.setText("此行业尚无已保存项目。")
+            self._show_feedback("此行业尚无已保存项目。")
             return
         labels = [
             f"{i}　{project.name}" + ("（待恢复，只读）" if project.project_id in recovery_ids else "")
@@ -459,18 +485,18 @@ class EnterpriseAccountingPage(BasePage):
         try:
             project = self.projects.get(project_id) if self.projects else None
         except Exception:
-            self.feedback.setText("无法读取所选项目。请检查本地项目数据后重试。")
+            self._show_feedback("无法读取所选项目。请检查本地项目数据后重试。", "error")
             return
         if project is None:
-            self.feedback.setText("未找到项目。")
+            self._show_feedback("未找到项目。")
             return
         if project.standard_identity != (self.standard_id, self.standard_version) or len(project.units) != 1:
-            self.feedback.setText("项目与当前行业或核算边界不匹配。")
+            self._show_feedback("项目与当前行业或核算边界不匹配。", "error")
             return
         unit=project.units[0]
         value=unit.canonical_input
         if not isinstance(value,EnterpriseInput) or value.standard_id!=self.standard_id:
-            self.feedback.setText("项目与当前行业不匹配。")
+            self._show_feedback("项目与当前行业不匹配。", "error")
             return
         if self.canonical() != (self.saved or self.initial) and not self.confirm_project_close():
             return
@@ -482,7 +508,7 @@ class EnterpriseAccountingPage(BasePage):
         self.saved=value
         self._show_project_recovery(project.name)
         self.view_record.setVisible(bool(self.links))
-        self.feedback.setText("已打开项目。")
+        self._show_feedback("已打开项目。")
 
     open_project_from_home=open_project
 
@@ -503,10 +529,10 @@ class EnterpriseAccountingPage(BasePage):
             assert_project_writable(self.projects, self.project_id)
         except ProjectWorkspaceReadOnlyError:
             self._show_project_recovery()
-            self.feedback.setText("项目有待恢复的核算记录关联，仅可查看。")
+            self._show_feedback("项目有待恢复的核算记录关联，仅可查看。")
             return False
         except (ProjectWorkspaceRepositoryError, OSError):
-            self.feedback.setText("无法检查项目是否可写。请检查本地项目数据后重试。")
+            self._show_feedback("无法检查项目是否可写。请检查本地项目数据后重试。", "error")
             return False
         return True
 
@@ -535,18 +561,18 @@ class EnterpriseAccountingPage(BasePage):
             return
         value=self.canonical()
         if formal and self.formal is None:
-            self.feedback.setText("当前无法保存核算记录。")
+            self._show_feedback("当前无法保存核算记录。", "error")
             return
         if formal and value != self.saved:
-            self.feedback.setText("请先保存项目。")
+            self._show_feedback("请先保存项目。", "warning")
             return
         try:
             outcome=(self.formal if formal else self.calculator).calculate(value)
         except (ValueError,RuntimeError) as exc:
-            self.feedback.setText(str(exc))
+            self._show_feedback(str(exc), "error")
             return
         if not outcome.successful:
-            self.feedback.setText("\n".join(p.message for p in outcome.problems))
+            self._show_feedback("请核对填报数据\n" + "\n".join(p.message for p in outcome.problems), "error")
             return
         total=display_amount(outcome.result.total_amount)
         text=("年度排放量" if formal else "预览 · 年度排放量")+f"　{total} {outcome.result.total_unit}"
@@ -576,7 +602,7 @@ class EnterpriseAccountingPage(BasePage):
                 text += f"\n{status}\n{guidance}"
             self.record_created.emit(rec)
             self.view_record.show()
-        self.feedback.setText(text)
+        self._show_feedback(text, "warning" if outcome.problems else "info")
 
     def _view_record(self):
         if self.links:
@@ -588,11 +614,11 @@ class EnterpriseAccountingPage(BasePage):
             path, overwrite = selection
             try:
                 self.workbook.write_template(path, overwrite=overwrite)
-                self.feedback.setText("企业输入模板已保存。")
+                self._show_feedback("企业输入模板已保存。")
             except FileExistsError:
-                self.feedback.setText(f"{EXPORT_PATH_OCCUPIED_MESSAGE}\n{path}")
+                self._show_feedback(f"{EXPORT_PATH_OCCUPIED_MESSAGE}\n{path}", "error")
             except (OSError,ValueError) as exc:
-                self.feedback.setText(str(exc))
+                self._show_feedback(str(exc), "error")
 
     def _import(self):
         if not self._can_write_project():
@@ -607,4 +633,4 @@ class EnterpriseAccountingPage(BasePage):
             self._load(value)
             self.preview()
         except (OSError,ValueError) as exc:
-            self.feedback.setText(str(exc))
+            self._show_feedback(str(exc), "error")

@@ -145,7 +145,7 @@ class InfoTip(QToolButton):
     def __init__(self, name: str, text: str, parent: QWidget | None = None):
         super().__init__(parent)
         self.setObjectName("informationTip")
-        self.setText("ⓘ")
+        self.setText("说明")
         self.setAccessibleName(name)
         self.setAccessibleDescription(text)
         self.setToolTip(text)

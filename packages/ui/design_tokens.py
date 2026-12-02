@@ -108,13 +108,13 @@ def application_stylesheet() -> str:
         QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{ width:0; }}
         QPushButton[sourceState] {{ min-height:62px; padding:10px 12px; border-radius:10px; text-align:left; font-size:13px; font-weight:600; }}
         QPushButton[sourceState="已启用"], QPushButton[sourceState="部分启用"] {{ border-color:#9DCCE8; background:#ECF7FF; color:#155C88; }}
-        QTableWidget {{ background:#FFFFFF; border:1px solid #DAE7F1; border-radius:10px; gridline-color:#EDF2F6; selection-color:#213A4F; font-size:14px; selection-background-color:#D6EBF9; }}
+        QTableWidget {{ alternate-background-color:#F7FAFD; background:#FFFFFF; border:1px solid #DAE7F1; border-radius:10px; gridline-color:#EDF2F6; selection-color:#213A4F; font-size:14px; selection-background-color:#D6EBF9; }}
         QTableWidget QHeaderView::section {{ background:#F7FAFD; border:none; border-bottom:1px solid #DAE7F1; font-size:13px; font-weight:600; padding:8px 10px; color:#526A7D; }}
         QTabWidget::pane {{ border:1px solid #DAE7F1; border-radius:10px; background:#FFFFFF; }}
         QCheckBox, QRadioButton {{ font-size:14px; spacing:8px; }}
         QCheckBox:disabled, QRadioButton:disabled {{ color:#8798A6; }}
         QToolButton {{ font-size:13px; }}
-        QToolButton#informationTip {{ color:#116FAE; background:transparent; border:2px solid transparent; border-radius:6px; font-size:18px; }}
+        QToolButton#informationTip {{ color:#116FAE; background:transparent; border:2px solid transparent; border-radius:6px; font-size:13px; }}
         QToolButton#informationTip:hover, QToolButton#informationTip:pressed {{ background:#EDF6FD; }}
         QToolButton#informationTip:focus {{ border-color:#197CC2; }}
         QToolButton#informationTip:disabled {{ color:#8798A6; }}
@@ -149,7 +149,13 @@ def application_stylesheet() -> str:
         QTabBar::tab:selected {{ color:#116FAE; border-bottom:2px solid #197CC2; padding-bottom:1px; }}
         QTabBar::tab:hover {{ background:#EDF6FD; }}
         QTableWidget::item {{ padding:{TABLE_CELL_VERTICAL_PADDING}px {TABLE_CELL_HORIZONTAL_PADDING}px; }}
-        QLabel#recordFrozenTotal {{ font-size:26px; font-weight:600; }}
+        QListWidget#recordHistoryEvents {{ background:#FFFFFF; alternate-background-color:#F5F8FA; border:1px solid #CBDCE7; border-radius:6px; }}
+        QListWidget#recordHistoryEvents::item {{ padding:8px 10px; }}
+        QLabel#annualFeedback {{ padding:10px 12px; background:#F0F6F9; border-left:3px solid #116FAE; }}
+        QLabel#annualFeedback[severity="error"] {{ background:#FFF1F1; border-color:#B9484A; color:#803537; }}
+        QLabel#annualFeedback[severity="warning"] {{ background:#FFF5E1; border-color:#956420; color:#80520A; }}
+        QLabel#factorSourceHint {{ color:#34596F; background:#F0F6F9; border-left:3px solid #A9C1D1; padding:7px 10px; font-size:13px; }}
+        QLabel#recordFrozenTotal {{ font-family:"Consolas", "Microsoft YaHei UI"; font-size:26px; font-weight:600; }}
         QLabel#recordFrozenIdentity, QLabel#recordResultCount, QLabel#exportDirectoryStatus {{ font-size:13px; color:#526A7D; }}
         QLabel#recordDetailHeading {{ font-size:16px; font-weight:600; }}
         QLabel#recordStatusBadge {{ border-radius:5px; padding:4px 7px; font-size:12px; background:#E7F6F0; color:#168268; }}

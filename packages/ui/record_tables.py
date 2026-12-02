@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from html import escape
 from math import ceil
+import re
 
 from PySide6.QtCore import Qt, QSize
 from PySide6.QtGui import QAbstractTextDocumentLayout, QTextDocument, QPalette
@@ -223,7 +224,13 @@ class ReportTableCard(QFrame):
                     continue
                 cell = row.cells[column_index] if column_index < len(row.cells) else ReportCell()
                 item = QTableWidgetItem(_cell_text(cell))
-                item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+                numeric = re.fullmatch(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[Ee][+-]?\d+)?", cell.value)
+                align = Qt.AlignmentFlag.AlignRight if numeric else Qt.AlignmentFlag.AlignLeft
+                item.setTextAlignment(align | Qt.AlignmentFlag.AlignVCenter)
+                if numeric:
+                    font = table.font()
+                    font.setFamilies(["Consolas", "Microsoft YaHei UI"])
+                    item.setFont(font)
                 item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
                 row_context = " / ".join(
                     value.value for value in row.cells[: min(3, len(row.cells))]

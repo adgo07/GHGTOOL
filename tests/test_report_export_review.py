@@ -135,7 +135,7 @@ class ReportExportReviewTests(unittest.TestCase):
         self.assertEqual(repository.get_reporting_snapshot(record.record_id), reporting)
 
         def inspect(dialog):
-            form = dialog.layout()
+            form = dialog.findChild(QFormLayout)
             fields = [
                 (form.itemAt(row, QFormLayout.ItemRole.LabelRole).widget().text(), field.text(), field.accessibleName())
                 for row in range(form.rowCount())
