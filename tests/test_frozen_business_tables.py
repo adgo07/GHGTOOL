@@ -118,7 +118,11 @@ class FrozenBusinessTableTests(unittest.TestCase):
         qualification=repository.get_report_qualification(record.record_id)
         view=build_record_report_model(record,raw,trace,reporting,provenance=provenance,qualification=qualification)
         word=build_saved_record_report(repository,record)
-        self.assertEqual(view.sections,word.sections)
+        export_sections = {"activity-source-notes", "factor-source-notes", "conclusion", "signature"}
+        extra = tuple(section for section in word.sections if section.section_id in export_sections)
+        self.assertEqual({section.section_id for section in extra}, export_sections)
+        self.assertTrue(all(section.notes and not section.tables for section in extra))
+        self.assertEqual(view.sections, tuple(section for section in word.sections if section not in extra))
         b2=next(s for s in view.sections if s.section_id=="b2").tables[0]
         self.assertEqual(b2.rows[0].cells[7].source,"官方发布值")
         self.assertIn("选择方式",b2.rows[0].cells[7].source_detail)

@@ -195,12 +195,12 @@ class StandardDispatchTest(unittest.TestCase):
                          standard_runtime=runtime, standard_presentations=self.presentations(first, second))
         try:
             for route in (AppRoute.NEW_ACCOUNTING, AppRoute.EXCEL_IMPORT):
-                with patch("packages.ui.shell.QInputDialog.getItem", return_value=("", False)):
+                with patch.object(shell, "_choose_standard", return_value=None):
                     shell.navigation_buttons[route].click()
                 self.assertIs(shell.current_route, AppRoute.HOME)
                 self.assertFalse(shell.navigation_buttons[route].isChecked())
                 self.assertIsNone(shell.selected_standard_id)
-            with patch("packages.ui.shell.QInputDialog.getItem", return_value=("乙行业 · test", True)):
+            with patch.object(shell, "_choose_standard", return_value=second):
                 shell.navigate(AppRoute.NEW_ACCOUNTING)
             self.assertEqual(shell.selected_standard_id, second.standard_id)
             self.assertIs(shell.page_stack.currentWidget(), shell.pages[AppRoute.NEW_ACCOUNTING])
