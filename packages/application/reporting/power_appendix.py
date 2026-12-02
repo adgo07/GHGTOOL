@@ -20,7 +20,10 @@ def power_appendix(record, raw, trace, provenance):
     totals.extend((label, trace["subtotals"][key]) for key, label in groups)
     unlisted = []
     amounts = {(line["group"], line["id"]): line for line in trace["lines"]}
-    parameters = {(p["line_id"], p["key"]): p["value"] for p in provenance["parameters"] if p.get("line_id")}
+    frozen_parameters = provenance.get("parameters", ())
+    if not frozen_parameters:
+        return ()
+    parameters = {(p["line_id"], p["key"]): p["value"] for p in frozen_parameters if p.get("line_id")}
     activities, factors, calculations = [], [], []
     for group, category in groups:
         for row in data.get(group, ()):
@@ -36,10 +39,13 @@ def power_appendix(record, raw, trace, provenance):
                 activities.append((category, label, quantity, unit, heat, "GJ/" + unit))
                 factors.extend(((category, label, "单位热值含碳量", carbon, "tC/GJ"),
                                 (category, label, "碳氧化率", oxygen, "%")))
-                for parameter in provenance["parameters"]:
+                for parameter in frozen_parameters:
                     if parameter.get("line_id") == identity and parameter.get("method") == "未列燃料凭证":
                         unlisted.append((label, parameter["label"], parameter["value"], parameter["unit"], parameter["source"]))
-                expression = f"{quantity} × {heat} × {carbon} × {oxygen}/100 × 44/12" if row.get("quantity") else "以冻结的逐月耗煤量及年煤质参数为依据"
+                if row["method"] == "measured_coal":
+                    expression = "以冻结的逐月耗煤量及年煤质参数为依据"
+                else:
+                    expression = f"{quantity} × {heat} × {carbon} × {oxygen}/100 × 44/12"
             elif group == "desulfurization":
                 quantity, base, purity, conversion = (row[k] for k in ("quantity", "factor", "purity_pct", "conversion_pct"))
                 factors.append((category, label, "碳酸盐基础排放因子", base, "tCO₂/t"))

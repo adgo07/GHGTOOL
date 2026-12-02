@@ -293,6 +293,7 @@ def enterprise_report(record, raw, trace, provenance, reporting, qualification, 
         title = INDUSTRIES[std][0]
     supplementary = supplementary_defaults(record, reporting, record.created_at.date().isoformat())
     supplementary.update(supplementary_info or {})
+    trace_lines = trace.get("lines", ())
     disclosures = trace.get("separate_information", ())
     info = (
         ("企业", str(supplementary["enterprise_name"] or "—")),
@@ -309,7 +310,7 @@ def enterprise_report(record, raw, trace, provenance, reporting, qualification, 
     def table(key,title,columns,entries):
         return ReportTable(key,title,columns,tuple(ReportRow(tuple(ReportCell(str(v)) for v in row)) for row in entries))
 
-    balance=[(line["label"],display_amount(line["amount"]),line["unit"]) for line in trace["lines"]]
+    balance=[(line["label"],display_amount(line["amount"]),line["unit"]) for line in trace_lines]
     balance.append(("企业合计",display_amount(record.calculation_result.total_amount),record.calculation_result.total_unit))
     totals=table("results","年度排放量",("项目","数值","单位"),balance)
     summary=[totals]
@@ -364,16 +365,18 @@ def enterprise_report(record, raw, trace, provenance, reporting, qualification, 
         else:
             summary.append(table("separate","单独报告事项",("事项","数值或说明","单位"),separate))
     from .reporting.annual_sources import parameter_rows
-    params, missing_parameter_sources = parameter_rows(raw, trace, provenance)
+    params, missing_parameter_sources = parameter_rows(raw, trace, provenance, standard_id=std)
     sections=[ReportSection("enterprise","年度核算",tuple(summary),tuple(f"{k}：{v}" for k,v in info))]
-    if std == GRID:
+    if std == GRID and "lines" in trace:
         from .reporting.grid_appendix import grid_appendix
         sections.extend(grid_appendix(record, raw, trace, provenance))
     layout = reporting.get("input_layout")
-    if layout and std == "gbt_32151_1_2015":
+    if not isinstance(raw.get("header"), dict) or not isinstance(raw.get("tables"), dict):
+        layout = None
+    if layout and "lines" in trace and std == "gbt_32151_1_2015":
         from .reporting.power_appendix import power_appendix
         sections.extend(power_appendix(record, raw, trace, provenance))
-    elif layout and std == "gbt_32151_8_2023":
+    elif layout and "lines" in trace and std == "gbt_32151_8_2023":
         from .reporting.cement_appendix import cement_appendix
         sections.extend(cement_appendix(record, raw, trace))
     if params:
@@ -381,7 +384,7 @@ def enterprise_report(record, raw, trace, provenance, reporting, qualification, 
     if layout:
         contributions = [
             (line["label"], line.get("clause") or "条款未单独记录", line["amount"], line["unit"])
-            for line in trace["lines"]
+            for line in trace_lines
         ]
         if contributions:
             total_text = f"{record.calculation_result.total_amount} {record.calculation_result.total_unit}"
@@ -392,7 +395,7 @@ def enterprise_report(record, raw, trace, provenance, reporting, qualification, 
             ), (note,)))
         inputs = []
         groups = [("企业信息", layout["headers"], [raw["header"]])]
-        groups.extend((label, fields, raw["tables"][key]) for key, label, fields in layout["tables"])
+        groups.extend((label, fields, raw["tables"].get(key, ())) for key, label, fields in layout["tables"])
         for group_number, (label, fields, rows) in enumerate(groups):
             entries = []
             for row_number, row in enumerate(rows, 1):
@@ -413,8 +416,9 @@ def enterprise_report(record, raw, trace, provenance, reporting, qualification, 
         from .reporting.annual_format import CHECKED_SIGNATURE_EDITIONS, arrange_annual_report
         sections = arrange_annual_report(std, sections, info, supplementary)
         total_text = f"{display_amount(record.calculation_result.total_amount)} {record.calculation_result.total_unit}"
+        detail = "各分项、单位和条款见本报告的核算分项复核。" if trace_lines else ""
         sections += (ReportSection("conclusion", "核算结论", (), (
-            f"{period_text}的企业排放合计为 {total_text}。各分项、单位和条款见本报告的核算分项复核。",
+            f"{period_text}的企业排放合计为 {total_text}。{detail}",
         )),)
         subject_label = "报告主体（盖章）" if std in CHECKED_SIGNATURE_EDITIONS else "报告主体"
         cover_fields = ((subject_label, str(supplementary["enterprise_name"] or "")),
@@ -422,8 +426,14 @@ def enterprise_report(record, raw, trace, provenance, reporting, qualification, 
     else:
         sections.extend(export_evidence_sections(supplementary))
     notices = tuple(p.message for p in record.problems)
+    missing_evidence = [name for name, present in (
+        ("分项核算", "lines" in trace), ("参数来源", "parameters" in provenance),
+        ("原始填报", layout is not None),
+    ) if not present]
+    if missing_evidence:
+        notices += (f"该记录未保存完整的{'、'.join(missing_evidence)}证据。报告按已保存的核算结果生成。",)
     if missing_parameter_sources:
-        notices += ("原记录未注明以下采用参数的来源：" + "、".join(missing_parameter_sources),)
+        notices += ("以下采用参数条目未单独保存来源：" + "、".join(missing_parameter_sources),)
     return ReportModel("1",record.record_id,title+("年度排放核算报告（编制稿）" if layout else "年度核算简表"),record.standard_version,
         period_text,str(supplementary["prepared_on"] or ""),info,
         tuple(sections),notices,

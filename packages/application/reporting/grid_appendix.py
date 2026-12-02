@@ -17,7 +17,7 @@ def grid_appendix(record, raw, trace, provenance):
     if not isinstance(detail, dict) or not required.issubset(data) or not {"loss_mwh", "released_sf6_kg"}.issubset(detail):
         return ()
     lines = {line.get("key"): line for line in trace["lines"]}
-    params = {item["key"]: item for item in provenance["parameters"] if item.get("key")}
+    params = {item["key"]: item for item in provenance.get("parameters", ()) if item.get("key")}
     if not {"sf6", "grid_loss"}.issubset(lines) or not {"electricity_factor", "sf6_gwp", "co2_gwp"}.issubset(params):
         return ()
     sf6, loss = lines["sf6"]["amount"], lines["grid_loss"]["amount"]

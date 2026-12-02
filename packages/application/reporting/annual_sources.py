@@ -3,6 +3,9 @@
 from decimal import Decimal, InvalidOperation
 
 
+_POSITIONAL_FROZEN_EDITIONS = {"gbt_32151_1_2015", "gbt_32151_8_2023"}
+
+
 def _same_frozen_input(left, right):
     if str(left) == str(right):
         return True
@@ -12,10 +15,14 @@ def _same_frozen_input(left, right):
         return False
 
 
-def _matching_submission(adopted, submissions):
+def _matching_submission(adopted, submissions, generated_prefix=None):
     identified = [(number, row) for number, row in submissions if row.get("id") == adopted.get("id")]
     if identified:
         return identified
+    if generated_prefix:
+        return [(number, row) for number, row in submissions
+                if not row.get("id") and any(value not in (None, "") for value in row.values())
+                and adopted["id"] == f"{generated_prefix}-{number}"]
     candidates = []
     for number, row in submissions:
         if row.get("id"):
@@ -29,7 +36,7 @@ def _matching_submission(adopted, submissions):
     return candidates
 
 
-def parameter_rows(raw, trace, provenance):
+def parameter_rows(raw, trace, provenance, *, standard_id=None):
     activity_sources = {}
     line_labels = {}
     for line in trace.get("lines", ()):
@@ -50,14 +57,23 @@ def parameter_rows(raw, trace, provenance):
     original = raw.get("tables", {})
     activity_notes = {row["source_note"] for rows in original.values() for row in rows if row.get("source_note")}
     contexts = {}
-    for key, rows in raw.get("adopted_input", {}).get("tables", {}).items():
+    adopted_input = raw.get("adopted_input", {})
+    adopted_tables = adopted_input.get("tables", {})
+    if standard_id == "gbt_32151_1_2015":
+        adopted_tables = {key: adopted_input.get(key, ()) for key in ("desulfurization", "purchased_power")}
+        for row in adopted_input.get("fuel", ()):
+            method = row.get("method")
+            if method in ("annual_solid", "annual_gas", "measured_coal"):
+                adopted_tables.setdefault(method, []).append(row)
+    positional = standard_id in _POSITIONAL_FROZEN_EDITIONS
+    for key, rows in adopted_tables.items():
         submissions = tuple(enumerate(original.get(key, ()), 1))
         for adopted in rows:
             if adopted.get("id"):
-                candidates = _matching_submission(adopted, submissions)
+                candidates = _matching_submission(adopted, submissions, key if positional else None)
                 contexts.setdefault(adopted["id"], []).extend((key, index, submitted) for index, submitted in candidates)
     parameters = provenance.get("parameters", ())
-    scoped = {(item.get("role"), item.get("row_number")) for item in parameters if item.get("role")}
+    scoped = {(item["role"], item.get("row_number")): item for item in parameters if item.get("role")}
     rows, missing = [], {}
     for item in parameters:
         key = item["key"]
@@ -68,7 +84,13 @@ def parameter_rows(raw, trace, provenance):
         candidates = contexts.get(line_id, ())
         if len(candidates) == 1:
             table, row_number, submitted = candidates[0]
-            if (f"{table}.{key}", row_number) in scoped and item.get("method") == "录入":
+            submitted_label = submitted.get("label")
+            if submitted_label and submitted_label not in label:
+                label = f"{submitted_label} · {label}"
+            matched = scoped.get((f"{table}.{key}", row_number))
+            if matched and not item.get("role") and item.get("method") == "录入" and (
+                matched["unit"] == item["unit"] and _same_frozen_input(matched["value"], item["value"])
+            ):
                 continue
             basis = basis or submitted.get(f"{key}_factor_basis")
             if source == submitted.get("source_note"):

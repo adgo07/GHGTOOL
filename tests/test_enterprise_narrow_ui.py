@@ -143,6 +143,8 @@ class NarrowEnterprisePageTests(unittest.TestCase):
                                 self.assertEqual(len(listed), 1)
                                 for raw in ("=5+5", "#VALUE!", "bad-heat-xl", "bad-ox-xl"):
                                     self.assertIn(raw, listed[0])
+                                win.activateWindow()
+                                app.processEvents()
                                 picker.return_value = (str(book_path), "")
                             click(page.import_button)
                         self.assertIn("发现 2 处数值格式问题", page.feedback.text())

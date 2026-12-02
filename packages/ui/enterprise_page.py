@@ -6,7 +6,7 @@ from uuid import uuid4
 from pathlib import Path
 
 from PySide6.QtCore import QPoint, QSignalBlocker, QTimer, Qt, Signal
-from PySide6.QtGui import QColor, QKeySequence, QShortcut
+from PySide6.QtGui import QAccessible, QAccessibleAnnouncementEvent, QColor, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout,
     QHBoxLayout, QLabel, QLineEdit, QMenu, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QStyledItemDelegate,
     QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout, QWidget)
@@ -261,6 +261,7 @@ class EnterpriseAccountingPage(BasePage):
         self.feedback.hide()
         self.feedback.setTextFormat(Qt.TextFormat.PlainText)
         self.feedback.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse | Qt.TextInteractionFlag.TextSelectableByKeyboard)
+        self.feedback.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         review_layout.addWidget(self.feedback)
         self._import_details_button = QPushButton("查看全部导入问题", self)
         self._import_details_button.clicked.connect(self._show_import_problem_list)
@@ -362,6 +363,8 @@ class EnterpriseAccountingPage(BasePage):
         self.feedback.style().polish(self.feedback)
         self.feedback.setText(text)
         self.feedback.show()
+        if kind == "error" and QAccessible.isActive():
+            QAccessible.updateAccessibility(QAccessibleAnnouncementEvent(self.feedback, text))
         if reveal:
             if target is not None:
                 target.setFocus(Qt.FocusReason.OtherFocusReason)
@@ -880,6 +883,7 @@ class EnterpriseAccountingPage(BasePage):
         self._button(layout, "关闭", dialog.accept)
         dialog.exec()
         dialog.deleteLater()
+        self._import_details_button.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def _show_import_problems(self, problems, *, loaded):
         self._import_problems = problems

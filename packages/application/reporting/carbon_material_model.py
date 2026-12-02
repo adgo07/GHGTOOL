@@ -268,8 +268,8 @@ def _build_carbon_material_report_model(
         ("企业名称", enterprise_name),
         ("统一社会信用代码", chosen("social_credit_code")),
         ("地址", chosen("address")),
-        ("企业性质", _text(reporting.get("organization_nature"))),
-        ("所属行业", _text(reporting.get("industry"))),
+        ("企业性质", chosen("organization_nature")),
+        ("所属行业", chosen("industry")),
         ("法定代表人", chosen("legal_representative")),
         ("联系人", chosen("contact_person")),
         ("编制人", chosen("preparer_name")),
@@ -363,6 +363,7 @@ def _build_carbon_material_report_model(
         sections.extend((
             ReportSection("activity-source-notes", "活动数据及来源说明", (), (
                 "参见表 B.2 至 B.9 及本报告所列来源信息。监测计划和未随核算记录保存的原始凭证由编制人补充。",
+                "附表中的“未启用”表示本次记录明确确认未涉及。未记录的排放源状态需要查验原始填报资料。",
             )),
             ReportSection("factor-source-notes", "排放因子数据及来源说明", (), (
                 "参见附表所列取值及来源。取样、检测方法及未随核算记录保存的支撑说明由编制人补充。",

@@ -10,11 +10,13 @@ import unittest
 
 from docx import Document
 from openpyxl import load_workbook
-from packages.application.enterprise_accounting import COMMON_FIELDS, EnterpriseCalculator, EnterpriseInput, enterprise_report, industry_module
+from packages.application.enterprise_accounting import COMMON_FIELDS, INDUSTRIES, EnterpriseCalculator, EnterpriseInput, enterprise_report, industry_module
 from packages.application.enterprise_workbook import (
     LEGACY_ENTERPRISE_TEMPLATE, read_enterprise_template, template_tables, write_enterprise_template,
 )
 from packages.application.reporting.annual_sources import parameter_rows
+from packages.application.reporting.annual_format import arrange_annual_report, report_formats
+from packages.application.reporting.types import ReportSection
 from packages.core.models import ParameterSelectionMethod
 from packages.infrastructure.reporting.word_renderer import render_report_docx
 from tests.annual_source_fixture import reviewed_test_input, isolated_source_bindings
@@ -44,6 +46,84 @@ def frozen_report(standard, header, tables):
 
 
 class FrozenIndustryBriefTests(unittest.TestCase):
+    def test_generated_source_positions_and_zero_annual_fuel_use_the_saved_method(self):
+        common = {"label": "燃料甲", "ncv": "22", "carbon_per_gj": ".025", "oxidation_pct": "98"}
+        cases = (
+            ("gbt_32151_1_2015", {"annual_solid": [common | {"quantity": 0, "source_note": "燃料台账 A-7"}]}, 1),
+            ("gbt_32151_8_2023", {"fuel_solid": [common | {"quantity": "3", "source_note": source}
+                                                 for source in ("活动台账甲", "活动台账乙")]}, 2),
+        )
+        for standard, tables, row_count in cases:
+            with self.subTest(standard=standard):
+                result = checked_result(standard, {}, tables)
+                self.assertTrue(result.successful, result.problems)
+                evidence = result.evidence
+                raw, trace, provenance, reporting, qualification = [
+                    json.loads(getattr(evidence, name)) for name in (
+                        "raw_input_snapshot_json", "trace_snapshot_json", "provenance_snapshot_json",
+                        "reporting_snapshot_json", "report_qualification_json",
+                    )
+                ]
+                rows, missing = parameter_rows(raw, trace, provenance, standard_id=standard)
+                carbon = [row for row in rows if "单位热值含碳量" in row[0]]
+                self.assertEqual(len(carbon), row_count)
+                self.assertTrue(all("合成证据" in row[-1] for row in carbon))
+                self.assertFalse(any("单位热值含碳量" in label for label in missing))
+                if standard == "gbt_32151_1_2015":
+                    record = SimpleNamespace(
+                        standard_id=standard, standard_version=evidence.standard_version,
+                        input_snapshot=evidence.input_snapshot, calculation_result=result.result,
+                        record_id="test.fuel", created_at=datetime(2026, 11, 25, tzinfo=timezone.utc),
+                        problems=result.problems,
+                    )
+                    model = enterprise_report(record, raw, trace, provenance, reporting, qualification)
+                    annex = next(section for section in model.sections if section.section_id == "power-annex-a")
+                    self.assertTrue(any("0 × 22" in note for note in annex.notes))
+                    self.assertFalse(any("逐月" in note for note in annex.notes))
+
+    def test_historical_annual_word_uses_frozen_total_when_supporting_snapshots_are_absent(self):
+        for standard in ("gbt_32151_1_2015", "gbt_32151_2_2015", "gbt_32151_8_2023"):
+            with self.subTest(standard=standard):
+                now = datetime(2026, 12, 1, tzinfo=timezone.utc)
+                record = SimpleNamespace(
+                    standard_id=standard, standard_version=standard.rsplit("_", 1)[-1], record_id="old-record",
+                    created_at=now, problems=(),
+                    input_snapshot=SimpleNamespace(enterprise_name="历史主体", period=SimpleNamespace(start=now)),
+                    calculation_result=SimpleNamespace(total_amount=Decimal("9.75"), total_unit="tCO₂"),
+                )
+                model = enterprise_report(record, {}, {}, {}, {"input_layout": {"headers": [], "tables": []}}, {})
+                word = Document(BytesIO(render_report_docx(model)))
+                self.assertTrue(any("9.75" in cell.text for table in word.tables
+                                    for row in table.rows for cell in row.cells))
+                self.assertTrue(any("未保存完整的分项核算、参数来源、原始填报证据" in p.text for p in word.paragraphs))
+                self.assertFalse(any("附录" in p.text for p in word.paragraphs))
+                if standard == "gbt_32151_2_2015":
+                    raw = {"adopted_input": {"sf6_events": [], "on_grid_mwh": "40", "imports_mwh": "10",
+                                             "exports_mwh": "15", "sales_mwh": "30"}}
+                    trace = {"trace": {"loss_mwh": "5", "released_sf6_kg": "0"}, "lines": [
+                        {"key": "grid_loss", "label": "网损", "amount": "9.75", "unit": "tCO₂e"},
+                        {"key": "sf6", "label": "六氟化硫", "amount": "0", "unit": "tCO₂e"},
+                    ]}
+                    partial = enterprise_report(record, raw, trace, {}, {}, {})
+                    self.assertTrue(any("参数来源" in notice for notice in partial.notices))
+                    self.assertFalse(any(section.section_id == "grid-annex-a" for section in partial.sections))
+
+    def test_every_annual_edition_has_source_and_displays_unavailable_annexes(self):
+        profiles = report_formats()
+        self.assertEqual(set(INDUSTRIES), set(profiles))
+        for standard, profile in profiles.items():
+            with self.subTest(standard=standard):
+                self.assertRegex(profile["pdf_sha256"], r"^[0-9a-f]{64}$")
+                first, last = profile["pdf_pages"]
+                self.assertGreaterEqual(first, 1)
+                self.assertGreaterEqual(last, first)
+                self.assertGreater(len(profile["tables"]), 0)
+                self.assertEqual(len(profile["tables"]), len(set(profile["tables"])))
+                sections = arrange_annual_report(standard, (ReportSection("enterprise", "", ()),), (), {})
+                missing = next(section for section in sections if section.section_id == "pending-annexes")
+                self.assertIn(f"附录 {profile['appendix']}", missing.notes[0])
+                self.assertIn(", ".join(profile["tables"]), missing.notes[0])
+
     def test_frozen_parameter_source_does_not_use_position_or_pick_an_ambiguous_row(self):
         submitted = {"quantity": "3.0", "factor": ".50", "factor_factor_basis": "实测凭证 A-1"}
         raw = {
