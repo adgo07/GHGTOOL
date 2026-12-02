@@ -5,8 +5,8 @@
 | 项目 | 当前状态 |
 |---|---|
 | 当前 Reference Standard | `GB/T 32151.34—2024`（炭素材料生产企业），通用规则层 `GB/T 32150—2025` |
-| 当前标准范围 | 53 项目录，包括 1 项通则和 炭素材料及其他 51 个纳入测试使用范围的行业版次。填报与适用边界见[标准核算范围与填报清单](docs/USER_STANDARD_SUPPORT.md)，验证证据见[验收矩阵](docs/governance/GHG_53_INTEGRATION_VERIFICATION_MATRIX.md) |
-| 正式支持状态 | **尚未达到正式支持（`SUPPORTED`）状态**；当前处于参考标准产品成熟路线中，路线见 `REFERENCE_STANDARD_ROADMAP.md` |
+| 当前标准范围 | 1 项配套通则，全部 52 个行业版次均纳入产品支持范围。炭素使用专用入口，其余 51 个使用年度测试入口。填报与适用边界见[标准核算范围与填报清单](docs/USER_STANDARD_SUPPORT.md)，验证证据见[验收矩阵](docs/governance/GHG_53_INTEGRATION_VERIFICATION_MATRIX.md) |
+| 正式支持状态 | **尚未达到正式支持（`SUPPORTED`）状态**；当前按全行业产品路线逐版次验收，路线见 `REFERENCE_STANDARD_ROADMAP.md` |
 | Windows 交付 | 已具备 PyInstaller onedir 便携式交付基线与发布审计（尚无 MSI / 安装向导 / 代码签名 / 自动升级） |
 | Excel | 炭素使用附录 B 模板，其他行业按标准版次提供年度模板。预览、保存项目与正式核算分步操作，Word 使用冻结记录 |
 | 当前工作与实施状态 | 见 [TASK_STATE.md](TASK_STATE.md)；未合并候选不等于已发布能力 |

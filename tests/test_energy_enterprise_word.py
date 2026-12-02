@@ -124,6 +124,7 @@ class FrozenIndustryBriefTests(unittest.TestCase):
         for label, value in (("替代燃料和协同处置废弃物燃烧排放合计", "3"),
                              ("旧轮胎", "2"), ("一线 · 协同处理甲", "1"), ("污泥乙", "0")):
             self.assertTrue(any(row[0] == label and Decimal(row[1]) == Decimal(value) for row in rows), rows)
+        self.assertTrue(any(row[0] == "1" and row[2:3] == ["化验记录 RH-1"] for row in rows))
         self.assertTrue(any("RH-1" in cell for row in rows for cell in row))
         self.assertTrue(any("E.1" in cell for row in rows for cell in row))
         self.assertTrue(any("交接备注" in row for row in rows))

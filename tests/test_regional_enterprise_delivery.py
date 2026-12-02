@@ -178,6 +178,13 @@ class RegionalDeliveryTests(unittest.TestCase):
                 model=build_saved_record_report(repo,rec)
                 doc=Document(io.BytesIO(render_report_docx(model)))
             cells=[c.text for t in doc.tables for row in t.rows for c in row.cells]
+            self.assertIn("原始填报值", cells)
+            input_tables = next(section.tables for section in model.sections if section.section_id == "inputs")
+            self.assertEqual(input_tables[0].title, "企业信息")
+            activity_titles = {table.title for table in input_tables[1:]}
+            for key, rows in case["tables"].items():
+                if any(value not in ("", None) for row in rows for value in row.values()):
+                    self.assertIn(spec["tables"][key][0], activity_titles)
             self.assertIn("企业合计",cells)
             self.assertIn(str(expected.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),cells)
             for value in disclosure_cells:
