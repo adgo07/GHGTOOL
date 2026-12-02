@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import ExitStack
 import hashlib
 import json
 import os
@@ -13,6 +14,7 @@ import tempfile
 import tomllib
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
@@ -378,10 +380,14 @@ def build_standalone(
             raise RuntimeError("refusing to clean an artifact outside output directory")
 
     output_directory.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="qz-g08-package-", dir=output_directory) as staging, tempfile.TemporaryDirectory(prefix="qz-g08-build-") as work:
-        stage_root = Path(staging)
+    with ExitStack() as cleanup:
+        temp_root = Path(cleanup.enter_context(tempfile.TemporaryDirectory(prefix="qz-g08-build-")))
+        # On Windows mkdtemp restricts its ACL to the owner. The published
+        # directory must instead inherit the permissions of its destination.
+        stage_root = output_directory / f"qz-g08-package-{uuid4().hex}"
+        stage_root.mkdir()
+        cleanup.callback(shutil.rmtree, stage_root)
         artifact = stage_root / APP_NAME
-        temp_root = Path(work)
         catalog_path = temp_root / "databases" / "catalog.sqlite"
         catalog_path.parent.mkdir(parents=True, exist_ok=True)
         app_version = _project_version()
