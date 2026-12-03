@@ -28,3 +28,4 @@ python -m unittest tests.test_rpt02_appendix_b -q
 ```powershell
 python -m unittest tests.test_g08_delivery.G08DeliveryTests.test_windowed_diagnostic_exits_on_error_and_smoke_surfaces_the_cause tests.test_g08_delivery.G08DeliveryTests.test_diagnostic_does_not_catch_desktop_startup_failure
 ```
+PR #83 首次 CI 运行 1614 项，历史 PR52 记录在两次重开时的 Word XML 指纹发生变化。将表头分页调整限定为当前紧凑排版后，本地执行 python -m unittest tests.test_b_external_review.ExternalReviewTests.test_actual_pr52_sqlite_project_close_reopen_keeps_result_and_frozen_word tests.test_rpt02_appendix_b -q，18 项通过，保留原冻结指纹。
