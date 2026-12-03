@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import argparse
 import sys
+import traceback
 from pathlib import Path
 
 def main(*, built_standard_profile: str | None = None):
@@ -68,26 +69,46 @@ def entry(*, built_standard_profile: str | None = None) -> int:
         if args.probe_gypsum and built_standard_profile != "building-gypsum":
             parser.error("--probe-gypsum requires the building-gypsum build")
         output = args.probe_images or args.probe_chinese or args.probe_accounting or args.probe_gypsum or args.probe_industries
-        if args.probe_industries:
-            from scripts.standalone_industry_probe import verify_industries
-            result = verify_industries(args.industry_cases)
-        elif args.probe_gypsum:
-            from scripts.standalone_gypsum_probe import verify_gypsum
-            result = verify_gypsum(output.with_suffix(".docx"))
-        else:
-            from PySide6.QtWidgets import QApplication
-            application = QApplication.instance() or QApplication([])
-            if args.probe_accounting:
-                from scripts.standalone_accounting_probe import verify_accounting
-                result = verify_accounting(built_standard_profile or "full")
-            else:
-                result = verify_image_resources() if args.probe_images else verify_chinese_resources()
-        with Path(output).open("x", encoding="utf-8") as stream:
-            json.dump(result, stream)
+        try:
+            _write_probe_result(args, built_standard_profile, output)
+        except Exception:
+            # A windowed PyInstaller executable opens a modal traceback on an
+            # unhandled exception. Automated diagnostics must exit unattended.
+            detail = traceback.format_exc()
+            if sys.stderr is not None:
+                try:
+                    print(detail, file=sys.stderr)
+                except (OSError, ValueError):
+                    pass
+            try:
+                with output.with_suffix(".error.txt").open("x", encoding="utf-8") as stream:
+                    stream.write(detail)
+            except OSError:
+                pass  # The output directory itself may be inaccessible.
+            return 1
         return 0
     if built_standard_profile is None:
         return main()
     return main(built_standard_profile=built_standard_profile)
+
+
+def _write_probe_result(args, built_standard_profile, output: Path) -> None:
+    if args.probe_industries:
+        from scripts.standalone_industry_probe import verify_industries
+        result = verify_industries(args.industry_cases)
+    elif args.probe_gypsum:
+        from scripts.standalone_gypsum_probe import verify_gypsum
+        result = verify_gypsum(output.with_suffix(".docx"))
+    else:
+        from PySide6.QtWidgets import QApplication
+        application = QApplication.instance() or QApplication([])
+        if args.probe_accounting:
+            from scripts.standalone_accounting_probe import verify_accounting
+            result = verify_accounting(built_standard_profile or "full")
+        else:
+            result = verify_image_resources() if args.probe_images else verify_chinese_resources()
+    with Path(output).open("x", encoding="utf-8") as stream:
+        json.dump(result, stream)
 
 
 if __name__ == "__main__":
