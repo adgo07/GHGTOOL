@@ -1,3 +1,7 @@
+# 会话改动复核
+
+已适配炭素燃料刷新与 Word 表头分页，35 项本地专项通过。逐分支处理及尚待验收的行业工作包见[实施报告](IMPLEMENTATION_REPORT.md)。
+
 # Windows 成品诊断回归
 
 异常探针的退出与原因传递已通过本地专项验收。见[实施报告](IMPLEMENTATION_REPORT.md)。
