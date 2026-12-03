@@ -6,6 +6,7 @@
 from collections.abc import Mapping
 from datetime import date
 from .industry_output_identity import line_key
+from .power_fuel_reference import FIELDS, FUELS, SOURCE, UNLISTED, required_factors, unlisted_source
 from decimal import Context, Decimal, DecimalException, localcontext
 
 from packages.standards.industry_existing import POWER
@@ -14,7 +15,7 @@ from .industry_input_values import _check_fields, _number, _rows, _snapshot, _te
 
 
 STANDARD_ID = "gbt_32151_1_2015"
-ALGORITHM_VERSION = "GBT32151.1-2015-POWER-1"
+ALGORITHM_VERSION = "GBT32151.1-2015-POWER-2"
 _RULES = {f.key: f for f in POWER}
 _GROUPS = ("fuel", "desulfurization", "purchased_power")
 _ROW_META = {"id", "label", "source_note"}
@@ -29,11 +30,13 @@ def _columns(key):
 
 FORM_SPEC = {
     "title": "发电企业年度二氧化碳排放核算",
+    "field_choices": {"fuel_kind": ("燃煤", *FUELS, UNLISTED)},
+    "legacy_optional_table_columns": {"annual_solid": ("fuel_kind",), "annual_gas": ("fuel_kind",)},
     "headers": (("sold_power_mwh", "外售电量（选填，仅列示）", "MWh"),
                 ("other_activity_note", "其他行业活动说明（选填）", "")),
     "tables": {
-        "annual_solid": ("固液化石燃料（年度采用值）", _COMMON + _columns("fuel_solid") + _NOTE),
-        "annual_gas": ("气体化石燃料（年度采用值）", _COMMON + _columns("fuel_gas") + _NOTE),
+        "annual_solid": ("固液化石燃料（年度采用值）", _COMMON + _columns("fuel_solid") + _NOTE + (("fuel_kind", "燃料品种", ""),)),
+        "annual_gas": ("气体化石燃料（年度采用值）", _COMMON + _columns("fuel_gas") + _NOTE + (("fuel_kind", "燃料品种", ""),)),
         "measured_coal": ("入炉煤（按月加权）", _COMMON + (
             ("oxidation_pct", "采用的年氧化率（与灰渣法择一）", "%"),
             *_columns("coal_oxidation")[3:],
@@ -167,8 +170,22 @@ def _item(group, row, year):
             return _measured_coal(row, year)
         if method not in ("annual_solid", "annual_gas"):
             raise ValueError("请明确固液燃料、气体燃料或入炉煤月度加权方法。")
-        return _direct(row, "fuel_solid" if method == "annual_solid" else "fuel_gas",
-                       {"ncv", "carbon_per_gj", "oxidation_pct"}, ("method",))
+        fixed = required_factors(method, row)
+        extra_fields = {"method", "fuel_kind"}
+        references = {}
+        if row.get("fuel_kind") == UNLISTED:
+            for field in FIELDS:
+                source_key = f"{field}_factor_basis"
+                references[field] = unlisted_source(field, row.get(source_key))
+                extra_fields.add(source_key)
+        amount, snapshots, clause = _direct(dict(row) | fixed, "fuel_solid" if method == "annual_solid" else "fuel_gas",
+                                            {"ncv", "carbon_per_gj", "oxidation_pct"}, extra_fields)
+        for parameter in snapshots:
+            if parameter["key"] in references:
+                parameter.update(references[parameter["key"]], method="未列燃料凭证")
+            if parameter["key"] in fixed:
+                parameter.update(method="标准规定", source=SOURCE + " · " + row["fuel_kind"])
+        return amount, snapshots, clause
     if group == "desulfurization":
         return _direct(row, "desulfurization", {"purity_pct", "factor", "conversion_pct"})
     region = _text(row.get("region"), "采用因子适用的电网区域", required=True)
@@ -254,7 +271,10 @@ def prepare_enterprise(header, tables):
         if tab in ("coal_months", "coal_days"):
             continue
         for index, raw in enumerate(_rows(tables.get(tab, []), tab), 1):
-            _check_fields(raw, {key for key, _, _ in columns}, FORM_SPEC["tables"][tab][0])
+            keys = {key for key, _, _ in columns}
+            if tab in ("annual_solid", "annual_gas") and raw.get("fuel_kind") == UNLISTED:
+                keys.update(f"{field}_factor_basis" for field in FIELDS)
+            _check_fields(raw, keys, FORM_SPEC["tables"][tab][0])
             row = {key: val for key, val in raw.items() if val not in ("", None)}
             if not row:
                 continue

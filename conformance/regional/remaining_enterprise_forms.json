@@ -674,7 +674,7 @@
         {
           "label": "填埋场年度甲烷平衡",
           "generated": "12",
-            "generation_basis": "合成算例年度甲烷量核对单 LF-01（含历年填埋贡献）",
+          "generation_basis": "合成算例年度甲烷量核对单 LF-01（含历年填埋贡献）",
           "flared": "1",
           "power": "2",
           "heat": "1",
@@ -696,10 +696,12 @@
     "tables": {
       "refrigerant": [
         {
-          "label": "制冷系统补充和回收",
+          "label": "R134a",
+          "refrigerant_code": "R134a",
           "added": "0.6",
           "recovered": "0.1",
-          "gwp": "20"
+          "gwp": "1430",
+          "source_note": "模拟既有系统 R134a 补充结算单 RF-01、回收称量单 RF-02；GWP 见 GB/T 32151.50—2025 附录 D（PDF 第 26 页）"
         }
       ],
       "power_in": [
@@ -710,8 +712,8 @@
         }
       ]
     },
-    "expected": "10.6",
-    "calculation_note": "制冷剂净补充 (0.6−0.1) t×20，加库内购电 1 MWh×0.6。"
+    "expected": "715.6",
+    "calculation_note": "R134a 逸散量=(0.6−0.1) t，按附录 D 乘 1430 得 715 tCO₂e，另有购电 0.6。"
   },
   "gbt_32151_51_2025": {
     "header": {

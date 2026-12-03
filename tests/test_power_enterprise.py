@@ -25,13 +25,24 @@ class PowerEnterpriseTests(unittest.TestCase):
         self.assertEqual(saved["standard_version"], "2015")
         self.assertTrue(saved["algorithm_version"])
         self.assertEqual(saved["year"], 2025)
-        self.assertEqual(Decimal(saved["total_tco2e"]), Decimal("155.092"))
+        self.assertEqual(Decimal(saved["total_tco2e"]), Decimal("181.565920"))
         self.assertEqual({s["id"]: Decimal(s["amount"]) for s in saved["lines"]},
                          {k: Decimal(v) for k, v in self.expected["line_amounts_tco2"].items()})
         self.assertTrue(all(s["unit"] == "tCO₂" and s["label"] for s in saved["lines"]))
         self.assertEqual({k: Decimal(v) for k, v in saved["subtotals"].items()},
                          {k: Decimal(v) for k, v in self.expected["subtotal_tco2"].items()})
         self.assertTrue(any("其他" in msg or "兼营" in msg for msg in saved["warnings"]))
+
+    def test_fuel_kind_and_table_b1_are_checked_before_calculation(self):
+        oil, gas = self.case["fuel"][1:]
+        for broken in (oil | {"oxidation_pct": "100"}, gas | {"carbon_per_gj": "0.0125"},
+                       gas | {"fuel_kind": "柴油"}, oil | {"fuel_kind": ""}):
+            with self.subTest(broken=broken), self.assertRaisesRegex(ValueError, "表 B.1"):
+                self.evaluate(fuel=[broken])
+        report = self.evaluate(fuel=[dict((k, v) for k, v in gas.items() if k not in ("oxidation_pct", "carbon_per_gj"))])
+        factor = next(p for p in report["parameter_snapshots"] if p["key"] == "oxidation_pct")
+        self.assertEqual(factor["value"], "99")
+        self.assertIn("表 B.1", factor["source"])
 
     def test_measurement_snapshots_freeze_input_and_adopted_coal_parameters(self):
         payload = deepcopy(self.case)
@@ -55,8 +66,8 @@ class PowerEnterpriseTests(unittest.TestCase):
         bare.pop("sold_power_mwh")
         bare.pop("other_activity_note")
         baseline = calculate_power_enterprise(bare)
-        self.assertEqual(Decimal(baseline["total_tco2e"]), Decimal("155.092"))
-        self.assertEqual(Decimal(self.evaluate(sold_power_mwh="99000")["total_tco2e"]), Decimal("155.092"))
+        self.assertEqual(Decimal(baseline["total_tco2e"]), Decimal("181.565920"))
+        self.assertEqual(Decimal(self.evaluate(sold_power_mwh="99000")["total_tco2e"]), Decimal("181.565920"))
 
     def test_explicit_zeros_and_empty_groups_differ_from_omitted_or_unknown(self):
         self.assertEqual(Decimal(self.evaluate(fuel=[], purchased_power=[], desulfurization=[])["total_tco2e"]), 0)
@@ -100,7 +111,7 @@ class PowerEnterpriseTests(unittest.TestCase):
         with localcontext() as caller:
             caller.prec = 3
             saved = self.evaluate(fuel=list(reversed(deepcopy(self.case["fuel"]))))
-        self.assertEqual(Decimal(saved["total_tco2e"]), Decimal("155.092"))
+        self.assertEqual(Decimal(saved["total_tco2e"]), Decimal("181.565920"))
 
     def test_flat_gui_or_excel_rows_build_same_canonical_result(self):
         original = deepcopy(self.case)

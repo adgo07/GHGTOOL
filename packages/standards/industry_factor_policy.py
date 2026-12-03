@@ -611,7 +611,26 @@ def resolve_annual_factor_inputs(standard, spec, header, tables, *, as_of):
                     "location": clause, "role": f"{table}.{field}", "row_number": index,
                 })
         columns = factor_columns(standard, table, fields)
+        power_fuel = standard == "gbt_32151_1_2015" and table in ("annual_solid", "annual_gas")
+        if power_fuel:
+            from .power_fuel_reference import FIELDS, SOURCE, UNLISTED, required_factors, unlisted_source
+            fixed_fuel = required_factors(table, row)
         for field, label, unit in columns:
+            if power_fuel and row.get("fuel_kind") == UNLISTED and field in FIELDS:
+                source_key = field + FACTOR_BASIS_SUFFIX
+                reference = unlisted_source(field, original.get(source_key))
+                if _blank(row.get(field)):
+                    raise ValueError(f"{location}的{label}缺少采用值。")
+                row[source_key] = reference["source"]
+                evidence.append({"key": field, "label": f"{location} · {label}", "unit": unit, "value": str(row[field]),
+                                 "role": f"{table}.{field}", "row_number": index, **reference})
+                continue
+            if power_fuel and field in fixed_fuel:
+                row[field] = fixed_fuel[field]
+                evidence.append({"key": field, "label": f"{location} · {label}", "unit": unit, "value": row[field],
+                                 "selection_method": "STANDARD_REQUIRED", "source": SOURCE, "location": row["fuel_kind"],
+                                 "role": f"{table}.{field}", "row_number": index})
+                continue
             if not _applies(standard, table, field, row):
                 continue
             if field == "factor" and (qualified := qualified_zero_rows.get((table, index))):
@@ -669,6 +688,13 @@ def preview_factor_position(standard, spec, table, field, unit, context, basis, 
     fields = spec["headers"] if table == "header" else spec["tables"][table][1]
     if (field, unit) not in {(key, column_unit) for key, _, column_unit in factor_columns(standard, table, fields)}:
         return None
+    if standard == "gbt_32151_1_2015" and table in ("annual_solid", "annual_gas"):
+        from .power_fuel_reference import FIELDS, SOURCE, UNLISTED, required_factors, unlisted_source
+        fixed = required_factors(table, row)
+        if row.get("fuel_kind") == UNLISTED and field in FIELDS:
+            return {"value": str(POLICY.parse(row.get(field))), **unlisted_source(field, basis)}
+        if field in fixed:
+            return {"value": fixed[field], "source": SOURCE, "location": row["fuel_kind"]}
     if not _applies(standard, table, field, row):
         return None
     if table != "header" and unit in ELECTRIC_UNITS:

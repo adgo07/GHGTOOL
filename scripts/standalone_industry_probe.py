@@ -12,7 +12,8 @@ from packages.persistence import InMemoryRecordRepository
 
 
 ASSETS = ("grid_2015_parameters.json", "energy_gwp_parameters.json", "regional_gwp_parameters.json",
-          "industry_fluorinated_gwp.json", "national_default_factors.json", "annual_factor_library.json")
+          "industry_fluorinated_gwp.json", "national_default_factors.json", "annual_factor_library.json",
+          "power_2015_fuel_parameters.json", "cold_store_refrigerants.json")
 
 
 def _fixture_input(standard, case, review):

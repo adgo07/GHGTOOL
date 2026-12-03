@@ -590,10 +590,13 @@ class SQLiteRecordRepository:
         digest = document_sha256.strip().upper()
         if len(digest) != 64 or any(character not in "0123456789ABCDEF" for character in digest):
             raise DomainValidationError("report export document SHA-256 must be 64 hexadecimal characters")
-        allowed = {
-            "enterprise_name", "social_credit_code", "legal_representative", "address", "contact_person",
-            "preparer_name", "phone", "products_and_process", "prepared_on", "supplementary_note",
-        }
+        from packages.application.reporting.supplementary import (
+            CEMENT_REPORT_FIELDS, EXPORT_EVIDENCE_FIELDS, IDENTITY_APPENDIX_FIELDS, SUPPLEMENTARY_FIELDS,
+        )
+        allowed = {key for key, _ in (
+            *SUPPLEMENTARY_FIELDS, *CEMENT_REPORT_FIELDS, *IDENTITY_APPENDIX_FIELDS, *EXPORT_EVIDENCE_FIELDS,
+        )}
+        allowed.update(("prepared_on", "supplementary_note"))
         if any(key not in allowed for key in supplementary_info):
             raise DomainValidationError("report export contains unsupported supplementary fields")
         connection = self._connection()

@@ -84,7 +84,7 @@ def _merge_cells(table, merges, offset=0):
         merged.text = origin_text
 
 
-def _add_table(document: Document, table_model: ReportTable, *, page_before: bool = False) -> None:
+def _add_table(document: Document, table_model: ReportTable, *, page_before: bool = False, compact_pagination: bool = False) -> None:
     if table_model.context_label:
         context = document.add_paragraph(xml_display_text(table_model.context_label))
         context.paragraph_format.keep_with_next = True
@@ -146,7 +146,7 @@ def _add_table(document: Document, table_model: ReportTable, *, page_before: boo
                 _shade(cell, "F2F2F2")
             for paragraph in cell.paragraphs:
                 paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER if is_header else WD_ALIGN_PARAGRAPH.LEFT
-                if is_header or keep_with_notes:
+                if (compact_pagination and is_header) or keep_with_notes:
                     paragraph.paragraph_format.keep_with_next = True
                 paragraph.paragraph_format.space_after = Pt(1)
                 paragraph.paragraph_format.space_before = Pt(1)
@@ -233,7 +233,8 @@ def render_report_docx(model: ReportModel, destination: str | Path | None = None
                 section = document.add_section()
                 _format_section(section, table_model.landscape)
                 current_landscape = table_model.landscape
-            _add_table(document, table_model, page_before=table_index > 0 and bool(table_model.context_label))
+            _add_table(document, table_model, page_before=table_index > 0 and bool(table_model.context_label),
+                       compact_pagination=model.compact_pagination)
         for note in report_section.notes:
             paragraph = document.add_paragraph(xml_display_text(note))
             for run in paragraph.runs:

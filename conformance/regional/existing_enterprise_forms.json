@@ -99,6 +99,8 @@
           "ncv": "12",
           "carbon_per_gj": ".025",
           "oxidation_pct": "100",
+          "label": "平板玻璃生产用烟煤",
+          "source_note": "模拟一线皮带秤年度结算单 BL-01、低位发热量检测单 BL-02、含碳量及氧化率检验底表 BL-03",
           "production_line": "一线"
         }
       ],
@@ -469,22 +471,25 @@
       "annual_solid": [
         {
           "id": "oil-b",
-          "label": "辅助燃油及厂内车用油",
+          "label": "厂内柴油",
           "quantity": "10",
-          "ncv": "12",
-          "carbon_per_gj": "0.025",
-          "oxidation_pct": "100"
+          "ncv": "42",
+          "carbon_per_gj": "0.0202",
+          "oxidation_pct": "98",
+          "fuel_kind": "柴油",
+          "source_note": "模拟柴油批次检测单 CY-01；用量来自厂内柴油领用记录"
         }
       ],
       "annual_gas": [
         {
           "id": "gas-c",
-          "label": "混烧单元的化石气组分",
+          "label": "混烧单元化石天然气",
           "quantity": "2",
           "ncv": "360",
-          "carbon_per_gj": "0.0125",
-          "oxidation_pct": "100",
-          "source_note": "仅化石部分"
+          "carbon_per_gj": "0.0153",
+          "oxidation_pct": "99",
+          "source_note": "模拟天然气月度质量报告 NG-01 与结算记录；仅含化石部分",
+          "fuel_kind": "天然气"
         }
       ],
       "coal_months": [
@@ -504,6 +509,6 @@
         }
       ]
     },
-    "expected": "155.092"
+    "expected": "181.565920"
   }
 }

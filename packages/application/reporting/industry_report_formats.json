@@ -123,7 +123,35 @@
       "A.2",
       "A.3"
     ],
-    "signatory": "法人"
+    "signatory": "法人",
+    "summary_components": [
+      [
+        "化石燃料燃烧",
+        "fuel fuel_mass fuel_gas fuel_solid annual_solid annual_gas",
+        false
+      ],
+      [
+        "购入电力",
+        "power_in purchased_power bought_power",
+        true
+      ],
+      [
+        "购入热力",
+        "heat_in purchased_heat bought_heat",
+        true
+      ],
+      [
+        "输出电力",
+        "power_out exported_power sold_power",
+        true
+      ],
+      [
+        "输出热力",
+        "heat_out exported_heat sold_heat",
+        true
+      ]
+    ],
+    "summary_direct": false
   },
   "gbt_32151_7_2023": {
     "appendix": "B",
@@ -148,7 +176,57 @@
       "B.7",
       "B.8"
     ],
-    "signatory": "法定代表人或授权代表"
+    "signatory": "法定代表人或授权代表",
+    "transfers": [
+      [
+        "power",
+        "B.4",
+        "both"
+      ],
+      [
+        "heat",
+        "B.5",
+        "both"
+      ]
+    ],
+    "summary_components": [
+      [
+        "化石燃料燃烧",
+        "fuel fuel_mass fuel_gas fuel_solid annual_solid annual_gas",
+        false
+      ],
+      [
+        "碳粉氧化",
+        "carbon_powder",
+        false
+      ],
+      [
+        "原料碳酸盐分解",
+        "carbonate_component",
+        false
+      ],
+      [
+        "购入电力",
+        "power_in purchased_power bought_power",
+        true
+      ],
+      [
+        "购入热力",
+        "heat_in purchased_heat bought_heat",
+        true
+      ],
+      [
+        "输出电力",
+        "power_out exported_power sold_power",
+        true
+      ],
+      [
+        "输出热力",
+        "heat_out exported_heat sold_heat",
+        true
+      ]
+    ],
+    "summary_direct": true
   },
   "gbt_32151_8_2023": {
     "appendix": "B",
@@ -196,7 +274,52 @@
       "B.4",
       "B.5"
     ],
-    "signatory": "法定代表人或授权代表"
+    "signatory": "法定代表人或授权代表",
+    "transfers": [
+      [
+        "power",
+        "B.4",
+        "both"
+      ],
+      [
+        "heat",
+        "B.5",
+        "both"
+      ]
+    ],
+    "summary_components": [
+      [
+        "化石燃料燃烧",
+        "fuel fuel_mass fuel_gas fuel_solid annual_solid annual_gas",
+        false
+      ],
+      [
+        "生产过程排放",
+        "process",
+        false
+      ],
+      [
+        "购入电力",
+        "power_in purchased_power bought_power",
+        true
+      ],
+      [
+        "购入热力",
+        "heat_in purchased_heat bought_heat",
+        true
+      ],
+      [
+        "输出电力",
+        "power_out exported_power sold_power",
+        true
+      ],
+      [
+        "输出热力",
+        "heat_out exported_heat sold_heat",
+        true
+      ]
+    ],
+    "summary_direct": true
   },
   "gbt_32151_10_2023": {
     "appendix": "B",
@@ -258,7 +381,19 @@
       "17",
       "18"
     ],
-    "signatory": "法人或授权代表"
+    "signatory": "法人或授权代表",
+    "transfers": [
+      [
+        "power",
+        "17",
+        "both"
+      ],
+      [
+        "heat",
+        "18",
+        "both"
+      ]
+    ]
   },
   "gbt_32151_12_2018": {
     "appendix": "A",
@@ -278,7 +413,45 @@
       "2",
       "3"
     ],
-    "signatory": "法人"
+    "signatory": "法人",
+    "summary_components": [
+      [
+        "化石燃料燃烧",
+        "fuel fuel_mass fuel_gas fuel_solid annual_solid annual_gas",
+        false
+      ],
+      [
+        "生产过程排放",
+        "process",
+        false
+      ],
+      [
+        "废水厌氧处理",
+        "wastewater",
+        false
+      ],
+      [
+        "购入电力",
+        "power_in purchased_power bought_power",
+        true
+      ],
+      [
+        "购入热力",
+        "heat_in purchased_heat bought_heat",
+        true
+      ],
+      [
+        "输出电力",
+        "power_out exported_power sold_power",
+        true
+      ],
+      [
+        "输出热力",
+        "heat_out exported_heat sold_heat",
+        true
+      ]
+    ],
+    "summary_direct": false
   },
   "gbt_32151_13_2023": {
     "appendix": "B",
@@ -305,7 +478,19 @@
       "B.8",
       "B.9"
     ],
-    "signatory": "法定代表人或授权代表"
+    "signatory": "法定代表人或授权代表",
+    "transfers": [
+      [
+        "power",
+        "B.8",
+        "both"
+      ],
+      [
+        "heat",
+        "B.9",
+        "both"
+      ]
+    ]
   },
   "gbt_32151_14_2023": {
     "appendix": "B",
@@ -329,7 +514,57 @@
       "B.5",
       "B.6"
     ],
-    "signatory": "法定代表人或授权代表"
+    "signatory": "法定代表人或授权代表",
+    "transfers": [
+      [
+        "power",
+        "B.5",
+        "both"
+      ],
+      [
+        "heat",
+        "B.6",
+        "both"
+      ]
+    ],
+    "summary_components": [
+      [
+        "化石燃料燃烧",
+        "fuel fuel_mass fuel_gas fuel_solid annual_solid annual_gas",
+        false
+      ],
+      [
+        "能源作为原材料",
+        "feedstock",
+        false
+      ],
+      [
+        "生产过程排放",
+        "process",
+        false
+      ],
+      [
+        "购入电力",
+        "power_in purchased_power bought_power",
+        true
+      ],
+      [
+        "购入热力",
+        "heat_in purchased_heat bought_heat",
+        true
+      ],
+      [
+        "输出电力",
+        "power_out exported_power sold_power",
+        true
+      ],
+      [
+        "输出热力",
+        "heat_out exported_heat sold_heat",
+        true
+      ]
+    ],
+    "summary_direct": true
   },
   "gbt_32151_15_2023": {
     "appendix": "B",
@@ -364,7 +599,19 @@
       "B.16",
       "B.17"
     ],
-    "signatory": "法定代表人或授权代表"
+    "signatory": "法定代表人或授权代表",
+    "transfers": [
+      [
+        "power",
+        "B.16",
+        "both"
+      ],
+      [
+        "heat",
+        "B.17",
+        "both"
+      ]
+    ]
   },
   "gbt_32151_16_2023": {
     "appendix": "B",
@@ -399,7 +646,19 @@
       "B.16",
       "B.17"
     ],
-    "signatory": "法定代表人或授权代表"
+    "signatory": "法定代表人或授权代表",
+    "transfers": [
+      [
+        "power",
+        "B.16",
+        "both"
+      ],
+      [
+        "heat",
+        "B.17",
+        "both"
+      ]
+    ]
   },
   "gbt_32151_17_2023": {
     "appendix": "B",
@@ -425,7 +684,19 @@
       "B.7",
       "B.8"
     ],
-    "signatory": "法定代表人或授权代表"
+    "signatory": "法定代表人或授权代表",
+    "transfers": [
+      [
+        "power",
+        "B.7",
+        "both"
+      ],
+      [
+        "heat",
+        "B.8",
+        "both"
+      ]
+    ]
   },
   "gbt_32151_18_2024": {
     "appendix": "B",
@@ -493,7 +764,47 @@
       "B.4",
       "B.5"
     ],
-    "signatory": "法定代表人或授权代表"
+    "signatory": "法定代表人或授权代表",
+    "transfers": [
+      [
+        "power",
+        "B.4",
+        "in"
+      ],
+      [
+        "heat",
+        "B.5",
+        "in"
+      ]
+    ],
+    "summary_components": [
+      [
+        "化石燃料燃烧",
+        "fuel fuel_mass fuel_gas fuel_solid annual_solid annual_gas",
+        false
+      ],
+      [
+        "废水厌氧处理",
+        "wastewater",
+        false
+      ],
+      [
+        "其他排放",
+        "other",
+        false
+      ],
+      [
+        "购入电力",
+        "power_in purchased_power bought_power",
+        true
+      ],
+      [
+        "购入热力",
+        "heat_in purchased_heat bought_heat",
+        true
+      ]
+    ],
+    "summary_direct": true
   },
   "gbt_32151_21_2024": {
     "appendix": "B",
@@ -517,7 +828,19 @@
       "B.5",
       "B.6"
     ],
-    "signatory": "法定代表人或授权代表"
+    "signatory": "法定代表人或授权代表",
+    "transfers": [
+      [
+        "power",
+        "B.4",
+        "both"
+      ],
+      [
+        "heat",
+        "B.5",
+        "both"
+      ]
+    ]
   },
   "gbt_32151_22_2024": {
     "appendix": "B",
@@ -543,7 +866,19 @@
       "B.7",
       "B.8"
     ],
-    "signatory": "法定代表人或授权代表人"
+    "signatory": "法定代表人或授权代表人",
+    "transfers": [
+      [
+        "power",
+        "B.7",
+        "both"
+      ],
+      [
+        "heat",
+        "B.8",
+        "both"
+      ]
+    ]
   },
   "gbt_32151_23_2024": {
     "appendix": "B",
@@ -567,7 +902,19 @@
       "B.5",
       "B.6"
     ],
-    "signatory": "法定代表人或授权代表人"
+    "signatory": "法定代表人或授权代表人",
+    "transfers": [
+      [
+        "power",
+        "B.5",
+        "both"
+      ],
+      [
+        "heat",
+        "B.6",
+        "both"
+      ]
+    ]
   },
   "gbt_32151_24_2024": {
     "appendix": "B",
@@ -590,7 +937,19 @@
       "B.4",
       "B.5"
     ],
-    "signatory": "法定代表人或授权代表人"
+    "signatory": "法定代表人或授权代表人",
+    "transfers": [
+      [
+        "power",
+        "B.4",
+        "both"
+      ],
+      [
+        "heat",
+        "B.5",
+        "both"
+      ]
+    ]
   },
   "gbt_32151_25_2024": {
     "appendix": "B",
@@ -614,7 +973,19 @@
       "B.5",
       "B.6"
     ],
-    "signatory": "法定代表人或授权代表人"
+    "signatory": "法定代表人或授权代表人",
+    "transfers": [
+      [
+        "power",
+        "B.5",
+        "both"
+      ],
+      [
+        "heat",
+        "B.6",
+        "both"
+      ]
+    ]
   },
   "gbt_32151_27_2024": {
     "appendix": "A",
@@ -641,7 +1012,19 @@
       "A.8",
       "A.9"
     ],
-    "signatory": "法定代表人或授权代表人"
+    "signatory": "法定代表人或授权代表人",
+    "transfers": [
+      [
+        "power",
+        "A.5",
+        "both"
+      ],
+      [
+        "heat",
+        "A.6",
+        "both"
+      ]
+    ]
   },
   "gbt_32151_28_2024": {
     "appendix": "B",
@@ -665,7 +1048,57 @@
       "B.5",
       "B.6"
     ],
-    "signatory": "法定代表人或授权代表人"
+    "signatory": "法定代表人或授权代表人",
+    "transfers": [
+      [
+        "power",
+        "B.5",
+        "both"
+      ],
+      [
+        "heat",
+        "B.6",
+        "both"
+      ]
+    ],
+    "summary_components": [
+      [
+        "化石燃料燃烧",
+        "fuel fuel_mass fuel_gas fuel_solid annual_solid annual_gas",
+        false
+      ],
+      [
+        "碳酸盐分解",
+        "carbonate",
+        false
+      ],
+      [
+        "碳化工艺吸收二氧化碳",
+        "absorbed",
+        false
+      ],
+      [
+        "购入电力",
+        "power_in purchased_power bought_power",
+        true
+      ],
+      [
+        "购入热力",
+        "heat_in purchased_heat bought_heat",
+        true
+      ],
+      [
+        "输出电力",
+        "power_out exported_power sold_power",
+        true
+      ],
+      [
+        "输出热力",
+        "heat_out exported_heat sold_heat",
+        true
+      ]
+    ],
+    "summary_direct": true
   },
   "gbt_32151_29_2024": {
     "appendix": "B",
@@ -689,7 +1122,19 @@
       "B.5",
       "B.6"
     ],
-    "signatory": "法定代表人或授权代表人"
+    "signatory": "法定代表人或授权代表人",
+    "transfers": [
+      [
+        "power",
+        "B.5",
+        "both"
+      ],
+      [
+        "heat",
+        "B.6",
+        "both"
+      ]
+    ]
   },
   "gbt_32151_30_2024": {
     "appendix": "B",
@@ -712,7 +1157,52 @@
       "B.4",
       "B.5"
     ],
-    "signatory": "法定代表人或授权代表"
+    "signatory": "法定代表人或授权代表",
+    "transfers": [
+      [
+        "power",
+        "B.4",
+        "both"
+      ],
+      [
+        "heat",
+        "B.5",
+        "both"
+      ]
+    ],
+    "summary_components": [
+      [
+        "船用燃料燃烧",
+        "ship_fuel",
+        false
+      ],
+      [
+        "非船用燃料燃烧",
+        "fuel_mass fuel_gas",
+        false
+      ],
+      [
+        "购入电力",
+        "power_in purchased_power bought_power",
+        true
+      ],
+      [
+        "购入热力",
+        "heat_in purchased_heat bought_heat",
+        true
+      ],
+      [
+        "输出电力",
+        "power_out exported_power sold_power",
+        true
+      ],
+      [
+        "输出热力",
+        "heat_out exported_heat sold_heat",
+        true
+      ]
+    ],
+    "summary_direct": true
   },
   "gbt_32151_31_2024": {
     "appendix": "A",
@@ -735,7 +1225,57 @@
       "A.4",
       "A.5"
     ],
-    "signatory": "法定代表人或授权代表"
+    "signatory": "法定代表人或授权代表",
+    "transfers": [
+      [
+        "power",
+        "A.4",
+        "both"
+      ],
+      [
+        "heat",
+        "A.5",
+        "both"
+      ]
+    ],
+    "summary_components": [
+      [
+        "化石燃料燃烧",
+        "fuel fuel_mass fuel_gas fuel_solid annual_solid annual_gas",
+        false
+      ],
+      [
+        "废水厌氧处理",
+        "process",
+        false
+      ],
+      [
+        "其他排放",
+        "other",
+        false
+      ],
+      [
+        "购入电力",
+        "power_in purchased_power bought_power",
+        true
+      ],
+      [
+        "购入热力",
+        "heat_in purchased_heat bought_heat",
+        true
+      ],
+      [
+        "输出电力",
+        "power_out exported_power sold_power",
+        true
+      ],
+      [
+        "输出热力",
+        "heat_out exported_heat sold_heat",
+        true
+      ]
+    ],
+    "summary_direct": true
   },
   "gbt_32151_32_2024": {
     "appendix": "B",
@@ -953,7 +1493,19 @@
       "5",
       "6"
     ],
-    "signatory": "法定代表人或授权代表"
+    "signatory": "法定代表人或授权代表",
+    "transfers": [
+      [
+        "power",
+        "5",
+        "both"
+      ],
+      [
+        "heat",
+        "6",
+        "both"
+      ]
+    ]
   },
   "gbt_32151_42_2024": {
     "appendix": "B",
@@ -977,7 +1529,52 @@
       "5",
       "6"
     ],
-    "signatory": "法定代表人或授权代表"
+    "signatory": "法定代表人或授权代表",
+    "transfers": [
+      [
+        "power",
+        "5",
+        "both"
+      ],
+      [
+        "heat",
+        "6",
+        "both"
+      ]
+    ],
+    "summary_components": [
+      [
+        "化石燃料燃烧",
+        "fuel fuel_mass fuel_gas fuel_solid annual_solid annual_gas",
+        false
+      ],
+      [
+        "生产过程排放",
+        "process",
+        false
+      ],
+      [
+        "购入电力",
+        "power_in purchased_power bought_power",
+        true
+      ],
+      [
+        "购入热力",
+        "heat_in purchased_heat bought_heat",
+        true
+      ],
+      [
+        "输出电力",
+        "power_out exported_power sold_power",
+        true
+      ],
+      [
+        "输出热力",
+        "heat_out exported_heat sold_heat",
+        true
+      ]
+    ],
+    "summary_direct": true
   },
   "gbt_32151_43_2024": {
     "appendix": "B",
@@ -1001,7 +1598,52 @@
       "B.5",
       "B.6"
     ],
-    "signatory": "法定代表人或授权代表"
+    "signatory": "法定代表人或授权代表",
+    "transfers": [
+      [
+        "power",
+        "B.5",
+        "both"
+      ],
+      [
+        "heat",
+        "B.6",
+        "both"
+      ]
+    ],
+    "summary_components": [
+      [
+        "化石燃料燃烧",
+        "fuel fuel_mass fuel_gas fuel_solid annual_solid annual_gas",
+        false
+      ],
+      [
+        "生产过程排放",
+        "process",
+        false
+      ],
+      [
+        "购入电力",
+        "power_in purchased_power bought_power",
+        true
+      ],
+      [
+        "购入热力",
+        "heat_in purchased_heat bought_heat",
+        true
+      ],
+      [
+        "输出电力",
+        "power_out exported_power sold_power",
+        true
+      ],
+      [
+        "输出热力",
+        "heat_out exported_heat sold_heat",
+        true
+      ]
+    ],
+    "summary_direct": true
   },
   "gbt_32151_44_2024": {
     "appendix": "B",
@@ -1026,7 +1668,57 @@
       "6",
       "7"
     ],
-    "signatory": "法定代表人或授权代表"
+    "signatory": "法定代表人或授权代表",
+    "transfers": [
+      [
+        "power",
+        "6",
+        "both"
+      ],
+      [
+        "heat",
+        "7",
+        "both"
+      ]
+    ],
+    "summary_components": [
+      [
+        "化石燃料燃烧",
+        "fuel fuel_mass fuel_gas fuel_solid annual_solid annual_gas",
+        false
+      ],
+      [
+        "生产过程排放",
+        "process",
+        false
+      ],
+      [
+        "渣处理未反应部分",
+        "slag",
+        false
+      ],
+      [
+        "购入电力",
+        "power_in purchased_power bought_power",
+        true
+      ],
+      [
+        "购入热力",
+        "heat_in purchased_heat bought_heat",
+        true
+      ],
+      [
+        "输出电力",
+        "power_out exported_power sold_power",
+        true
+      ],
+      [
+        "输出热力",
+        "heat_out exported_heat sold_heat",
+        true
+      ]
+    ],
+    "summary_direct": true
   },
   "gbt_32151_45_2024": {
     "appendix": "B",
@@ -1050,7 +1742,19 @@
       "B.5",
       "B.6"
     ],
-    "signatory": "法定代表人或授权代表"
+    "signatory": "法定代表人或授权代表",
+    "transfers": [
+      [
+        "power",
+        "B.5",
+        "both"
+      ],
+      [
+        "heat",
+        "B.6",
+        "both"
+      ]
+    ]
   },
   "gbt_32151_46_2024": {
     "appendix": "B",
@@ -1074,7 +1778,19 @@
       "B.5",
       "B.6"
     ],
-    "signatory": "法定代表人或授权代表"
+    "signatory": "法定代表人或授权代表",
+    "transfers": [
+      [
+        "power",
+        "B.5",
+        "in"
+      ],
+      [
+        "heat",
+        "B.6",
+        "both"
+      ]
+    ]
   },
   "gbt_32151_47_2024": {
     "appendix": "B",
@@ -1097,7 +1813,52 @@
       "B.4",
       "B.5"
     ],
-    "signatory": "法定代表人或授权代表"
+    "signatory": "法定代表人或授权代表",
+    "transfers": [
+      [
+        "power",
+        "B.4",
+        "both"
+      ],
+      [
+        "heat",
+        "B.5",
+        "both"
+      ]
+    ],
+    "summary_components": [
+      [
+        "化石燃料燃烧",
+        "fuel fuel_mass fuel_gas fuel_solid annual_solid annual_gas",
+        false
+      ],
+      [
+        "生产过程排放",
+        "process",
+        false
+      ],
+      [
+        "购入电力",
+        "power_in purchased_power bought_power",
+        true
+      ],
+      [
+        "购入热力",
+        "heat_in purchased_heat bought_heat",
+        true
+      ],
+      [
+        "输出电力",
+        "power_out exported_power sold_power",
+        true
+      ],
+      [
+        "输出热力",
+        "heat_out exported_heat sold_heat",
+        true
+      ]
+    ],
+    "summary_direct": false
   },
   "gbt_32151_48_2026": {
     "appendix": "B",
@@ -1126,7 +1887,19 @@
       "B.10",
       "B.11"
     ],
-    "signatory": "法定代表人或授权代表"
+    "signatory": "法定代表人或授权代表",
+    "transfers": [
+      [
+        "power",
+        "B.10",
+        "both"
+      ],
+      [
+        "heat",
+        "B.11",
+        "both"
+      ]
+    ]
   },
   "gbt_32151_49_2026": {
     "appendix": "F",
@@ -1170,7 +1943,52 @@
       "B.4",
       "B.5"
     ],
-    "signatory": "法定代表人或授权代表"
+    "signatory": "法定代表人或授权代表",
+    "transfers": [
+      [
+        "power",
+        "B.4",
+        "both"
+      ],
+      [
+        "heat",
+        "B.5",
+        "both"
+      ]
+    ],
+    "summary_components": [
+      [
+        "化石燃料燃烧",
+        "fuel fuel_mass fuel_gas fuel_solid annual_solid annual_gas",
+        false
+      ],
+      [
+        "冷媒逸散",
+        "refrigerant",
+        false
+      ],
+      [
+        "购入电力",
+        "power_in purchased_power bought_power",
+        true
+      ],
+      [
+        "购入热力",
+        "heat_in purchased_heat bought_heat",
+        true
+      ],
+      [
+        "输出电力",
+        "power_out exported_power sold_power",
+        true
+      ],
+      [
+        "输出热力",
+        "heat_out exported_heat sold_heat",
+        true
+      ]
+    ],
+    "summary_direct": true
   },
   "gbt_32151_51_2025": {
     "appendix": "B",

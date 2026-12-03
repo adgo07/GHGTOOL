@@ -2,6 +2,7 @@
 from decimal import Decimal
 
 from .building_gypsum import BUILDING_GYPSUM_ID, ENTERPRISE as GYPSUM
+from . import cold_store_refrigerants as cold
 from .industry_additive_enterprise import AdditiveEnterprise, VERIFIED
 from .industry_input_values import _text
 from .industry_remaining_a import FORMULAS as A
@@ -24,6 +25,7 @@ LEAD = "gbt_32151_43_2024"
 ZINC = "gbt_32151_44_2024"
 SMELTING_STAGE_STANDARDS = {COPPER, LEAD, ZINC}
 LANDFILL = "gbt_32151_49_2026"
+COLD_STORE = "gbt_32151_50_2025"
 STAMPING = "gbt_32151_51_2025"
 SULFURIC_ACID = "gbt_32151_54_2025"
 ORDINARY_POWER = "常规网电"
@@ -53,6 +55,8 @@ class RemainingEnterprise(AdditiveEnterprise):
             extension_headers = (SHARED_RECOVERY,)
         elif standard_id == LANDFILL:
             table_extensions = {"landfill_methane": (GENERATION_SOURCE,)}
+        elif standard_id == COLD_STORE:
+            table_extensions = {"refrigerant": cold.FIELDS}
         elif standard_id in PURCHASE_POWER_TYPES:
             table_extensions = {"power_in": (PURCHASE_POWER_CATEGORY,)}
         separate_rules = {}
@@ -63,8 +67,11 @@ class RemainingEnterprise(AdditiveEnterprise):
                          co2_postings=CO2_GWP1_POSTINGS.get(standard_id, ()), fixed_parameters=fixed_parameters,
                          table_extensions=table_extensions, extension_headers=extension_headers,
                          separate_rules=separate_rules, disclosures=DISCLOSURES_BY_STANDARD.get(standard_id, ()))
-        if standard_id in SMELTING_STAGE_STANDARDS | {COATINGS, LANDFILL, *PURCHASE_POWER_TYPES}:
+        if standard_id in SMELTING_STAGE_STANDARDS | {COATINGS, LANDFILL, COLD_STORE, *PURCHASE_POWER_TYPES}:
             self.algorithm_version = standard_id.upper().replace("_", "-") + "-ENTERPRISE-3"
+        if standard_id == COLD_STORE:
+            self.FORM_SPEC.setdefault("field_choices", {})["refrigerant_code"] = (*cold.KNOWN, cold.OTHER)
+            self.FORM_SPEC["legacy_optional_table_columns"] = {"refrigerant": tuple(f[0] for f in cold.FIELDS)}
         if standard_id == COATINGS:
             self.FORM_SPEC["legacy_omitted_headers"] = (SHARED_RECOVERY[0],)
             choices = self.FORM_SPEC.setdefault("field_choices", {})
@@ -73,6 +80,19 @@ class RemainingEnterprise(AdditiveEnterprise):
             self.FORM_SPEC.setdefault("field_choices", {})[PURCHASE_POWER_CATEGORY[0]] = (
                 ORDINARY_POWER, *PURCHASE_POWER_TYPES[standard_id],
             )
+
+    def _activity_emissions(self, ctx, row, terminal):
+        if self.standard_id == COLD_STORE and terminal.key == "refrigerant":
+            value, source = cold.characterize(row)
+            inputs = {f.key: str(value) if f.key == "gwp" else row.get(f.key) for f in terminal.fields}
+            amount = terminal.calculate(inputs)
+            mixture = row.get("refrigerant_code") == cold.OTHER
+            ctx.parameter(row, "gwp", "冷媒全球变暖潜势", value, "tCO₂e/t",
+                          method="组分质量加权" if mixture else "附录 D 所列值", source=source,
+                          selection_method="MANUAL_OVERRIDE" if mixture else "STANDARD_REQUIRED",
+                          source_id=self.source_id, version=self.version, location=cold.REFERENCE["location"])
+            return amount, terminal.clause
+        return super()._activity_emissions(ctx, row, terminal)
 
     def _check_industry_inputs(self, ctx):
         if self.standard_id == COATINGS:
