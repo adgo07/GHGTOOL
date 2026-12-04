@@ -3,7 +3,8 @@ on:
   push:
     branches: [codex/verify-beta1-installer]
 permissions:
-  contents: read
+  # GitHub requires push access to download unpublished release assets.
+  contents: write
 jobs:
   installer:
     runs-on: windows-latest
@@ -54,4 +55,5 @@ jobs:
           if ($p.ExitCode -ne 0 -or (Test-Path $key) -or (Test-Path "$root/program/QingzhouCarbonAccounting.exe") -or (Test-Path $group)) { throw 'Uninstall incomplete' }
           if ((Get-FileHash $marker).Hash -ne $hash) { throw 'Uninstall touched user data' }
           Write-Output 'PASS: full installer, manifest, start menu, startup, annual accounting, reinstall, uninstall and user-data preservation.'
+
 
