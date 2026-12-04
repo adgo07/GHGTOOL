@@ -221,6 +221,9 @@ class RPT02AppendixBTests(unittest.TestCase):
         self.assertIs(b2.rows[0].cells[1]._tc, b2.rows[0].cells[2]._tc)
         for row in (*b1.rows[:1], *b2.rows[:2]):
             self.assertIsNotNone(row._tr.trPr.find("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}tblHeader"))
+            for cell in row.cells:
+                self.assertTrue(all(p.paragraph_format.keep_with_next for p in cell.paragraphs))
+        self.assertFalse(b2.rows[2].cells[0].paragraphs[0].paragraph_format.keep_with_next)
         text = "\n".join(
             [paragraph.text for paragraph in document.paragraphs]
             + [cell.text for table in document.tables for row in table.rows for cell in row.cells]

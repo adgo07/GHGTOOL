@@ -15,7 +15,7 @@ from packages.standards.carbon_material_fume_segments import FumeMonitoringSegme
 from packages.standards.carbon_material_business_policy import resolve_fgd_field
 
 from packages.standards.carbon_material_business_policy import fuel_source_context
-from packages.standards.carbon_material_input_policy import InputOrigin, parameter_source_policy, fuel_input_policy, STEAM_KIND_LABELS, SUPPORTED_STEAM_KINDS, FUEL_QUANTITIES, match_fuel_option
+from packages.standards.carbon_material_input_policy import InputOrigin, parameter_source_policy, STEAM_KIND_LABELS, SUPPORTED_STEAM_KINDS, FUEL_QUANTITIES, match_fuel_option
 
 from collections.abc import Callable, Mapping
 from datetime import date, datetime, timezone
@@ -4627,9 +4627,6 @@ class CarbonMaterialAccountingPage(BasePage):
             path = FuelPath.MASS
         direct = row.carbon_basis.currentData() == "DIRECT"
         origin = InputOrigin.CATALOG if self._fuel_option_for_row(row) else InputOrigin.CUSTOM
-        input_policy = fuel_input_policy(origin, direct_carbon=direct, heat_activity=path is FuelPath.HEAT,
-                                         carbon_source_kind=self._fuel_source_mode(row, "direct_carbon" if direct else "carbon"),
-                                         resolved_context=self._fuel_policy_context(row, "fuel.direct_carbon" if direct else "fuel.fch"))
         factors = self._fuel_default_factors(row)
         lhv_factor, carbon_factor, oxidation_factor = factors if factors is not None else (None, None, None)
         default_values = {
