@@ -1,6 +1,10 @@
+# Windows 成品诊断回归
+
+异常探针的退出与原因传递已通过本地专项验收。见[实施报告](IMPLEMENTATION_REPORT.md)。
+
 # 单企业试用问题复核
 
-以主线 PR #81 合并版本复核 44 项试用发现。逐项处理、测试条件及待企业补充的事项见[阶段报告](IMPLEMENTATION_REPORT.md)。企业台账、批量业务及跨企业汇总经用户决定另立项。
+以主线 PR #81 合并版本复核 44 项试用发现。逐项处理、测试条件及待企业补充的事项见[阶段报告](https://github.com/adgo07/GHGTOOL/blob/6587d626/IMPLEMENTATION_REPORT.md)。企业台账、批量业务及跨企业汇总经用户决定另立项。
 
 # 审查清理与回归验收
 

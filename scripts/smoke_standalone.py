@@ -24,6 +24,20 @@ ANNUAL_PARAMETER_ASSETS = {
 }
 
 
+def _run_probe(executable, flag, output, environment, *, timeout, extra_args=()):
+    result = subprocess.run(
+        [str(executable), flag, str(output), *extra_args],
+        cwd=executable.parent, env=environment, capture_output=True, timeout=timeout,
+    )
+    if result.returncode:
+        error_file = output.with_suffix(".error.txt")
+        detail = (error_file.read_text(encoding="utf-8") if error_file.is_file()
+                  else result.stderr.decode(errors="replace").strip())
+        raise RuntimeError(f"{flag} failed with exit code {result.returncode}. {detail}")
+    if not output.is_file():
+        raise RuntimeError(f"{flag} did not write its proof file")
+
+
 def smoke(artifact: str | Path, *, starts: int = 2, wait_seconds: float = 90.0) -> None:
     if os.name != "nt":
         raise RuntimeError("standalone smoke test must run on Windows")
@@ -48,10 +62,7 @@ def smoke(artifact: str | Path, *, starts: int = 2, wait_seconds: float = 90.0) 
         environment["QT_QPA_PLATFORM"] = "offscreen"
         environment.pop("QZ_G08_IMAGE_PROBE_PATH", None)
         image_probe = Path(data_root) / "image-resources.json"
-        probe = subprocess.run([str(executable), "--probe-images", str(image_probe)], cwd=root, env=environment,
-                               capture_output=True, timeout=30)
-        if probe.returncode != 0 or not image_probe.is_file():
-            raise RuntimeError(f"standalone image probe failed: {probe.returncode}")
+        _run_probe(executable, "--probe-images", image_probe, environment, timeout=30)
         images = json.loads(image_probe.read_text(encoding="utf-8"))
         if set(images) != {"branding/qingzhou_logo.png", "icons/home.svg"} or any(
             len(size) != 2 or min(size) <= 0 for size in images.values()
@@ -59,18 +70,14 @@ def smoke(artifact: str | Path, *, starts: int = 2, wait_seconds: float = 90.0) 
             raise RuntimeError("standalone PNG/SVG resource proof is invalid")
         print("standalone-images: PASS (PNG/SVG)")
         chinese_probe = Path(data_root) / "chinese-resources.json"
-        probe = subprocess.run([str(executable), "--probe-chinese", str(chinese_probe)],
-                               cwd=root, env=environment, capture_output=True, timeout=30)
-        if probe.returncode or not chinese_probe.is_file():
-            raise RuntimeError("standalone Chinese resource probe failed")
+        _run_probe(executable, "--probe-chinese", chinese_probe, environment, timeout=30)
         chinese = json.loads(chinese_probe.read_text(encoding="utf-8"))
         if not chinese.get("loaded") or chinese.get("safe_cancel") != "取消" or chinese.get("qt_cancel") != "取消":
             raise RuntimeError("standalone Chinese resource proof is invalid")
         print("standalone-chinese: PASS (actual packaged translation and safe buttons)")
         if profile != "building-gypsum":
             accounting_probe = Path(data_root) / "accounting.json"
-            subprocess.run([str(executable), "--probe-accounting", str(accounting_probe)],
-                           cwd=root, env=environment, check=True, timeout=120)
+            _run_probe(executable, "--probe-accounting", accounting_probe, environment, timeout=120)
             accounting = json.loads(accounting_probe.read_text(encoding="utf-8"))
             # IAPWS IF97 Table 15, 0.0035 MPa / 300 K. Transform the reference's
             # last-place uncertainty through 1 t of steam and the synthetic measured 0.143 tCO2/GJ.
@@ -89,8 +96,7 @@ def smoke(artifact: str | Path, *, starts: int = 2, wait_seconds: float = 90.0) 
             print("standalone-factor-directory: PASS (bundled electricity binding and browse-only coal entry)")
         if profile == "building-gypsum":
             gypsum_probe = Path(data_root) / "gypsum-accounting.json"
-            subprocess.run([str(executable), "--probe-gypsum", str(gypsum_probe)],
-                           cwd=root, env=environment, check=True, timeout=120)
+            _run_probe(executable, "--probe-gypsum", gypsum_probe, environment, timeout=120)
             gypsum = json.loads(gypsum_probe.read_text(encoding="utf-8"))
             report = gypsum_probe.with_suffix(".docx")
             if (gypsum["standard_id"] != "gbt_32151_39_2025" or gypsum["standard_version"] != "2025"
@@ -103,8 +109,8 @@ def smoke(artifact: str | Path, *, starts: int = 2, wait_seconds: float = 90.0) 
         if profile == "full":
             industry_probe = Path(data_root) / "industry-results.json"
             cases = Path(__file__).resolve().parents[1] / "conformance" / "regional"
-            subprocess.run([str(executable), "--probe-industries", str(industry_probe), "--industry-cases", str(cases)],
-                           cwd=root, env=environment, check=True, timeout=120)
+            _run_probe(executable, "--probe-industries", industry_probe, environment, timeout=120,
+                       extra_args=("--industry-cases", str(cases)))
             industries = json.loads(industry_probe.read_text(encoding="utf-8"))
             if len(industries["results"]) != 51 or set(industries["assets"]) != ANNUAL_PARAMETER_ASSETS:
                 raise RuntimeError("standalone annual industry calculation or bundled parameter coverage is incomplete")

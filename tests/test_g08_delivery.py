@@ -91,6 +91,31 @@ def _copy_controlled_templates(root: Path) -> dict[Path, Path]:
 
 
 class G08DeliveryTests(unittest.TestCase):
+    def test_windowed_diagnostic_exits_on_error_and_smoke_surfaces_the_cause(self):
+        from scripts.smoke_standalone import _run_probe
+        from scripts.standalone_entry import entry
+
+        with tempfile.TemporaryDirectory() as directory:
+            proof = Path(directory) / "chinese.json"
+            with patch.object(sys, "argv", ["app.exe", "--probe-chinese", str(proof)]), \
+                 patch.object(sys, "stderr", None), \
+                 patch("scripts.standalone_entry.verify_chinese_resources", side_effect=RuntimeError("中文资源验证失败")):
+                status = entry(built_standard_profile="building-gypsum")
+            self.assertEqual(status, 1)
+            self.assertFalse(proof.exists())
+            result = subprocess.CompletedProcess([], status, stderr=b"")
+            with patch("scripts.smoke_standalone.subprocess.run", return_value=result), \
+                 self.assertRaisesRegex(RuntimeError, "中文资源验证失败"):
+                _run_probe(Path("app.exe"), "--probe-chinese", proof, {}, timeout=30)
+
+    def test_diagnostic_does_not_catch_desktop_startup_failure(self):
+        from scripts.standalone_entry import entry
+
+        with patch.object(sys, "argv", ["app.exe"]), \
+             patch("scripts.standalone_entry.main", side_effect=RuntimeError("桌面启动失败")), \
+             self.assertRaisesRegex(RuntimeError, "桌面启动失败"):
+            entry()
+
     def test_unused_pdf_image_exclusion_preserves_png_svg_and_core(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
