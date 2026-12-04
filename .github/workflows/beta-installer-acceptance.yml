@@ -1,0 +1,57 @@
+name: Windows beta installer acceptance
+on:
+  push:
+    branches: [codex/verify-beta1-installer]
+permissions:
+  contents: read
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Download and authenticate the release candidate
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -H 'Accept: application/octet-stream' repos/adgo07/GHGTOOL/releases/assets/831084957 > "$env:RUNNER_TEMP/setup.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'Draft asset download failed' }
+          if ((Get-FileHash "$env:RUNNER_TEMP/setup.exe").Hash -ne '5755187cf00d669100a4f6807ca51037757e39020412f968562c7df2ad48a46a') { throw 'Installer hash mismatch' }
+      - name: Install, launch, reinstall and uninstall
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $setup=Join-Path $env:RUNNER_TEMP 'setup.exe'
+          $root=Join-Path $env:LOCALAPPDATA 'Programs/Qingzhou/GHGTOOL-Beta'
+          $key='HKCU:/Software/Microsoft/Windows/CurrentVersion/Uninstall/Qingzhou.GHGTOOL.Beta_is1'
+          $group=Join-Path ([Environment]::GetFolderPath('Programs')) '青舟温室气体排放核算软件（测试版）'
+          $data=Join-Path $env:LOCALAPPDATA 'QingzhouEnergySuite/carbon_accounting/data'
+          if ((Test-Path $key) -or (Test-Path $root) -or (Test-Path $data)) { throw 'Requires a fresh user profile' }
+          function Install-Beta {
+            $p=Start-Process $setup -ArgumentList '/CURRENTUSER /LANG=zh /VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "Installation failed: $($p.ExitCode)" }
+          }
+          Install-Beta
+          if ((Get-ItemProperty $key).DisplayVersion -ne '1.1.0-beta.1') { throw 'Wrong uninstall registration' }
+          if (!(Test-Path "$group/青舟温室气体排放核算软件（测试版）.lnk")) { throw 'Missing start menu entry' }
+          $manifest=Get-Content "$root/program/build-manifest.json" -Raw | ConvertFrom-Json
+          if ($manifest.source_commit -ne 'cccd653eceb845d4cf1649aa75bb32734ecd9b50' -or $manifest.standard_profile -ne 'full') { throw 'Wrong build' }
+          foreach ($file in $manifest.files) {
+            if ((Get-FileHash (Join-Path "$root/program" $file.path)).Hash -ne $file.sha256) { throw "Installed file mismatch: $($file.path)" }
+          }
+          python scripts/smoke_standalone.py "$root/program"
+          if ($LASTEXITCODE -ne 0) { throw 'Installed product smoke failed' }
+          New-Item -ItemType Directory $data -Force | Out-Null
+          $marker=Join-Path $data 'installer-preservation-test.txt'
+          Set-Content $marker 'pre-existing user data'
+          $hash=(Get-FileHash $marker).Hash
+          Install-Beta
+          if ((Get-FileHash $marker).Hash -ne $hash) { throw 'Reinstall touched user data' }
+          $p=Start-Process "$root/unins000.exe" -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+          if ($p.ExitCode -ne 0 -or (Test-Path $key) -or (Test-Path "$root/program/QingzhouCarbonAccounting.exe") -or (Test-Path $group)) { throw 'Uninstall incomplete' }
+          if ((Get-FileHash $marker).Hash -ne $hash) { throw 'Uninstall touched user data' }
+          Write-Output 'PASS: full installer, manifest, start menu, startup, annual accounting, reinstall, uninstall and user-data preservation.'
+
