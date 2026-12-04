@@ -78,6 +78,14 @@ def template_tables(spec):
         yield key, f"{i} {safe_label}"[:31], label, fields
 
 
+def _add_choice_validation(sheet, target, field, choices):
+    validation = DataValidation(type="list", formula1='"' + ",".join(choices) + '"',
+                                allow_blank=True, showErrorMessage=True)
+    validation.error = f"请从列表中选择{field[1]}。"
+    sheet.add_data_validation(validation)
+    validation.add(target)
+
+
 def write_enterprise_template(path, standard_id, spec, *, overwrite: bool = True):
     spec = annual_factor_form(standard_id, spec)
     book=Workbook()
@@ -91,11 +99,7 @@ def write_enterprise_template(path, standard_id, spec, *, overwrite: bool = True
                 header.cell(header.max_row, 1).comment = Comment(FACTOR_BASIS_HELP, "青舟温室气体排放核算")
             choices = spec.get("field_choices", {}).get(field[0])
             if choices:
-                validation = DataValidation(type="list", formula1='"' + ",".join(choices) + '"',
-                                            allow_blank=True, showErrorMessage=True)
-                validation.error = f"请从列表中选择{field[1]}。"
-                header.add_data_validation(validation)
-                validation.add(f"B{header.max_row}")
+                _add_choice_validation(header, f"B{header.max_row}", field, choices)
         header.column_dimensions["A"].width=70
         header.column_dimensions["B"].width=32
         for _,title,label,fields in template_tables(spec):
@@ -107,11 +111,7 @@ def write_enterprise_template(path, standard_id, spec, *, overwrite: bool = True
                 choices = spec.get("field_choices", {}).get(field[0])
                 if choices:
                     column = get_column_letter(i)
-                    validation = DataValidation(type="list", formula1='"' + ",".join(choices) + '"',
-                                                allow_blank=True, showErrorMessage=True)
-                    validation.error = f"请从列表中选择{field[1]}。"
-                    sheet.add_data_validation(validation)
-                    validation.add(f"{column}3:{column}1048576")
+                    _add_choice_validation(sheet, f"{column}3:{column}1048576", field, choices)
                 sheet.cell(2,i).font=Font(bold=True,color="295E76")
                 if field[0].endswith(FACTOR_BASIS_SUFFIX):
                     sheet.cell(2, i).comment = Comment(FACTOR_BASIS_HELP, "青舟温室气体排放核算")
@@ -139,6 +139,23 @@ def _value(cell,title,lexemes):
         except KeyError as exc:
             raise ValueError(f"{title}!{cell.coordinate} 无法读取原始十进制数值。") from exc
     return cell.value.strip()
+
+
+def _populated_rows(sheet, width):
+    """Read allocated cells without expanding the rectangle up to the last style or value."""
+    rows = {}
+    # Normal-mode openpyxl exposes allocated cells in _cells. iter_rows() creates
+    # every missing cell, including those between widely separated business rows.
+    for (number, column), cell in sheet._cells.items():
+        if cell.value is not None:
+            rows.setdefault(number, {})[column] = cell
+    for number in sorted(rows):
+        cells = rows[number]
+        row = [sheet.cell(number, column) for column in range(1, width + 1)]
+        # Callers reject any populated column beyond the schema width.
+        if max(cells) > width:
+            row.append(cells[max(cells)])
+        yield number, row
 
 
 def _matching_fields(headings, current, legacy):
@@ -172,26 +189,29 @@ def read_enterprise_template(path,standard_id,spec,*,numeric_problems=None):
         base_sheets = {"企业信息", "_template"}
         if not base_sheets.issubset(book.sheetnames):
             raise ValueError("企业模板的标准、版本或工作表不匹配。")
-        declared = tuple(book["_template"].values)
-        source_aware = declared == ((SOURCE_AWARE_ENTERPRISE_TEMPLATE, standard_id),)
+        metadata = dict(_populated_rows(book["_template"], 2))
+        if metadata.keys() != {1}:
+            raise ValueError("企业模板的标准、版本或工作表不匹配。")
+        declared = tuple(cell.value for cell in metadata[1])
+        source_aware = declared == (SOURCE_AWARE_ENTERPRISE_TEMPLATE, standard_id)
         if source_aware:
             spec = annual_factor_form(standard_id, spec)
         sheets = list(template_tables(spec))
         omitted = set(spec.get("legacy_omitted_tables", ()))
-        legacy = declared == ((LEGACY_ENTERPRISE_TEMPLATE, standard_id),)
+        legacy = declared == (LEGACY_ENTERPRISE_TEMPLATE, standard_id)
         if legacy:
             sheets = [sheet for sheet in sheets if sheet[0] not in omitted]
-        elif not source_aware and (not omitted or declared != ((EXTENDED_ENTERPRISE_TEMPLATE, standard_id),)):
+        elif not source_aware and (not omitted or declared != (EXTENDED_ENTERPRISE_TEMPLATE, standard_id)):
             raise ValueError("企业模板的标准、版本或工作表不匹配。")
         if set(book.sheetnames) != base_sheets | {sheet[1] for sheet in sheets}:
             raise ValueError("企业模板的标准、版本或工作表不匹配。")
-        main=iter(book["企业信息"].iter_rows())
-        first=next(main,())
+        main = dict(_populated_rows(book["企业信息"], 2))
+        first = main.pop(1, ())
         if tuple(cell.value for cell in first[:2]) != (spec["title"], "年度企业核算") or any(cell.value is not None for cell in first[2:]):
             raise ValueError("企业信息表的行业不匹配。")
         header={}
-        for field in (*COMMON_FIELDS,*spec["headers"]):
-            row=next(main,())
+        for number, field in enumerate((*COMMON_FIELDS, *spec["headers"]), 2):
+            row = main.pop(number, ())
             if legacy and not row and field[0] in spec.get("legacy_omitted_headers", ()):
                 header[field[0]] = ""
                 continue
@@ -204,7 +224,7 @@ def read_enterprise_template(path,standard_id,spec,*,numeric_problems=None):
                 else:
                     value = _value_with_diagnostics(row[1], "企业信息", lexemes, field, numeric_fields, numeric_problems)
             header[field[0]] = value
-        if any(any(c.value is not None for c in row) for row in main):
+        if main:
             raise ValueError("企业信息表含无法识别的数据。")
         if header["scope_confirmed"] not in ("是","否",""):
             raise ValueError("边界确认请填写是或否。")
@@ -214,9 +234,9 @@ def read_enterprise_template(path,standard_id,spec,*,numeric_problems=None):
             header = {field: value for field, value in header.items() if field in known or value != ""}
         tables={}
         for key,title,label,fields in sheets:
-            sheet=iter(book[title].iter_rows())
-            first=next(sheet,())
-            headings=next(sheet,())
+            rows = dict(_populated_rows(book[title], len(fields)))
+            first = rows.pop(1, ())
+            headings = rows.pop(2, ())
             legacy_fields = spec.get("legacy_table_fields", {}).get(key) if legacy else None
             added_columns = set(spec.get("legacy_optional_table_columns", {}).get(key, ()))
             if source_aware:
@@ -229,9 +249,7 @@ def read_enterprise_template(path,standard_id,spec,*,numeric_problems=None):
                 raise ValueError(f"{title} 的表头或单位不匹配。")
             items=[]
             known = {field for field, _, _ in formula_spec["tables"][key][1]}
-            for number,row in enumerate(sheet,3):
-                if not any(c.value is not None for c in row):
-                    continue
+            for number, row in rows.items():
                 if any(c.value is not None for c in row[len(fields):]):
                     raise ValueError(f"{title} 第 {number} 行含未知数据列。")
                 if numeric_problems is None:

@@ -17,7 +17,7 @@ from openpyxl import load_workbook
 from PySide6.QtWidgets import QApplication, QTableWidgetItem
 from packages.application.catalog_queries import CatalogQueryService
 from packages.application.enterprise_accounting import COMMON_FIELDS, INDUSTRIES, EnterpriseInput, industry_module
-from packages.application.enterprise_workbook import write_enterprise_template, template_tables
+from packages.application.enterprise_workbook import read_enterprise_template, write_enterprise_template, template_tables
 from packages.application.project_workspaces import ProjectWorkspaceService
 from packages.application.reporting.service import build_saved_record_report
 from packages.application.standard_registry import StandardRuntime
@@ -50,6 +50,53 @@ class RegionalDeliveryTests(unittest.TestCase):
 
     def test_all_enabled_enterprises_have_an_independent_whole_year_example(self):
         self.assertEqual(set(INDUSTRIES),set(fixtures()))
+
+    def test_each_activity_table_round_trips_through_excel_and_desktop(self):
+        runtime = StandardRuntime(CatalogQueryService.empty())
+        with tempfile.TemporaryDirectory() as directory:
+            for sid in INDUSTRIES:
+                with self.subTest(sid=sid):
+                    path = Path(directory) / f"{sid}.xlsx"
+                    original = industry_module(sid).FORM_SPEC
+                    spec = annual_factor_form(sid, original)
+                    write_enterprise_template(path, sid, original)
+                    book = load_workbook(path)
+                    expected = {}
+                    for key, title, _, fields in template_tables(spec):
+                        expected[key] = (fields[0][0], str(len(expected) + 1))
+                        book[title].cell(7, 1, expected[key][1])
+                    book["_template"].cell(3000, 64).number_format = "0.000"
+                    book.save(path)
+                    book.close()
+                    header, tables = read_enterprise_template(path, sid, original)
+                    page = EnterpriseAccountingPage(runtime, sid)
+                    try:
+                        page._load(EnterpriseInput.make(sid, page.unit_id, header, tables))
+                        self.assertEqual(set(expected), {page.selector.itemData(i)
+                                                         for i in range(page.selector.count())})
+                        for key, (field, marker) in expected.items():
+                            self.assertEqual(tables[key][0][field], marker, key)
+                            page.selector.setCurrentIndex(page.selector.findData(key))
+                            self.assertEqual(page.table.item(0, 0).text(), marker, key)
+                        saved = page.canonical().unpack()["tables"]
+                        for key, (field, marker) in expected.items():
+                            self.assertEqual(saved[key][0][field], marker, key)
+                    finally:
+                        page.deleteLater()
+                        self.app.processEvents()
+
+    def test_extra_value_far_outside_activity_columns_is_reported(self):
+        sid = "gbt_32151_10_2023"
+        original = industry_module(sid).FORM_SPEC
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "稀疏表.xlsx"
+            write_enterprise_template(path, sid, original)
+            book = load_workbook(path)
+            book.worksheets[1].cell(3000, 64, "越界内容")
+            book.save(path)
+            book.close()
+            with self.assertRaisesRegex(ValueError, "第 3000 行含未知数据列"):
+                read_enterprise_template(path, sid, original)
 
     def test_damaged_recovery_marker_keeps_annual_project_read_only(self):
         with tempfile.TemporaryDirectory() as directory:
