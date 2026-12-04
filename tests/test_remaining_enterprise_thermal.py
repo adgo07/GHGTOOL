@@ -28,7 +28,7 @@ def annual(model, tables):
 class RemainingEnterpriseThermalTests(unittest.TestCase):
     def test_each_mapped_heat_terminal_uses_actual_standard_direction(self):
         expected_parts = set(range(29, 34)) | set(range(35, 41)) | set(range(42, 52)) | {12, 14, 17, 18, 19, 20, 24, 28, 54}
-        version_three_parts = {31, 32, 42, 43, 44, 49, 51, 54}
+        version_three_parts = {31, 32, 42, 43, 44, 49, 50, 51, 54}
         self.assertEqual({int(k.split("_")[2]) for k, v in ENTERPRISES.items() if v.heat_terminals}, expected_parts)
         checked = 0
         for sid, model in ENTERPRISES.items():
