@@ -57,7 +57,9 @@ def arrange_annual_report(standard_id, sections, info, supplementary):
             f"{profile['signatory']}签字 ________________",
             "日期 ______ 年 ____ 月 ____ 日",
         )))
-    for key in ("power-annex-a", "grid-annex-a", "cement-annex-b", "calculation"):
+    for key in ("power-annex-a", "grid-annex-a", "cement-annex-b", "magnesium-annex", "aluminium-annex",
+                "energy-annex", "forming-annex", "ceramic-annex", "component-summary", "fuel-schedule",
+                "refrigerant-annex", "landfill-annex", "transfer-schedules", "calculation"):
         if key in data:
             ordered.append(data[key])
     observed = {

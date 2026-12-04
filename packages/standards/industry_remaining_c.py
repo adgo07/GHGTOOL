@@ -367,7 +367,7 @@ COLD_STORE = (
     component_total(("fuel", "refrigerant", "power_in", "heat_in"), EXPORTS, unit=CO2E, co2_flows=CO2_ENERGY_FLOWS), *energies(),
     method("refrigerant", "单种冷媒逸散排放", 5,
            [Field("added", "本期补充量（剔除新建初次充注）", "t"), Field("recovered", "本期回收量", "t"),
-            Field("gwp", "该冷媒全球变暖潜势", "tCO₂e/t", exclusive_minimum=True)], CO2E, refrigerant),
+            Field("gwp", "该冷媒全球变暖潜势", "tCO₂e/t")], CO2E, refrigerant),
     *transfers(6, 8, 7, 9), *heat_quantities(10, 11),
 )
 

@@ -21,6 +21,8 @@ ANNUAL_PARAMETER_ASSETS = {
     "industry_fluorinated_gwp.json",
     "national_default_factors.json",
     "annual_factor_library.json",
+    "power_2015_fuel_parameters.json",
+    "cold_store_refrigerants.json",
 }
 
 

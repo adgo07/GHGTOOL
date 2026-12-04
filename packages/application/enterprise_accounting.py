@@ -379,6 +379,40 @@ def enterprise_report(record, raw, trace, provenance, reporting, qualification, 
     elif layout and "lines" in trace and std == "gbt_32151_8_2023":
         from .reporting.cement_appendix import cement_appendix
         sections.extend(cement_appendix(record, raw, trace))
+    if layout and "lines" in trace and raw.get("adopted_input") and "parameters" in provenance:
+        from .reporting.annual_format import report_formats
+        profile = report_formats()[std]
+        if profile.get("summary_components"):
+            from .reporting.component_summary import component_summary
+            sections.extend(component_summary(record, raw, trace))
+        if profile.get("transfers"):
+            from .reporting.transfer_schedules import transfer_schedules
+            sections.extend(transfer_schedules(record, raw, trace, provenance))
+        if std != "gbt_32151_39_2025":
+            from .reporting.fuel_schedules import fuel_schedule
+            sections.extend(fuel_schedule(record, raw, trace, provenance))
+        if std == "gbt_32151_50_2025":
+            from .reporting.industry_annex import refrigerant_appendix
+            sections.extend(refrigerant_appendix(raw, trace, provenance))
+        if std == "gbt_32151_49_2026":
+            from .reporting.landfill_appendix import landfill_summary
+            sections.extend(landfill_summary(record, raw, trace))
+        if std == "gbt_32151_3_2015":
+            from .reporting.magnesium_appendix import magnesium_appendix
+            sections.extend(magnesium_appendix(record, raw, trace))
+        if std == "gbt_32151_4_2026":
+            from .reporting.industry_annex import aluminium_annex
+            sections.append(aluminium_annex(record, raw, trace, reporting["input_layout"]))
+        if std in {"gbt_32151_18_2024", "gbt_32151_51_2025"}:
+            from .reporting.metal_forming_appendix import forming_appendix
+            sections.extend(forming_appendix(record, raw, trace, supplementary))
+        if std == "gbt_32151_52_2025":
+            from .reporting.industry_annex import ceramic_annex
+            sections.extend(ceramic_annex(record, raw, trace))
+        if std in {"gbt_32151_35_2025", "gbt_32151_36_2024", "gbt_32151_37_2024",
+                   "gbt_32151_38_2024", "gbt_32151_39_2025", "gbt_32151_40_2025"}:
+            from .reporting.industry_annex import energy_annex
+            sections.extend(energy_annex(record, raw, trace, provenance))
     if params:
         sections.append(ReportSection("parameters","核算依据",(table("adopted","采用的活动数据及参数",("项目","采用值","单位","来源或条款"),params),)))
     if layout:

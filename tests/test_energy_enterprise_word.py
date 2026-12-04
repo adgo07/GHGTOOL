@@ -49,7 +49,7 @@ class FrozenIndustryBriefTests(unittest.TestCase):
     def test_generated_source_positions_and_zero_annual_fuel_use_the_saved_method(self):
         common = {"label": "燃料甲", "ncv": "22", "carbon_per_gj": ".025", "oxidation_pct": "98"}
         cases = (
-            ("gbt_32151_1_2015", {"annual_solid": [common | {"quantity": 0, "source_note": "燃料台账 A-7"}]}, 1),
+            ("gbt_32151_1_2015", {"annual_solid": [common | {"fuel_kind": "燃煤", "quantity": 0, "source_note": "燃料台账 A-7"}]}, 1),
             ("gbt_32151_8_2023", {"fuel_solid": [common | {"quantity": "3", "source_note": source}
                                                  for source in ("活动台账甲", "活动台账乙")]}, 2),
         )

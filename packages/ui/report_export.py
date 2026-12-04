@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QFormLayout,
     QLineEdit,
+    QPushButton,
     QLabel,
     QTextEdit,
     QWidget,
@@ -30,7 +31,7 @@ from PySide6.QtWidgets import (
 
 from packages.application.standard_registry import StandardRegistry
 from packages.application.reporting import ReportModel, build_saved_record_report
-from packages.application.reporting.supplementary import EXPORT_EVIDENCE_FIELDS, report_supplementary_fields, supplementary_defaults
+from packages.application.reporting.supplementary import EXPORT_EVIDENCE_FIELDS, identity_fields, report_supplementary_fields, supplementary_defaults
 from packages.core.models import AccountingRecord
 from packages.core.repositories import RecordRepository, ReportRecordUnavailableError
 from packages.core.xml_text import unsupported_xml_character, xml_display_text
@@ -117,12 +118,25 @@ def report_supplementary_dialog(
     context.setWordWrap(True)
     form.addRow(context)
     widgets: dict[str, QLineEdit] = {}
-    for key, label in report_supplementary_fields(record.standard_id):
-        edit = QLineEdit(dialog)
-        edit.setAccessibleName(label)
-        edit.setText(xml_display_text(str(defaults[key] or "")))
-        widgets[key] = edit
-        form.addRow(label, edit)
+    def add_fields(target, definitions):
+        for key, label in definitions:
+            edit = QLineEdit(dialog)
+            edit.setAccessibleName(label)
+            edit.setText(xml_display_text(str(defaults.get(key) or "")))
+            widgets[key] = edit
+            target.addRow(label, edit)
+
+    add_fields(form, report_supplementary_fields(record.standard_id))
+    extra = identity_fields(record.standard_id)
+    if extra:
+        toggle = QPushButton("填写表 B.1 的登记、联系方式与核算边界", dialog)
+        toggle.setCheckable(True)
+        panel = QWidget(dialog)
+        add_fields(QFormLayout(panel), extra)
+        panel.setVisible(False)
+        toggle.toggled.connect(panel.setVisible)
+        form.addRow(toggle)
+        form.addRow(panel)
     evidence_widgets = {}
     for key, label in EXPORT_EVIDENCE_FIELDS:
         edit = QTextEdit(dialog)
@@ -194,7 +208,7 @@ def export_saved_record_report(
         return False
     if supplementary is None:
         return False
-    fields = report_supplementary_fields(record.standard_id) + EXPORT_EVIDENCE_FIELDS
+    fields = report_supplementary_fields(record.standard_id) + identity_fields(record.standard_id) + EXPORT_EVIDENCE_FIELDS
     for key, label in (*fields, ("prepared_on", "编制日期"), ("supplementary_note", "补充说明")):
         if character := unsupported_xml_character(supplementary.get(key)):
             QMessageBox.critical(parent, "报告未导出", f"{label}含不支持的字符 {character}，请删除该字符后重试。")

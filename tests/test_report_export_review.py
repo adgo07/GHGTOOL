@@ -99,6 +99,8 @@ class ReportExportReviewTests(unittest.TestCase):
 
     def test_annual_supplementary_fields_reach_docx_and_audit(self):
         supplementary = {
+            "organization_nature": "模拟制造企业", "industry": "模拟工业",
+            "activity_evidence_index": "本期结算单 E-032", "external_calculation_sheet": "模拟复核底表 H-002",
             "enterprise_name": "报告企业", "social_credit_code": "测试信用代码", "legal_representative": "报告法定代表人",
             "address": "报告地址", "contact_person": "报告联系人", "preparer_name": "报告编制人", "phone": "12345678",
             "products_and_process": "报告工艺", "prepared_on": "2026-09-09", "supplementary_note": "报告说明",
@@ -123,6 +125,56 @@ class ReportExportReviewTests(unittest.TestCase):
                 self.assertEqual(repository.list_audit(record.record_id)[-1].details["document_sha256"], sha256(destination.read_bytes()).hexdigest().upper())
                 self.assertEqual(repository.get_raw_input_snapshot(record.record_id), frozen)
                 self.assertEqual(repository.get(record.record_id), record)
+
+    def test_power_fuel_rejection_after_saved_record_preserves_history(self):
+        repository = SQLiteRecordRepository(self.path)
+        runtime = StandardRuntime(CatalogQueryService.empty(), record_repository=repository)
+        _, formal, _ = runtime.services(POWER)
+        header = {"year": 2026, "scope_confirmed": True}
+        diesel = {"fuel_kind": "柴油", "quantity": "10", "ncv": "42", "carbon_per_gj": "0.0202",
+                  "oxidation_pct": "98", "source_note": "模拟领用记录及油品检测单"}
+        def compute(row):
+            return formal.calculate(EnterpriseInput.make(POWER, "fuel.review", header, {"annual_solid": [row]}))
+        first = compute(diesel)
+        self.assertTrue(first.successful, first.problems)
+        self.assertEqual(first.result.total_amount, Decimal("30.48584"))
+        snapshot = repository.get_raw_input_snapshot(first.record.record_id)
+        for invalid in (diesel | {"oxidation_pct": "100"}, diesel | {"fuel_kind": ""}):
+            outcome = compute(invalid)
+            self.assertTrue(outcome.blocked)
+            self.assertIsNone(outcome.record)
+        with closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM accounting_records").fetchone()[0], 1)
+        self.assertEqual(repository.get_raw_input_snapshot(first.record.record_id), snapshot)
+
+    def test_power_unlisted_fuel_binds_two_sources_to_saved_record_and_word(self):
+        from packages.standards.power_fuel_reference import UNLISTED
+
+        repo = SQLiteRecordRepository(self.path)
+        _, formal, _ = StandardRuntime(CatalogQueryService.empty(), record_repository=repo).services(POWER)
+        fuel = {"fuel_kind": UNLISTED, "label": "液化石油气", "quantity": "10", "ncv": "46",
+                "carbon_per_gj": "0.017", "oxidation_pct": "98",
+                "carbon_per_gj_factor_basis": "实测：模拟燃料碳含量化验报告｜LPG-C01 第2页",
+                "oxidation_pct_factor_basis": "资料：模拟氧化率试验记录｜LPG-O02 第3页"}
+        def submit(row):
+            return formal.calculate(EnterpriseInput.make(POWER, "lpg.acceptance", {"year": 2026, "scope_confirmed": True},
+                                                         {"annual_solid": [row]}))
+        for field in ("carbon_per_gj_factor_basis", "oxidation_pct_factor_basis"):
+            with self.subTest(field=field):
+                blocked = submit(fuel | {field: ""})
+                self.assertTrue(blocked.blocked)
+                self.assertIsNone(blocked.record)
+        with self.subTest("不可改填未列品种绕过柴油的标准值"):
+            self.assertTrue(submit(fuel | {"label": "柴油"}).blocked)
+        outcome = submit(fuel)
+        self.assertTrue(outcome.successful, outcome.problems)
+        destination = self.root / "液化石油气.docx"
+        self.assertTrue(self.export(repo, outcome.record, destination, {})[0])
+        rows = document_rows(Document(destination))
+        for key, title, unit in (("carbon_per_gj", "单位热值含碳量", "tC/GJ"), ("oxidation_pct", "碳氧化率", "%")):
+            self.assertIn(("液化石油气", title, fuel[key], unit, fuel[key + "_factor_basis"]), rows)
+        with closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM accounting_records").fetchone()[0], 1)
 
     def test_carbon_latest_supplementary_defaults_and_process_override(self):
         repository, record = self.carbon()

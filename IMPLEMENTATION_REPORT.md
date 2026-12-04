@@ -1,3 +1,29 @@
+# 行业会话整合验收
+
+依据本次确认的 main 全目录范围，复核本地 85e48854 与 PR #82 的重叠。上阶段会话清点和诊断见 [PR #83](https://github.com/adgo07/GHGTOOL/pull/83)。
+
+## 平台与标准预检查
+
+业务基线 6587d626，整合含 #79、#83。中央锁定 ee5feb0cc34dbd99790500fadd0c4c932e202a20。按锁定 Architecture V2.1 和 Numeric v1，正式计算采用声明的 Decimal Profile、不得受调用环境影响；Word 消费冻结快照。读取中央 ACTIVE 标准开发和桌面指南。无中央冲突，无需修改 Contract。行业状态沿用 main 的逐版次验收口径。
+
+以本地原件 SHA-256 与 Canonical JSON 逐份比对。发电标准正文 5.2.2.3.2、5.2.2.3.3 及 PDF 第 16 页表 B.1，对应 8 个列明油气品种、单位热值含碳量及氧化率。冷库 PDF 第 26 页附录 D 对应 23 种单一冷媒、3 种列明混合物和组分质量加权方法。发电未列品种的两项凭证及其他混合物的配比留痕属于已确认的软件决定。涉及问题 1-001、1-002、50-001；报告涉及 4-003、39-002。新记录实施这些已登记解释。6-001 民航问题仅登记，原会话无已确认的正式校验实现。
+
+首次 GitHub 全量运行 1622 项，2 项失败。发电零用量样例缺少新必填的燃料品种，冷库断言沿用旧算法版本。补上燃煤品种、同步版次断言后，本地按失败用例全名运行 unittest，2 项通过，保留原有零值、来源和热量方向断言。52 份合成报告另已通过 WPS 分页及文件指纹复核。
+
+## 计算与报告
+
+发电、冷库通过共享正式入口实施新记录校验，使用带版本的本地参数资源。两个资源纳入完整程序的字节指纹检查。保留已有发电、电网、水泥投影、来源说明、历史记录提示与编制稿身份，接入其他适用的行业附表。锻造和冲压登记资料以及水泥补录字段均可随单次导出保存。水泥使用专用 B.1；没有购售明细的样例继续提示补表，未以空表增加覆盖数。
+
+## 本地验收
+
+Windows、项目 Python 3.12。以下前两条分别通过 29、4 项，零失败。第三条逐份从工作簿产生 52 条正式记录，按独立算例核对总量，从 SQLite 取回并导出 Word，逐份核对导出指纹。比较实际 DOCX 表名与本机原件索引，340 个应核表号出现 150 个，15 份表号齐全；无重复表号。其余 190 个尚待编制与逐栏验收。本 PR 验收已有会话改动，未将任何行业标为整标准验收通过。GitHub Actions 以本 PR 运行记录为准。
+
+```powershell
+python -m unittest tests.test_power_enterprise tests.test_cold_store_refrigerants tests.test_report_export_review tests.test_independent_hosts -q
+python -m unittest tests.test_standalone_industry_probe -q
+python scripts/industry_word_acceptance.py build/session-industry-final
+```
+
 # 会话修改复核与适配
 
 以 6587d626（PR #82）为业务基线，核对 22 个本机项目会话、原有 79 个工作树登记（31 个已无工作目录）、本地及远端分支、1 项 stash 和 GitHub PR 历史。未清理原工作树或 stash。中央锁定 ee5feb0cc34dbd99790500fadd0c4c932e202a20。本次两个局部适配不涉及中央公共 Contract，无相关 Standard Issue，未改变标准解释。

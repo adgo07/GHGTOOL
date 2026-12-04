@@ -30,7 +30,7 @@ class IndependentImports(MetaPathFinder):
         },
         "building-gypsum": {"building_gypsum_implementation", "enterprise_accounting",
                             "industry_review", "reporting.industry_display", "reporting.annual_sources",
-                            "reporting.annual_format"},
+                            "reporting.annual_format", "reporting.industry_annex"},
     }
     gypsum_domain = {
         "building_gypsum", "industry_additive_enterprise", "industry_annual_energy",

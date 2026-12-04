@@ -1,0 +1,48 @@
+{
+  "asset_version": "1.0.0",
+  "standard": "GB/T 32151.1—2015",
+  "source": "5.2.2.3.2、5.2.2.3.3 及附录 B 表 B.1（印刷第 13 页）",
+  "pdf_sha256": "f620640e714713f5682eb961c4ae4bfe67c1985285014bac36d9746e64907966",
+  "fuels": {
+    "原油": {
+      "method": "annual_solid",
+      "carbon_per_gj": "0.0201",
+      "oxidation_pct": "98"
+    },
+    "燃料油": {
+      "method": "annual_solid",
+      "carbon_per_gj": "0.0211",
+      "oxidation_pct": "98"
+    },
+    "汽油": {
+      "method": "annual_solid",
+      "carbon_per_gj": "0.0189",
+      "oxidation_pct": "98"
+    },
+    "柴油": {
+      "method": "annual_solid",
+      "carbon_per_gj": "0.0202",
+      "oxidation_pct": "98"
+    },
+    "炼厂干气": {
+      "method": "annual_solid",
+      "carbon_per_gj": "0.0182",
+      "oxidation_pct": "98"
+    },
+    "天然气": {
+      "method": "annual_gas",
+      "carbon_per_gj": "0.0153",
+      "oxidation_pct": "99"
+    },
+    "焦炉煤气": {
+      "method": "annual_gas",
+      "carbon_per_gj": "0.01358",
+      "oxidation_pct": "99"
+    },
+    "其他煤气": {
+      "method": "annual_gas",
+      "carbon_per_gj": "0.0122",
+      "oxidation_pct": "99"
+    }
+  }
+}

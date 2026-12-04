@@ -38,7 +38,7 @@ from packages.persistence.catalog_builder import build_catalog_database
 from packages.persistence.catalog_repository import SQLiteCatalogRepository
 from packages.persistence.records_repository import SQLiteRecordRepository
 from packages.reference_data import DEFAULT_SOURCE_PATH
-from packages.standards.carbon_material import CarbonMaterialCalculator, FuelPath, InputValue, ParameterSourceKind, ParameterValue
+from packages.standards.carbon_material import CarbonMaterialCalculator, InputValue, ParameterSourceKind, ParameterValue
 
 from packages.application.reporting.model import build_report_model, frozen_totals
 from packages.core.models import (
@@ -389,8 +389,9 @@ def _write_appendix_b_input(path: Path, template_service: ExcelTemplateService) 
     workbook = load_workbook(path)
     try:
         fuel = workbook["B.2"]
-        fuel["A4"], fuel["B4"], fuel["C4"], fuel["D4"] = "天然气", 1, 0.5, "实测值"
-        fuel["H4"], fuel["I4"] = 98, "实测值"
+        fuel["A14"], fuel["B14"], fuel["C14"] = "天然气", 1.25, "10⁴Nm³"
+        fuel["D14"], fuel["E14"] = 0.5, "实测值"
+        fuel["I14"], fuel["J14"] = 98, "实测值"
         workbook.save(path)
     finally:
         workbook.close()
@@ -583,7 +584,6 @@ def write_acceptance_samples(
                     period=_SAMPLE_PERIOD,
                     boundary_confirmed=True,
                     enterprise_name="验收演示输入（附录B工作簿）",
-                    fuel_path_overrides={"B.2!B4": FuelPath.VOLUME},
                 ),
             )
             valid_units = [unit for unit in preview.units if unit.can_calculate and unit.input_value is not None]
