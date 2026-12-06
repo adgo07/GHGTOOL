@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from packages.application.carbon_material_input_sources import parameter_value_from_factor
-from packages.application.catalog_queries import CatalogRepository
 from packages.application.catalog_parameter_queries import CatalogFactorOption
 from packages.core.errors import DomainValidationError
 from packages.core.models import ElectricityAcquisitionMode, ElectricityAttribute
@@ -21,6 +20,7 @@ from packages.standards.carbon_material import (
     ParameterValue,
     SteamKind,
 )
+from packages.standards.catalog import CatalogRepository
 
 
 def electricity_parameter_unit(
@@ -137,15 +137,15 @@ def build_heat_input(
             line_id=line_id, amount=amount, unit="t",
             source_boundary="INSIDE_ENTERPRISE", fuel_emissions_accounted=True,
         )
-    mode = HeatFactorMode(factor_mode)
     if amount is None:
         # Empty current and historical rows have different default boundaries.
         boundary = (source_boundary, fuel_emissions_accounted)
         if (any((enthalpy, pressure, temperature, measured_factor, source_note))
                 or boundary not in (("UNCONFIRMED", None), ("OUTSIDE_ENTERPRISE", False))
-                or manual_enthalpy or mode is HeatFactorMode.MEASURED):
+                or manual_enthalpy or HeatFactorMode(factor_mode) is HeatFactorMode.MEASURED):
             raise DomainValidationError("热力明细尚未填写蒸汽量，请补全该条输入后再核算。")
         return None
+    mode = HeatFactorMode(factor_mode)
     factor = None
     if mode is HeatFactorMode.MEASURED:
         if not measured_factor:
