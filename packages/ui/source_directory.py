@@ -290,15 +290,18 @@ class SourceDirectory(QWidget):
         return super().eventFilter(watched, event)
 
     def reveal(self, widget):
+        if widget is self and hasattr(self, "_disclosure_button"):
+            self._disclosure_button.setChecked(True)
         for group, card in self.cards.items():
             if widget is card or card.isAncestorOf(widget):
                 self.select(group, restore_scroll=False)
                 return
 
-    def set_state(self, group, state):
-        self.buttons[group].setText(self.titles[group] + "\n" + state)
-        self.buttons[group].setAccessibleDescription(state)
-        self.compact_selector.setItemText(self.compact_selector.findData(group), self.titles[group] + " · " + state)
+    def set_state(self, group, state, detail=""):
+        caption = " · ".join(filter(None, (state, detail)))
+        self.buttons[group].setText(self.titles[group] + "\n" + caption)
+        self.buttons[group].setAccessibleDescription(caption)
+        self.compact_selector.setItemText(self.compact_selector.findData(group), self.titles[group] + " · " + caption)
         self.enable_buttons[group].set_source_state(state)
         self.placeholder_labels[group].setText(self.titles[group] + "：" + state + "，已有输入仍保留。")
 

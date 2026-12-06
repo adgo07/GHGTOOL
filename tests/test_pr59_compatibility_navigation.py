@@ -29,6 +29,7 @@ from packages.ui.dialogs import MessageBox
 from packages.ui.export_location import ExportLocationService
 from packages.ui.view_models import AppRoute
 from tests import test_b_fume_chain as fume_fixture
+from tests.carbon_national_fixture import PROCESS_SCOPES, patch_carbon_factors
 
 
 class PR59CompatibilityNavigationTests(unittest.TestCase):
@@ -293,6 +294,26 @@ class PR59CompatibilityNavigationTests(unittest.TestCase):
                 self.assertEqual(before, page._capture_form_state())
                 self.assertEqual(dirty, (page._input_dirty, page._project_dirty))
                 self.assertEqual(len(records.list_all()), 0)
+
+    def test_negative_balance_reveals_and_highlights_process_material_summary(self):
+        with patch_carbon_factors(*PROCESS_SCOPES), self.page("balance-summary") as (page, projects, records, shell):
+            process, _ = self.material_failure(page)
+            for index, material in enumerate(process["materials"]):
+                material["name"].setText(f"测试物料{index + 1}")
+                material["mass"].setText("1" if index == 0 else "100")
+                material["fixed_carbon"].setText("80")
+                material["volatile_matter"].setText("0")
+            page.check_input_button.click()
+            self.pump()
+            summary = process["material_summary"]
+            problem = self.actual_error(page, summary)
+            self.assertIn("固定碳投入", problem.text(0))
+            process["widget"]._entry_toggle.setChecked(False)
+            page.source_directory.select("fuel")
+            self.click_error(page, shell, summary)
+            self.assert_in_viewport(shell, summary)
+            self.assertIs(page._validation_highlight[0], summary)
+            self.assertEqual(len(records.list_all()), 0)
 
     def test_rapid_real_error_requests_finish_only_at_latest_target(self):
         with self.page("rapid") as (page, projects, records, shell):

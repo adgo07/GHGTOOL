@@ -430,6 +430,11 @@ class SQLiteRecordRepository:
         columns = (
             "record_id, status, created_at, standard_id, standard_version, "
             "json_extract(input_snapshot_json, '$.enterprise_name') AS enterprise_name, "
+            "json_extract(input_snapshot_json, '$.boundary_component_ids') AS boundary_components, "
+            "CASE WHEN json_valid(reporting_snapshot_json) THEN "
+            "json_extract(reporting_snapshot_json, '$.boundary_description') END AS scope_description, "
+            "CASE WHEN json_valid(reporting_snapshot_json) THEN "
+            "json_extract(reporting_snapshot_json, '$.social_credit_code') END AS credit_code, "
             "json_extract(input_snapshot_json, '$.period.period_type') AS period_type, "
             "json_extract(input_snapshot_json, '$.period.start') AS period_start, "
             "json_extract(input_snapshot_json, '$.period.end') AS period_end, "
@@ -465,6 +470,9 @@ class SQLiteRecordRepository:
                     enterprise_name=(
                         str(row["enterprise_name"]) if row["enterprise_name"] is not None else None
                     ),
+                    boundary_component_ids=tuple(json.loads(row["boundary_components"] or "[]")),
+                    boundary_description=row["scope_description"] or "",
+                    social_credit_code=row["credit_code"] or "",
                     period_type=PeriodType(str(row["period_type"])),
                     period_start=_date(str(row["period_start"]), "period.start"),
                     period_end=_date(str(row["period_end"]), "period.end"),
@@ -591,10 +599,10 @@ class SQLiteRecordRepository:
         if len(digest) != 64 or any(character not in "0123456789ABCDEF" for character in digest):
             raise DomainValidationError("report export document SHA-256 must be 64 hexadecimal characters")
         from packages.application.reporting.supplementary import (
-            CEMENT_REPORT_FIELDS, EXPORT_EVIDENCE_FIELDS, IDENTITY_APPENDIX_FIELDS, SUPPLEMENTARY_FIELDS,
+            CARBON_DESCRIPTION_FIELDS, CEMENT_REPORT_FIELDS, EXPORT_EVIDENCE_FIELDS, IDENTITY_APPENDIX_FIELDS, SUPPLEMENTARY_FIELDS,
         )
         allowed = {key for key, _ in (
-            *SUPPLEMENTARY_FIELDS, *CEMENT_REPORT_FIELDS, *IDENTITY_APPENDIX_FIELDS, *EXPORT_EVIDENCE_FIELDS,
+            *SUPPLEMENTARY_FIELDS, *CARBON_DESCRIPTION_FIELDS, *CEMENT_REPORT_FIELDS, *IDENTITY_APPENDIX_FIELDS, *EXPORT_EVIDENCE_FIELDS,
         )}
         allowed.update(("prepared_on", "supplementary_note"))
         if any(key not in allowed for key in supplementary_info):

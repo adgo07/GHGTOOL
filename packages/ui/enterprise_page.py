@@ -218,7 +218,7 @@ class EnterpriseAccountingPage(BasePage):
         self.row_factor_library = self._button(row_actions,"查看本行参数",self._open_row_factor_library)
         self.row_factor_library.setEnabled(False)
         row_actions.addStretch(1)
-        activity_layout.addLayout(row_actions)
+        activity_layout.insertLayout(activity_layout.indexOf(self.table), row_actions)
         self.selector.currentIndexChanged.connect(self._switch)
 
         self._project_editors.append(self.confirm)
@@ -228,13 +228,13 @@ class EnterpriseAccountingPage(BasePage):
         files=QHBoxLayout()
         self._button(files,"新建项目",self.new_project)
         self._button(files,"打开项目",self.show_project_manager)
-        self.save_button = self._button(files,"保存项目",self.save_project)
+        self.save_button = self._button(review_layout,"保存项目",self.save_project)
         self._project_editors.append(self.save_button)
         save_key = QKeySequence(QKeySequence.StandardKey.Save)
         self.save_button.setToolTip(f"保存项目（{save_key.toString(QKeySequence.SequenceFormat.NativeText)}）")
         self._save_shortcut = QShortcut(save_key, self, context=Qt.ShortcutContext.WidgetWithChildrenShortcut)
         self._save_shortcut.activated.connect(self.save_button.click)
-        review_layout.addLayout(files)
+        identity_layout.addLayout(files)
         self._import_group = QWidget(review_card)
         self._import_layout = QVBoxLayout(self._import_group)
         self._import_layout.setContentsMargins(0, 0, 0, 0)
@@ -243,14 +243,17 @@ class EnterpriseAccountingPage(BasePage):
         self.import_button = self._button(self._import_actions,"导入已填模板",self._import)
         self._project_editors.append(self.import_button)
         self._import_layout.addLayout(self._import_actions)
-        review_layout.addWidget(self._import_group)
+        identity_layout.addWidget(self._import_group)
         actions=QHBoxLayout()
         preview_button = self._button(actions,"预览结果",self.preview)
         preview_button.setAccessibleDescription("直接核对填报数据和年度排放量，无需先保存项目。")
         calculate_button = self._button(actions,"计算并保存记录",self.calculate)
         calculate_button.setProperty("visualRole", "primary")
         self._project_editors.append(calculate_button)
-        self.view_record=self._button(actions,"查看记录",self._view_record)
+        self.view_record=self._button(actions,"查看本条记录",self._view_record)
+        self.next_enterprise = self._button(actions, "新建下一家（同行业）", self._next_enterprise)
+        self.next_enterprise.hide()
+        self.calculate_button = calculate_button
         self.view_record.hide()
         review_layout.addLayout(actions)
         calculation_hint = "保存项目后，每次计算成功都会新增一条不可编辑的记录。"
@@ -518,6 +521,8 @@ class EnterpriseAccountingPage(BasePage):
             self.feedback.clear()
             self.feedback.hide()
             self.view_record.hide()
+            self.next_enterprise.hide()
+            self._result_actions(False)
             self._import_details_button.hide()
 
     def _factor_library_context(self, *, activity=None, conditions=None, parameter=None):
@@ -595,6 +600,18 @@ class EnterpriseAccountingPage(BasePage):
             for r,row in enumerate(rows):
                 for c,(key,_,_) in enumerate(fields):
                     self.table.setItem(r,c,QTableWidgetItem(str(row.get(key,""))))
+            # Keep the canonical column order for editors and import. Only move visible sections.
+            header = self.table.horizontalHeader()
+            positions = {key: i for i, (key, _, _) in enumerate(fields)}
+            preferred = []
+            for key, _, _ in fields:
+                if key not in preferred:
+                    preferred.append(key)
+                basis = key + FACTOR_BASIS_SUFFIX
+                if basis in positions and basis not in preferred:
+                    preferred.append(basis)
+            for visual, key in enumerate(preferred):
+                header.moveSection(header.visualIndex(positions[key]), visual)
             self.table.resizeColumnsToContents()
             for c in range(len(fields)):
                 item=self.table.horizontalHeaderItem(c)
@@ -646,6 +663,11 @@ class EnterpriseAccountingPage(BasePage):
         self.confirm.setChecked(data["header"].get("scope_confirmed") is True)
         self.current_table=None
         self.rows=data["tables"]
+        first = next((key for key in self.spec["tables"] if self.rows.get(key)), None)
+        if first is not None:
+            self.selector.blockSignals(True)
+            self.selector.setCurrentIndex(self.selector.findData(first))
+            self.selector.blockSignals(False)
         self._switch()
         self._clear_result()
 
@@ -829,7 +851,11 @@ class EnterpriseAccountingPage(BasePage):
             self._show_calculation_problems([p.message for p in outcome.problems])
             return
         total=display_amount(outcome.result.total_amount)
-        text=("年度排放量" if formal else "预览 · 年度排放量")+f"　{total} {outcome.result.total_unit}"
+        company = self.fields["enterprise_name"].text().strip() or "未填写企业名称"
+        year = self.fields["year"].text().strip()
+        caption = "核算记录已生成" if formal else "预览结果"
+        amount_label = "年度排放量" if formal else "预览 · 年度排放量"
+        text = f"{caption}　·　{company}　·　{year} 年度\n{amount_label}　{total} {outcome.result.total_unit}"
         if outcome.evidence is not None:
             trace = json.loads(outcome.evidence.trace_snapshot_json)
             disclosures = trace.get("separate_information", ())
@@ -856,7 +882,23 @@ class EnterpriseAccountingPage(BasePage):
                 text += f"\n{status}\n{guidance}"
             self.record_created.emit(rec)
             self.view_record.show()
+            self.next_enterprise.show()
+            self._result_actions(True)
         self._show_feedback(text, "warning" if outcome.problems else "info")
+
+    def _result_actions(self, completed):
+        for button, primary in ((self.calculate_button, not completed), (self.view_record, completed)):
+            button.setProperty("visualRole", "primary" if primary else "")
+            button.style().unpolish(button)
+            button.style().polish(button)
+
+    def _next_enterprise(self):
+        previous = self.project_id
+        self.new_project()
+        if self.project_id != previous:
+            field = self.fields["enterprise_name"]
+            field.setFocus()
+            self._reveal_widgets(field)
 
     def _view_record(self):
         if self.links:

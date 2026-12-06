@@ -69,3 +69,41 @@ def show_record_national_references(parent: QWidget, snapshots: tuple[ParameterS
     show_revision(choice.currentIndex())
     dialog.exec()
     dialog.deleteLater()
+
+def show_notice_parameter_basis(parent: QWidget, entries) -> None:
+    """Show exactly the immutable parameter entries associated with this notice."""
+    from packages.application.reporting.carbon_material_model import parameter_name, saved_parameter_value
+
+    dialog = QDialog(parent)
+    dialog.setWindowTitle("本条提醒的参数依据")
+    dialog.setObjectName("recordNoticeEvidenceDialog")
+    dialog.resize(620, 370)
+    layout = QVBoxLayout(dialog)
+    if len(entries) > 1:
+        warning = QLabel("本条提醒关联以下多个条目。记录未指明其中哪一条触发提醒。", dialog)
+        warning.setWordWrap(True)
+        layout.addWidget(warning)
+    scroll = QScrollArea(dialog)
+    scroll.setWidgetResizable(True)
+    host = QWidget(scroll)
+    details = QFormLayout(host)
+    details.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
+    for position, item in entries:
+        name = parameter_name(item.detail_id, item.parameter_id)
+        details.addRow(QLabel(f"参数依据第 {position} 项　{name}", host))
+        source = item.source_location or (item.national_factor.source_url if item.national_factor else None)
+        for label, value in (("采用值", saved_parameter_value(item)), ("记录出处", source),
+                             ("来源版本", item.source_version), ("因子年度", item.factor_year),
+                             ("采用说明", item.selection_reason)):
+            field = QLabel(str(value) if value is not None and value != "" else "该记录未保存", host)
+            field.setTextFormat(Qt.TextFormat.PlainText)
+            field.setWordWrap(True)
+            field.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse | Qt.TextInteractionFlag.TextSelectableByKeyboard)
+            details.addRow(label, field)
+    scroll.setWidget(host)
+    layout.addWidget(scroll)
+    close = QPushButton("关闭", dialog)
+    close.clicked.connect(dialog.accept)
+    layout.addWidget(close, alignment=Qt.AlignmentFlag.AlignRight)
+    dialog.exec()
+    dialog.deleteLater()

@@ -133,7 +133,7 @@ class AccountingProjectUiTests(unittest.TestCase):
         self.assertIn("待恢复炭素项目", self.page.project_recovery_notice.summary.text())
         self.assertFalse(self.page.save_project_button.isEnabled())
         self.assertFalse(self.page.delete_project_button.isEnabled())
-        self.assertFalse(self.page.quick_calculate_button.isEnabled())
+        self.assertFalse(self.page.check_input_button.isEnabled())
         self.assertEqual(self.page.enterprise_name.currentText(), "已保存企业")
         self.page.source_directory.activate("fuel")
         self.assertFalse(self.page._source_is_enabled(F01))
@@ -319,10 +319,10 @@ class AccountingProjectUiTests(unittest.TestCase):
         self.page.boundary_confirmed.setChecked(True)
         self._enable_fuel()
         card = self.page._source_cards[F01]
-        action = self.page.quick_calculate_button
+        action = self.page.check_input_button
         self.assertEqual(action.parentWidget().objectName(), "pageHeader")
-        self.assertEqual(action.text(), "计算并生成正式记录")
-        self.assertEqual(self.page.calculate_button.text(), action.text())
+        self.assertEqual(action.text(), "检查输入")
+        self.assertEqual(self.page.calculate_button.text(), "计算并生成正式记录")
         action.click()
         self.application.processEvents()
         validation_text = "\n".join(tree_texts(self.page.validation_list))
@@ -333,6 +333,8 @@ class AccountingProjectUiTests(unittest.TestCase):
         fuel = self.page._fuel_rows[0]
         fuel.fuel_type.setCurrentIndex(fuel.fuel_type.findText("天然气"))
         fuel.activity.setText("10")
+        action.click()
+        self.assertEqual(self.records.list_all(), ())
         self.page.calculate_button.click()
         self.application.processEvents()
         self.assertFalse(self.page.result_card.isHidden())
@@ -422,6 +424,7 @@ class AccountingProjectUiTests(unittest.TestCase):
             row.line_id.setText(line_id)
             row.amount.setText(amount)
             row.attribute.setCurrentIndex(row.attribute.findData(attribute))
+        rows[0].national_region.click()
         row_keys = [row.row_key for row in rows]
         self.assertEqual(len(set(row_keys)), 3)
 

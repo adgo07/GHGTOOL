@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
 from io import BytesIO
+import re
 from pathlib import Path
 
 from docx import Document
@@ -26,8 +28,10 @@ def _set_run_font(run, *, size: float = 10.5, bold: bool = False, color: str | N
     run._element.rPr.rFonts.set(qn("w:eastAsia"), "Microsoft YaHei")
 
 
-def _cell_text(cell_value: ReportCell) -> str:
+def _cell_text(cell_value: ReportCell, *, group_number=False) -> str:
     value = cell_value.value
+    if group_number and re.fullmatch(r"-?\d{4,}(?:\.\d+)?", value):
+        value = format(Decimal(value), ",f")
     if cell_value.unit:
         value = f"{value} {cell_value.unit}".strip()
     if cell_value.source:
@@ -40,6 +44,27 @@ def _shade(cell, fill: str) -> None:
     shading = OxmlElement("w:shd")
     shading.set(qn("w:fill"), fill)
     properties.append(shading)
+
+
+def _contents_link(document, label: str, index: int):
+    paragraph = document.add_paragraph()
+    paragraph.paragraph_format.space_after = Pt(2)
+    link = OxmlElement("w:hyperlink")
+    link.set(qn("w:anchor"), f"Section_{index}")
+    run = paragraph.add_run(xml_display_text(label))
+    _set_run_font(run, size=10, color="244C72")
+    link.append(run._r)
+    paragraph._p.append(link)
+
+
+def _bookmark(paragraph, index: int):
+    start = OxmlElement("w:bookmarkStart")
+    start.set(qn("w:id"), str(index))
+    start.set(qn("w:name"), f"Section_{index}")
+    end = OxmlElement("w:bookmarkEnd")
+    end.set(qn("w:id"), str(index))
+    paragraph._p.insert_element_before(start, "w:r")
+    paragraph._p.append(end)
 
 
 def _repeat_header(row) -> None:
@@ -131,7 +156,8 @@ def _add_table(document: Document, table_model: ReportTable, *, page_before: boo
         if is_header:
             _repeat_header(row)
         for i, cell_model in enumerate(report_row.cells):
-            row.cells[i].text = _cell_text(cell_model)
+            row.cells[i].text = _cell_text(cell_model, group_number=compact_pagination and not is_header
+                                           and i in table_model.grouped_numeric_columns)
         # Allow automatic height, but avoid splitting one material/source row across pages.
         no_split = OxmlElement("w:cantSplit")
         row._tr.get_or_add_trPr().append(no_split)
@@ -181,7 +207,7 @@ def render_report_docx(model: ReportModel, destination: str | Path | None = None
     title.alignment = WD_ALIGN_PARAGRAPH.CENTER
     title.paragraph_format.space_after = Pt(8)
     run = title.add_run(xml_display_text(model.standard_name))
-    _set_run_font(run, size=18, bold=True, color="000000")
+    _set_run_font(run, size=15 if model.include_contents else 18, bold=True, color="000000")
     subtitle = document.add_paragraph()
     subtitle.alignment = WD_ALIGN_PARAGRAPH.CENTER
     subtitle_text = f"核算期间：{model.period_text}"
@@ -202,8 +228,13 @@ def render_report_docx(model: ReportModel, destination: str | Path | None = None
         _set_run_font(run, size=12, color="000000")
     if model.cover_fields:
         document.add_page_break()
+    if model.include_contents:
+        document.add_heading("目录", level=1)
+        for index, report_section in enumerate(model.sections, 1):
+            _contents_link(document, report_section.title, index)
+        document.add_page_break()
     current_landscape = False
-    for report_section in model.sections:
+    for index, report_section in enumerate(model.sections, 1):
         renderable_tables = tuple(table for table in report_section.tables if table.rows)
         first_orientation = renderable_tables[0].landscape if renderable_tables else current_landscape
         # Start the summary after the cover. Same-orientation detail tables flow
@@ -223,6 +254,8 @@ def render_report_docx(model: ReportModel, destination: str | Path | None = None
         heading.paragraph_format.space_before = Pt(13)
         run = heading.add_run(xml_display_text(report_section.title))
         _set_run_font(run, size=14, bold=True, color="000000")
+        if model.include_contents:
+            _bookmark(heading, index)
         for table_index, table_model in enumerate(report_section.tables):
             if not table_model.rows:
                 empty = document.add_paragraph("该记录未保存此项明细。")

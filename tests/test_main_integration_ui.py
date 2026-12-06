@@ -18,7 +18,7 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QCoreApplication, QEvent
-from PySide6.QtWidgets import QApplication, QLabel, QTableWidget
+from PySide6.QtWidgets import QApplication, QLabel, QMessageBox, QTableWidget
 from PySide6.QtTest import QSignalSpy
 from docx import Document
 from openpyxl import load_workbook
@@ -178,7 +178,7 @@ class MainIntegrationUiTests(unittest.TestCase):
                     self.assertEqual(len(self.repository.list_all()),0)
 
     def test_gui_and_excel_have_exact_results_and_preview_does_not_save(self) -> None:
-        self.page.quick_calculate_button.click()
+        self.page.calculate_button.click()
         self.app.processEvents()
         record = self.repository.list_all()[0]
         excel_page = self.shell.pages[AppRoute.EXCEL_IMPORT]
@@ -215,8 +215,15 @@ class MainIntegrationUiTests(unittest.TestCase):
         self.assertEqual(len(self.repository.list_all()), 1)
 
     def test_repeated_success_appends_and_failed_input_preserves_saved_records(self) -> None:
-        self.page.quick_calculate_button.click()
-        self.page.quick_calculate_button.click()
+        self.page.calculate_button.click()
+        # Exercise the persisted snapshot lookup even without the in-session cache.
+        self.page._latest_record_fingerprint = None
+        with patch("packages.ui.carbon_material_page.QMessageBox.question", return_value=QMessageBox.StandardButton.No) as ask:
+            self.page.calculate_button.click()
+            ask.assert_called_once()
+        self.assertEqual(len(self.repository.list_all()), 1)
+        with patch("packages.ui.carbon_material_page.QMessageBox.question", return_value=QMessageBox.StandardButton.Yes):
+            self.page.calculate_button.click()
         records = self.repository.list_all()
         self.assertEqual(len(records), 2)
         self.assertNotEqual(records[0].record_id, records[1].record_id)
@@ -230,7 +237,7 @@ class MainIntegrationUiTests(unittest.TestCase):
         self.shell.navigate(AppRoute.NEW_ACCOUNTING)
         originals = tuple(asdict(record) for record in records)
         self.page._fuel_rows[0].activity.setText("-1")
-        self.page.quick_calculate_button.click()
+        self.page.calculate_button.click()
         self.assertIn("未完成", self.page.calculation_status_hint.text())
         reopened = SQLiteRecordRepository(self.records_path)
         self.assertEqual(tuple(asdict(record) for record in reopened.list_all()), originals)
@@ -245,7 +252,7 @@ class MainIntegrationUiTests(unittest.TestCase):
         created = QSignalSpy(self.page.record_created)
         requested = QSignalSpy(self.page.record_requested)
 
-        self.page.quick_calculate_button.click()
+        self.page.calculate_button.click()
         self.app.processEvents()
 
         self.assertEqual(failing_repository.persistence_attempts, 1)
@@ -261,7 +268,7 @@ class MainIntegrationUiTests(unittest.TestCase):
         self.assertEqual(requested.count(), 0)
 
     def test_both_word_entrypoints_export_identical_business_content_for_same_record(self) -> None:
-        self.page.quick_calculate_button.click()
+        self.page.calculate_button.click()
         record = self.repository.list_all()[0]
         before = asdict(record)
         first, second = self.root / "新建页报告.docx", self.root / "记录页报告.docx"
@@ -312,7 +319,7 @@ class MainIntegrationUiTests(unittest.TestCase):
             self.assertEqual(connection.execute("SELECT COUNT(*) FROM report_export_history").fetchone()[0], 2)
 
     def test_word_export_after_catalog_change_uses_frozen_record(self) -> None:
-        self.page.quick_calculate_button.click()
+        self.page.calculate_button.click()
         record = self.repository.list_all()[0]
         original = asdict(record)
         model = build_saved_record_report(self.repository, record)

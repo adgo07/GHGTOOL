@@ -11,6 +11,7 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
+from PySide6.QtGui import QTextDocumentFragment
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -19,6 +20,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QTabWidget,
     QTableWidget,
+    QTreeWidget,
     QLabel,
     QToolButton,
 )
@@ -91,6 +93,187 @@ class P3CRecordUiTests(unittest.TestCase):
         self.page.search_input.setText(first.record_id)
         self.assertEqual(self.page._records, (first,))
         self.assertTrue(self.page.next_page.isHidden())
+
+    def test_latest_filter_uses_full_history_before_search_status_and_paging(self):
+        from datetime import timedelta
+
+        base = _record("result.base")
+        for index, (suffix, company, boundary, warning) in enumerate((
+            ("old", "样本甲", "全厂", True), ("new", "样本甲", "全厂", False),
+            ("unit", "样本甲", "西厂", True), ("other", "样本乙", "全厂", False),
+        )):
+            record = _record("result." + suffix, warning=warning)
+            record = replace(record, created_at=base.created_at + timedelta(hours=index),
+                             input_snapshot=replace(record.input_snapshot, enterprise_name=company))
+            self.repo.create_with_details(record, reporting_snapshot={"boundary_description": boundary})
+        self.page.PAGE_SIZE = 1
+        self.page.refresh_records()
+        self.page.search_input.setText("样本")
+        self.assertEqual(self.page.revision_filter.currentData(), "all")
+        self.assertIn("4 条记录 · 2 条含提醒", QTextDocumentFragment.fromHtml(self.page.result_count.text()).toPlainText())
+        self.page.revision_filter.setCurrentIndex(self.page.revision_filter.findData("latest"))
+        self.assertEqual([row.record_id for row in self.page._filtered_records],
+                         ["result.other", "result.unit", "result.new"])
+        self.page.next_page.click()
+        self.assertIn("2 家企业 · 3 条记录 · 1 条含提醒", QTextDocumentFragment.fromHtml(self.page.result_count.text()).toPlainText())
+        self.page.status_filter.setCurrentIndex(self.page.status_filter.findData("COMPLETED_WITH_WARNINGS"))
+        self.assertEqual([row.record_id for row in self.page._filtered_records], ["result.unit"])
+        self.page.search_input.setText("result.old")
+        self.assertEqual(self.page._filtered_records, ())
+        self.assertTrue(self.page.open_record("result.old"))
+        self.assertEqual(self.page.revision_filter.currentData(), "all")
+        self.assertEqual(self.page._detail_record_id, "result.old")
+
+    def test_exact_enterprise_search_can_explicitly_expand_to_same_period_review(self):
+        from datetime import date, timedelta
+        from packages.core.models import AccountingPeriod, PeriodType
+
+        base = _record("review.search")
+        year = base.input_snapshot.period
+        month = AccountingPeriod(PeriodType.MONTHLY, date(2025, 1, 1), date(2025, 1, 31))
+        company = "华东炭素有限公司"
+        for index, (name, period, warning) in enumerate((
+            (company, year, False), (company, year, False), ("华南企业", year, False),
+            ("华北月报企业", month, False), ("华西待核对企业", year, True),
+        )):
+            row = _record(f"search.{index}", warning=warning)
+            self.repo.create(replace(row, created_at=base.created_at + timedelta(hours=index+1),
+                input_snapshot=replace(row.input_snapshot, enterprise_name=name, period=period)))
+        self.page.refresh_records()
+        for combo, key in ((self.page.year_filter, 2025), (self.page.status_filter, "COMPLETED"),
+                           (self.page.revision_filter, "latest")):
+            combo.setCurrentIndex(combo.findData(key))
+        self.page.standard_filter.setCurrentIndex(1)
+        criteria = tuple(combo.currentData() for combo in (
+            self.page.year_filter, self.page.status_filter, self.page.standard_filter, self.page.revision_filter))
+        self.page.search_input.setText(company)
+        self.page.record_list.cellWidget(0, 6).click()
+        self.assertIn("当前筛选仅此一家", self.page.review_progress.text())
+        self.assertFalse(self.page.next_enterprise.isEnabled())
+        self.assertEqual(self.page.back_to_records_button.text(), "返回筛选清单")
+        self.page.back_to_records_button.click()
+        self.assertEqual(self.page.search_input.text(), company)
+        self.assertEqual([r.record_id for r in self.page._filtered_records], ["search.1"])
+        self.page.record_list.cellWidget(0, 6).click()
+        self.assertTrue(self.page.show_period_enterprises.isVisible())
+        self.page.show_period_enterprises.click()
+        self.assertIs(self.page.view_stack.currentWidget(), self.page.list_view)
+        self.assertEqual(self.page.search_input.text(), "")
+        self.assertEqual(criteria, tuple(combo.currentData() for combo in (
+            self.page.year_filter, self.page.status_filter, self.page.standard_filter, self.page.revision_filter)))
+        self.assertEqual([r.record_id for r in self.page._filtered_records], ["search.2", "search.1"])
+        self.assertEqual(self.page._records[self.page.record_list.currentRow()].record_id, "search.1")
+        self.page.record_list.cellWidget(self.page.record_list.currentRow(), 6).click()
+        self.page.previous_enterprise.click()
+        self.assertEqual(self.page._detail_record_id, "search.2")
+        self.page.back_to_records_button.click()
+        self.page.clear_review_period.click()
+        self.assertIn("search.3", [r.record_id for r in self.page._filtered_records])
+
+    def test_preview_scope_and_clickable_warning_count_fit_review_window(self):
+        self.page.resize(1360, 850)
+        self.page.refresh_records()
+        self.app.processEvents()
+        button = self.page.summary_preview_button
+        scope = self.page.preview_scope_label
+        self.assertEqual(button.text(), "预览当前筛选汇总")
+        self.assertEqual(button.property("visualRole"), "primary")
+        self.assertIn("纳入 1 条同期最新记录 / 共 2 条筛选记录", scope.text())
+        self.assertIn("按期间、标准和单位分组", scope.text())
+        self.assertTrue(button.parentWidget().rect().contains(button.geometry()))
+        self.assertTrue(scope.parentWidget().rect().contains(scope.geometry()))
+        self.assertLess(button.geometry().right(), scope.geometry().left())
+        self.assertIn('href="warnings"', self.page.result_count.text())
+        self.page.result_count.linkActivated.emit("warnings")
+        self.assertEqual(self.page.status_filter.currentData(), "COMPLETED_WITH_WARNINGS")
+        self.assertIn("取消筛选", self.page.result_count.text())
+        self.assertEqual(len(self.page._filtered_records), 1)
+        self.page.result_count.linkActivated.emit("warnings")
+        self.assertEqual(self.page.status_filter.currentData(), "ALL")
+        self.assertEqual(len(self.page._filtered_records), 2)
+
+    def test_summary_preview_preserves_filters_and_groups_frozen_latest_values(self):
+        from datetime import timedelta
+
+        fixtures = (
+            ("old", "预览甲", "东厂", True, "tCO2"),
+            ("new", "预览甲", "东厂", False, "tCO2"),
+            ("west", "预览甲", "西厂", True, "tCO2"),
+            ("other", "预览乙", "东厂", True, "kgCO2"),
+        )
+        for index, (suffix, company, boundary, warning, unit) in enumerate(fixtures):
+            record = _record("summary." + suffix, warning=warning)
+            record = replace(record, created_at=record.created_at + timedelta(hours=index),
+                             input_snapshot=replace(record.input_snapshot, enterprise_name=company),
+                             calculation_result=replace(record.calculation_result, total_unit=unit))
+            self.repo.create_with_details(record, reporting_snapshot={"boundary_description": boundary})
+        self.page.PAGE_SIZE = 1
+        self.page.refresh_records()
+        self.page.search_input.setText("预览")
+        self.page.summary_preview_button.click()
+        dialog = self.page.findChild(QDialog, "recordSummaryPreview")
+        tree = dialog.findChild(QTreeWidget, "recordSummaryTree")
+        self.assertEqual(tree.topLevelItemCount(), 2)
+        groups = [tree.topLevelItem(i) for i in range(2)]
+        children = {group.child(i).data(0, Qt.ItemDataRole.UserRole): group.child(i)
+                    for group in groups for i in range(group.childCount())}
+        self.assertEqual(set(children), {"summary.new", "summary.west", "summary.other"})
+        self.assertEqual(children["summary.west"].text(1), "西厂")
+        self.assertEqual(children["summary.new"].parent().text(3), "1 条含提醒")
+        self.assertIn("1 家企业 · 2 条记录", children["summary.west"].parent().text(2))
+        self.assertTrue(children["summary.other"].parent().isExpanded())
+        self.assertEqual(children["summary.other"].toolTip(2), "1.25 kgCO2")
+        self.assertTrue(any("仅列当前筛选下已核算企业" in label.text() for label in dialog.findChildren(QLabel)))
+        tree.setCurrentItem(children["summary.new"])
+        tree.itemActivated.emit(tree.currentItem(), 0)
+        self.assertEqual(self.page._detail_record_id, "summary.new")
+        self.assertEqual(self.page.search_input.text(), "预览")
+        self.assertEqual(self.page.revision_filter.currentData(), "all")
+        self.page.back_to_records_button.click()
+        self.page.search_input.setText("summary.old")
+        self.page.summary_preview_button.click()
+        current = next(item for item in self.page.findChildren(QDialog, "recordSummaryPreview") if item.isVisible())
+        self.assertEqual(current.findChild(QTreeWidget, "recordSummaryTree").topLevelItemCount(), 0)
+        current.reject()
+
+    def test_review_moves_inside_filtered_period_skips_revisions_and_keeps_boundaries(self):
+        from datetime import date, timedelta
+        from packages.core.models import AccountingPeriod, PeriodType
+
+        base = _record("review.base")
+        month = AccountingPeriod(PeriodType.MONTHLY, date(2025, 1, 1), date(2025, 1, 31))
+        cases = (
+            ("review.1", "核对甲厂", "东厂", base.input_snapshot.period),
+            ("review.2", "核对乙厂", "全厂", base.input_snapshot.period),
+            ("review.3", "核对甲厂", "西厂", base.input_snapshot.period),
+            ("review.4", "核对甲厂", "东厂", base.input_snapshot.period),
+            ("review.5", "核对月报", "全厂", month),
+        )
+        for index, (record_id, company, scope, period) in enumerate(cases):
+            record = replace(base, record_id=record_id, created_at=base.created_at + timedelta(hours=index),
+                             input_snapshot=replace(base.input_snapshot, enterprise_name=company, period=period))
+            self.repo.create_with_details(record, reporting_snapshot={"boundary_description": scope})
+        self.page.PAGE_SIZE = 1
+        self.page.refresh_records()
+        self.page.search_input.setText("核对")
+        self.assertTrue(self.page.open_record("review.1"))
+        self.assertEqual(self.page.review_progress.text(), "同期核对 1 / 3")
+        self.assertFalse(self.page.previous_enterprise.isEnabled())
+        self.page.detail_tabs.setCurrentIndex(1)
+        self.page.next_enterprise.click()
+        self.assertEqual(self.page._detail_record_id, "review.3")
+        self.assertIn("西厂", self.page.record_identity.text())
+        self.assertEqual(self.page.detail_tabs.currentIndex(), 1)
+        self.page.next_enterprise.click()
+        self.assertEqual(self.page._detail_record_id, "review.2")
+        self.assertFalse(self.page.next_enterprise.isEnabled())
+        self.page.previous_enterprise.click()
+        self.page.previous_enterprise.click()
+        self.assertEqual(self.page._detail_record_id, "review.4")
+        self.page.back_to_records_button.click()
+        self.assertIs(self.page.view_stack.currentWidget(), self.page.list_view)
+        self.assertEqual(self.page.search_input.text(), "核对")
+        self.assertEqual(self.page._records[self.page.record_list.currentRow()].record_id, "review.4")
 
     def test_list_opens_independent_detail_with_two_continuous_tabs(self):
         self.assertIs(self.page.view_stack.currentWidget(), self.page.list_view)
@@ -233,10 +416,31 @@ class P3CRecordUiTests(unittest.TestCase):
             label.text() for label in self.page.input_basis_view.findChildren(type(self.page.detail_heading))
             if label.objectName() == "recordReportSectionTitle"
         )
+        detail_titles += "\n" + "\n".join(
+            button.text() for button in set(self.page.input_basis_view._section_toggles.values())
+        )
         for section in ("B.2", "B.3", "B.4", "B.5", "B.6", "B.7", "B.8", "B.9", "数据来源及支撑信息"):
             self.assertIn(section, detail_titles)
         b2 = _business_table(self.page, "b2")
         self.assertEqual(b2.editTriggers(), QAbstractItemView.EditTrigger.NoEditTriggers)
+        pane = self.page.input_basis_view
+        b8 = _business_table(self.page, "b8")
+        toggle = pane._section_toggles[b8]
+        self.assertFalse(toggle.isChecked())
+        self.assertTrue(toggle.text().startswith("购入和输出电力"))
+        toggle.click()
+        self.assertTrue(toggle.isChecked())
+        toggle.click()
+        # Find an actual frozen value that appears only in this table.
+        other_cells = {card.table_widget.item(row, col).text()
+                       for card in pane.report_table_cards if card.table_widget is not b8
+                       for row in range(card.table_widget.rowCount())
+                       for col in range(card.table_widget.columnCount()) if card.table_widget.item(row, col)}
+        needle = next(item.text() for item in b8.findItems("", Qt.MatchFlag.MatchContains)
+                      if item.text() and all(item.text() not in text for text in other_cells))
+        pane.find_field.setText(needle)
+        pane._find_next()
+        self.assertTrue(toggle.isChecked())
         self.assertEqual(b2.rowSpan(0, 0), 2)
         self.assertEqual(b2.columnSpan(0, 1), 2)
         self.assertNotIn("来源定位：", _table_text(b2))

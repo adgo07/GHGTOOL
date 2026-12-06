@@ -41,6 +41,8 @@ from PySide6.QtWidgets import (
     QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
+    QTreeWidget,
+    QTreeWidgetItem,
     QVBoxLayout,
     QWidget,
     QSizePolicy,
@@ -107,7 +109,8 @@ Navigate = Callable[[AppRoute], None]
 _LOGGER = logging.getLogger(__name__)
 
 
-def _summary_from_record(record: AccountingRecord) -> RecordSummary:
+def _summary_from_record(record: AccountingRecord, reporting: object = None) -> RecordSummary:
+    reporting = reporting if isinstance(reporting, dict) else {}
     period = record.input_snapshot.period
     return RecordSummary(
         record_id=record.record_id,
@@ -115,6 +118,9 @@ def _summary_from_record(record: AccountingRecord) -> RecordSummary:
         standard_version=record.standard_version,
         created_at=record.created_at,
         enterprise_name=record.input_snapshot.enterprise_name,
+        boundary_component_ids=record.input_snapshot.boundary_component_ids,
+        boundary_description=reporting.get("boundary_description") or "",
+        social_credit_code=reporting.get("social_credit_code") or "",
         period_type=period.period_type,
         period_start=period.start,
         period_end=period.end,
@@ -1049,6 +1055,15 @@ class SettingsPage(BasePage):
         self._refresh_export_directory_display()
 
 
+def _record_total(summary: RecordSummary) -> str:
+    from packages.application.enterprise_accounting import INDUSTRIES
+    from packages.application.reporting.industry_display import display_amount
+
+    if summary.standard_id in INDUSTRIES and summary.total_amount is not None:
+        return f"{display_amount(summary.total_amount)} {summary.total_unit}"
+    return format_amount(summary.total_amount, summary.total_unit)
+
+
 class RecordLibraryPage(BasePage):
     """Snapshot-backed business views over immutable calculation records."""
 
@@ -1073,17 +1088,20 @@ class RecordLibraryPage(BasePage):
         self.standard_registry = standard_registry if standard_registry is not None else StandardRegistry(())
         self.standard_presentations = standard_presentations if standard_presentations is not None else {}
         self._page_index = 0
+        self._review_period = None
         self._filtered_records: tuple[RecordSummary, ...] = ()
+        self._latest_filtered_records: tuple[RecordSummary, ...] = ()
         self._records: tuple[RecordSummary, ...] = ()
         self._all_summaries: tuple[RecordSummary, ...] = ()
         self._summaries_dirty = True
         self._loaded_record_token: object | None = None
         self._associations_dirty = True
         self._association_cache: dict[str, tuple[str, str]] = {}
+        self._unit_keys: dict[str, tuple[str, str]] = {}
         self._record_read_failed = False
         self._detail_record_id: str | None = None
         self._detail_record: AccountingRecord | None = None
-        self.add_header("核算记录")
+        self.add_header("企业核算结果清单")
         self.page_title = self.findChild(QLabel, "pageTitle")
         self.view_stack = QStackedWidget(self)
         self.view_stack.setObjectName("recordPageStack")
@@ -1120,9 +1138,18 @@ class RecordLibraryPage(BasePage):
         self.standard_filter.setAccessibleName("记录标准版次")
         self.standard_filter.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.standard_filter.setMinimumContentsLength(12)
-        for combo in (self.year_filter, self.standard_filter):
+        self.revision_filter = QComboBox(filter_card)
+        self.revision_filter.setObjectName("recordRevisionFilter")
+        self.revision_filter.setAccessibleName("同期记录版本")
+        self.revision_filter.addItem("全部记录", "all")
+        self.revision_filter.addItem("仅看同期最新", "latest")
+        for combo in (self.year_filter, self.standard_filter, self.revision_filter):
             scope_row.addWidget(combo)
             combo.currentIndexChanged.connect(self._apply_filters)
+        self.clear_review_period = QPushButton(filter_card)
+        self.clear_review_period.clicked.connect(self._clear_review_period)
+        self.clear_review_period.hide()
+        scope_row.addWidget(self.clear_review_period)
         scope_row.addStretch(1)
         filter_layout.addLayout(scope_row)
         list_layout.addWidget(filter_card)
@@ -1130,6 +1157,21 @@ class RecordLibraryPage(BasePage):
         records_card, records_layout = surface("", self.list_view, "recordListSurface")
         self.result_count = QLabel(records_card)
         self.result_count.setObjectName("recordResultCount")
+        self.result_count.setTextFormat(Qt.TextFormat.RichText)
+        self.result_count.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
+        self.result_count.linkActivated.connect(self._toggle_warning_filter)
+        self._status_before_warnings = "ALL"
+        summary_actions = QHBoxLayout()
+        self.summary_preview_button = QPushButton("预览当前筛选汇总", records_card)
+        self.summary_preview_button.setObjectName("recordSummaryPreviewButton")
+        self.summary_preview_button.setProperty("visualRole", "primary")
+        self.summary_preview_button.clicked.connect(self._show_summary_preview)
+        self.preview_scope_label = QLabel(records_card)
+        self.preview_scope_label.setWordWrap(True)
+        self.preview_scope_label.setObjectName("recordPreviewScope")
+        summary_actions.addWidget(self.summary_preview_button)
+        summary_actions.addWidget(self.preview_scope_label, 1)
+        records_layout.addLayout(summary_actions)
         self.record_list = ReadableTable(records_card)
         self.record_list.installEventFilter(self)
         self.record_list.setObjectName("recordTable")
@@ -1160,6 +1202,7 @@ class RecordLibraryPage(BasePage):
         self.record_list.horizontalHeader().setMinimumSectionSize(64)
         self.record_list.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.record_list.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Fixed)
+        self.record_list.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
         self.record_list.setShowGrid(False)
         self.record_list.setMinimumHeight(340)
         self.record_list.cellActivated.connect(
@@ -1168,9 +1211,11 @@ class RecordLibraryPage(BasePage):
         self.record_list.cellDoubleClicked.connect(
             lambda row, _column: self._open_record_row(row)
         )
+        self.result_count.setWordWrap(True)
+        records_layout.addWidget(self.result_count)
         records_layout.addWidget(self.record_list, 1)
         pagination = QHBoxLayout()
-        pagination.addWidget(self.result_count, 1)
+        pagination.addStretch(1)
         self.previous_page = QPushButton("上一页", records_card)
         self.next_page = QPushButton("下一页", records_card)
         self.previous_page.clicked.connect(lambda: self._apply_filters(target_page=self._page_index - 1))
@@ -1199,6 +1244,20 @@ class RecordLibraryPage(BasePage):
         self.detail_heading.setObjectName("recordDetailHeading")
         self.detail_heading.setWordWrap(True)
         detail_header.addWidget(self.detail_heading, 1)
+        self.previous_enterprise = QPushButton("上一家", self.detail_view)
+        self.next_enterprise = QPushButton("下一家", self.detail_view)
+        self.previous_enterprise.clicked.connect(lambda: self._move_review(-1))
+        self.next_enterprise.clicked.connect(lambda: self._move_review(1))
+        self.review_progress = QLabel(self.detail_view)
+        self.review_progress.setToolTip("按当前筛选顺序核对同一期间的记录。企业、标准版次、已记录边界或关联核算单元不同，分别核对。同期重复记录取筛选结果中最新一条。")
+        detail_header.addWidget(self.previous_enterprise)
+        detail_header.addWidget(self.review_progress)
+        detail_header.addWidget(self.next_enterprise)
+        self.show_period_enterprises = QPushButton("清除搜索，查看同期企业", self.detail_view)
+        self.show_period_enterprises.setToolTip("返回清单，清除搜索词并限定当前核算期间。状态、起始年份、标准版次和版本筛选保持原选择。")
+        self.show_period_enterprises.clicked.connect(self._show_period_enterprises)
+        self.show_period_enterprises.hide()
+        detail_header.addWidget(self.show_period_enterprises)
         detail_layout.addLayout(detail_header)
         from .business_page_style import surface
         detail_card, detail_card_layout = surface("", self.detail_view, "recordDetailSurface")
@@ -1302,8 +1361,9 @@ class RecordLibraryPage(BasePage):
                 elif callable(summaries_reader):
                     all_summaries = tuple(summaries_reader())
                 else:
+                    reporting_reader = getattr(self.record_repository, "get_reporting_snapshot", None)
                     all_summaries = tuple(
-                        _summary_from_record(record)
+                        _summary_from_record(record, reporting_reader(record.record_id) if reporting_reader else None)
                         for record in self.record_repository.list_all()
                     )
             except Exception:
@@ -1363,11 +1423,21 @@ class RecordLibraryPage(BasePage):
         edition = self.standard_filter.currentData()
         associations_changed = self._associations_dirty
         associations = self._workspace_associations()
+        related = {}
+        for entry in reversed(self._all_summaries):
+            key = (self._review_scope(entry), entry.period_type, entry.period_start, entry.period_end)
+            peers = related.setdefault(key, {})
+            peers[entry.record_id] = len(peers) + 1
+        latest_ids = {next(reversed(peers)) for peers in related.values()}
+        latest_only = self.revision_filter.currentData() == "latest"
         records = tuple(
             record
             for record in self._all_summaries
-            if (status == "ALL" or record.status.value == status)
+            if (not latest_only or record.record_id in latest_ids)
+            and (status == "ALL" or record.status.value == status)
             and (year is None or year == record.period_start.year)
+            and (self._review_period is None or self._review_period ==
+                 (record.period_type, record.period_start, record.period_end))
             and (edition is None or edition == (record.standard_id, record.standard_version))
             and (
                 not query
@@ -1385,8 +1455,16 @@ class RecordLibraryPage(BasePage):
                 )).casefold()
             )
         )
+        self._latest_filtered_records = tuple(record for record in records if record.record_id in latest_ids)
+        self.summary_preview_button.setEnabled(not self._record_read_failed and bool(records))
+        latest_count = len(self._latest_filtered_records)
+        scope_text = f"纳入 {latest_count} 条同期最新记录"
+        if latest_count != len(records):
+            scope_text += f" / 共 {len(records)} 条筛选记录"
+        self.preview_scope_label.setText("" if self._record_read_failed else scope_text + " · 按期间、标准和单位分组")
         # A keystroke that leaves the matching rows unchanged needs no Qt rebuild.
-        if filter_signal and not associations_changed and records == self._filtered_records:
+        if (filter_signal and isinstance(filter_signal[0], str)
+                and not associations_changed and records == self._filtered_records):
             return
         self._filtered_records = records
         if select_record_id:
@@ -1402,6 +1480,7 @@ class RecordLibraryPage(BasePage):
         self.next_page.setVisible(last_page > 0)
         self.previous_page.setEnabled(self._page_index > 0)
         self.next_page.setEnabled(self._page_index < last_page)
+        self._repeat_labels = {}
         self.record_list.setUpdatesEnabled(False)
         try:
             self.record_list.clearSpans()
@@ -1412,9 +1491,15 @@ class RecordLibraryPage(BasePage):
                 company = summary.enterprise_name or "未填写企业名称"
                 project_parts = associations.get(summary.record_id, ("未关联项目",))
                 subline = " / ".join(dict.fromkeys(name for name in project_parts if name and name != company))
-                total = format_amount(summary.total_amount, summary.total_unit)
-                created = summary.created_at.astimezone().date().isoformat()
+                total = _record_total(summary)
+                local_time = summary.created_at.astimezone()
+                created = local_time.strftime("%Y-%m-%d\n%H:%M:%S")
                 period = _summary_period_label(summary)
+                peer_ids = related.get((self._review_scope(summary), summary.period_type, summary.period_start, summary.period_end), {})
+                if len(peer_ids) > 1:
+                    revision = f"同期第 {peer_ids[summary.record_id]} 条"
+                    period += "\n" + revision
+                    self._repeat_labels[summary.record_id] = revision
                 values = (
                     f"{company}\n{subline}" if subline else company,
                     period,
@@ -1467,7 +1552,15 @@ class RecordLibraryPage(BasePage):
             self.record_list.resizeRowsToContents()
             for row in range(len(self._records)):
                 self.record_list.setRowHeight(row, max(48, self.record_list.rowHeight(row)))
-            count_text = f"{len(records)} 条记录 / 共 {len(self._all_summaries)} 条 · 历史记录只读"
+            enterprise_count = len({entry.enterprise_name for entry in records if entry.enterprise_name})
+            warning_count = sum(entry.status == RecordStatus.COMPLETED_WITH_WARNINGS for entry in records)
+            warnings_only = status == RecordStatus.COMPLETED_WITH_WARNINGS.value
+            warning_link = f"{warning_count} 条含提醒" + ("（取消筛选）" if warnings_only else "")
+            count_text = (f"按名称计 {enterprise_count} 家企业 · {len(records)} 条记录 · "
+                          f'<a href="warnings">{warning_link}</a> · 全库共 {len(self._all_summaries)} 条')
+            if not warnings_only:
+                self._status_before_warnings = status
+            self.result_count.setToolTip("点击含提醒数量，可切换核算状态筛选。")
             if last_page:
                 count_text = f"第 {self._page_index + 1} / {last_page + 1} 页 · {count_text}"
             self.result_count.setText("记录数量暂不可用" if self._record_read_failed else count_text)
@@ -1521,11 +1614,94 @@ class RecordLibraryPage(BasePage):
             self.status_filter.setCurrentIndex(0)
             self.year_filter.setCurrentIndex(0)
             self.standard_filter.setCurrentIndex(0)
+            self.revision_filter.setCurrentIndex(0)
+            self._clear_review_period()
+
+    def _toggle_warning_filter(self, link: str) -> None:
+        if link == "warnings":
+            warnings = RecordStatus.COMPLETED_WITH_WARNINGS.value
+            target = self._status_before_warnings if self.status_filter.currentData() == warnings else warnings
+            self.status_filter.setCurrentIndex(self.status_filter.findData(target))
+
+    def _show_summary_preview(self) -> None:
+        self._apply_filters()
+        if self._record_read_failed:
+            return
+        dialog = QDialog(self)
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        dialog.setWindowTitle("企业汇总预览")
+        dialog.setObjectName("recordSummaryPreview")
+        dialog.resize(900, 520)
+        layout = QVBoxLayout(dialog)
+        guidance = QLabel("仅列当前筛选下已核算企业的同期最新记录。各核算边界分别披露排放量。", dialog)
+        guidance.setWordWrap(True)
+        layout.addWidget(guidance)
+        tree = QTreeWidget(dialog)
+        tree.setObjectName("recordSummaryTree")
+        tree.setHeaderLabels(("核算期间 / 企业", "标准版次 / 核算边界", "记录数 / 排放量", "提醒"))
+        tree.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        tree.setAlternatingRowColors(True)
+        tree.header().setStretchLastSection(False)
+        tree.header().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        for column in (0, 2, 3):
+            tree.header().setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
+        groups = {}
+        for row in self._latest_filtered_records:
+            key = (row.period_type, row.period_start, row.period_end,
+                   row.standard_id, row.standard_version, row.total_unit)
+            groups.setdefault(key, []).append(row)
+        for entries in groups.values():
+            first = entries[0]
+            companies = {entry.enterprise_name for entry in entries if entry.enterprise_name}
+            warnings = sum(entry.status == RecordStatus.COMPLETED_WITH_WARNINGS for entry in entries)
+            group = QTreeWidgetItem(tree, (
+                _summary_period_label(first),
+                standard_label(first.standard_id, first.standard_version, self.standard_registry),
+                f"{len(companies)} 家企业 · {len(entries)} 条记录（{first.total_unit.replace('CO2', 'CO₂')}）",
+                f"{warnings} 条含提醒",
+            ))
+            for entry in entries:
+                unit_names = self._association_cache.get(entry.record_id, ())
+                boundary = " / ".join(dict.fromkeys(x for x in (*unit_names, entry.boundary_description) if x))
+                child = QTreeWidgetItem(group, (
+                    entry.enterprise_name or "未填写企业名称", boundary or "未填写边界说明",
+                    _record_total(entry), status_label(entry.status),
+                ))
+                child.setData(0, Qt.ItemDataRole.UserRole, entry.record_id)
+                child.setToolTip(1, child.text(1))
+                child.setToolTip(2, f"{entry.total_amount} {entry.total_unit}")
+            group.setExpanded(True)
+        if not groups:
+            guidance.setText("当前筛选下没有可汇总的同期最新记录。范围仅限已核算企业。")
+        layout.addWidget(tree)
+        actions = QHBoxLayout()
+        actions.addStretch(1)
+        open_detail = QPushButton("查看所选企业记录", dialog)
+        open_detail.setEnabled(False)
+        close = QPushButton("关闭", dialog)
+        actions.addWidget(open_detail)
+        actions.addWidget(close)
+        layout.addLayout(actions)
+
+        def open_selected():
+            item = tree.currentItem()
+            record_id = item.data(0, Qt.ItemDataRole.UserRole) if item is not None else None
+            if record_id:
+                dialog.accept()
+                self.open_record(record_id)
+
+        tree.currentItemChanged.connect(lambda item, _: open_detail.setEnabled(
+            item is not None and bool(item.data(0, Qt.ItemDataRole.UserRole))))
+        tree.itemActivated.connect(lambda *_: open_selected())
+        open_detail.clicked.connect(open_selected)
+        close.clicked.connect(dialog.reject)
+        dialog.open()
 
     def _workspace_associations(self) -> dict[str, tuple[str, str]]:
         if not self._associations_dirty:
             return self._association_cache
         associations: dict[str, tuple[str, str]] = {}
+        self._unit_keys.clear()
         if self.project_service is None:
             self._association_cache = associations
             self._associations_dirty = False
@@ -1535,6 +1711,8 @@ class RecordLibraryPage(BasePage):
                 for unit in workspace.units:
                     for record_id in unit.record_ids:
                         associations.setdefault(record_id, (workspace.name, unit.name))
+                        self._unit_keys.setdefault(record_id, (getattr(workspace, "project_id", workspace.name),
+                                                               getattr(unit, "unit_id", unit.name)))
         except Exception:
             self._association_cache = {}
             return self._association_cache
@@ -1542,13 +1720,81 @@ class RecordLibraryPage(BasePage):
         self._associations_dirty = False
         return self._association_cache
 
+    def _review_scope(self, item: RecordSummary) -> tuple:
+        return (item.enterprise_name or item.record_id, item.social_credit_code,
+                item.standard_id, item.standard_version, tuple(sorted(item.boundary_component_ids)),
+                item.boundary_description, self._unit_keys.get(item.record_id))
+
+    def _update_review_navigation(self, current: RecordSummary) -> None:
+        period = current.period_type, current.period_start, current.period_end
+        first_by_scope = {}
+        for item in self._filtered_records:
+            if (item.period_type, item.period_start, item.period_end) == period:
+                first_by_scope.setdefault(self._review_scope(item), item.record_id)
+        self._review_ids = tuple(first_by_scope.values())
+        self._review_index = tuple(first_by_scope).index(self._review_scope(current))
+        self.review_progress.setText(f"同期核对 {self._review_index + 1} / {len(self._review_ids)}")
+        single = len(self._review_ids) == 1
+        has_search = bool(self.search_input.text().strip())
+        if single:
+            self.review_progress.setText("当前筛选仅此一家")
+        self.show_period_enterprises.setVisible(single and has_search)
+        self.previous_enterprise.setVisible(not (single and has_search))
+        self.next_enterprise.setVisible(not (single and has_search))
+        self.back_to_records_button.setText("返回筛选清单" if (
+            has_search or self._review_period or self.status_filter.currentIndex() > 0
+            or self.year_filter.currentIndex() > 0 or self.standard_filter.currentIndex() > 0
+            or self.revision_filter.currentIndex() > 0
+        ) else "返回记录列表")
+        self.previous_enterprise.setEnabled(self._review_index > 0)
+        self.next_enterprise.setEnabled(self._review_index + 1 < len(self._review_ids))
+
+    def _show_period_enterprises(self) -> None:
+        summary = next((item for item in self._records if item.record_id == self._detail_record_id), None)
+        if summary is None:
+            return
+        self._review_period = (summary.period_type, summary.period_start, summary.period_end)
+        self.clear_review_period.setText(f"{_summary_period_label(summary)} ×")
+        self.clear_review_period.setAccessibleName("清除同期核算期间筛选")
+        self.clear_review_period.setToolTip("清除同期限制，查看其他核算期间")
+        self.clear_review_period.show()
+        self._back_to_list()
+        with QSignalBlocker(self.search_input):
+            self.search_input.clear()
+        self._apply_filters(select_record_id=summary.record_id)
+
+    def _clear_review_period(self) -> None:
+        self._review_period = None
+        self.clear_review_period.hide()
+        self._apply_filters()
+
+    def _move_review(self, offset: int) -> None:
+        target = self._review_index + offset
+        if not 0 <= target < len(self._review_ids):
+            return
+        record_id = self._review_ids[target]
+        tab = self.detail_tabs.currentIndex()
+        if self._row_for_record(record_id) < 0:
+            self._apply_filters(select_record_id=record_id)
+        row = self._row_for_record(record_id)
+        if row < 0:
+            self._back_to_list()
+            return
+        self._open_record_row(row)
+        self.detail_tabs.setCurrentIndex(tab)
+        button = self.next_enterprise if offset > 0 else self.previous_enterprise
+        if button.isEnabled():
+            button.setFocus()
+
     def open_record(self, record_id: str) -> bool:
-        self.search_input.blockSignals(True)
-        self.search_input.clear()
-        self.search_input.blockSignals(False)
-        for combo in (self.status_filter, self.year_filter, self.standard_filter):
-            with QSignalBlocker(combo):
-                combo.setCurrentIndex(0)
+        if not any(item.record_id == record_id for item in self._filtered_records):
+            self._review_period = None
+            self.clear_review_period.hide()
+            with QSignalBlocker(self.search_input):
+                self.search_input.clear()
+            for combo in (self.status_filter, self.year_filter, self.standard_filter, self.revision_filter):
+                with QSignalBlocker(combo):
+                    combo.setCurrentIndex(0)
         record_is_cached = any(item.record_id == record_id for item in self._all_summaries)
         change_token = _record_repository_change_token(self.record_repository)
         records_changed = (
@@ -1581,7 +1827,7 @@ class RecordLibraryPage(BasePage):
         self.view_stack.setCurrentWidget(self.list_view)
         self.record_list.setFocus()
         if self.page_title is not None:
-            self.page_title.setText("核算记录")
+            self.page_title.setText("企业核算结果清单")
 
     def _open_selected_record(self) -> None:
         row = self.record_list.currentRow()
@@ -1604,6 +1850,10 @@ class RecordLibraryPage(BasePage):
         self._detail_record = None
         self.record_total_value.setText("—")
         self.record_identity.clear()
+        self.review_progress.clear()
+        self.show_period_enterprises.hide()
+        self.previous_enterprise.setEnabled(False)
+        self.next_enterprise.setEnabled(False)
         self.delete_button.setEnabled(False)
         self.history_button.setEnabled(False)
         self.export_word_button.setEnabled(False)
@@ -1658,8 +1908,19 @@ class RecordLibraryPage(BasePage):
         self.record_total_caption.setText(
             presentation.total_caption if presentation is not None else "排放总量"
         )
-        self.record_total_value.setText(format_amount(summary.total_amount, summary.total_unit))
-        self.record_identity.setText(f"{status_label(summary.status)} · {_summary_period_label(summary)}")
+        self.record_total_value.setText(_record_total(summary))
+        local_time = summary.created_at.astimezone().strftime("%Y-%m-%d %H:%M:%S")
+        detail = self.catalog_service.get_standard_detail(summary.standard_id)
+        edition = detail.standard.standard_number if detail else standard_label(summary.standard_id, summary.standard_version, self.standard_registry)
+        revision = self._repeat_labels.get(summary.record_id)
+        period = _summary_period_label(summary)
+        if revision:
+            period += " · " + revision
+        unit_names = self._association_cache.get(summary.record_id, ())
+        boundary = " / ".join(dict.fromkeys(value for value in (*unit_names, summary.boundary_description) if value))
+        if boundary:
+            period += f" · {boundary}"
+        self.record_identity.setText(f"{period} · {status_label(summary.status)}\n{edition}　·　{local_time}")
         getters = {
             "raw": "get_raw_input_snapshot",
             "rules": "get_effective_rule_set",
@@ -1684,6 +1945,9 @@ class RecordLibraryPage(BasePage):
         if not schema_available and not errors["raw"]:
             states["raw"] = SnapshotState.LEGACY
         qualification_state = states["qualification"]
+        caption = getattr(presentation, "qualification_caption", None)
+        if caption:
+            self.record_identity.setText(self.record_identity.text() + "\n" + caption(values["qualification"], qualification_state))
         trace = values["trace"] if states["trace"] is SnapshotState.PRESENT else None
         reporting = values["reporting"] if states["reporting"] is SnapshotState.PRESENT else None
         raw = values["raw"] if states["raw"] is SnapshotState.PRESENT else None
@@ -1729,7 +1993,15 @@ class RecordLibraryPage(BasePage):
             if not summary_sections:
                 summary_sections, detail_sections = detail_sections, ()
             source_tooltip = presentation.source_tooltip if presentation is not None else None
-            self.summary_view.set_sections(summary_sections, notices=model.notices, source_tooltip=source_tooltip)
+            make_summary = getattr(presentation, "source_summary", None)
+            summary_widget = make_summary(record, self.summary_view.content) if make_summary else None
+            make_actions = getattr(presentation, "parameter_notice_actions", None)
+            notice_actions = make_actions(model, record, self) if make_actions else {}
+            if make_actions and model.notice_parameter_positions:
+                count = len(model.notice_parameter_positions)
+                self.record_identity.setText(self.record_identity.text() + f"　参数来源待核对：{count} 项")
+            self.summary_view.set_sections(summary_sections, notices=model.notices, source_tooltip=source_tooltip,
+                                           summary_widget=summary_widget, notice_actions=notice_actions)
             self.input_basis_view.set_sections(
                 detail_sections,
                 notices=detail_notices,
@@ -1745,6 +2017,7 @@ class RecordLibraryPage(BasePage):
                     label.setToolTip(full_basis)
                     label.setAccessibleDescription(full_basis)
         self.detail_heading.setText(record.input_snapshot.enterprise_name or "未填写企业名称")
+        self._update_review_navigation(summary)
 
     def _show_record_history(self) -> None:
         record = self._detail_record
@@ -2196,16 +2469,6 @@ class ExcelImportPage(BasePage):
 
         return re.sub(r"(?:CAR|GEN)-(?:FLD|VAL|PAR|FML|SRC|RULE)-[A-Z0-9_.-]+", "对应数据项", message)
 
-    @classmethod
-    def _format_import_message(cls, message) -> str:
-        display = cls._friendly_import_message(message.message)
-        location = getattr(message, "location", None)
-        field_label = getattr(message, "field_label", None)
-        parts = [str(part) for part in (location, field_label) if part]
-        if parts and not all(part in display for part in parts):
-            return f"{' · '.join(parts)}：{display}"
-        return display
-
     def _render_import_preview(self, preview) -> None:
         self._preview_units = tuple(preview.units)
         unit_warnings = tuple(message for unit in preview.units for message in unit.warnings)
@@ -2254,21 +2517,21 @@ class ExcelImportPage(BasePage):
                 "状态：有效，可保存为项目。预览排放总量："
                 f"{format_amount(unit.result.total_amount, unit.result.total_unit)}"
             )
+            factor_lines = getattr(self.excel_presentation, "preview_factor_lines", None)
+            if callable(factor_lines):
+                lines.extend(factor_lines(unit.calculation))
         else:
             lines.append("状态：需要修正；该单元不会保存到项目。")
-        if unit.errors:
-            lines.append("\n需要修正")
-            lines.extend(f"- {self._format_import_message(item)}" for item in unit.errors)
-        if unit.warnings:
-            lines.append("\n单元提醒")
-            lines.extend(f"- {self._format_import_message(item)}" for item in unit.warnings)
-        if self._preview_workbook_warnings:
-            lines.append("\n工作簿提醒")
-            lines.extend(
-                f"- {self._format_import_message(item)}"
-                for item in self._preview_workbook_warnings
+        diagnostics = [
+            (severity, item, self._friendly_import_message(item.message))
+            for severity, messages in (
+                ("需修正", unit.errors),
+                ("单元提醒", unit.warnings),
+                ("工作簿提醒", self._preview_workbook_warnings),
             )
-        self.preview_panel.set_details("\n".join(lines))
+            for item in messages
+        ]
+        self.preview_panel.set_unit_details(lines, diagnostics)
 
     @staticmethod
     def _plain_json_value(value):
@@ -2459,6 +2722,7 @@ class ExcelImportPage(BasePage):
                 placeholder = "无法读取项目"
                 self.status_label.setText("无法读取已保存项目。请检查本地项目数据后重试。")
         self.saved_projects.setPlaceholderText(placeholder)
+        self.empty_saved_projects.setText(placeholder)
         for workspace in workspaces:
             if self._workspace_matches(workspace) and self._supports_project_units(
                 [unit for unit in workspace.units if unit.canonical_input is not None]
@@ -2466,6 +2730,11 @@ class ExcelImportPage(BasePage):
                 suffix = "（待恢复，只读）" if workspace.project_id in recovery_ids else ""
                 self.saved_projects.addItem(workspace.name + suffix, workspace.project_id)
         index = self.saved_projects.findData(previous)
+        has_projects = self.saved_projects.count() > 0
+        self.empty_saved_projects.setVisible(not has_projects)
+        self.saved_projects.setVisible(has_projects)
+        self.saved_projects_caption.setVisible(has_projects)
+        self.open_project_button.setVisible(has_projects)
         if self.saved_projects.count():
             self.saved_projects.setCurrentIndex(max(index, 0))
         del blocker
@@ -2592,6 +2861,9 @@ class ExcelImportPage(BasePage):
             )
             self.preview_panel.set_units(((unit.name, "可正式核算", total),), selectable=False)
             lines.append(f"预览排放总量：{total}")
+            factor_lines = getattr(self.excel_presentation, "preview_factor_lines", None)
+            if callable(factor_lines):
+                lines.extend(factor_lines(outcome, saved=True))
         else:
             self.preview_panel.set_summary("当前核算单元需要修正。", state="warning")
             self.preview_panel.set_units(((unit.name, "需修正", "—"),), selectable=False)
@@ -2668,7 +2940,8 @@ class ExcelImportPage(BasePage):
             )))
         self.calculate_button.setText("再次核算并新增记录" if unit is not None and unit.record_ids else "核算并生成记录")
         self.unit_selector.setVisible(self._workspace is not None)
-        self.calculate_button.setVisible(self._workspace is not None)
+        self.calculate_button.setVisible(True)
+        self.calculate_button.setToolTip("请先保存或打开项目，再正式核算。" if self._workspace is None else "")
         self.unit_record_selector.setVisible(bool(unit is not None and unit.record_ids))
         self.open_history_record_button.setVisible(bool(unit is not None and unit.record_ids))
         for field, label in self._import_action_labels.items():
@@ -2684,6 +2957,8 @@ class ExcelImportPage(BasePage):
             self.save_scope_label.setText(scope if valid_count else "")
         elif can_calculate:
             self.save_scope_label.setText("核算成功后将新增一条不可编辑的正式记录。")
+        elif self._workspace is None:
+            self.save_scope_label.setText("请先保存或打开项目，再正式核算。")
         else:
             self.save_scope_label.clear()
         self.save_scope_label.setVisible(bool(self.save_scope_label.text()))
@@ -2980,7 +3255,9 @@ class ExcelImportPage(BasePage):
         self.existing_project_panel = QWidget(template_section)
         existing_row = QHBoxLayout(self.existing_project_panel)
         existing_row.setContentsMargins(0, 0, 0, 0)
-        saved_project_caption = QLabel("已保存项目", self.existing_project_panel)
+        self.empty_saved_projects = QLabel(self.existing_project_panel)
+        existing_row.addWidget(self.empty_saved_projects)
+        saved_project_caption = self.saved_projects_caption = QLabel("已保存项目", self.existing_project_panel)
         saved_project_caption.setBuddy(self.saved_projects)
         self.saved_projects.setAccessibleName(saved_project_caption.text())
         existing_row.addWidget(saved_project_caption)

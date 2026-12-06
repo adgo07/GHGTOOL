@@ -150,7 +150,7 @@ class ExcelTemplateService:
         if standard_id != STANDARD_ID:
             raise ValueError("此标准尚未实现正式 Excel 输入映射。")
         if tuple(workbook.sheetnames) not in (APPENDIX_B_SHEETS, CURRENT_TEMPLATE_SHEETS):
-            raise ValueError("工作簿必须保留原顺序的 B.1 至 B.9；新版另有软件补充页。")
+            raise ValueError("工作簿必须保留原顺序的 B.1 至 B.9；新版另有软件补充页。请点击本页“下载附录 B 填报模板”，按对应栏目转填后重新预览。")
         has_supplement = tuple(workbook.sheetnames) == CURRENT_TEMPLATE_SHEETS
         is_v21 = (
             workbook["B.2"]["M2"].value == "名称类型"

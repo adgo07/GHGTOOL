@@ -68,9 +68,9 @@ SOURCE_LABELS = {
     "CAR-SRC-FUME-INCINERATION-001": "烟气焚烧治理",
     "CAR-SRC-FGD-001": "烟气脱硫净化",
     "CAR-SRC-PURCHASED-ELECTRICITY-001": "购入电力",
-    "CAR-SRC-PURCHASED-HEAT-001": "购入热力/动力",
+    "CAR-SRC-PURCHASED-HEAT-001": "购入热力",
     "CAR-SRC-EXPORTED-ELECTRICITY-001": "输出电力",
-    "CAR-SRC-EXPORTED-HEAT-001": "输出热力/动力",
+    "CAR-SRC-EXPORTED-HEAT-001": "输出热力",
 }
 
 

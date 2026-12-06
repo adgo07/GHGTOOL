@@ -96,7 +96,7 @@ class RPT02AppendixBTests(unittest.TestCase):
 
     def test_synthetic_frozen_record_expands_all_nine_appendix_tables(self):
         model = build_acceptance_model("GUI")
-        self.assertEqual([section.section_id for section in model.sections], ["basic", *(f"b{i}" for i in range(1, 10))])
+        self.assertEqual([section.section_id for section in model.sections], ["basic", *(f"b{i}" for i in range(1, 10)), "parameter-sources"])
         self.assertEqual(model.layout_id, "gbt-32151-34-2024-appendix-b")
         b1 = _section(model, "b1").tables[0]
         self.assertEqual(len(b1.rows), 13)
@@ -150,13 +150,22 @@ class RPT02AppendixBTests(unittest.TestCase):
             for state in raw["source_states"]
         ]
         raw["bakings"] = []
-        model = build_report_model(record, raw, trace, provenance, reporting, qualification, today=date(2026, 10, 9))
+        model = build_report_model(record, raw, trace, provenance, reporting, qualification, today=date(2026, 10, 9), supplementary_info={})
 
         self.assertEqual(_section(model, "b2").tables[0].rows[1].cells[8].value, "0.00")
         self.assertEqual(_section(model, "b6").tables[0].rows[1].cells[3].value, "未填写")
         self.assertNotIn("{", _section(model, "b6").tables[0].rows[1].cells[3].value)
-        self.assertEqual(_section(model, "b4").tables[0].rows[0].cells[0].value, "未启用")
-        self.assertIn("未启用", _section(model, "b1").tables[0].rows[2].cells[2].value)
+        self.assertEqual(_section(model, "b4").tables[0].rows[0].cells[0].value, "未涉及")
+        self.assertIn("未涉及（记录中有排放量", _section(model, "b1").tables[0].rows[2].cells[2].value)
+
+        from packages.application.reporting.appendix_b import _source_amount
+        def shown(status, value):
+            state = {"source_states": [{"source_id": SOURCE_BAKING, "status": status}]}
+            return _source_amount(record, {"source_subtotals": {"baking": value}}, state, SOURCE_BAKING, "baking", True)
+        self.assertEqual(shown("NOT_INVOLVED", "0"), "未涉及")
+        self.assertIn("0.00001", shown("NOT_INVOLVED", "0.00001"))
+        self.assertEqual(shown("INVOLVED", "0"), "0.00")
+        self.assertIn("未确认", shown("UNCONFIRMED", "0"))
 
         legacy = build_report_model(record, {}, {}, {}, {}, {}, snapshot_schema_version=0, today=date(2026, 10, 9))
         fuel_row = _section(legacy, "b2").tables[0].rows[0]
@@ -214,7 +223,7 @@ class RPT02AppendixBTests(unittest.TestCase):
         from dataclasses import replace
         model = replace(build_acceptance_model("GUI"), compact_pagination=True)
         document = Document(BytesIO(render_report_docx(model)))
-        self.assertEqual(len(document.tables), 11)
+        self.assertEqual(len(document.tables), 12)
         b1, b2 = document.tables[1], document.tables[2]
         self.assertEqual(len(b1.rows), 14)
         self.assertIs(b1.rows[0].cells[0]._tc, b1.rows[0].cells[1]._tc)
@@ -239,6 +248,24 @@ class RPT02AppendixBTests(unittest.TestCase):
         for heading in detail_headings:
             self.assertFalse(heading.paragraph_format.page_break_before)
             self.assertTrue(heading.paragraph_format.keep_with_next)
+
+    def test_annual_report_contents_signature_and_parameter_register(self):
+        record, raw, trace, provenance, reporting, _ = build_acceptance_case("GUI")
+        model = build_report_model(record, raw, trace, provenance, reporting, {"eligible": True},
+                                   carbon_cover=True, supplementary_info={"boundary_description": "厂区内两条生产线"})
+        document = Document(BytesIO(render_report_docx(model)))
+        text = "\n".join(p.text for p in document.paragraphs)
+        self.assertIn("目录", text)
+        self.assertIn("审核人签字", text)
+        self.assertIn("批准人签字", text)
+        anchors = document.element.xpath("//w:hyperlink/@w:anchor")
+        self.assertEqual(anchors, document.element.xpath("//w:bookmarkStart/@w:name"))
+        self.assertEqual(len(anchors), len(model.sections))
+        self.assertIn("数据来源清单", text)
+        self.assertNotIn("适用版本：2024", text)
+        self.assertEqual(dict(model.basic_information)["核算边界"], "厂区内两条生产线")
+        rows = _section(model, "parameter-sources").tables[0].rows
+        self.assertTrue(any("验收演示输入" in row.cells[2].value for row in rows))
 
     def test_energy_snapshot_bare_id_and_same_id_different_units(self):
         record, *_ = build_acceptance_case("GUI")

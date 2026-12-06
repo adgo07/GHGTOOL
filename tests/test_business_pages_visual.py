@@ -275,7 +275,8 @@ class BusinessPageVisualTests(unittest.TestCase):
         page._records = (replace(original, total_amount=None), *page._records[1:])
         page._show_selected_record(0)
         self.assertIn("未保存", page.record_total_value.text())
-        self.assertIn("原标准核算总量 ET", page.record_total_caption.text())
+        self.assertIn("排放总量", page.record_total_caption.text())
+        self.assertIn("年度报告资格（仅按核算期间判定）：", page.record_identity.text())
         self.assertNotIn("0.00", page.record_total_value.text())
         page._records = (replace(original, total_amount=Decimal("0")), *page._records[1:])
         page._show_selected_record(0)
@@ -383,7 +384,10 @@ class BusinessPageVisualTests(unittest.TestCase):
             badge = host.findChild(QLabel, "recordStatusBadge")
             self.assertGreaterEqual(host.width(), badge.minimumWidth() + 8)
             date_item = page.record_list.item(row, 5)
-            self.assertGreaterEqual(page.record_list.columnWidth(5), page.record_list.fontMetrics().horizontalAdvance(date_item.text()) + 20)
+            date_and_time = date_item.text().splitlines()
+            self.assertEqual(len(date_and_time), 2)
+            for line in date_and_time:
+                self.assertGreaterEqual(page.record_list.columnWidth(5), page.record_list.fontMetrics().horizontalAdvance(line) + 20)
 
     def test_frozen_report_header_displays_complete_enthalpy_unit(self):
         page = self.page(AppRoute.RECORDS)

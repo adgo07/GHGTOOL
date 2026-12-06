@@ -31,7 +31,7 @@ from PySide6.QtWidgets import (
 
 from packages.application.standard_registry import StandardRegistry
 from packages.application.reporting import ReportModel, build_saved_record_report
-from packages.application.reporting.supplementary import EXPORT_EVIDENCE_FIELDS, identity_fields, report_supplementary_fields, supplementary_defaults
+from packages.application.reporting.supplementary import CARBON_REVIEW_KEYS, CARBON_STANDARD, EXPORT_EVIDENCE_FIELDS, identity_fields, report_supplementary_fields, supplementary_defaults
 from packages.core.models import AccountingRecord
 from packages.core.repositories import RecordRepository, ReportRecordUnavailableError
 from packages.core.xml_text import unsupported_xml_character, xml_display_text
@@ -166,7 +166,28 @@ def report_supplementary_dialog(
     buttons.button(ok).setProperty("visualRole", "primary")
     buttons.button(ok).setText("继续导出")
     buttons.button(cancel).setText("取消")
-    buttons.accepted.connect(dialog.accept)
+    def review_and_accept():
+        if record.standard_id == CARBON_STANDARD:
+            missing = [edit for key, edit in widgets.items() if key in CARBON_REVIEW_KEYS and not edit.text().strip()]
+            warnings = list(dict.fromkeys(problem.message for problem in (*record.problems, *record.calculation_result.problems)
+                                          if problem.code.startswith("CAR-REVIEW-")))
+            messages = []
+            if missing:
+                messages.append("以下报告资料尚未填写：" + "、".join(edit.accessibleName() for edit in missing) + "。继续导出时相应项目将留空或显示破折号。")
+            if warnings:
+                messages.append("本次核算还有以下事项待核对：" + "\n" + "\n".join(warnings))
+            if messages:
+                yes, no = QMessageBox.StandardButton.Yes, QMessageBox.StandardButton.No
+                answer = QMessageBox.question(dialog, "报告完整性检查", "\n\n".join(messages), yes | no, no,
+                                              button_texts={no: "返回补充", yes: "仍然导出"})
+                if answer != yes:
+                    if missing:
+                        missing[0].setFocus()
+                        scroll.ensureWidgetVisible(missing[0])
+                    return
+        dialog.accept()
+
+    buttons.accepted.connect(review_and_accept)
     buttons.rejected.connect(dialog.reject)
     layout.addWidget(buttons)
     available = dialog.screen().availableGeometry()

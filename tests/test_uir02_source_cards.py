@@ -275,6 +275,7 @@ class UIR02SourceCardTests(unittest.TestCase):
         self.assertIs(second, rows[1])
 
         toggle.click()
+        rows[0].national_region.click()
         details = self.page._electricity("enterprise.ui", self.page._period())
         self.assertEqual(
             [(item.detail_id, item.electricity_amount) for item in details],

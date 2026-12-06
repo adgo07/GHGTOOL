@@ -229,6 +229,7 @@ class Rs03ExcelProjectWorkflowTests(unittest.TestCase):
         finally:
             workbook.close()
 
+        self.page.import_region.setCurrentIndex(self.page.import_region.findData("全国"))
         project_id, _ = self._preview_and_save(confirm_power_factors=True)
         self.workbook_path.unlink()
         self.assertTrue(self.page.open_project(project_id))

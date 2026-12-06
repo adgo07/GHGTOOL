@@ -98,7 +98,8 @@ class HeatReportUnitTests(unittest.TestCase):
             text = document.read("word/document.xml").decode()
         self.assertIn("示例企业单位性质", text)
         self.assertIn("示例所属行业", text)
-        self.assertIn("未启用", text)
+        self.assertIn("未涉及", text)
+        self.assertNotIn("未启用（0.00）", text)
         self.assertIn("未记录的排放源状态需要查验原始填报资料", text)
         self.assertEqual(self.database.read_bytes(), original)
 

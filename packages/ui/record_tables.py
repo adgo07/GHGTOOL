@@ -267,6 +267,8 @@ class ReportTableCard(QFrame):
                 for line in table.item(row, column).text().splitlines()), default=0)
             width = max(width, min(240, header_width + 40))
             table.setColumnWidth(column, width)
+        if column_count <= 3:
+            table.horizontalHeader().setStretchLastSection(True)
         table.setMinimumWidth(0)
         table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         table.resizeRowsToContents()
@@ -356,6 +358,7 @@ class RecordReportTab(QWidget):
                 widget.hide()
                 widget.deleteLater()
         self.report_table_cards = []
+        self._section_toggles = {}
         self.business_basis_labels = []
         self.audit_text = None
         self.audit_table = None
@@ -382,6 +385,9 @@ class RecordReportTab(QWidget):
         match = matches[self._match_index]
         if isinstance(match, QTableWidgetItem):
             table = match.tableWidget()
+            toggle = self._section_toggles.get(table)
+            if toggle is not None:
+                toggle.setChecked(True)
             table.setCurrentItem(match)
             table.scrollToItem(match)
             point = table.viewport().mapTo(self.content, table.visualItemRect(match).center())
@@ -402,14 +408,20 @@ class RecordReportTab(QWidget):
         sections: Sequence[ReportSection],
         *,
         notices: Sequence[str] = (),
+        notice_actions=None,
         audit_sections: Sequence[tuple[str, str]] = (),
         audit_tables: Sequence[ReportTable] = (),
         business_sections: Sequence[tuple[str, str]] = (),
         source_tooltip=None,
+        summary_widget: QWidget | None = None,
     ) -> None:
         self._clear_layout()
         sections = tuple(sections)
-        for notice in dict.fromkeys(item for item in notices if item):
+        seen_notices = set()
+        for index, notice in enumerate(notices):
+            if not notice or notice in seen_notices:
+                continue
+            seen_notices.add(notice)
             label = QLabel(notice, self.content)
             label.setObjectName("recordReportNotice")
             label.setWordWrap(True)
@@ -417,26 +429,77 @@ class RecordReportTab(QWidget):
                 "QLabel#recordReportNotice { padding: 8px 10px; color: #765316; "
                 "background: #FFF7E8; border: 1px solid #F0D9A8; border-radius: 6px; }"
             )
-            self.content_layout.addWidget(label)
+            action = (notice_actions or {}).get(index)
+            if action:
+                row = QWidget(self.content)
+                row_layout = QHBoxLayout(row)
+                row_layout.setContentsMargins(0, 0, 0, 0)
+                row_layout.addWidget(label, 1)
+                caption, open_basis = action
+                button = QPushButton(caption, row)
+                button.setObjectName("recordNoticeEvidenceButton")
+                button.setAccessibleDescription(notice)
+                button.clicked.connect(lambda checked=False, show=open_basis: show())
+                row_layout.addWidget(button)
+                self.content_layout.addWidget(row)
+            else:
+                self.content_layout.addWidget(label)
+
+        if summary_widget is not None:
+            self.content_layout.addWidget(summary_widget)
 
         all_tables = tuple(audit_tables) or tuple(table for section in sections for table in section.tables)
+        appendix_ids = {f"b{i}" for i in range(2, 10)}
+        carbon_appendix = appendix_ids.issubset(section.section_id for section in sections)
         for section in sections:
+            body_layout = self.content_layout
+            toggle = None
             if section.title:
-                heading = QLabel(section.title, self.content)
-                heading.setObjectName("recordReportSectionTitle")
-                heading.setWordWrap(True)
-                heading.setStyleSheet("font-size: 17px; font-weight: 600; color: #18364F; padding-top: 3px;")
-                self.content_layout.addWidget(heading)
+                if carbon_appendix and section.section_id in appendix_ids:
+                    body = QWidget(self.content)
+                    body_layout = QVBoxLayout(body)
+                    body_layout.setContentsMargins(0, 0, 0, 0)
+                    toggle = QToolButton(self.content)
+                    toggle.setCheckable(True)
+                    number, _, title = section.title.partition(" ")
+                    caption = f"{title}  ·  {number}" if title else number
+                    toggle.setText(caption)
+                    toggle.setObjectName("recordAppendixSectionButton")
+                    toggle.setAccessibleName("展开或收起" + section.title)
+                    toggle.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+                    toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+                    toggle.setStyleSheet(
+                        "QToolButton { text-align: left; padding: 7px; color: #18364F; font-weight: 600; }"
+                        "QToolButton:hover { background-color: #EAF2F8; }"
+                    )
+                    toggle.toggled.connect(body.setVisible)
+                    def set_arrow(expanded, button=toggle):
+                        button.setArrowType(Qt.ArrowType.DownArrow if expanded else Qt.ArrowType.RightArrow)
+                    toggle.toggled.connect(set_arrow)
+                    expanded = section.section_id == "b2"
+                    toggle.setChecked(expanded)
+                    set_arrow(expanded)
+                    body.setVisible(expanded)
+                    self.content_layout.addWidget(toggle)
+                    self.content_layout.addWidget(body)
+                else:
+                    heading = QLabel(section.title, self.content)
+                    heading.setObjectName("recordReportSectionTitle")
+                    heading.setWordWrap(True)
+                    heading.setStyleSheet("font-size: 17px; font-weight: 600; color: #18364F; padding-top: 3px;")
+                    self.content_layout.addWidget(heading)
             for report in section.tables:
                 card = ReportTableCard(report, self.content, source_tooltip=source_tooltip)
                 self.report_table_cards.append(card)
-                self.content_layout.addWidget(card)
+                body_layout.addWidget(card)
+                if toggle is not None:
+                    self._section_toggles[card.table_widget] = toggle
             for note in section.notes:
                 note_label = QLabel(note, self.content)
                 note_label.setObjectName("recordReportSectionNote")
                 note_label.setWordWrap(True)
                 note_label.setStyleSheet("color: #536A7B; font-size: 13px; padding: 1px 3px;")
-                self.content_layout.addWidget(note_label)
+                body_layout.addWidget(note_label)
 
         for title, content in business_sections:
             if not content:

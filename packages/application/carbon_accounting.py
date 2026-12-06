@@ -31,7 +31,12 @@ from .formal_accounting import (
 )
 
 # Preserve public imports used by earlier desktop and Excel adapters.
-CarbonAccountingUseCase = FormalAccountingUseCase
+class CarbonAccountingUseCase(FormalAccountingUseCase):
+    def review_completed_calculation(self, outcome):
+        from .carbon_record_comparison import with_same_period_review
+        return with_same_period_review(self.record_repository, outcome)
+
+
 CarbonAccountingPreviewUseCase = PreviewAccountingUseCase
 
 

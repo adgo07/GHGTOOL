@@ -67,12 +67,12 @@ class AppendixBIngressIntegrationTests(unittest.TestCase):
         self.directory.cleanup()
 
     @staticmethod
-    def _context(*, fuel_path: FuelPath | None = None) -> AppendixBImportContext:
+    def _context(*, fuel_path: FuelPath | None = None, region: str | None = None) -> AppendixBImportContext:
         overrides = {"B.2!B4": fuel_path} if fuel_path is not None else {}
         return AppendixBImportContext(
             period=appendix_b_context().period,
             boundary_confirmed=True,
-            enterprise_name="附录B专项验收企业",
+            enterprise_name="附录B专项验收企业", region=region,
             fuel_path_overrides=overrides,
             factor_source_overrides=frozenset({"B.8!D4"}),
             factor_source_references={"B.8!D4": "合成测试电力来源说明"},
@@ -142,7 +142,7 @@ class AppendixBIngressIntegrationTests(unittest.TestCase):
             sheet[f"{column}4"]=value
         workbook.save(path)
         workbook.close()
-        preview = self.importer.import_preview(path, context=self._context(fuel_path=FuelPath.VOLUME))
+        preview = self.importer.import_preview(path, context=self._context(region="全国", fuel_path=FuelPath.VOLUME))
         unit = preview.units[0]
         self.assertTrue(unit.can_calculate, unit.errors)
         self.assertEqual([item.measurements.q.value for item in unit.input_value.fume_segments], [Decimal("100"), Decimal("200")])
@@ -164,7 +164,7 @@ class AppendixBIngressIntegrationTests(unittest.TestCase):
         workbook["B.6"]["A4"] = "不是数值"
         workbook.save(path)
         workbook.close()
-        preview = self.importer.import_preview(path, context=self._context(fuel_path=FuelPath.VOLUME))
+        preview = self.importer.import_preview(path, context=self._context(region="全国", fuel_path=FuelPath.VOLUME))
         unit = preview.units[0]
         self.assertFalse(unit.can_calculate)
         self.assertIn("B.6!A4", {issue.location for issue in unit.errors})
@@ -462,7 +462,7 @@ class AppendixBIngressIntegrationTests(unittest.TestCase):
                 "B8": "石墨化成品甲",
             },
         })
-        preview = self.importer.import_preview(path, context=self._context(fuel_path=FuelPath.VOLUME))
+        preview = self.importer.import_preview(path, context=self._context(region="全国", fuel_path=FuelPath.VOLUME))
         unit = preview.units[0]
 
         self.assertTrue(unit.can_calculate, tuple((item.code, item.location) for item in unit.errors))
@@ -483,7 +483,7 @@ class AppendixBIngressIntegrationTests(unittest.TestCase):
         from packages.excel.appendix_b_processes import _group_label
         from packages.standards.carbon_material import SOURCE_CALCINATION
         path=self._workbook("two-calcination-processes.xlsx",all_sources=True)
-        before=self.importer.import_preview(path,context=self._context()).units[0]
+        before=self.importer.import_preview(path,context=self._context(region="全国")).units[0]
         workbook=load_workbook(path);sheet=workbook["B.3"]
         rows={r:[_group_label(sheet,r),*(sheet.cell(r,c).value for c in range(2,9))] for r in range(4,10)}
         footer=[]
@@ -499,7 +499,7 @@ class AppendixBIngressIntegrationTests(unittest.TestCase):
                 sheet.cell(row,col,value)
                 sheet.cell(row+6,col,"第二煅烧窑" if col==7 else value)
         workbook.save(path);workbook.close()
-        unit=self.importer.import_preview(path,context=self._context()).units[0]
+        unit=self.importer.import_preview(path,context=self._context(region="全国")).units[0]
         self.assertTrue(before.can_calculate,before.errors)
         self.assertTrue(unit.can_calculate,unit.errors)
         self.assertEqual(len(unit.input_value.calcinations),2)
@@ -516,7 +516,7 @@ class AppendixBIngressIntegrationTests(unittest.TestCase):
 
     def test_reordered_category_rows_do_not_change_material_roles(self):
         path=self._workbook("reordered-output-materials.xlsx",all_sources=True)
-        before=self.importer.import_preview(path,context=self._context()).units[0]
+        before=self.importer.import_preview(path,context=self._context(region="全国")).units[0]
         workbook=load_workbook(path);sheet=workbook["B.3"]
         # These rows share the output-carbon group; swap complete material identities.
         first=[sheet.cell(6,c).value for c in range(2,9)]
@@ -524,7 +524,7 @@ class AppendixBIngressIntegrationTests(unittest.TestCase):
         for col,(left,right) in enumerate(zip(first,second),2):
             sheet.cell(6,col).value=right;sheet.cell(7,col).value=left
         workbook.save(path);workbook.close()
-        unit=self.importer.import_preview(path,context=self._context()).units[0]
+        unit=self.importer.import_preview(path,context=self._context(region="全国")).units[0]
         self.assertTrue(unit.can_calculate,unit.errors)
         self.assertEqual(unit.calculation.result.total_amount,before.calculation.result.total_amount)
         original={line.role:(line.name,line.mass_t) for line in before.input_value.calcinations[0].material_rows}
@@ -543,7 +543,7 @@ class AppendixBIngressIntegrationTests(unittest.TestCase):
                 updates = dict(names)
                 updates[mismatch_cell] = 999
                 self._set_cells(path, {sheet: updates})
-                preview = self.importer.import_preview(path, context=self._context(fuel_path=FuelPath.VOLUME))
+                preview = self.importer.import_preview(path, context=self._context(region="全国", fuel_path=FuelPath.VOLUME))
                 unit = preview.units[0]
                 self.assertFalse(unit.can_calculate)
                 self.assertIsNone(unit.calculation)
@@ -554,7 +554,7 @@ class AppendixBIngressIntegrationTests(unittest.TestCase):
 
     def test_fgd_batch_applies_one_amount_to_each_of_two_components(self) -> None:
         path = self._workbook("two-carbonates.xlsx", all_sources=True)
-        preview = self.importer.import_preview(path, context=self._context(fuel_path=FuelPath.VOLUME))
+        preview = self.importer.import_preview(path, context=self._context(region="全国", fuel_path=FuelPath.VOLUME))
         unit = preview.units[0]
 
         self.assertTrue(unit.can_calculate, tuple((item.code, item.location) for item in unit.errors))
@@ -695,7 +695,7 @@ class AppendixBIngressIntegrationTests(unittest.TestCase):
                 context = AppendixBImportContext(
                     period=period,
                     boundary_confirmed=True,
-                    region=option.region,
+                    region=option.region or "全国",
                     factor_library_confirmations={"B.8!D3": option.factor.factor_id},
                 )
                 unit = self.importer.import_preview(path, context=context).units[0]
@@ -760,7 +760,7 @@ class AppendixBIngressIntegrationTests(unittest.TestCase):
         self._set_cells(path, {"B.8": {"A3": "购入", "B3": "电网电力", "C3": 2, "D3": national[0].factor.value}})
         ambiguous = (national[0], national[0])
         self.importer._electricity_catalog_matches = lambda _region, _period, _value, **_scope: ambiguous
-        unit = self.importer.import_preview(path, context=self._context()).units[0]
+        unit = self.importer.import_preview(path, context=self._context(region="全国")).units[0]
 
         self.assertFalse(unit.can_calculate, tuple((item.code, item.message) for item in unit.errors))
         self.assertIn("EXB01_ELECTRICITY_SOURCE_RECONFIRM", {item.code for item in unit.errors})
@@ -792,7 +792,7 @@ class AppendixBIngressIntegrationTests(unittest.TestCase):
     def test_process_activity_without_first_group_label_is_a_located_fatal(self) -> None:
         path = self._workbook("missing-first-process-group.xlsx", all_sources=True)
         self._set_cells(path, {"B.3": {"A4": None}})
-        preview = self.importer.import_preview(path, context=self._context(fuel_path=FuelPath.VOLUME))
+        preview = self.importer.import_preview(path, context=self._context(region="全国", fuel_path=FuelPath.VOLUME))
         unit = preview.units[0]
 
         self.assertFalse(unit.can_calculate)
@@ -809,7 +809,7 @@ class AppendixBIngressIntegrationTests(unittest.TestCase):
             "D4": None, "E4": None, "F4": None, "J4":None,"K4":None,"L4":None,
         }})
         unit = self.importer.import_preview(
-            path, context=self._context(fuel_path=FuelPath.VOLUME)
+            path, context=self._context(region="全国", fuel_path=FuelPath.VOLUME)
         ).units[0]
 
         self.assertTrue(unit.can_calculate, tuple((item.code, item.location) for item in unit.errors))
@@ -829,7 +829,7 @@ class AppendixBIngressIntegrationTests(unittest.TestCase):
             "D4": None, "E4": 0.522, "F4": None,"K4":"缺省值","L4":"缺省值",
         }})
         blocked = self.importer.import_preview(
-            over_path, context=self._context(fuel_path=FuelPath.VOLUME)
+            over_path, context=self._context(region="全国", fuel_path=FuelPath.VOLUME)
         ).units[0]
 
         self.assertFalse(blocked.can_calculate)
@@ -868,7 +868,7 @@ class AppendixBIngressIntegrationTests(unittest.TestCase):
     def test_domain_fatal_validation_is_copied_into_import_errors(self) -> None:
         path = self._workbook("domain-fatal.xlsx", all_sources=True)
         self._set_cells(path, {"B.3": {"D4": 101}})
-        preview = self.importer.import_preview(path, context=self._context(fuel_path=FuelPath.VOLUME))
+        preview = self.importer.import_preview(path, context=self._context(region="全国", fuel_path=FuelPath.VOLUME))
         unit = preview.units[0]
 
         self.assertFalse(unit.can_calculate)
@@ -878,7 +878,7 @@ class AppendixBIngressIntegrationTests(unittest.TestCase):
 
     def test_ambient_low_precision_does_not_change_canonical_input_or_result(self) -> None:
         path = self._workbook("ambient-independent.xlsx", all_sources=True)
-        context = self._context(fuel_path=FuelPath.VOLUME)
+        context = self._context(region="全国", fuel_path=FuelPath.VOLUME)
         with localcontext() as decimal_context:
             decimal_context.prec = 40
             decimal_context.rounding = ROUND_HALF_UP

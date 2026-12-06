@@ -89,7 +89,7 @@ class MaterialGuiExcelTests(unittest.TestCase):
                 with patch.object(QMessageBox,'question',return_value=QMessageBox.StandardButton.Yes):gui._upgrade_material_rules()
                 self.assertEqual(gui._material_execution_version,'MATERIAL_V2')
                 self.assertEqual(gui._material_upgrade_original_state['material_execution_version'],'MATERIAL_V1')
-                gui.quick_calculate_button.click();self.app.processEvents()
+                gui.calculate_button.click();self.app.processEvents()
                 self.assertEqual(len(records.list_all()),1)
                 gui_record=records.get(gui._latest_record_id)
                 w=load_workbook(BytesIO(ExcelTemplateService.default().read_bytes()));s=w['B.3']

@@ -8,6 +8,7 @@ from .record_experience import (
     build_activity_evidence_view,
     build_calculation_basis_view,
     build_frozen_activity_view,
+    annual_report_qualification,
     build_parameter_view,
     build_quality_view,
     business_choice_label,
@@ -334,9 +335,33 @@ def _format_reporting_snapshot(reporting_snapshot: object) -> str:
 
 
 class CarbonMaterialRecordPresentation:
-    total_caption = "原标准核算总量 ET（冻结值）"
+    total_caption = "本标准核算的排放总量（含电力、热力）"
+    qualification_caption = staticmethod(annual_report_qualification)
     summary_sections = frozenset({"basic", "b1"})
     source_tooltip = staticmethod(business_source_text)
+
+    @staticmethod
+    def source_summary(record, parent):
+        from .carbon_result_sources import CarbonResultSources
+        widget = CarbonResultSources(parent)
+        widget.set_record(record)
+        return widget
+
+    @staticmethod
+    def parameter_notice_actions(model, record, parent):
+        from functools import partial
+        from .record_factor_details import show_notice_parameter_basis
+
+        from packages.application.reporting.carbon_material_model import parameter_name
+
+        actions = {}
+        for index, positions in model.notice_parameter_positions:
+            if positions:
+                entries = tuple((n, record.parameter_snapshots[n - 1]) for n in positions)
+                names = tuple(dict.fromkeys(parameter_name(item.detail_id, item.parameter_id) for _, item in entries))
+                label = "、".join("含碳量" if name == "燃料含碳量" else name for name in names)
+                actions[index] = (f"查{label}依据", partial(show_notice_parameter_basis, parent, entries))
+        return actions
 
     @staticmethod
     def detail_notice(states, detail_sections):
@@ -359,6 +384,10 @@ class CarbonMaterialRecordPresentation:
         )
         parameters = build_parameter_view(record, evidence_names_for(reporting), parameter_state)
         quality = build_quality_view(record, values["qualification"], states["qualification"])
+        trace = values.get("trace")
+        comparison = trace.get("same_period_comparison") if isinstance(trace, dict) else None
+        if isinstance(comparison, dict) and isinstance(comparison.get("summary"), str):
+            quality += "\n\n" + "\n".join((comparison["summary"], *comparison.get("factor_changes", [])))
         basis_states = {"Trace 快照": states["trace"], "Provenance 快照": states["provenance"]}
         basis = build_calculation_basis_view(
             record, trace=values["trace"], provenance=values["provenance"], states=basis_states,

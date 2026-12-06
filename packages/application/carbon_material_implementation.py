@@ -100,6 +100,11 @@ class CarbonMaterialExcel:
         except (TypeError, ValueError):
             return None
 
+def create_formal(*args, **kwargs):
+    from .carbon_accounting import CarbonAccountingUseCase
+    return CarbonAccountingUseCase(*args, **kwargs)
+
+
 def create_report(*args, **kwargs):
     from .reporting.carbon_material_model import _build_carbon_material_report_model
     return _build_carbon_material_report_model(*args, **kwargs)
@@ -116,7 +121,7 @@ def input_codec():
 
 CARBON_MATERIAL_IMPLEMENTATION = StandardImplementation(
     standard_id="gbt_32151_34_2024", version="2024", title="GB/T 32151.34—2024", editor_key="carbon_material",
-    calculator_factory=create_calculator, excel_factory=CarbonMaterialExcel, report_factory=create_report, accepts_input=accepts_input, input_codec_factory=input_codec,
+    calculator_factory=create_calculator, formal_factory=create_formal, excel_factory=CarbonMaterialExcel, report_factory=create_report, accepts_input=accepts_input, input_codec_factory=input_codec,
     draft_versions=(1,),
     offline_capabilities=((OfflineEdition.DESKTOP_FULL, DESKTOP_PROJECT_CAPABILITIES | {OfflineCapability.DRAFT}),),
 )

@@ -273,6 +273,7 @@ class UIR03AdvancedDetailsTests(unittest.TestCase):
     def test_power_and_heat_use_business_summary_with_simple_measured_factor_selection(self) -> None:
         self._set_involved(ELECTRICITY_SOURCE)
         row = self.page._energy_family_rows["electricity"][0]
+        row.national_region.click()
         row.amount.setText("10")
         self.page._electricity("enterprise.current", self.page._period())
         for text in (row.status.text(),):
@@ -351,6 +352,7 @@ class UIR03AdvancedDetailsTests(unittest.TestCase):
         self.page.boundary_confirmed.setChecked(True)
         self.page.period_year.setValue(2026)
         row = self.page._energy_family_rows["electricity"][0]
+        row.national_region.click()
         row.amount.setText("10")
         self.page.calculator.parameter_resolver = None
         self.page._parameter_resolver = None

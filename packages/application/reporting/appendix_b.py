@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import re
+from functools import partial
 from importlib.resources import files
 from dataclasses import replace
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP, localcontext
@@ -169,20 +170,30 @@ def _number_cell(cell):
     return ReportCell(cell.value,source_detail=cell.source_detail)
 
 
-def _status(raw, source):
+def _status(raw, source, reviewed=False):
     state = next((item for item in _entries(raw, 'source_states') if item.get('source_id') == source), None)
     if state:
-        return {'NOT_INVOLVED': '未启用', 'UNCONFIRMED': '未确认'}.get(state.get('status'), '历史未记录此项明细')
+        if reviewed and state.get('status') == 'INVOLVED':
+            return '已涉及，明细未记录'
+        return {'NOT_INVOLVED': '未涉及' if reviewed else '未启用', 'UNCONFIRMED': '未确认'}.get(state.get('status'), '历史未记录此项明细')
     return '历史未记录此项明细'
 
 
-def _table(key, rows, *, source=None, raw=None, suffix='', merges=()):
+def _table(key, rows, *, source=None, raw=None, suffix='', merges=(), reviewed=False):
     layout = _LAYOUT['tables'][key]
     values = tuple(ReportRow(tuple(c if isinstance(c, ReportCell) else ReportCell(str(c)) for c in row)) for row in rows)
     if not values:
-        values = (ReportRow(tuple(ReportCell(_status(raw, source) if i == 0 else '—') for i in range(len(layout['headers'][0])))),)
+        status = _status(raw, source, reviewed)
+        if reviewed and key in ('b8', 'b9'):
+            output_source = SOURCE_EXPORTED_ELECTRICITY if key == 'b8' else SOURCE_EXPORTED_HEAT
+            output_status = _status(raw, output_source, True)
+            if output_status != status:
+                status = f'购入：{status}；输出：{output_status}'
+        values = (ReportRow(tuple(ReportCell(status if i == 0 else '—') for i in range(len(layout['headers'][0])))),)
         merges = ((0, 0, 0, len(layout['headers'][0]) - 1),)
     return ReportTable(
+        grouped_numeric_columns={"b1": (2,), "b2": (1, 10), "b3": (3,), "b4": (3,), "b5": (3,),
+                                 "b6": (0, 5, 6), "b7": (1, 6), "b8": (2, 4), "b9": (2,)}[key],
         table_id=key + suffix, title=layout['title'], columns=tuple(layout['headers'][0]),
         rows=values, landscape=key in ('b2', 'b6', 'b7', 'b9'),
         header_rows=tuple(ReportRow(tuple(ReportCell(c) for c in row)) for row in layout['headers']),
@@ -241,22 +252,41 @@ def _energy_parameter(record, item, iid, explicit_key, unit, variable, step, *, 
         return ReportCell(_text(frozen_value) or "历史未记录", source="历史来源快照无法唯一关联")
     unique = {tuple(sorted((key, str(value)) for key, value in _snapshot_mapping(snap).items())): snap for snap in candidates}
     if len(unique) == 1:
-        snapshot = _snapshot_mapping(next(iter(unique.values())))
-        snapshot["source_type"] = _mapping(source_types).get(next(iter(unique.values())).detail_id+"|"+next(iter(unique.values())).unit_used)
+        matched = next(iter(unique.values()))
+        snapshot = _snapshot_mapping(matched)
+        snapshot["source_type"] = _mapping(source_types).get(matched.detail_id+"|"+matched.unit_used)
         detail = _snapshot_audit_detail(snapshot) or "来源未记录"
-        return _display_cell(snapshot["value_used"],source=_short_source(item.get("factor"),snapshot,detail),detail=detail,unit=unit)
+        source = _short_source(item.get("factor"), snapshot, detail)
+        if unit == "tCO2/MWh":
+            location = matched.source_location or ""
+            announcement = re.search(r"公告\s*(\d{4})\s*年\s*第\s*(\d+)\s*号", location)
+            if announcement:
+                document = f"公告{announcement[1]}年第{announcement[2]}号"
+                source = document + (" " + source if source != "官方发布值" else "")
+            region = ""
+            if matched.selection_method.value != "MANUAL_OVERRIDE":
+                region = _text(item.get("region"))
+                if not region and matched.parameter_id.startswith("electricity_emission_factor_national"):
+                    region = "全国"
+            basis = " ".join(value for value in (region, _text(matched.factor_year)) if value)
+            number = Decimal(matched.value_used)
+            displayed = format(number, ".2f") if number.as_tuple().exponent >= -2 else format(number, "f")
+            return ReportCell(displayed, source="；".join(filter(None, (basis, source))), source_detail=detail)
+        return _display_cell(snapshot["value_used"], source=source, detail=detail, unit=unit)
     if len(unique) > 1:
         return ReportCell(_text(frozen_value) or "历史未记录", source="历史来源快照无法唯一关联")
     cell = _parameter(item.get("factor"), {}, explicit_key)
     if cell.value in ("历史未记录", "未填写") and frozen_value is not None:
         return ReportCell(_text(frozen_value), source="历史来源未记录")
+    if unit == "tCO2/MWh" and _text(item.get("factor")):
+        return replace(cell, value=_text(item.get("factor")))
     return cell
 
 
-def _source_amount(record, trace, raw, source, subtotal=None):
+def _source_amount(record, trace, raw, source, subtotal=None, reviewed=False):
     frozen = _mapping(trace.get('source_subtotals'))
     if subtotal in frozen:
-        text = _display_amount(frozen[subtotal])
+        value = frozen[subtotal]
     else:
         # ER/ED already appear as frozen subtotals in the gas-control trace.
         name = {SOURCE_FUME: 'ER subtotal', SOURCE_FGD: 'ED subtotal'}.get(source)
@@ -264,8 +294,19 @@ def _source_amount(record, trace, raw, source, subtotal=None):
         variable = _variables(gas).get(name)
         lines = [line for line in record.calculation_result.lines if line.emission_source_id == source]
         value = variable.get('value') if variable else (lines[0].amount if len(lines) == 1 else None)
-        text = _display_amount(value)
-    if _status(raw, source) == '未启用':
+    text = _display_amount(value)
+    status = _status(raw, source, reviewed)
+    if status == '未涉及':
+        if value not in (None, ''):
+            try:
+                if Decimal(str(value)) != 0:
+                    return f"未涉及（记录中有排放量 {_text(value)}，请核对）"
+            except (ValueError, InvalidOperation):
+                return f"未涉及（记录值 {_text(value)}，请核对）"
+        return status
+    if reviewed and status == '未确认':
+        return f"未确认（记录排放量 {text}）" if text else status
+    if status == '未启用':
         return '未启用' + (f'（{text}）' if text else '')
     return text or '历史未记录'
 
@@ -349,7 +390,7 @@ def _process_table(key, process, step, ordinal, source, raw):
                    footnotes=table.footnotes + tuple(method_notes))
 
 
-def build_appendix_b_sections(record, raw, trace, snapshots, *, enterprise_name=None):
+def build_appendix_b_sections(record, raw, trace, snapshots, *, enterprise_name=None, reviewed=False):
     if record.standard_id != STANDARD_ID:
         raise ValueError('尚未登记该标准的正式报告表式')
     totals = frozen_totals(record, trace)
@@ -365,10 +406,11 @@ def build_appendix_b_sections(record, raw, trace, snapshots, *, enterprise_name=
         ('输出电力对应的产生的 CO₂   排放', SOURCE_EXPORTED_ELECTRICITY, 'exported_electricity'),
         ('输出热力对应的产生的 CO₂   排放', SOURCE_EXPORTED_HEAT, 'exported_heat'),
     )
-    rows = [(label, '', _source_amount(record, trace, raw, source, subtotal)) for label, source, subtotal in names]
+    make_table = partial(_table, reviewed=reviewed)
+    rows = [(label, '', _source_amount(record, trace, raw, source, subtotal, reviewed)) for label, source, subtotal in names]
     rows.extend((('… …', '', '—'), ('报告主体温室气体排放总量', '不包括购入和输出的电力、热力所产生的 CO₂   排放量', totals['ES'] or '历史未记录'), ('', '包括购入和输出的电力、热力所产生的 CO₂   排放量', totals['ET'] or '历史未记录')))
     merges = [(i, 0, i, 1) for i in range(11)] + [(11, 0, 12, 0)]
-    sections = [ReportSection('b1', 'B.1 温室气体排放量汇总', (_table('b1', rows, merges=merges),), ('输出电力、热力在总量中扣减。未按1%脚注省略任何已冻结结果；其他行业活动须另按适用标准核算。',))]
+    sections = [ReportSection('b1', 'B.1 温室气体排放量汇总', (make_table('b1', rows, merges=merges),), ('输出电力、热力在总量中扣减。未按1%脚注省略任何已冻结结果；其他行业活动须另按适用标准核算。',))]
 
     from packages.standards.carbon_material import verify_record_aggregation
     if trace.get("trace_schema_version")==1:
@@ -425,7 +467,7 @@ def build_appendix_b_sections(record, raw, trace, snapshots, *, enterprise_name=
         for i,line in enumerate(record.calculation_result.lines,1):
             if line.emission_source_id == SOURCE_FUEL:
                 rows.append((f'历史燃料结果{i}', *('历史未记录',)*9, _display_amount(line.amount)))
-    sections.append(ReportSection('b2', 'B.2 化石燃料活动数据和排放因子', (_table('b2', rows, source=SOURCE_FUEL, raw=raw),), tuple(fuel_notes)))
+    sections.append(ReportSection('b2', 'B.2 化石燃料活动数据和排放因子', (make_table('b2', rows, source=SOURCE_FUEL, raw=raw),), tuple(fuel_notes)))
 
     for key, title, collection, legacy, source in (
         ('b3','B.3 原料煅烧','calcinations','calcination',SOURCE_CALCINATION),
@@ -451,7 +493,7 @@ def build_appendix_b_sections(record, raw, trace, snapshots, *, enterprise_name=
             if missing_details:
                 labels = '、'.join(dict.fromkeys(missing_details))
                 section_notes.append(f'{labels}未保存逐物料明细；表内缺失字段标记为“历史未记录”。')
-        sections.append(ReportSection(key,title,tables or (_table(key,[],source=source,raw=raw),),tuple(section_notes)))
+        sections.append(ReportSection(key,title,tables or (make_table(key,[],source=source,raw=raw),),tuple(section_notes)))
 
     rows = []
     for i, item in enumerate(_entries(raw,'fume_incinerations','fume_incineration'),1):
@@ -487,7 +529,7 @@ def build_appendix_b_sections(record, raw, trace, snapshots, *, enterprise_name=
                 notes.append("覆盖不完整；未覆盖区间："+"；".join(f"{a} 至 {b}" for a,b in gaps)+"。仅为已覆盖部分，不补零、不年化，总量不代表完整期间排放。")
             else:
                 notes.append("有效监测段完整覆盖报告窗口，可表达本实例本计量边界完整期间合计。")
-            table = _table('b6',[],source=SOURCE_FUME,raw=raw,suffix=f'-{index}')
+            table = make_table('b6',[],source=SOURCE_FUME,raw=raw,suffix=f'-{index}')
             columns = list(table.columns)
             columns[5] = "监测段时长\nd"
             headers = tuple(replace(header,cells=tuple(replace(cell,value=columns[column]) if column==5 else cell for column,cell in enumerate(header.cells))) for header in table.header_rows)
@@ -496,7 +538,7 @@ def build_appendix_b_sections(record, raw, trace, snapshots, *, enterprise_name=
         sections.append(ReportSection('b6','B.6 烟气焚烧治理',tuple(tables)))
     else:
         legacy_notes = ("旧记录未保存监测区间，不能证明完整期间覆盖；报告只使用本记录冻结值。",) if raw.get("fume_execution_version") == "FUME_V1" and _entries(raw,'fume_incinerations','fume_incineration') else ()
-        sections.append(ReportSection('b6','B.6 烟气焚烧治理',(_table('b6',rows,source=SOURCE_FUME,raw=raw),),legacy_notes))
+        sections.append(ReportSection('b6','B.6 烟气焚烧治理',(make_table('b6',rows,source=SOURCE_FUME,raw=raw),),legacy_notes))
 
     rows, merges = [], []
     for i, unit in enumerate(_entries(raw,'fgd_units','fgd'),1):
@@ -522,7 +564,7 @@ def build_appendix_b_sections(record, raw, trace, snapshots, *, enterprise_name=
     if not rows:
         rows = [('历史未记录', *('历史未记录',)*5, _display_amount(line.amount)) for line in (line for line in record.calculation_result.lines if line.emission_source_id == SOURCE_FGD)]
     b7_notes = ('排放量列列示各脱硫剂组的冻结合计；历史记录未保存逐组分排放量时不重新计算。',) if any(merge[1] == 6 for merge in merges) else ()
-    sections.append(ReportSection('b7','B.7 烟气脱硫净化',(_table('b7',rows,source=SOURCE_FGD,raw=raw,merges=merges),),b7_notes))
+    sections.append(ReportSection('b7','B.7 烟气脱硫净化',(make_table('b7',rows,source=SOURCE_FGD,raw=raw,merges=merges),),b7_notes))
 
     rows = []
     purchased_ids = {_text(item.get('detail_id')) for item in _entries(raw, 'electricity_details')
@@ -558,7 +600,7 @@ def build_appendix_b_sections(record, raw, trace, snapshots, *, enterprise_name=
     if any(item.get('acquisition_mode') == 'SELF_CONSUMED' and item.get('attribute') == 'FOSSIL'
            for item in _entries(raw, 'electricity_details')):
         b8_notes.append('自发自用化石电力归燃料直接排放，不在本表重复计入。')
-    sections.append(ReportSection('b8','B.8 购入和输出电力',(_table('b8',rows,source=SOURCE_PURCHASED_ELECTRICITY,raw=raw),),tuple(b8_notes)))
+    sections.append(ReportSection('b8','B.8 购入和输出电力',(make_table('b8',rows,source=SOURCE_PURCHASED_ELECTRICITY,raw=raw),),tuple(b8_notes)))
 
     rows, notes = [], []
     missing_heat_directions = []
@@ -611,5 +653,5 @@ def build_appendix_b_sections(record, raw, trace, snapshots, *, enterprise_name=
     if missing_heat_directions:
         directions = '、'.join(f'{direction}热力' for direction in missing_heat_directions)
         notes.append(f'历史记录未保存{directions}活动输入；B.9 相关字段标记为“历史未记录”。')
-    sections.append(ReportSection('b9','B.9 购入和输出热力',(_table('b9',rows,source=SOURCE_PURCHASED_HEAT,raw=raw),),tuple(notes)))
+    sections.append(ReportSection('b9','B.9 购入和输出热力',(make_table('b9',rows,source=SOURCE_PURCHASED_HEAT,raw=raw),),tuple(notes)))
     return tuple(sections)

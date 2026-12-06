@@ -2,30 +2,33 @@
 from dataclasses import replace
 from decimal import Decimal
 from io import BytesIO
+from datetime import date
+from importlib.resources import files
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
 
 from openpyxl import load_workbook
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QGridLayout, QVBoxLayout, QWidget
 
 from packages.application.carbon_accounting import CarbonAccountingPreviewUseCase, CarbonAccountingUseCase, create_g06_parameter_resolver
 from packages.application.catalog_queries import CatalogQueryService
+from packages.application.carbon_material_implementation import CarbonMaterialExcel
+from packages.application.reporting import build_saved_record_report
+from packages.ui.record_experience import electricity_factor_lines
 from packages.core.parameter_resolution import UserProvidedParameterValue
 from packages.excel.appendix_b import AppendixBImportContext, AppendixBWorkbookImporter
-from packages.excel.templates import ExcelTemplateService
+from packages.excel.templates import APPROVED_TEMPLATE_V5_RESOURCE, ExcelTemplateService
 from packages.persistence import SQLiteCatalogRepository, SQLiteRecordRepository, build_catalog_database
 from packages.standards.carbon_material import CarbonMaterialCalculator, EmissionSourceStatus, SOURCE_EXPORTED_ELECTRICITY, SOURCE_PURCHASED_ELECTRICITY
 from packages.ui.carbon_material_page import CarbonMaterialAccountingPage
+from packages.ui.carbon_material_excel import CarbonMaterialExcelPresentation
 from tests.test_pr46_baseline_integration import NOW, PERIOD
 from tests.carbon_national_fixture import POWER_CASES, POWER_SCOPES, patch_carbon_factors
 
 
-class ElectricityChannelTests(unittest.TestCase):
-    def setUp(self):
-        self.enterContext(patch_carbon_factors(*POWER_SCOPES))
-
+class ElectricityChannelFixture(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
@@ -52,6 +55,93 @@ class ElectricityChannelTests(unittest.TestCase):
         page._toggle_source_group("electricity")
         return page
 
+
+class PublishedElectricityChannelTests(ElectricityChannelFixture):
+    def test_2025_ningxia_power_matches_in_gui_and_two_approved_workbooks(self):
+        self.assert_published_channels("省级", "宁夏", "表3", "0.6187", "53455.68")
+
+    def test_2025_national_power_matches_in_gui_and_two_approved_workbooks(self):
+        self.assert_published_channels("全国", None, "表1", "0.5306", "45843.84")
+
+    def assert_published_channels(self, level, region, table, expected_factor, expected_total):
+        period = replace(PERIOD, start=date(2025, 1, 1), end=date(2025, 12, 31))
+        page = self.page()
+        self.addCleanup(page.deleteLater)
+        page.period_year.setValue(2025)
+        row = page._energy_family_rows["electricity"][0]
+        row.amount.setText("86400")
+        self.assertIsNone(row.geographic_level.currentData())
+        with self.assertRaisesRegex(ValueError, "请选择购电地区"):
+            page._input(increment=False, render_electricity=True)
+        saved = page._energy_row_state(row)
+        page._restore_unified_energy_rows([saved])
+        row = page._energy_family_rows["electricity"][0]
+        self.assertIsNone(row.geographic_level.currentData())
+        button = row.ningxia_region if region else row.national_region
+        self.assertTrue(button.isEnabled())
+        button.click()
+        self.assertEqual(row.geographic_level.currentData(), level)
+        self.assertEqual(row.region.currentData(), region)
+        self.assertEqual(row.factor_selector.currentData().table_number, table)
+        gui = page._input(increment=False, render_electricity=True)
+        self.assertIn(expected_factor, row.status.text())
+        inputs = [gui]
+        adapter = CarbonMaterialExcel(self.catalog, self.preview)
+        presentation = CarbonMaterialExcelPresentation(adapter)
+        parent = QWidget()
+        self.addCleanup(parent.deleteLater)
+        grid, options, controls = QGridLayout(), QVBoxLayout(), QVBoxLayout()
+        presentation.add_controls(parent, grid, options, controls,
+                                  period=lambda: period, invalidate=lambda *_: None,
+                                  context_changed=lambda *_: None, retry=lambda: None)
+        presentation.refresh_choices()
+        self.assertEqual([presentation.region.itemData(i) for i in range(3)], [None, "宁夏", "全国"])
+        presentation.boundary.setChecked(True)
+        def import_context():
+            return adapter.context(period=period, enterprise_name="电力跨入口验证", **presentation.context_values())
+
+        for version, template in (
+            ("2.9.0", ExcelTemplateService.default().read_bytes()),
+            ("2.3.0", files("resources").joinpath(APPROVED_TEMPLATE_V5_RESOURCE).read_bytes()),
+        ):
+            workbook = load_workbook(BytesIO(template))
+            power = workbook["B.8"]
+            power["A3"], power["B3"], power["C3"] = "购入", "电网电力", 86400
+            path = self.root / f"{region or level}购电-{version}.xlsx"
+            workbook.save(path)
+            workbook.close()
+            presentation.region.setCurrentIndex(0)
+            pending, = adapter.import_preview(path, import_context()).units
+            self.assertFalse(pending.can_calculate)
+            self.assertIn("EXB01_PURCHASE_REGION_REQUIRED", {error.code for error in pending.errors})
+            presentation.region.setCurrentIndex(presentation.region.findData(region or "全国"))
+            book = adapter.import_preview(path, import_context())
+            self.assertEqual(book.provenance.template_version, version)
+            unit, = book.units
+            self.assertTrue(unit.can_calculate, unit.errors)
+            self.assertIsNone(unit.calculation.record)
+            self.assertIn(expected_factor, electricity_factor_lines(unit.calculation)[0])
+            self.assertIn(f"保存的电力地区：{region or level}", presentation.saved_context(unit.input_value))
+            inputs.append(unit.input_value)
+        records = SQLiteRecordRepository(self.root / "published-factors.sqlite")
+        formal = CarbonAccountingUseCase(self.calculator, records)
+        report_values = []
+        for value in inputs:
+            outcome = formal.calculate(value, calculated_at=NOW)
+            self.assertTrue(outcome.successful, outcome.problems)
+            self.assertEqual(outcome.record.calculation_result.total_amount, Decimal(expected_total))
+            model = build_saved_record_report(records, records.get(outcome.record.record_id))
+            tables = {section.section_id: section.tables[0] for section in model.sections if section.section_id in {"b1", "b8"}}
+            self.assertEqual(tables["b8"].rows[0].cells[3].value, expected_factor)
+            report_values.append(tuple(tuple(tuple(cell.value for cell in row.cells) for row in tables[key].rows)
+                                       for key in ("b1", "b8")))
+        self.assertEqual(report_values, [report_values[0]] * len(inputs))
+
+
+class ElectricityChannelTests(ElectricityChannelFixture):
+    def setUp(self):
+        self.enterContext(patch_carbon_factors(*POWER_SCOPES))
+
     def workbook_input(self, case, output):
         workbook = load_workbook(BytesIO(ExcelTemplateService.default().read_bytes()))
         try:
@@ -63,7 +153,7 @@ class ElectricityChannelTests(unittest.TestCase):
             workbook.save(path)
         finally:
             workbook.close()
-        context = AppendixBImportContext(period=PERIOD, boundary_confirmed=True, enterprise_name="电力跨入口验证", region=case[1])
+        context = AppendixBImportContext(period=PERIOD, boundary_confirmed=True, enterprise_name="电力跨入口验证", region=case[1] or "全国")
         unconfirmed, = self.importer.import_preview(path, context=context).units
         self.assertFalse(unconfirmed.can_calculate)
         suggestion, = [error for error in unconfirmed.errors if error.code == "EXB01_ELECTRICITY_SOURCE_RECONFIRM"]
@@ -96,6 +186,7 @@ class ElectricityChannelTests(unittest.TestCase):
                         excel_input = self.workbook_input(case, output)
                         expected_source = SOURCE_EXPORTED_ELECTRICITY if output else SOURCE_PURCHASED_ELECTRICITY
                         before = len(records.list_all())
+                        projections = []
                         for channel, input_value in (("GUI", gui_input), ("Excel", excel_input)):
                             with self.subTest(channel=channel):
                                 result = formal.calculate(input_value, calculated_at=NOW)
@@ -110,6 +201,18 @@ class ElectricityChannelTests(unittest.TestCase):
                                 snapshot = snapshots[0]
                                 self.assertEqual((snapshot.parameter_id, snapshot.value_used, snapshot.factor_year, snapshot.source_id), (case[3], Decimal(case[4]), 2024, "test.source"))
                                 self.assertEqual(snapshot.source_location, f"测试设定条目 {factor_index}")
+                                factor_line, = electricity_factor_lines(result)
+                                for expected in (case[4], case[1] or "全国", "2024年", snapshot.source_location):
+                                    self.assertIn(expected, factor_line)
+                                model = build_saved_record_report(records, record)
+                                tables = {section.section_id: section.tables[0]
+                                          for section in model.sections if section.section_id in {"b1", "b8"}}
+                                self.assertEqual(tables["b8"].rows[0].cells[3].value, case[4])
+                                projections.append(tuple(
+                                    tuple(tuple(cell.value for cell in row.cells) for row in tables[key].rows)
+                                    for key in ("b1", "b8")
+                                ))
+                        self.assertEqual(projections[0], projections[1])
                         self.assertEqual(len(records.list_all()), before + 2)
             finally:
                 page._project_dirty = False

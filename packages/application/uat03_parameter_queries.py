@@ -358,12 +358,6 @@ class UAT03ParameterQueries:
             "省级": self.electricity_regions(period, "省级", direction=direction),
         }
 
-    def preferred_electricity_region(self, period: AccountingPeriod) -> str | None:
-        regions = self.electricity_regions(period)
-        if "宁夏" in regions:
-            return "宁夏"
-        return regions[0] if regions else None
-
     def electricity_options(
         self,
         region: str | None,

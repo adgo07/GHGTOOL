@@ -219,6 +219,85 @@ def _snapshot_mapping(item) -> dict[str, Any]:
     }
 
 
+def parameter_name(detail_id, parameter_id):
+    """Translate identities carried by the selected carbon record."""
+    detail = detail_id or ""
+    if parameter_id == "heat_emission_factor_default" or detail.startswith("CAR-FLD-HEAT-") and detail.endswith("-EF3"):
+        return "热力排放因子"
+    if parameter_id.startswith("electricity_emission_factor_") or detail.startswith("CAR-FLD-POWER-EXPORTED-EF."):
+        return "电力排放因子"
+    names = {"LHV": "低位发热量", "CARBON": "燃料含碳量", "FOX": "碳氧化率", "FCH": "单位热值含碳量",
+             "I": "碳酸盐含量", "TR": "碳酸盐转化率", "EF1": "碳酸盐排放因子", "EF3": "热力排放因子",
+             "K1": "煅烧挥发分折算系数", "K2": "焙烧挥发分折算系数", "K3": "石墨化挥发分折算系数"}
+    return names.get(detail.rsplit("-", 1)[-1].upper(), "核算参数") if detail.startswith("CAR-FLD-") else "核算参数"
+
+
+def saved_parameter_value(item):
+    unit = item.unit_used.replace("CO2", "CO₂").replace("ten_thousand_Nm3", "10⁴ Nm³").replace("10^4Nm3", "10⁴ Nm³")
+    if unit == "ratio":
+        sign, digits, exponent = Decimal(item.value_used).as_tuple()
+        percent = Decimal((sign, digits, exponent + 2))
+        return f"{percent:f}%（比例 {item.value_used}）"
+    return f"{item.value_used} {unit}"
+
+
+def frozen_parameter_notice(problem, record):
+    """Read the actual adoption and its source exclusively from this record."""
+    explanations = {
+        "GEN-PAR-MEASURED-FALLBACK": "实测优先，核算时未提供合格实测值。",
+        "CAR-VAL-FACTOR-SOURCE": "当时按录入值计算，来源或版本信息不完整。",
+        "GEN-VAL-CUSTOM-FACTOR": "核算时采用用户自定义值。",
+    }
+    explanation = explanations.get(problem.code)
+    if explanation is None:
+        return None
+    key = problem.field_id
+    entries = tuple(enumerate(record.parameter_snapshots, 1))
+    # Resolver warnings identify a parameter; entered-value warnings identify a detail.
+    fields = ("parameter_id", "detail_id") if problem.code == "GEN-PAR-MEASURED-FALLBACK" else ("detail_id", "parameter_id")
+    matches = []
+    for field in fields:
+        matches = [(n, s) for n, s in entries if key and getattr(s, field) == key]
+        if matches:
+            break
+    if not matches:
+        name = parameter_name(key, key or "")
+        return f"{name}：{explanation}此记录未保存可与提醒对应的采用值、单位和出处。", ()
+    if len(matches) > 1:
+        explanation += "该提醒对应多个参数条目，记录未指明其中哪一条触发提醒。"
+    lines = []
+    for index, item in matches:
+        name = parameter_name(item.detail_id, item.parameter_id)
+        source = item.source_location or (item.national_factor.source_url if item.national_factor else None)
+        location = f"记录出处：{source}" if source else "该条目的出处未记录"
+        lines.append(f"{name}采用 {saved_parameter_value(item)}；{location}（参数依据第 {index} 项）。")
+    return "\n".join((*lines, explanation)), tuple(index for index, _ in matches)
+
+
+def _parameter_sources(record):
+    rows = []
+    seen = set()
+    for item in record.parameter_snapshots:
+        name = parameter_name(item.detail_id, item.parameter_id)
+        location = item.source_location or "来源定位未记录"
+        if item.national_factor and item.national_factor.source_url:
+            location += "\n" + item.national_factor.source_url
+        years = []
+        if item.source_version:
+            years.append("版本 " + _source_label(item.source_version))
+        if item.factor_year:
+            if str(item.factor_year) == item.source_version:
+                years = [f"版本与因子年度 {item.factor_year}"]
+            else:
+                years.append(f"因子年度 {item.factor_year}")
+        row = (name, saved_parameter_value(item), location, "；".join(years) or "—")
+        key = (item.parameter_id, row)
+        if key not in seen:
+            rows.append(row)
+            seen.add(key)
+    return rows
+
+
 def _report_warning(problem,record):
     message=str(problem.message)
     identifier=problem.field_id
@@ -244,6 +323,7 @@ def _build_carbon_material_report_model(
     snapshot_schema_version: int = 1,
     today: date | None = None,
     carbon_cover: bool = False,
+    current_presentation: bool = False,
 ) -> ReportModel:
     """Build a report solely from the selected immutable record and its snapshots."""
 
@@ -263,6 +343,9 @@ def _build_carbon_material_report_model(
 
     enterprise_name = chosen("enterprise_name")
     prepared_on = chosen("prepared_on")
+    # Historical reproduction without export edits retains its approved layout.
+    reviewed_export = current_presentation or carbon_cover or supplementary_info is not None
+    boundary = chosen("boundary_description") or ("—" if reviewed_export else "按本次核算记录保存的边界确认")
     basic_rows = (
         ("报告主体", enterprise_name),
         ("企业名称", enterprise_name),
@@ -275,9 +358,9 @@ def _build_carbon_material_report_model(
         ("编制人", chosen("preparer_name")),
         ("联系电话", chosen("phone")),
         ("核算期间", period_text),
-        ("核算边界", _text(reporting.get("boundary_description")) or "按本次核算记录保存的边界确认"),
+        ("核算边界", boundary),
         ("主要产品及工艺", chosen("products_and_process")),
-        ("排放源识别说明", _text(reporting.get("emission_source_identification"))),
+        ("排放源识别说明", chosen("emission_source_identification")),
         ("核算依据", "GB/T 32151.34—2024"),
         ("编制日期", prepared_on),
         ("其他说明", chosen("supplementary_note")),
@@ -287,7 +370,7 @@ def _build_carbon_material_report_model(
 
     sections: list[ReportSection] = [
         ReportSection("basic", "企业及核算基本情况", (_table("basic-info", "报告基本信息", ("项目", "内容"), basic_rows),)),
-        *build_appendix_b_sections(record, raw, trace, parameter_snapshots, enterprise_name=enterprise_name),
+        *build_appendix_b_sections(record, raw, trace, parameter_snapshots, enterprise_name=enterprise_name, reviewed=reviewed_export),
     ]
 
     from .software_supplement import software_supplement_display, frozen_software_supplement
@@ -337,15 +420,22 @@ def _build_carbon_material_report_model(
                                       (_table("purchased-green-power", "第 7.6 节报告信息",
                                               ("项目", "内容或数值", "单位"), green_rows),)))
 
+    qualification = _mapping(report_qualification)
     notices: list[str] = []
+    notice_parameter_positions = []
     for problem in (*record.problems, *record.calculation_result.problems):
+        if (reviewed_export and qualification.get("eligible") and problem.code == "CAR-VAL-STANDARD-IMPLEMENTATION-PERIOD"
+                and dict(problem.details).get("period_relation") == "CROSSES"):
+            continue
         if getattr(getattr(problem, "level", None), "value", "") == "WARNING" and getattr(problem, "message", ""):
-            message = _report_warning(problem,record)
+            notice = frozen_parameter_notice(problem, record) if current_presentation else None
+            message, positions = notice or (_report_warning(problem, record), ())
             if message not in notices:
+                if notice:
+                    notice_parameter_positions.append((len(notices), positions))
                 notices.append(message)
     if snapshot_schema_version == 0 or not raw:
         notices.append("本历史记录生成时未保存完整业务输入快照；本报告仅列出该记录已冻结的核算结果和可取得的信息。")
-    qualification = _mapping(report_qualification)
     if qualification and not qualification.get("eligible", True):
         notices.append(_text(qualification.get("message")) or "该核算期间不满足年度报告资格要求。")
     if _mapping(provenance_snapshot) == {}:
@@ -363,7 +453,7 @@ def _build_carbon_material_report_model(
         sections.extend((
             ReportSection("activity-source-notes", "活动数据及来源说明", (), (
                 "参见表 B.2 至 B.9 及本报告所列来源信息。监测计划和未随核算记录保存的原始凭证由编制人补充。",
-                "附表中的“未启用”表示本次记录明确确认未涉及。未记录的排放源状态需要查验原始填报资料。",
+                "附表中的“未涉及”表示本次记录已明确排除该排放源。未记录的排放源状态需要查验原始填报资料。",
             )),
             ReportSection("factor-source-notes", "排放因子数据及来源说明", (), (
                 "参见附表所列取值及来源。取样、检测方法及未随核算记录保存的支撑说明由编制人补充。",
@@ -375,10 +465,18 @@ def _build_carbon_material_report_model(
         )))
         sections.append(ReportSection("signature", "报告签署（由报告主体确认）", (), (
             "本企业承诺对本报告的真实性负责。",
+            "编制人签字 ________________　审核人签字 ________________",
+            "批准人签字 ________________",
             "法定代表人或授权代表签字 ________________",
             "日期 ______ 年 ____ 月 ____ 日",
         )))
     sections.extend(export_evidence_sections(supplementary))
+    if reviewed_export:
+        sources = _parameter_sources(record)
+        if sources:
+            sections.append(ReportSection("parameter-sources", "数据来源清单", (
+                _table("parameter-sources", "核算采用的参数及出处", ("参数", "采用值", "来源定位", "来源版本及年度"), sources),
+            )))
     return ReportModel(
         schema_version=REPORT_SCHEMA_VERSION if frozen_software_supplement(trace) is not None else "3.0.0",
         record_id=record.record_id,
@@ -395,6 +493,8 @@ def _build_carbon_material_report_model(
         input_template_version=input_template_version,
         layout_id=LAYOUT_ID,
         cover_fields=cover_fields,
+        include_contents=bool(cover_fields),
+        notice_parameter_positions=tuple(notice_parameter_positions),
     )
 
 

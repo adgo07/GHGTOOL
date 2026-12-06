@@ -25,7 +25,7 @@ class IndependentImports(MetaPathFinder):
     shared_domain = {"catalog", "steam_if97", "national_default_factors"}
     selected_application = {
         "carbon-material": {
-            "carbon_accounting", "carbon_material_implementation", "carbon_material_input_codec", "source_display",
+            "carbon_accounting", "carbon_record_comparison", "carbon_material_implementation", "carbon_material_input_codec", "source_display",
             "reporting.carbon_material_model", "reporting.appendix_b", "reporting.software_supplement",
         },
         "building-gypsum": {"building_gypsum_implementation", "enterprise_accounting",

@@ -204,6 +204,7 @@ class FuelConfirmationTests(unittest.TestCase):
     def test_special_electricity_basis_never_becomes_automatic_fallback(self):
         from unittest.mock import patch
         row=self.page._energy_family_rows["electricity"][0]
+        row.national_region.click()
         option=row.factor_selector.currentData()
         self.assertEqual(option.table_number,"表1")
         queries=self.page._uat03_parameter_queries

@@ -337,7 +337,7 @@ class NationalCarbonDefaultTests(TestCase):
                     workbook.save(path)
                 finally:
                     workbook.close()
-            context = AppendixBImportContext(PERIOD, True, enterprise_name="独立电力测试")
+            context = AppendixBImportContext(PERIOD, True, enterprise_name="独立电力测试", region="全国")
             with patch("packages.standards.national_default_factors._bindings", return_value={}):
                 blocked = importer.import_preview(path, context=context).units[0]
                 self.assertFalse(blocked.can_calculate)

@@ -72,16 +72,16 @@ class BusinessRulesExcelCacheEvidenceTests(unittest.TestCase):
         for cache in (None,"987654321.123456789"):
             with self.subTest(cache=cache):
                 path=write_valid_appendix_b_workbook(self.root/("missing.xlsx" if cache is None else "stale.xlsx"),all_sources=True)
-                self.assertTrue(self.importer.import_preview(path,context=appendix_b_context()).units[0].can_calculate)
+                self.assertTrue(self.importer.import_preview(path,context=appendix_b_context(region="全国")).units[0].can_calculate)
                 replace_with_formula(path,"B.2","B4",cache)
-                unit=self.importer.import_preview(path,context=appendix_b_context()).units[0]
+                unit=self.importer.import_preview(path,context=appendix_b_context(region="全国")).units[0]
                 self.assertFalse(unit.can_calculate)
                 self.assertIsNone(unit.calculation)
                 self.assertIn(("EXB01_FORMULA_REJECTED","B.2!B4"),{(p.code,p.location) for p in unit.errors})
 
     def test_result_formula_cache_never_changes_full_precision_preview(self):
         baseline=write_valid_appendix_b_workbook(self.root/"baseline.xlsx",all_sources=True)
-        ordinary=self.importer.import_preview(baseline,context=appendix_b_context()).units[0]
+        ordinary=self.importer.import_preview(baseline,context=appendix_b_context(region="全国")).units[0]
         self.assertTrue(ordinary.can_calculate,ordinary.errors)
         expected=tuple((line.emission_source_id,line.amount) for line in ordinary.calculation.result.lines)
         for cache in (None,"987654321.123456789"):
@@ -97,6 +97,6 @@ class BusinessRulesExcelCacheEvidenceTests(unittest.TestCase):
                 finally:
                     workbook.close()
                 replace_with_formula(path,"B.2",result_cell,cache)
-                unit=self.importer.import_preview(path,context=appendix_b_context()).units[0]
+                unit=self.importer.import_preview(path,context=appendix_b_context(region="全国")).units[0]
                 self.assertTrue(unit.can_calculate,unit.errors)
                 self.assertEqual(tuple((line.emission_source_id,line.amount) for line in unit.calculation.result.lines),expected)

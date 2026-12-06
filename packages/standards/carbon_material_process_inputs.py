@@ -3,10 +3,10 @@ from .carbon_material_normalization import MaterialRole
 
 PROCESS_MATERIAL_ROLES: dict[str, tuple[tuple[str, MaterialRole], ...]] = {
     "calcination": (
-        ("原料", MaterialRole.CALCINATION_FEED),
+        ("待煅烧原料", MaterialRole.CALCINATION_FEED),
         ("煅后料", MaterialRole.CALCINED_PRODUCT),
-        ("欠煅烧料", MaterialRole.UNDERBURN_RECOVERED),
-        ("碳粉尘", MaterialRole.CARBON_DUST),
+        ("欠烧煅料", MaterialRole.UNDERBURN_RECOVERED),
+        ("炭粉尘", MaterialRole.CARBON_DUST),
     ),
     "baking": (
         ("填充料", MaterialRole.BAKING_FILLER),
@@ -54,7 +54,7 @@ def _normalize(value):
     return "".join(unicodedata.normalize("NFKC",str(value or "")).split())
 
 _EXCEL_ALIASES = {
-    "calcination": {"待煅烧原料": MaterialRole.CALCINATION_FEED,"欠烧煅料":MaterialRole.UNDERBURN_RECOVERED,"炭粉尘":MaterialRole.CARBON_DUST},
+    "calcination": {"原料": MaterialRole.CALCINATION_FEED, "欠煅烧料": MaterialRole.UNDERBURN_RECOVERED, "碳粉尘": MaterialRole.CARBON_DUST},
     "baking": {"待焙烧(炭化)品":MaterialRole.GREEN_BAKING_PRODUCT,"焙烧(炭化)品":MaterialRole.BAKED_PRODUCT,"粉尘、碎屑、副产品等":MaterialRole.BAKING_BYPRODUCT},
     "graphitization": {"保温料和电阻料":MaterialRole.GRAPHITIZATION_PACKING,"粉尘、碎屑、残块(渣)、副产品等":MaterialRole.GRAPHITIZATION_BYPRODUCT},
 }
@@ -74,3 +74,12 @@ def process_role_component(sheet, group, category):
     if group_info is None or role not in group_info[1]:
         return None
     return role,group_info[0]
+
+
+def process_category_choices(sheet, group):
+    """Business labels accepted for this worksheet's input or output group."""
+    process = {"B.3": "calcination", "B.4": "baking", "B.5": "graphitization"}[sheet]
+    return tuple(
+        label for label, _ in PROCESS_MATERIAL_ROLES[process]
+        if process_role_component(sheet, group, label) is not None
+    )
