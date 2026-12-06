@@ -10,7 +10,7 @@ class ExternalStatusCopyTests(unittest.TestCase):
             'COMPLETED_POSITIVE':'外部值已按用户同边界、同期且原结果未计入的声明纳入。',
             'PENDING':'已选择同边界、同期且原结果未计入的声明；外部数值待补，补充合计尚未形成。',
             'NOT_INCLUDED':'本次未纳入外部补充，草稿不参与合计。',
-            'HISTORICAL_NOT_RECORDED':'该历史输入未记录外部补充状态；不补造声明或纳入决定。',
+            'HISTORICAL_NOT_RECORDED':'该核算记录当时未记录外部补充状态。',
         }
         for state,expected in cases.items():
             with self.subTest(state=state):
