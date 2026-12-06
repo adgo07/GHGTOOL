@@ -8,13 +8,13 @@ provenance of the common rule remains available in the effective result.
 
 from __future__ import annotations
 
-import re
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date
 from enum import Enum
 from typing import Iterable
 
+from ._validation import require_identifier as _require_token, require_stripped_text as _require_text
 from .errors import DomainValidationError, IssueLevel, ValidationProblem, contains_errors
 from .models import (
     AccountingPeriod,
@@ -24,25 +24,10 @@ from .models import (
 )
 
 
-_TOKEN_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}")
-
-
-def _require_token(value: str, field_name: str) -> str:
-    if not isinstance(value, str) or not _TOKEN_PATTERN.fullmatch(value):
-        raise DomainValidationError(f"{field_name} must be a stable identifier")
-    return value
-
-
 def _optional_token(value: str | None, field_name: str) -> str | None:
     if value is None:
         return None
     return _require_token(value, field_name)
-
-
-def _require_text(value: str, field_name: str) -> str:
-    if not isinstance(value, str) or not value.strip():
-        raise DomainValidationError(f"{field_name} is required")
-    return value.strip()
 
 
 def _optional_text(value: str | None, field_name: str) -> str | None:
@@ -483,6 +468,13 @@ class EffectiveRuleResolver:
         overridden: set[str] = set()
         problems: list[ValidationProblem] = []
 
+        def select(
+            rule: RuleDefinition, reason: str,
+            action: RuleResolutionAction = RuleResolutionAction.SELECTED,
+        ) -> None:
+            selected.append(rule)
+            traces.append(RuleResolutionTrace(rule.rule_id, action, reason))
+
         for group_key in sorted(groups):
             group = groups[group_key]
             group_common = [rule for rule in group if rule in common]
@@ -528,14 +520,7 @@ class EffectiveRuleResolver:
                             )
                         )
 
-                    selected.append(winner)
-                    traces.append(
-                        RuleResolutionTrace(
-                            winner.rule_id,
-                            RuleResolutionAction.SELECTED,
-                            "行业 OVERRIDE 明确替换通则规则。",
-                        )
-                    )
+                    select(winner, "行业 OVERRIDE 明确替换通则规则。")
                     if valid_override:
                         for base in group_common:
                             overridden.add(base.rule_id)
@@ -549,25 +534,11 @@ class EffectiveRuleResolver:
                     else:
                         # Invalid coverage must not silently discard BASE rules.
                         for base in sorted(group_common, key=lambda item: (-item.priority, item.rule_id)):
-                            selected.append(base)
-                            traces.append(
-                                RuleResolutionTrace(
-                                    base.rule_id,
-                                    RuleResolutionAction.SELECTED,
-                                    f"因 {winner.rule_id} 的覆盖声明无效，保留通则 BASE。",
-                                )
-                            )
+                            select(base, f"因 {winner.rule_id} 的覆盖声明无效，保留通则 BASE。")
             elif specializations:
                 winner = self._choose(specializations, problems, group_key)
                 if winner is not None:
-                    selected.append(winner)
-                    traces.append(
-                        RuleResolutionTrace(
-                            winner.rule_id,
-                            RuleResolutionAction.SELECTED,
-                            "行业 SPECIALIZE 具体化通则规则。",
-                        )
-                    )
+                    select(winner, "行业 SPECIALIZE 具体化通则规则。")
                     for base in group_common:
                         traces.append(
                             RuleResolutionTrace(
@@ -576,32 +547,19 @@ class EffectiveRuleResolver:
                                 f"由 {winner.rule_id} 保留为通则依据。",
                             )
                         )
-            elif extensions:
+            elif extensions or supplements:
                 for base in sorted(group_common, key=lambda rule: (-rule.priority, rule.rule_id)):
-                    selected.append(base)
-                    traces.append(
-                        RuleResolutionTrace(base.rule_id, RuleResolutionAction.SELECTED, "保留通则 BASE 规则。")
-                    )
-                for extension in sorted(extensions, key=lambda rule: (-rule.priority, rule.rule_id)):
-                    selected.append(extension)
-                    traces.append(
-                        RuleResolutionTrace(extension.rule_id, RuleResolutionAction.SELECTED, "行业 EXTEND 增加规则。")
-                    )
-            elif supplements:
-                for base in sorted(group_common, key=lambda rule: (-rule.priority, rule.rule_id)):
-                    selected.append(base)
-                    traces.append(
-                        RuleResolutionTrace(base.rule_id, RuleResolutionAction.SELECTED, "保留通则 BASE 规则。")
-                    )
-                for supplement in sorted(supplements, key=lambda rule: (-rule.priority, rule.rule_id)):
-                    selected.append(supplement)
-                    traces.append(
-                        RuleResolutionTrace(
-                            supplement.rule_id,
-                            RuleResolutionAction.SUPPLEMENTED,
+                    select(base, "保留通则 BASE 规则。")
+                if extensions:
+                    for extension in sorted(extensions, key=lambda rule: (-rule.priority, rule.rule_id)):
+                        select(extension, "行业 EXTEND 增加规则。")
+                else:
+                    for supplement in sorted(supplements, key=lambda rule: (-rule.priority, rule.rule_id)):
+                        select(
+                            supplement,
                             "行业 SUPPLEMENT 仅在没有明确行业覆盖时补充规则。",
+                            RuleResolutionAction.SUPPLEMENTED,
                         )
-                    )
             else:
                 ordinary = [
                     rule
@@ -610,10 +568,7 @@ class EffectiveRuleResolver:
                 ]
                 winner = self._choose(ordinary, problems, group_key)
                 if winner is not None:
-                    selected.append(winner)
-                    traces.append(
-                        RuleResolutionTrace(winner.rule_id, RuleResolutionAction.SELECTED, "采用可用 BASE 规则。")
-                    )
+                    select(winner, "采用可用 BASE 规则。")
 
             for conflict in group:
                 if conflict.relation is not RuleRelation.CONFLICT_REVIEW:

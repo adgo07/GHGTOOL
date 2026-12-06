@@ -290,10 +290,6 @@ STEAM_KIND_LABELS = {"饱和蒸汽":"SATURATED", "过热蒸汽":"SUPERHEATED"}
 SUPPORTED_STEAM_KINDS = tuple(STEAM_KIND_LABELS.values())
 
 
-def catalog_defaults_allowed(origin: InputOrigin) -> bool:
-    return origin is InputOrigin.CATALOG
-
-
 @dataclass(frozen=True)
 class FuelQuantitySpec:
     activity_unit: str

@@ -11,24 +11,10 @@ from typing import Iterator
 from packages.core.decimal_policy import DecimalPolicy
 from packages.core.errors import DomainValidationError
 
-
-
-N01C_ALGORITHM_VERSION = "CAR-SM01-2026-10-09-G06.2-N01C-R1.1"
 _ACTIVE_POLICY: ContextVar[DecimalPolicy | None] = ContextVar(
     "qzc_n01c_active_decimal_policy",
     default=None,
 )
-
-
-def current_declared_numeric_profile() -> DecimalPolicy | None:
-    """Return the policy currently governing the authoritative calculation.
-
-    This accessor exists primarily for R1 conformance instrumentation.  A
-    ``None`` value means execution is outside an authoritative calculator
-    invocation.
-    """
-
-    return _ACTIVE_POLICY.get()
 
 
 @contextmanager
@@ -102,36 +88,3 @@ def with_declared_numeric_profile(calculate):
             return calculate(self, input_value, calculated_at=calculated_at)
 
     return wrapped
-
-
-def install_declared_decimal_context() -> None:
-    """Compatibility entry point. The calculator now declares its guard directly."""
-
-
-def ORIGINAL_CALCULATE(calculator, input_value, *, calculated_at=None):
-    """Unwrapped historical entry point used by Numeric adoption conformance."""
-    from .carbon_material import CarbonMaterialCalculator
-    return CarbonMaterialCalculator.calculate.__wrapped__(calculator, input_value, calculated_at=calculated_at)
-
-
-def ORIGINAL_D(value):
-    return DecimalPolicy().parse(value)
-
-
-def ORIGINAL_MUL(*values):
-    policy = DecimalPolicy()
-    result = Decimal("1")
-    for value in values:
-        result = policy.multiply(result, value)
-    return result
-
-
-__all__ = [
-    "N01C_ALGORITHM_VERSION",
-    "ORIGINAL_CALCULATE",
-    "ORIGINAL_D",
-    "ORIGINAL_MUL",
-    "current_declared_numeric_profile",
-    "declared_numeric_profile",
-    "install_declared_decimal_context",
-]

@@ -46,6 +46,9 @@ def _fuel_only_input() -> CarbonMaterialInput:
     )
 
 
+N01C_ADOPTION_ALGORITHM_VERSION = "CAR-SM01-2026-10-09-G06.2-N01C-R1.1"
+
+
 class NumericContractV1AdoptionTests(unittest.TestCase):
     def setUp(self) -> None:
         self.lock = json.loads(LOCK_PATH.read_text(encoding="utf-8"))
@@ -79,8 +82,7 @@ class NumericContractV1AdoptionTests(unittest.TestCase):
         self.assertEqual(profile["numeric_profile_id"], CARBON_PROFILE_ID)
         self.assertEqual(profile["numeric_contract_version"], "v1")
         # This vector is frozen historical adoption evidence, not a mutable current-version registry.
-        from packages.standards._numeric_authority import N01C_ALGORITHM_VERSION
-        self.assertEqual(profile["calculator_version"], N01C_ALGORITHM_VERSION)
+        self.assertEqual(profile["calculator_version"], N01C_ADOPTION_ALGORITHM_VERSION)
         self.assertEqual(profile["representation"], "decimal")
         self.assertEqual(profile["working_precision"], 40)
         self.assertEqual(profile["rounding_mode"], "ROUND_HALF_UP")
@@ -105,8 +107,7 @@ class NumericContractV1AdoptionTests(unittest.TestCase):
         self.assertEqual(outcome.algorithm_version, ALGORITHM_VERSION)
         self.assertEqual(outcome.result.algorithm_version, ALGORITHM_VERSION)
         self.assertEqual(outcome.record.algorithm_version, ALGORITHM_VERSION)
-        from packages.standards._numeric_authority import N01C_ALGORITHM_VERSION
-        self.assertEqual(profile["calculator_version"],N01C_ALGORITHM_VERSION)
+        self.assertEqual(profile["calculator_version"],N01C_ADOPTION_ALGORITHM_VERSION)
         self.assertEqual(profile["numeric_contract_version"], "v1")
         self.assertEqual(profile["numeric_profile_id"], CARBON_PROFILE_ID)
 

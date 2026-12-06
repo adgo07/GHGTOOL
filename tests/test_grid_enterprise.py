@@ -5,8 +5,9 @@ import json
 import unittest
 
 from packages.standards.grid_enterprise import (
-    FORM_SPEC, calculate_grid_enterprise, example_payload, prepare_enterprise,
+    FORM_SPEC, calculate_grid_enterprise, prepare_enterprise,
 )
+from tests.grid_enterprise_fixture import example_payload
 
 
 class GridEnterpriseTests(unittest.TestCase):
