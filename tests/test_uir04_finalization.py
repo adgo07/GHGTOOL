@@ -232,6 +232,12 @@ class UIR04FinalizationTests(unittest.TestCase):
             self.assertIn(color, sources.segments.itemAt(index).widget().styleSheet().lower())
             self.assertEqual(sources.table.item(index, 2).text(), percent)
 
+        single = replace(result, total_amount=Decimal("300"), lines=(line("power", I01, "300"),))
+        sources.set_record(replace(record, calculation_result=single))
+        self.assertTrue(sources.bar.isHidden())
+        self.assertEqual(sources.table.item(0, 1).text(), "300.00")
+        self.assertEqual(sources.table.item(0, 2).text(), "100.00%")
+
         for purchase, export, total, shares in (
             ("2000", "500", "1500", ("133.33%", "-33.33%")),
             ("500", "500", "0", ("—", "—")),
@@ -292,6 +298,7 @@ class UIR04FinalizationTests(unittest.TestCase):
         self._involve(I01)
         row = self.page._energy_family_rows["electricity"][0]
         row.line_id.setText("grid-ordinary")
+        row.national_region.click()
         row.amount.setText("20")
         row.attribute.setCurrentIndex(row.attribute.findData("ORDINARY"))
         self.application.processEvents()

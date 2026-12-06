@@ -3,6 +3,8 @@
 from PySide6.QtCore import QSignalBlocker
 from PySide6.QtWidgets import QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout
 
+from packages.core.models import ElectricityAttribute
+from packages.core.parameter_resolution import NATIONAL_ELECTRICITY_PARAMETER_ID
 from packages.standards.carbon_material import CarbonReportingData
 
 from .business_page_style import BusinessCheckBox
@@ -46,7 +48,7 @@ class CarbonMaterialExcelPresentation:
         self.retry = retry
         self.region = QComboBox(parent)
         self.region.setObjectName("importRegion")
-        self.region.addItem("全国（使用全国路径）", None)
+        self.region.addItem("请选择普通购电地区", None)
         label = QLabel("电力地区", parent)
         label.setObjectName("detailFieldLabel")
         label.setBuddy(self.region)
@@ -91,8 +93,11 @@ class CarbonMaterialExcelPresentation:
             regions = ()
         with QSignalBlocker(self.region):
             self.region.clear()
-            self.region.addItem("全国（使用全国路径）", None)
-            for region in regions:
+            self.region.addItem("请选择普通购电地区", None)
+            if "宁夏" in regions:
+                self.region.addItem("宁夏", "宁夏")
+            self.region.addItem("全国平均", "全国")
+            for region in (item for item in regions if item != "宁夏"):
                 self.region.addItem(region, region)
             self.region.setCurrentIndex(max(0, self.region.findData(selected)))
 
@@ -115,9 +120,27 @@ class CarbonMaterialExcelPresentation:
         return {"region": region} if region else {}
 
     @staticmethod
-    def saved_factor_conditions(value):
-        regions = {line.region for line in (*value.electricity_details, *value.exported_electricity)}
-        if len(regions) == 1 and (region := next(iter(regions))):
+    def _saved_power_regions(value):
+        regions = []
+        for detail in value.electricity_details:
+            if detail.attribute is not ElectricityAttribute.ORDINARY or detail.factor_override is not None:
+                continue
+            region = detail.region
+            if not region and detail.selected_factor_id and detail.parameter_id == NATIONAL_ELECTRICITY_PARAMETER_ID:
+                region = "全国"
+            regions.append(region)
+        for line in value.exported_electricity:
+            region = line.region
+            if (not region and line.factor is not None and line.factor.factor_id
+                    and line.factor.parameter_id.startswith("electricity_emission_factor_national")):
+                region = "全国"
+            regions.append(region)
+        return tuple(dict.fromkeys(regions))
+
+    @classmethod
+    def saved_factor_conditions(cls, value):
+        regions = cls._saved_power_regions(value)
+        if len(regions) == 1 and (region := regions[0]):
             return {"region": region}
         return {}
 
@@ -246,10 +269,9 @@ class CarbonMaterialExcelPresentation:
                 self.factor_source_references.pop(location, None)
                 self.factor_library_confirmations[location] = choice.removeprefix("library:")
 
-    @staticmethod
-    def saved_context(value):
-        power = (*value.electricity_details, *value.exported_electricity)
-        regions = tuple(dict.fromkeys(line.region or "未指定地区（沿用保存输入）" for line in power))
+    @classmethod
+    def saved_context(cls, value):
+        regions = [region or "未记录（沿用保存输入）" for region in cls._saved_power_regions(value)]
         green = value.reporting_data
         return (
             *((f"外购绿电使用情况：{green.purchased_green_usage}",) if green.purchased_green_usage else ()),

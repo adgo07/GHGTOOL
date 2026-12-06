@@ -140,6 +140,8 @@ class UAT03AccountingPageV2Tests(unittest.TestCase):
             row = page._energy_family_rows["electricity"][0]
             self.assertIsInstance(row.geographic_level_choices, SegmentedChoiceControl)
             self.assertEqual([button.text() for button in row.geographic_level_choices.group.buttons()], ["全国", "区域", "省级"])
+            self.assertIsNone(row.geographic_level.currentData())
+            row.national_region.click()
             self.assertEqual(row.geographic_level.currentData(), "全国")
             self.assertIsNone(row.region.currentData())
             national = [row.factor_selector.itemData(i) for i in range(row.factor_selector.count())]
@@ -207,6 +209,12 @@ class UAT03AccountingPageV2Tests(unittest.TestCase):
         try:
             page._restore_unified_energy_rows([
                 {"kind": "purchased_electricity", "region": None},
+                {"kind": "purchased_heat"},
+            ])
+            unconfirmed = page._energy_family_rows["electricity"][0]
+            self.assertIsNone(unconfirmed.geographic_level.currentData())
+            page._restore_unified_energy_rows([
+                {"kind": "purchased_electricity", "region": None, "geographic_level": "全国"},
                 {"kind": "purchased_heat"},
             ])
             national = page._energy_family_rows["electricity"][0]

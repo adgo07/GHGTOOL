@@ -24,3 +24,6 @@ class RecordSummary:
     total_amount: Decimal
     total_unit: str
     status: RecordStatus
+    boundary_component_ids: tuple[str, ...] = ()
+    boundary_description: str = ""
+    social_credit_code: str = ""

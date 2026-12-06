@@ -951,6 +951,17 @@ class AppendixBWorkbookImporter:
                 continue
             factor_value = reader.number(workbook, "B.8", f"D{row}", errors, field_label="电力排放因子")
 
+            factor_cell = f"B.8!D{row}"
+            source_reference = context.factor_source_references.get(factor_cell)
+            source_confirmed = factor_cell in context.factor_source_overrides and bool(source_reference)
+            region_missing = direction == "购入" and label == "电网电力" and context.region is None
+            if region_missing and factor_value is None:
+                errors.append(ImportMessage(
+                    "EXB01_PURCHASE_REGION_REQUIRED",
+                    "请在导入页选择普通购电地区（宁夏、全国平均或其他适用地区），再重新预览。",
+                    f"B.8!C{row}", "电力地区",
+                ))
+                continue
             nonfossil_purchase = direction == "购入" and label == "非化石电力"
             region = (
                 None if context.region == "全国" else context.region
@@ -1002,12 +1013,9 @@ class AppendixBWorkbookImporter:
                 involved.add(SOURCE_PURCHASED_ELECTRICITY)
                 continue
 
-            factor_cell = f"B.8!D{row}"
-            source_reference = context.factor_source_references.get(factor_cell)
-            source_confirmed = factor_cell in context.factor_source_overrides and bool(source_reference)
             matched_options = self._electricity_catalog_matches(
                 context.region, context.period, factor_value, direction=direction_token,
-            ) if factor_value is not None and not source_confirmed else ()
+            ) if factor_value is not None and not source_confirmed and not region_missing else ()
             selected_option = matched_options[0] if len(matched_options) == 1 else None
             if len(matched_options) > 1:
                 choices = "、".join(dict.fromkeys(
@@ -1019,11 +1027,13 @@ class AppendixBWorkbookImporter:
                     f"该数值与多个已核验电力因子口径一致（{choices}）。请核对来源。",
                     factor_cell, "电力排放因子",
                 ))
-            if (factor_value is not None and isinstance(self.resolver, CarbonMaterialParameterResolver)
+            if (factor_value is not None and (isinstance(self.resolver, CarbonMaterialParameterResolver) or region_missing)
                     and not source_confirmed):
                 candidate_id = selected_option.factor.factor_id if selected_option is not None else None
                 if candidate_id is None or context.factor_library_confirmations.get(factor_cell) != candidate_id:
                     message = "请确认按其他合法来源采用并填写依据，或将该格留空后重新预览适用缺省值。"
+                    if region_missing:
+                        message = "请选择普通购电地区后核对目录因子，或明确选择本行有据的其他合法来源并填写依据。"
                     if selected_option is not None:
                         candidate = selected_option.factor
                         message = (

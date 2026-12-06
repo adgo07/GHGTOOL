@@ -447,7 +447,7 @@ class RS02RecordEvidenceTests(unittest.TestCase):
                     SnapshotState.PRESENT,
                 )
                 self.assertIn("核算状态：已完成", view)
-                self.assertIn("年度报告资格：不符合年度报告周期要求", view)
+                self.assertIn("年度报告资格（仅按核算期间判定）：不符合年度报告周期要求", view)
                 self.assertNotIn("核算状态：核算失败", view)
 
     def test_fatal_calculator_error_still_creates_no_record_and_legacy_trace_is_absent(self) -> None:

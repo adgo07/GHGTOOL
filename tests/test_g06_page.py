@@ -437,6 +437,7 @@ class G06PageTests(unittest.TestCase):
             row.amount.setText(amount)
             row.attribute.setCurrentIndex(row.attribute.findData(attribute))
 
+        rows[0].national_region.click()
         details = self.page._electricity("enterprise.ui", self.page._period())
         self.assertEqual(len(details), 2)
         self.assertEqual(
@@ -969,6 +970,7 @@ class G06PageTests(unittest.TestCase):
             row.amount.setText(amount)
             row.attribute.setCurrentIndex(row.attribute.findData(attribute))
 
+        rows[0].national_region.click()
         details = self.page._electricity("enterprise.ui", self.page._period())
         self.assertEqual([item.detail_id for item in details], ["grid-ordinary", "grid-nonfossil"])
         self.assertEqual([item.attribute for item in details], [ElectricityAttribute.ORDINARY, ElectricityAttribute.NONFOSSIL])

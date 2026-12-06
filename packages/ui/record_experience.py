@@ -8,6 +8,7 @@ from enum import Enum
 import re
 from typing import Any
 
+from packages.application.reporting.carbon_material_model import frozen_parameter_notice, parameter_name, saved_parameter_value
 from packages.core.models import AccountingRecord
 from packages.standards.carbon_material import (
     SOURCE_BAKING,
@@ -226,9 +227,10 @@ def build_parameter_view(record: AccountingRecord, evidence_names: Mapping[str, 
     if not record.parameter_snapshots:
         return SNAPSHOT_STATE_LABELS[SnapshotState.EMPTY]
     output = ["参数与因子来源（均为保存时采用值）"]
-    for snapshot in record.parameter_snapshots:
+    for index, snapshot in enumerate(record.parameter_snapshots, 1):
         source_kind = SELECTION_LABELS.get(snapshot.selection_method.value, "已记录选择方式")
-        lines = [f"- {snapshot.value_used} {snapshot.unit_used}；{source_kind}"]
+        name = parameter_name(snapshot.detail_id, snapshot.parameter_id)
+        lines = [f"参数依据第 {index} 项　{name}：{saved_parameter_value(snapshot)}；{source_kind}"]
         if snapshot.source_location:
             lines.append(f"  依据：{snapshot.source_location}")
         else:
@@ -244,32 +246,36 @@ def build_parameter_view(record: AccountingRecord, evidence_names: Mapping[str, 
     return "\n".join(output)
 
 
-def build_quality_view(record: AccountingRecord, qualification: object, qualification_state: SnapshotState) -> str:
-    output = [f"核算状态：{status_label(record.status)}"]
-    if qualification_state is SnapshotState.PRESENT and isinstance(qualification, Mapping):
+def annual_report_qualification(qualification, state):
+    if state is SnapshotState.PRESENT and isinstance(qualification, Mapping):
         eligible = qualification.get("eligible")
         if eligible is True:
-            output.append("年度报告资格：符合年度报告周期要求。")
-        elif eligible is False:
-            output.append("年度报告资格：不符合年度报告周期要求。")
-        else:
-            output.append("年度报告资格：本次未记录判定结果。")
-        if qualification.get("message"):
-            output.append(str(qualification["message"]))
-    else:
-        output.append("年度报告资格：" + SNAPSHOT_STATE_LABELS[qualification_state])
+            return "年度报告资格（仅按核算期间判定）：符合年度报告周期要求。"
+        if eligible is False:
+            return "年度报告资格（仅按核算期间判定）：不符合年度报告周期要求。"
+    if state is SnapshotState.CORRUPT:
+        return "年度报告资格（仅按核算期间判定）：无法读取保存时的判定。"
+    return "年度报告资格（仅按核算期间判定）：本次未记录判定结果。"
+
+
+def build_quality_view(record: AccountingRecord, qualification: object, qualification_state: SnapshotState) -> str:
+    output = [f"核算状态：{status_label(record.status)}", annual_report_qualification(qualification, qualification_state)]
+    if qualification_state is SnapshotState.PRESENT and isinstance(qualification, Mapping) and qualification.get("message"):
+        output.append(str(qualification["message"]))
     warnings = tuple(
         problem for problem in (*record.problems, *record.calculation_result.problems)
         if problem.level.value in {"WARNING", "INFO"}
     )
     output.append("\n重要提醒")
-    output.extend(f"- {_business_warning(problem.message)}" for problem in warnings) if warnings else output.append("- 无需处理的提醒。")
+    messages = dict.fromkeys(notice[0] if (notice := frozen_parameter_notice(problem, record))
+                             else _business_warning(problem.message) for problem in warnings)
+    output.extend(f"- {message}" for message in messages or ("无需处理的提醒。",))
     output.append("\n报告资格与核算状态分别展示；不符合年度报告周期不代表核算失败。")
     return "\n".join(output)
 
 
 def _business_warning(message: str) -> str:
-    return re.sub(r"\b(?:CAR|GEN|STD)-[A-Z0-9]+(?:-[A-Z0-9]+)*\b", "相关输入项", message)
+    return re.sub(r"\b(?:CAR|GEN|STD)-[A-Za-z0-9_.-]+\b", "相关输入项", message)
 
 
 

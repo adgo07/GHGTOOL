@@ -10,10 +10,11 @@ import unittest
 from unittest.mock import patch
 
 from openpyxl import load_workbook
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QGridLayout, QVBoxLayout, QWidget
 
 from packages.application.carbon_accounting import CarbonAccountingPreviewUseCase, CarbonAccountingUseCase, create_g06_parameter_resolver
 from packages.application.catalog_queries import CatalogQueryService
+from packages.application.carbon_material_implementation import CarbonMaterialExcel
 from packages.application.reporting import build_saved_record_report
 from packages.ui.record_experience import electricity_factor_lines
 from packages.core.parameter_resolution import UserProvidedParameterValue
@@ -22,6 +23,7 @@ from packages.excel.templates import APPROVED_TEMPLATE_V5_RESOURCE, ExcelTemplat
 from packages.persistence import SQLiteCatalogRepository, SQLiteRecordRepository, build_catalog_database
 from packages.standards.carbon_material import CarbonMaterialCalculator, EmissionSourceStatus, SOURCE_EXPORTED_ELECTRICITY, SOURCE_PURCHASED_ELECTRICITY
 from packages.ui.carbon_material_page import CarbonMaterialAccountingPage
+from packages.ui.carbon_material_excel import CarbonMaterialExcelPresentation
 from tests.test_pr46_baseline_integration import NOW, PERIOD
 from tests.carbon_national_fixture import POWER_CASES, POWER_SCOPES, patch_carbon_factors
 
@@ -67,16 +69,37 @@ class PublishedElectricityChannelTests(ElectricityChannelFixture):
         self.addCleanup(page.deleteLater)
         page.period_year.setValue(2025)
         row = page._energy_family_rows["electricity"][0]
-        row.geographic_level.setCurrentIndex(row.geographic_level.findData(level))
-        row.region.setCurrentIndex(row.region.findData(region))
-        index = next(i for i in range(row.factor_selector.count())
-                     if getattr(row.factor_selector.itemData(i), "table_number", None) == table)
-        row.factor_selector.setCurrentIndex(index)
         row.amount.setText("86400")
+        self.assertIsNone(row.geographic_level.currentData())
+        with self.assertRaisesRegex(ValueError, "请选择购电地区"):
+            page._input(increment=False, render_electricity=True)
+        saved = page._energy_row_state(row)
+        page._restore_unified_energy_rows([saved])
+        row = page._energy_family_rows["electricity"][0]
+        self.assertIsNone(row.geographic_level.currentData())
+        button = row.ningxia_region if region else row.national_region
+        self.assertTrue(button.isEnabled())
+        button.click()
+        self.assertEqual(row.geographic_level.currentData(), level)
+        self.assertEqual(row.region.currentData(), region)
+        self.assertEqual(row.factor_selector.currentData().table_number, table)
         gui = page._input(increment=False, render_electricity=True)
         self.assertIn(expected_factor, row.status.text())
         inputs = [gui]
-        context = AppendixBImportContext(period=period, boundary_confirmed=True, enterprise_name="电力跨入口验证", region=region or "全国")
+        adapter = CarbonMaterialExcel(self.catalog, self.preview)
+        presentation = CarbonMaterialExcelPresentation(adapter)
+        parent = QWidget()
+        self.addCleanup(parent.deleteLater)
+        grid, options, controls = QGridLayout(), QVBoxLayout(), QVBoxLayout()
+        presentation.add_controls(parent, grid, options, controls,
+                                  period=lambda: period, invalidate=lambda *_: None,
+                                  context_changed=lambda *_: None, retry=lambda: None)
+        presentation.refresh_choices()
+        self.assertEqual([presentation.region.itemData(i) for i in range(3)], [None, "宁夏", "全国"])
+        presentation.boundary.setChecked(True)
+        def import_context():
+            return adapter.context(period=period, enterprise_name="电力跨入口验证", **presentation.context_values())
+
         for version, template in (
             ("2.9.0", ExcelTemplateService.default().read_bytes()),
             ("2.3.0", files("resources").joinpath(APPROVED_TEMPLATE_V5_RESOURCE).read_bytes()),
@@ -87,12 +110,18 @@ class PublishedElectricityChannelTests(ElectricityChannelFixture):
             path = self.root / f"{region or level}购电-{version}.xlsx"
             workbook.save(path)
             workbook.close()
-            book = self.importer.import_preview(path, context=context)
+            presentation.region.setCurrentIndex(0)
+            pending, = adapter.import_preview(path, import_context()).units
+            self.assertFalse(pending.can_calculate)
+            self.assertIn("EXB01_PURCHASE_REGION_REQUIRED", {error.code for error in pending.errors})
+            presentation.region.setCurrentIndex(presentation.region.findData(region or "全国"))
+            book = adapter.import_preview(path, import_context())
             self.assertEqual(book.provenance.template_version, version)
             unit, = book.units
             self.assertTrue(unit.can_calculate, unit.errors)
             self.assertIsNone(unit.calculation.record)
             self.assertIn(expected_factor, electricity_factor_lines(unit.calculation)[0])
+            self.assertIn(f"保存的电力地区：{region or level}", presentation.saved_context(unit.input_value))
             inputs.append(unit.input_value)
         records = SQLiteRecordRepository(self.root / "published-factors.sqlite")
         formal = CarbonAccountingUseCase(self.calculator, records)

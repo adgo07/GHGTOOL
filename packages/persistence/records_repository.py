@@ -430,6 +430,11 @@ class SQLiteRecordRepository:
         columns = (
             "record_id, status, created_at, standard_id, standard_version, "
             "json_extract(input_snapshot_json, '$.enterprise_name') AS enterprise_name, "
+            "json_extract(input_snapshot_json, '$.boundary_component_ids') AS boundary_components, "
+            "CASE WHEN json_valid(reporting_snapshot_json) THEN "
+            "json_extract(reporting_snapshot_json, '$.boundary_description') END AS scope_description, "
+            "CASE WHEN json_valid(reporting_snapshot_json) THEN "
+            "json_extract(reporting_snapshot_json, '$.social_credit_code') END AS credit_code, "
             "json_extract(input_snapshot_json, '$.period.period_type') AS period_type, "
             "json_extract(input_snapshot_json, '$.period.start') AS period_start, "
             "json_extract(input_snapshot_json, '$.period.end') AS period_end, "
@@ -465,6 +470,9 @@ class SQLiteRecordRepository:
                     enterprise_name=(
                         str(row["enterprise_name"]) if row["enterprise_name"] is not None else None
                     ),
+                    boundary_component_ids=tuple(json.loads(row["boundary_components"] or "[]")),
+                    boundary_description=row["scope_description"] or "",
+                    social_credit_code=row["credit_code"] or "",
                     period_type=PeriodType(str(row["period_type"])),
                     period_start=_date(str(row["period_start"]), "period.start"),
                     period_end=_date(str(row["period_end"]), "period.end"),

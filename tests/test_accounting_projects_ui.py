@@ -424,6 +424,7 @@ class AccountingProjectUiTests(unittest.TestCase):
             row.line_id.setText(line_id)
             row.amount.setText(amount)
             row.attribute.setCurrentIndex(row.attribute.findData(attribute))
+        rows[0].national_region.click()
         row_keys = [row.row_key for row in rows]
         self.assertEqual(len(set(row_keys)), 3)
 

@@ -219,15 +219,66 @@ def _snapshot_mapping(item) -> dict[str, Any]:
     }
 
 
-def _parameter_sources(record):
+def parameter_name(detail_id, parameter_id):
+    """Translate identities carried by the selected carbon record."""
+    detail = detail_id or ""
+    if parameter_id == "heat_emission_factor_default" or detail.startswith("CAR-FLD-HEAT-") and detail.endswith("-EF3"):
+        return "热力排放因子"
+    if parameter_id.startswith("electricity_emission_factor_") or detail.startswith("CAR-FLD-POWER-EXPORTED-EF."):
+        return "电力排放因子"
     names = {"LHV": "低位发热量", "CARBON": "燃料含碳量", "FOX": "碳氧化率", "FCH": "单位热值含碳量",
-             "I": "碳酸盐含量", "TR": "碳酸盐转化率", "EF1": "碳酸盐排放因子", "EF3": "热力排放因子"}
+             "I": "碳酸盐含量", "TR": "碳酸盐转化率", "EF1": "碳酸盐排放因子", "EF3": "热力排放因子",
+             "K1": "煅烧挥发分折算系数", "K2": "焙烧挥发分折算系数", "K3": "石墨化挥发分折算系数"}
+    return names.get(detail.rsplit("-", 1)[-1].upper(), "核算参数") if detail.startswith("CAR-FLD-") else "核算参数"
+
+
+def saved_parameter_value(item):
+    unit = item.unit_used.replace("CO2", "CO₂").replace("ten_thousand_Nm3", "10⁴ Nm³").replace("10^4Nm3", "10⁴ Nm³")
+    if unit == "ratio":
+        sign, digits, exponent = Decimal(item.value_used).as_tuple()
+        percent = Decimal((sign, digits, exponent + 2))
+        return f"{percent:f}%（比例 {item.value_used}）"
+    return f"{item.value_used} {unit}"
+
+
+def frozen_parameter_notice(problem, record):
+    """Read the actual adoption and its source exclusively from this record."""
+    explanations = {
+        "GEN-PAR-MEASURED-FALLBACK": "实测优先，核算时未提供合格实测值。",
+        "CAR-VAL-FACTOR-SOURCE": "当时按录入值计算，来源或版本信息不完整。",
+        "GEN-VAL-CUSTOM-FACTOR": "核算时采用用户自定义值。",
+    }
+    explanation = explanations.get(problem.code)
+    if explanation is None:
+        return None
+    key = problem.field_id
+    entries = tuple(enumerate(record.parameter_snapshots, 1))
+    # Resolver warnings identify a parameter; entered-value warnings identify a detail.
+    fields = ("parameter_id", "detail_id") if problem.code == "GEN-PAR-MEASURED-FALLBACK" else ("detail_id", "parameter_id")
+    matches = []
+    for field in fields:
+        matches = [(n, s) for n, s in entries if key and getattr(s, field) == key]
+        if matches:
+            break
+    if not matches:
+        name = parameter_name(key, key or "")
+        return f"{name}：{explanation}此记录未保存可与提醒对应的采用值、单位和出处。", ()
+    if len(matches) > 1:
+        explanation += "该提醒对应多个参数条目，记录未指明其中哪一条触发提醒。"
+    lines = []
+    for index, item in matches:
+        name = parameter_name(item.detail_id, item.parameter_id)
+        source = item.source_location or (item.national_factor.source_url if item.national_factor else None)
+        location = f"记录出处：{source}" if source else "该条目的出处未记录"
+        lines.append(f"{name}采用 {saved_parameter_value(item)}；{location}（参数依据第 {index} 项）。")
+    return "\n".join((*lines, explanation)), tuple(index for index, _ in matches)
+
+
+def _parameter_sources(record):
     rows = []
     seen = set()
     for item in record.parameter_snapshots:
-        name = names.get((item.detail_id or "").rsplit("-", 1)[-1], "核算参数")
-        if item.unit_used == "tCO2/MWh":
-            name = "电力排放因子"
+        name = parameter_name(item.detail_id, item.parameter_id)
         location = item.source_location or "来源定位未记录"
         if item.national_factor and item.national_factor.source_url:
             location += "\n" + item.national_factor.source_url
@@ -239,8 +290,7 @@ def _parameter_sources(record):
                 years = [f"版本与因子年度 {item.factor_year}"]
             else:
                 years.append(f"因子年度 {item.factor_year}")
-        unit = item.unit_used.replace("CO2", "CO₂").replace("ten_thousand_Nm3", "10⁴ Nm³")
-        row = (name, f"{item.value_used} {unit}", location, "；".join(years) or "—")
+        row = (name, saved_parameter_value(item), location, "；".join(years) or "—")
         key = (item.parameter_id, row)
         if key not in seen:
             rows.append(row)
@@ -372,13 +422,17 @@ def _build_carbon_material_report_model(
 
     qualification = _mapping(report_qualification)
     notices: list[str] = []
+    notice_parameter_positions = []
     for problem in (*record.problems, *record.calculation_result.problems):
         if (reviewed_export and qualification.get("eligible") and problem.code == "CAR-VAL-STANDARD-IMPLEMENTATION-PERIOD"
                 and dict(problem.details).get("period_relation") == "CROSSES"):
             continue
         if getattr(getattr(problem, "level", None), "value", "") == "WARNING" and getattr(problem, "message", ""):
-            message = _report_warning(problem,record)
+            notice = frozen_parameter_notice(problem, record) if current_presentation else None
+            message, positions = notice or (_report_warning(problem, record), ())
             if message not in notices:
+                if notice:
+                    notice_parameter_positions.append((len(notices), positions))
                 notices.append(message)
     if snapshot_schema_version == 0 or not raw:
         notices.append("本历史记录生成时未保存完整业务输入快照；本报告仅列出该记录已冻结的核算结果和可取得的信息。")
@@ -440,6 +494,7 @@ def _build_carbon_material_report_model(
         layout_id=LAYOUT_ID,
         cover_fields=cover_fields,
         include_contents=bool(cover_fields),
+        notice_parameter_positions=tuple(notice_parameter_positions),
     )
 
 

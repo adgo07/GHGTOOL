@@ -62,6 +62,7 @@ class EnergyPresentationTests(unittest.TestCase):
 
     def test_factor_choices_show_actual_value_first_and_keep_original_options(self):
         row = self.page._energy_family_rows['electricity'][0]
+        row.national_region.click()
         options = [row.factor_selector.itemData(i) for i in range(row.factor_selector.count())]
         actual = [(i, option) for i, option in enumerate(options) if getattr(option, 'factor', None) is not None]
         self.assertTrue(actual)

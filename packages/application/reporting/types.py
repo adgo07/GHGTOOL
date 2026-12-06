@@ -62,5 +62,7 @@ class ReportModel:
     compact_pagination: bool = field(default=False, repr=False)
     cover_fields: tuple[tuple[str, str], ...] = field(default=(), repr=False)
     include_contents: bool = field(default=False, repr=False)
+    # Notice index and the one-based positions in this record's parameter snapshot.
+    notice_parameter_positions: tuple[tuple[int, tuple[int, ...]], ...] = field(default=(), repr=False)
 
 

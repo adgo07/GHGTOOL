@@ -47,8 +47,8 @@ class MainIntegrationExcelTests(unittest.TestCase):
     def tearDown(self) -> None:
         self.directory.cleanup()
 
-    def _context(self, *, fuel_row: int = 4):
-        return appendix_b_context(fuel_path_overrides={f"B.2!B{fuel_row}": FuelPath.VOLUME})
+    def _context(self, *, fuel_row: int = 4, region: str | None = None):
+        return appendix_b_context(region=region, fuel_path_overrides={f"B.2!B{fuel_row}": FuelPath.VOLUME})
 
     def test_b2_through_b9_form_one_canonical_input_and_use_the_shared_calculator(self) -> None:
         path = write_valid_appendix_b_workbook(self.root / "all-sources.xlsx", all_sources=True)
@@ -77,7 +77,7 @@ class MainIntegrationExcelTests(unittest.TestCase):
         workbook["B.9"]["I3"] = "实测值"
         workbook.save(path)
         workbook.close()
-        preview = self.importer.import_preview(path, context=self._context())
+        preview = self.importer.import_preview(path, context=self._context(region="全国"))
 
         self.assertEqual(len(preview.units), 1)
         unit = preview.units[0]
@@ -186,7 +186,7 @@ class MainIntegrationExcelTests(unittest.TestCase):
                 workbook.save(path)
                 workbook.close()
 
-                preview = self.importer.import_preview(path, context=self._context(fuel_row=14))
+                preview = self.importer.import_preview(path, context=self._context(region="全国", fuel_row=14))
                 self.assertEqual(len(preview.units), 1)
                 unit = preview.units[0]
                 self.assertFalse(unit.can_calculate)
@@ -201,7 +201,7 @@ class MainIntegrationExcelTests(unittest.TestCase):
                 path = write_valid_appendix_b_workbook(self.root / f"nonfinite-{index}.xlsx", all_sources=True)
                 rewrite_numeric_lexeme(path, "B.2", "B4", lexeme)
                 try:
-                    preview = self.importer.import_preview(path, context=self._context())
+                    preview = self.importer.import_preview(path, context=self._context(region="全国"))
                 except WorkbookFatalError as exc:
                     # openpyxl may reject the malformed numeric token before cell parsing.
                     self.assertIn("Excel", str(exc))
@@ -242,7 +242,7 @@ class MainIntegrationExcelTests(unittest.TestCase):
     def test_more_than_15_significant_digits_blocks_workbook(self) -> None:
         path = write_valid_appendix_b_workbook(self.root / "overprecision.xlsx", all_sources=True)
         rewrite_numeric_lexeme(path, "B.2", "B4", "1.234567890123456E+2")
-        preview = self.importer.import_preview(path, context=self._context())
+        preview = self.importer.import_preview(path, context=self._context(region="全国"))
         unit = preview.units[0]
         self.assertFalse(unit.can_calculate)
         self.assertIsNone(unit.calculation)

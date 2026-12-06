@@ -22,6 +22,10 @@ class CarbonResultSources(QWidget):
         super().__init__(parent)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
+        self.leading_source = QLabel(self)
+        self.leading_source.setObjectName("recordLeadingSource")
+        self.leading_source.setWordWrap(True)
+        layout.addWidget(self.leading_source)
         self.table = QTableWidget(0, 3, self)
         self.table.setAccessibleName("各排放源对标准核算总量的贡献")
         self.table.setHorizontalHeaderLabels(("排放源", "排放量（tCO₂）", "占总量"))
@@ -63,7 +67,19 @@ class CarbonResultSources(QWidget):
                 if source in _EXPORT_SOURCES:
                     amount = amount.copy_negate() if amount else Decimal(0)
                 by_source[source] = by_source.get(source, Decimal(0)) + amount
-            composable = bool(result.total_amount > 0 and all(v >= 0 for v in by_source.values()))
+            largest = max(by_source.values(), default=Decimal(0))
+            if largest > 0:
+                leaders = [SOURCE_LABELS[source] for source, amount in by_source.items() if amount == largest]
+                prefix = "并列最大排放来源" if len(leaders) > 1 else "最大排放来源"
+                amount_text = format_amount(largest, result.total_unit)
+                self.leading_source.setText(f"已记录分项中，{prefix}为{'、'.join(leaders)}"
+                                            + (f"，各 {amount_text}。" if len(leaders) > 1 else f"，{amount_text}。"))
+            elif by_source:
+                self.leading_source.setText("已记录分项均无正排放贡献。")
+            else:
+                self.leading_source.setText("该记录未保存可比较的分项排放量。")
+            composable = (result.total_amount > 0 and all(v >= 0 for v in by_source.values())
+                          and sum(v > 0 for v in by_source.values()) > 1)
             self.bar.setVisible(composable)
             self.table.horizontalHeaderItem(0).setText("排放源（占比图例）" if composable else "排放源")
             colors = ("#146B8C", "#A27525", "#52865F", "#8569A0", "#448D9A",
@@ -96,4 +112,4 @@ class CarbonResultSources(QWidget):
         factor_texts = electricity_factor_lines(record)
         self.factors.setText("\n".join(factor_texts))
         self.factors.setVisible(bool(factor_texts))
-        self.setVisible(bool(by_source or factor_texts))
+        self.show()

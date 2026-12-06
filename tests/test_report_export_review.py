@@ -176,6 +176,89 @@ class ReportExportReviewTests(unittest.TestCase):
         with closing(sqlite3.connect(self.path)) as db:
             self.assertEqual(db.execute("SELECT COUNT(*) FROM accounting_records").fetchone()[0], 1)
 
+    def test_history_names_frozen_parameters_and_distinguishes_missing_or_ambiguous_evidence(self):
+        from packages.ui.record_experience import build_parameter_view, build_quality_view
+        from packages.ui.record_presentation import build_record_report_model, SnapshotState
+
+        repository, record = self.carbon()
+        qualification = repository.get_report_qualification(record.record_id)
+        def quality(value):
+            return build_quality_view(value, qualification, SnapshotState.PRESENT)
+        original = quality(record)
+        self.assertEqual(original.count("热力排放因子采用 0.11 tCO₂/GJ"), 1)
+        self.assertIn(record.parameter_snapshots[0].source_location, original)
+        self.assertIn("参数依据第 1 项", original)
+        self.assertIn("参数依据第 1 项　热力排放因子", build_parameter_view(record, {}, SnapshotState.PRESENT))
+        self.assertIn("未保存可与提醒对应的采用值", quality(replace(record, parameter_snapshots=())))
+        first = record.parameter_snapshots[0]
+        other = replace(first, detail_id="other-heat", snapshot_id="other-snapshot", value_used="0.12", source_location=None)
+        ambiguous = quality(replace(record, parameter_snapshots=(first, other)))
+        self.assertIn("未指明", ambiguous)
+        self.assertIn("0.12 tCO₂/GJ", ambiguous)
+        self.assertIn("该条目的出处未记录", ambiguous)
+
+        from packages.core.errors import IssueLevel, ValidationProblem
+        snapshots = (
+            replace(first, detail_id="CAR-FLD-F01-fuel-ab12cd-CARBON", parameter_id="fuel-carbon", unit_used="tC/10^4Nm3", value_used="0.5", source_location="B.2!D14"),
+            replace(other, detail_id="CAR-FLD-F01-fuel-ab12cd-FOX", parameter_id="fuel-oxidation", unit_used="ratio", value_used="0.98", source_location="B.2!I14"),
+        )
+        warnings = tuple(ValidationProblem("CAR-VAL-FACTOR-SOURCE", IssueLevel.WARNING, f"参数 {item.detail_id} 的来源未关联目录来源编号或版本。", item.detail_id)
+                         for item in snapshots)
+        entered = replace(record, parameter_snapshots=snapshots, problems=warnings,
+                          calculation_result=replace(record.calculation_result, problems=warnings))
+        model = build_record_report_model(entered, {}, {}, {}, qualification=qualification)
+        for text in (quality(entered), "\n".join(model.notices)):
+            self.assertEqual(text.count("燃料含碳量采用 0.5 tC/10⁴ Nm³"), 1)
+            self.assertEqual(text.count("碳氧化率采用 98%（比例 0.98）"), 1)
+            self.assertIn("B.2!D14", text)
+            self.assertIn("B.2!I14", text)
+            self.assertNotIn("ab12cd", text)
+            self.assertNotIn("实测优先", text)
+        self.assertEqual(repository.get(record.record_id), record)
+
+    def test_history_notice_button_opens_all_and_only_its_frozen_parameter_entries(self):
+        from PySide6.QtCore import QTimer
+        from PySide6.QtWidgets import QLabel, QPushButton
+        from packages.ui.carbon_material_records import CarbonMaterialRecordPresentation
+        from packages.ui.record_presentation import build_record_report_model
+        from packages.ui.record_tables import RecordReportTab
+
+        repository, record = self.carbon()
+        first, = record.parameter_snapshots
+        second = replace(first, snapshot_id="second-heat", detail_id="second", source_location="另一供热结算单", value_used="0.12")
+        unrelated = replace(first, snapshot_id="another-parameter", parameter_id="another-factor", detail_id="other", source_location="其他参数的依据")
+        for snapshots in ((unrelated, first), (first, unrelated, second), (unrelated,)):
+            with self.subTest(count=len(snapshots)):
+                example = replace(record, parameter_snapshots=snapshots)
+                model = build_record_report_model(example, {}, {}, {})
+                tab = RecordReportTab("review", include_audit=False, parent=self.parent)
+                actions = CarbonMaterialRecordPresentation.parameter_notice_actions(model, example, tab)
+                tab.set_sections((), notices=model.notices, notice_actions=actions)
+                buttons = tab.findChildren(QPushButton, "recordNoticeEvidenceButton")
+                if len(snapshots) == 1:
+                    self.assertFalse(buttons)
+                    continue
+                self.assertEqual(len(buttons), 1)
+                self.assertEqual(buttons[0].text(), "查热力排放因子依据")
+                panel = []
+                def inspect():
+                    dialog = QApplication.activeModalWidget()
+                    panel.extend(label.text() for label in dialog.findChildren(QLabel))
+                    dialog.reject()
+                QTimer.singleShot(0, inspect)
+                buttons[0].click()
+                text = "\n".join(panel)
+                self.assertIn(first.source_location, text)
+                self.assertIn("采用值", text)
+                self.assertIn("来源版本", text)
+                self.assertIn("0.11 tCO₂/GJ", text)
+                self.assertNotIn(unrelated.source_location, text)
+                if len(snapshots) == 3:
+                    self.assertIn("0.12 tCO₂/GJ", text)
+                    self.assertIn(second.source_location, text)
+                    self.assertIn("未指明", text)
+        self.assertEqual(repository.get(record.record_id), record)
+
     def test_carbon_latest_supplementary_defaults_and_process_override(self):
         repository, record = self.carbon()
         reporting = repository.get_reporting_snapshot(record.record_id)

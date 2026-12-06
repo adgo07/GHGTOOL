@@ -379,6 +379,12 @@ class _ElectricityRow(QWidget):
 
 
 
+class _MissingPurchaseRegion(DomainValidationError):
+    def __init__(self, widget):
+        super().__init__("请选择购电地区，可选择宁夏、全国平均或其他适用地区。")
+        self.widget = widget
+
+
 class _UnifiedEnergyRow(QWidget):
     """One visual list row for purchased/exported electricity and heat."""
 
@@ -466,6 +472,7 @@ class _UnifiedEnergyRow(QWidget):
         self.geographic_level.setObjectName(f"energyElectricityGeographicLevel{index}")
         for label, value in self.GEOGRAPHIC_LEVELS:
             self.geographic_level.addItem(label, value)
+        self.geographic_level.setCurrentIndex(-1)
         self.geographic_level_choices = SegmentedChoiceControl(
             self.geographic_level, values={value for _, value in self.GEOGRAPHIC_LEVELS}
         )
@@ -503,6 +510,16 @@ class _UnifiedEnergyRow(QWidget):
         region_layout = QVBoxLayout(self.region_group)
         region_layout.setContentsMargins(0, 0, 0, 0)
         region_layout.setSpacing(6)
+        self.region_shortcuts = QWidget(self.region_group)
+        shortcuts = QHBoxLayout(self.region_shortcuts)
+        shortcuts.setContentsMargins(0, 0, 0, 0)
+        self.ningxia_region = QPushButton("宁夏", self.region_shortcuts)
+        self.national_region = QPushButton("全国平均", self.region_shortcuts)
+        self.national_region.setObjectName(f"energyNationalPurchaseRegion{index}")
+        for button in (self.ningxia_region, self.national_region):
+            shortcuts.addWidget(button)
+        shortcuts.addStretch()
+        region_layout.addWidget(self.region_shortcuts)
         region_layout.addWidget(self.geographic_level_field)
         region_layout.addWidget(self.region_field)
         self.manual_factor = QLineEdit(self.electricity_details)
@@ -1612,7 +1629,6 @@ class CarbonMaterialAccountingPage(BasePage):
             "attribute": direction["legacy_attribute"] if row.legacy_attribute is not None else direction["attribute"],
             "proof_type": row.legacy_proof_type.value if row.legacy_proof_type is not None else None,
             "proof_status": row.legacy_proof_status.value if row.legacy_proof_status is not None else None,
-            "geographic_level": direction["geographic_level"] or "全国",
             "factor_id": direction["selected_factor_id"],
             "heat_kind": self._energy_combo_value(row.heat_kind),
             "pressure": row.pressure.text(),
@@ -1703,7 +1719,7 @@ class CarbonMaterialAccountingPage(BasePage):
                     pass
             geographic_level = self._energy_geographic_level_for_state(saved)
             geographic_index = row.geographic_level.findData(geographic_level)
-            if geographic_index >= 0:
+            if geographic_index >= 0 or geographic_level is None:
                 blocker = QSignalBlocker(row.geographic_level)
                 row.geographic_level.setCurrentIndex(geographic_index)
                 del blocker
@@ -3726,6 +3742,8 @@ class CarbonMaterialAccountingPage(BasePage):
         row = _UnifiedEnergyRow(self._energy_row_serial, family, self._remove_unified_energy_row, rows_layout.parentWidget())
         row.factor_library_button.clicked.connect(lambda: self._open_energy_factor_library(row))
         row.kind.setCurrentIndex(max(0, row.kind.findData(kind)))
+        if kind == "exported_electricity":
+            row.geographic_level.setCurrentIndex(row.geographic_level.findData("全国"))
         if legacy_self_consumed:
             row.attribute.setCurrentIndex(max(0, row.attribute.findData("SELF_CONSUMED_EXCLUDED")))
         if line_id:
@@ -3747,6 +3765,8 @@ class CarbonMaterialAccountingPage(BasePage):
         row.geographic_level.currentIndexChanged.connect(
             lambda *_args, _row=row: self._on_energy_geographic_level_changed(_row)
         )
+        row.ningxia_region.clicked.connect(lambda: self._choose_power_geography(row, "省级", "宁夏", "表3"))
+        row.national_region.clicked.connect(lambda: self._choose_power_geography(row, "全国", None, "表1"))
         row.region.currentIndexChanged.connect(lambda *_args, _row=row: self._refresh_energy_factor_options(_row))
         row.attribute.currentIndexChanged.connect(lambda *_args, _row=row: self._refresh_unified_energy_row(_row))
         row.factor_mode.currentIndexChanged.connect(lambda *_args, _row=row: self._clear_legacy_measured_factor_on_edit(_row))
@@ -3852,11 +3872,22 @@ class CarbonMaterialAccountingPage(BasePage):
             selected_factor_id=selected_factor_id,
         )
 
-    def _energy_geographic_level_for_state(self, saved: Mapping[str, object]) -> str:
+    def _choose_power_geography(self, row, level, region, table):
+        row.geographic_level.setCurrentIndex(row.geographic_level.findData(level))
+        row.region.setCurrentIndex(row.region.findData(region))
+        index = next((i for i in range(row.factor_selector.count())
+                      if getattr(row.factor_selector.itemData(i), "table_number", None) == table
+                      and getattr(row.factor_selector.itemData(i), "selectable", False)), 0)
+        row.factor_selector.setCurrentIndex(index)
+
+    def _energy_geographic_level_for_state(self, saved: Mapping[str, object]) -> str | None:
         stored_level = saved.get("geographic_level")
         if stored_level in {"全国", "区域", "省级"}:
             return str(stored_level)
         region = saved.get("region")
+        if (not region and not saved.get("selected_factor_id") and not saved.get("factor_id")
+                and saved.get("kind", "purchased_electricity") == "purchased_electricity"):
+            return None
         if region in (None, "", "全国"):
             return "全国"
         try:
@@ -3887,7 +3918,7 @@ class CarbonMaterialAccountingPage(BasePage):
         old = combo.currentData() if region_value is ... else region_value
         if old == "全国":
             old = None
-        level = str(row.geographic_level.currentData() or "全国")
+        level = row.geographic_level.currentData()
         try:
             period = self._period()
             queries = self._uat03_parameter_queries
@@ -3897,9 +3928,13 @@ class CarbonMaterialAccountingPage(BasePage):
             regions_by_level = {}
         choices = tuple(regions_by_level.get(level, ())) if level != "全国" else ()
 
+        row.ningxia_region.setEnabled("宁夏" in regions_by_level.get("省级", ()))
+        row.national_region.setEnabled("全国" in regions_by_level.get("全国", ()))
         blocker = QSignalBlocker(combo)
         combo.clear()
-        if level == "全国":
+        if not level:
+            combo.addItem("请选择购电地区", None)
+        elif level == "全国":
             combo.addItem("全国", None)
         else:
             prompt = "选择区域" if level == "区域" else "选择省级地区"
@@ -3919,13 +3954,13 @@ class CarbonMaterialAccountingPage(BasePage):
         selector = row.factor_selector
         old = selector.currentData()
         old_id = getattr(getattr(old, "factor", None), "factor_id", None) or getattr(row, "_unavailable_selected_factor_id", None)
-        level = str(row.geographic_level.currentData() or "全国")
+        level = row.geographic_level.currentData()
         region = None if level == "全国" else row.region.currentData()
         try:
             period = self._period()
             queries = self._uat03_parameter_queries
             direction = "exported" if row.kind.currentData() == "exported_electricity" else "purchased"
-            options = queries.electricity_catalog_options(level, region, period, direction=direction) if queries is not None else ()
+            options = queries.electricity_catalog_options(level, region, period, direction=direction) if queries is not None and level else ()
         except (AttributeError, DomainValidationError, TypeError, ValueError):
             options = ()
         blocker = QSignalBlocker(selector)
@@ -4011,7 +4046,8 @@ class CarbonMaterialAccountingPage(BasePage):
                 pass
             index = row.attribute.findData(attribute)
             row.attribute.setCurrentIndex(index if index >= 0 else 0)
-            row.geographic_level.setCurrentIndex(max(0, row.geographic_level.findData(saved.get("geographic_level", "全国"))))
+            level = saved.get("geographic_level", "全国" if current == "exported_electricity" else None)
+            row.geographic_level.setCurrentIndex(row.geographic_level.findData(level) if level else -1)
             row.factor_mode.setCurrentIndex(max(0, row.factor_mode.findData(saved.get("factor_mode", "LIBRARY"))))
             row.factor_selector.setCurrentIndex(0)
             row._unavailable_selected_factor_id = None
@@ -4054,6 +4090,7 @@ class CarbonMaterialAccountingPage(BasePage):
         )
         needs_region = electricity and (output or (not self_consumed and attribute is ElectricityAttribute.ORDINARY))
         manual = row.factor_mode.currentData() == "MANUAL"
+        row.region_shortcuts.setVisible(kind == "purchased_electricity" and not manual)
         row.geographic_level_field.setVisible(needs_region and not manual)
         row.region_field.setVisible(needs_region and not manual)
         row.region_group.setVisible(needs_region and not manual)
@@ -4120,10 +4157,14 @@ class CarbonMaterialAccountingPage(BasePage):
 
         if self_consumed:
             row.status.setText("自发自用电量保留在项目中，不计入本次正式核算输入。")
+        elif electricity and needs_region and manual:
+            row.status.setText("请按本行的实际来源填写电力因子。")
         elif electricity and needs_region:
-            level = str(row.geographic_level.currentData() or "全国")
+            level = row.geographic_level.currentData()
             region = row.region.currentData()
-            if level != "全国" and region is None:
+            if not level:
+                row.status.setText("请选择购电地区。可选择宁夏、全国平均或其他适用地区。")
+            elif level and level != "全国" and region is None:
                 row.status.setText("请选择具体区域或省级地区，再查看对应电力因子。")
             elif getattr(row, "region_not_applicable", False):
                 row.status.setText("该历史地区在当前期间没有适用目录候选；已保留原地区，不会自动切换为全国。")
@@ -8311,7 +8352,11 @@ class CarbonMaterialAccountingPage(BasePage):
             attribute = row.legacy_attribute or _enum(row.attribute.currentData(), ElectricityAttribute)
             region = row.region.currentData() if acquisition is ElectricityAcquisitionMode.PURCHASED and attribute is ElectricityAttribute.ORDINARY else None
             geographic_level = str(row.geographic_level.currentData() or "全国")
-            if acquisition is ElectricityAcquisitionMode.PURCHASED and attribute is ElectricityAttribute.ORDINARY and geographic_level != "全国" and region is None:
+            uses_catalog = (acquisition is ElectricityAcquisitionMode.PURCHASED
+                            and attribute is ElectricityAttribute.ORDINARY and row.factor_mode.currentData() != "MANUAL")
+            if uses_catalog and row.geographic_level.currentData() is None:
+                raise _MissingPurchaseRegion(row.national_region)
+            if uses_catalog and geographic_level != "全国" and region is None:
                 raise DomainValidationError("请选择具体区域或省级地区，再填写该地区的购电输入。")
             selected_factor_id = None
             selection_reason = None
@@ -9225,8 +9270,14 @@ class CarbonMaterialAccountingPage(BasePage):
                 else "核算输入格式无效。请检查核算期间和已录入的数值。"
             )
             root = self._validation_root("必须修正")
-            source = self._validation_child(root, "核算信息", ("source", "general"))
-            source.addChild(QTreeWidgetItem([message]))
+            missing_region = isinstance(exc, _MissingPurchaseRegion)
+            source_id = SOURCE_PURCHASED_ELECTRICITY if missing_region else "general"
+            source = self._validation_child(root, "购入电力" if missing_region else "核算信息", ("source", source_id))
+            issue = QTreeWidgetItem([message])
+            if missing_region:
+                issue.setData(0, Qt.ItemDataRole.UserRole, exc.widget.objectName())
+                issue.setData(0, Qt.ItemDataRole.UserRole + 1, source_id)
+            source.addChild(issue)
             self._update_validation_root_labels()
             self.validation_list.expandAll()
             self.quality_card.setVisible(True)
