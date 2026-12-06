@@ -229,7 +229,7 @@ class G08DeliveryTests(unittest.TestCase):
                 patch("apps.carbon_accounting_desktop.app.QApplication", return_value=QApplication.instance() or QApplication([])),
                 patch("apps.carbon_accounting_desktop.app.configure_logging", return_value=logger),
                 patch(
-                    "apps.carbon_accounting_desktop.app.SQLiteProjectWorkspaceRepository",
+                    "apps.carbon_accounting_desktop.composition.SQLiteProjectWorkspaceRepository",
                     side_effect=MigrationError("projects database is incompatible"),
                 ),
                 patch("apps.carbon_accounting_desktop.app.QMessageBox.critical") as critical,
