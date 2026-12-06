@@ -2,7 +2,7 @@
 from decimal import Decimal, localcontext
 
 from packages.standards.industry_formula import POLICY
-from .tables import report_table
+from .tables import frozen_component_subtotal, report_table
 from .types import ReportSection
 
 
@@ -87,11 +87,10 @@ def energy_annex(record, raw, trace, provenance):
     breakdown = []
     totals = {}
     for key, caption in components:
-        lines = [line for line in trace["lines"] if line.get("component") == key]
-        groups = {line["group"] for line in lines}
-        if len(groups) > 1 or not groups.issubset(trace["subtotals"]):
+        subtotal = frozen_component_subtotal(trace, key)
+        if subtotal is None:
             return ()
-        amount = trace["subtotals"][next(iter(groups))] if groups else "0"
+        amount, _ = subtotal
         totals[key] = amount
         breakdown.append((caption, amount))
     with localcontext(POLICY.context()):
@@ -203,10 +202,11 @@ def ceramic_annex(record, raw, trace):
     categories = {"fuel": "化石燃料燃烧", "process": "过程排放", "power_in": "购入电力", "heat_in": "购入热力"}
     totals = [("企业合计", str(record.calculation_result.total_amount))]
     for key, label in categories.items():
-        groups = {line["group"] for line in trace["lines"] if line.get("component") == key}
-        if len(groups) > 1 or not groups.issubset(trace["subtotals"]):
+        subtotal = frozen_component_subtotal(trace, key)
+        if subtotal is None:
             return ()
-        totals.append((label, trace["subtotals"][next(iter(groups))] if groups else "0"))
+        amount, _ = subtotal
+        totals.append((label, amount))
     activities, steps = [], []
     amounts = {(line.get("source_key"), line.get("source_id")): line for line in trace["lines"]}
     for key, category, unit in (("fuel_heat", "fuel", "GJ"), ("kiln_carbonate", "process", "t"),

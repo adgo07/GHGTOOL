@@ -30,7 +30,8 @@ from packages.standards.carbon_material import (
     SOURCE_PURCHASED_ELECTRICITY, SOURCE_PURCHASED_HEAT, STANDARD_ID,
 )
 from packages.standards.catalog import EmptyCatalogRepository
-from packages.standards.national_default_factors import _load_asset, asset_digest, national_factor_reference_view, resolve_national_default
+from packages.standards.national_default_factors import asset_digest, national_factor_reference_view, resolve_national_default
+from tests.national_factor_fixture import load_test_asset
 from packages.persistence.records_repository import _encode, _parameter_snapshot
 from tests.test_b1_fuel_lifecycle import PERIOD, fuel_input, parameter
 from tests.test_b_heat_runtime import heat, input_with
@@ -195,7 +196,7 @@ class NationalCarbonDefaultTests(TestCase):
               "region": "宁夏", "unit": "tCO2/MWh"}],
             value="0.5029", unit="kgCO2/kWh",
         )
-        parsed = _load_asset(json.dumps(asset))
+        parsed = load_test_asset(json.dumps(asset))
         with patch("packages.standards.national_default_factors._bindings", return_value=parsed):
             get = lambda period=PERIOD, **scope: resolve_national_default(
                 STANDARD_ID, "electricity.factor", "常规电力", period, **scope,
@@ -212,11 +213,11 @@ class NationalCarbonDefaultTests(TestCase):
             ))
         asset["bindings"][0]["unit"] = "tCO2/t"
         with self.assertRaisesRegex(ValueError, "分母"):
-            _load_asset(json.dumps(asset))
+            load_test_asset(json.dumps(asset))
 
     def test_verified_source_entry_without_applicability_binding_cannot_supply_a_default(self):
         artifact = test_data([], value="0.438", unit="tCO₂/GJ")
-        with patch("packages.standards.national_default_factors._bindings", return_value=_load_asset(json.dumps(artifact))):
+        with patch("packages.standards.national_default_factors._bindings", return_value=load_test_asset(json.dumps(artifact))):
             factor = resolve_national_default(
                 STANDARD_ID, "heat.factor", "purchased_heat", PERIOD, direction="purchase",
                 verification_id="verification.test",
@@ -265,7 +266,7 @@ class NationalCarbonDefaultTests(TestCase):
     def test_verified_heat_freezes_source_and_does_not_borrow_opposite_direction(self):
         asset = test_data([{"role": "heat.factor", "subject_id": "purchased_heat", "direction": "purchase"}])
         input_value = replace(input_with(heat()), period=PERIOD)
-        parsed = _load_asset(json.dumps(asset))
+        parsed = load_test_asset(json.dumps(asset))
         with patch("packages.standards.national_default_factors._bindings", return_value=parsed):
             outcome = self.formal.calculate(input_value)
             self.assertTrue(outcome.successful, outcome.problems)
@@ -310,7 +311,7 @@ class NationalCarbonDefaultTests(TestCase):
                            source_states=(*base.source_states, EmissionSourceState(
                                SOURCE_EXPORTED_ELECTRICITY, EmissionSourceStatus.INVOLVED,
                            )))
-        parsed = _load_asset(json.dumps(artifact))
+        parsed = load_test_asset(json.dumps(artifact))
         with patch("packages.standards.national_default_factors._bindings", return_value=parsed):
             outcome = self.formal.calculate(purchased)
             self.assertTrue(outcome.successful, outcome.problems)
@@ -348,7 +349,7 @@ class NationalCarbonDefaultTests(TestCase):
                 "role": "electricity.factor.electricity_emission_factor_national",
                 "subject_id": "purchased_electricity", "direction": "purchase",
             }], value=".843", unit="tCO2/MWh")
-            with patch("packages.standards.national_default_factors._bindings", return_value=_load_asset(json.dumps(asset))):
+            with patch("packages.standards.national_default_factors._bindings", return_value=load_test_asset(json.dumps(asset))):
                 for claim in (
                     context,
                     replace(context, factor_source_overrides={"B.8!D3"}),
@@ -395,7 +396,7 @@ class NationalCarbonDefaultTests(TestCase):
         ))
         legacy = replace(base, calcination=None, calcinations=(legacy_process,))
         reopened = decode_canonical_input(encode_canonical_input(legacy))
-        parsed = _load_asset(json.dumps(asset))
+        parsed = load_test_asset(json.dumps(asset))
         with patch("packages.standards.national_default_factors._bindings", return_value=parsed):
             outcome = self.formal.calculate(base)
             self.assertTrue(outcome.successful, outcome.problems)

@@ -316,13 +316,13 @@ class FumeQtExcelTests(unittest.TestCase):
                 assert_two_segment_word(self, model)
                 from packages.ui.record_tables import ReportTableCard
                 from PySide6.QtWidgets import QLabel
-                from packages.application.reporting.presentation import report_text,report_html
+                from packages.application.reporting.presentation import report_text
                 table=next(section for section in model.sections if section.section_id=="b6").tables[0]
                 card=ReportTableCard(table)
                 labels="\n".join(label.text() for label in card.findChildren(QLabel))
                 self.assertIn("监测段：2025-01-01",labels);self.assertIn("监测段：2025-01-02",labels)
                 self.assertIn("不补零",labels)
-                self.assertIn("监测段：2025-01-02",report_text(model));self.assertIn("监测段：2025-01-02",report_html(model))
+                self.assertIn("监测段：2025-01-02",report_text(model))
                 card.deleteLater()
     def test_gui_invalid_second_row_no_record_and_hour_day_equivalence(self):
         with tempfile.TemporaryDirectory() as directory,self.fresh_page(Path(directory)) as (gui,projects,records,shell):

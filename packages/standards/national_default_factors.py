@@ -512,10 +512,6 @@ def _validate_overlaps(bindings, events, introduced):
                 )
 
 
-def _load_asset(content):
-    return _parse_asset(content)[1]
-
-
 @cache
 def _national_asset():
     try:

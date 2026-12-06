@@ -24,7 +24,8 @@ from packages.standards.industry_electricity_scope import (
     PROOF_COLUMN, RESIDUAL_SUBJECT, SCOPE_COLUMNS,
 )
 from packages.standards.industry_factor_policy import annual_factor_form
-from packages.standards.national_default_factors import NationalDefaultFactor, _check_conversion, _load_asset
+from packages.standards.national_default_factors import NationalDefaultFactor, _check_conversion
+from tests.national_factor_fixture import load_test_asset
 
 
 GYPSUM = "gbt_32151_39_2025"
@@ -453,7 +454,7 @@ class NationalAnnualFactors(TestCase):
                 "region": None, "value": "0.1", "unit": "tCO₂/GJ", "applicability_evidence": "合成测试适用性依据",
             }],
         }
-        with patch("packages.standards.national_default_factors._bindings", return_value=_load_asset(json.dumps(asset))):
+        with patch("packages.standards.national_default_factors._bindings", return_value=load_test_asset(json.dumps(asset))):
             mismatch = self.calculate(standard, table, row | {"factor_factor_basis": "国家库：煤制品"})
             self.assertTrue(mismatch.blocked)
             self.assertIn("与本行申报的替代燃料或废弃物名称不一致", mismatch.problems[0].message)

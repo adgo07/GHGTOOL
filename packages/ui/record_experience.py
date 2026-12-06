@@ -116,15 +116,6 @@ def _trace_steps(trace: object) -> tuple[Mapping[str, Any], ...]:
     return tuple(step for step in steps if isinstance(step, Mapping)) if isinstance(steps, (tuple, list)) else ()
 
 
-def build_report_view(record: AccountingRecord,raw: object,trace: object,reporting: object) -> str:
-    """Compatibility text presentation of the same frozen business tables as Word."""
-    from packages.application.reporting.presentation import report_text
-    try:
-        return report_text(build_record_report_model(record,raw,trace,reporting))
-    except ValueError:
-        return "此标准尚未提供业务报告表式；可查看已冻结的核算结果。"
-
-
 def _reporting_value(value: object) -> str:
     if value in (None, "", [], {}):
         return "未填写"

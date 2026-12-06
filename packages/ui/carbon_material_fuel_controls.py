@@ -8,7 +8,11 @@ from decimal import InvalidOperation
 from PySide6.QtCore import QSignalBlocker, Qt
 from PySide6.QtWidgets import QComboBox, QLineEdit, QPushButton, QVBoxLayout, QWidget
 
-from packages.application.carbon_material_input_sources import confirmed_fuel_option, resolve_bound_default_factor
+from packages.application.carbon_material_input_sources import (
+    confirmed_fuel_option,
+    fuel_lhv_uses_path,
+    resolve_bound_default_factor,
+)
 from packages.core import DomainValidationError
 from packages.standards.carbon_material import FuelPath, FuelType
 from packages.standards.carbon_material_business_policy import fuel_source_context
@@ -368,14 +372,8 @@ class _AccountingFuelControls:
         except (TypeError, ValueError):
             return None
         lhv = factors["lhv"]
-        if lhv is not None:
-            expected_unit = {
-                FuelPath.VOLUME: "GJ/10⁴Nm³",
-                FuelPath.MASS: "GJ/t",
-                FuelPath.HEAT: "GJ/GJ",
-            }[path]
-            if _domain_unit(str(lhv.unit)) != _domain_unit(expected_unit):
-                factors["lhv"] = None
+        if lhv is not None and not fuel_lhv_uses_path(str(lhv.unit), path):
+            factors["lhv"] = None
         if not any(factors.values()):
             return None
         return factors["lhv"], factors["carbon"], factors["oxidation"]

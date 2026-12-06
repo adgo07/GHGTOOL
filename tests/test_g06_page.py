@@ -1,30 +1,24 @@
 from __future__ import annotations
 
 import os
-import tempfile
 import unittest
 from dataclasses import replace
-from datetime import date
 from decimal import Decimal
-from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication, QComboBox, QLabel, QLineEdit, QWidget
+from PySide6.QtWidgets import QComboBox, QLabel, QLineEdit, QWidget
 
 from apps.carbon_accounting_desktop.app import create_main_window
 from apps.carbon_accounting_desktop.config import AppConfig
-from packages.application import CatalogQueryService
 from packages.core import (
     ElectricityAcquisitionMode,
     ElectricityAttribute,
     ElectricityProofStatus,
     ElectricityProofType,
 )
-from packages.persistence import SQLiteCatalogRepository, build_catalog_database
 from packages.persistence.in_memory_records import InMemoryRecordRepository
-from packages.reference_data import DEFAULT_SOURCE_PATH
 from packages.standards.carbon_material import (
     STANDARD_ID,
     FGDInput,
@@ -46,22 +40,10 @@ from packages.ui.field_specs import get_field_spec
 from packages.ui.shell import AppShell
 from packages.ui.view_models import AppRoute
 from tests.ui_tree_helpers import dispose_test_widget, tree_texts
+from tests.carbon_material_window_fixture import CarbonMaterialCatalogUiFixture
 
 
-class G06PageTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls) -> None:
-        cls.application = QApplication.instance() or QApplication([])
-        cls.temp_directory = tempfile.TemporaryDirectory()
-        cls.catalog_path = Path(cls.temp_directory.name) / "catalog.sqlite"
-        build_catalog_database(DEFAULT_SOURCE_PATH, cls.catalog_path)
-        cls.catalog_repository = SQLiteCatalogRepository(cls.catalog_path)
-        cls.catalog_service = CatalogQueryService(cls.catalog_repository, as_of=date(2026, 9, 12))
-
-    @classmethod
-    def tearDownClass(cls) -> None:
-        cls.temp_directory.cleanup()
-
+class G06PageTests(CarbonMaterialCatalogUiFixture, unittest.TestCase):
     def setUp(self) -> None:
         from tests.carbon_national_fixture import GAS_SCOPES, HEAT_SCOPES, POWER_SCOPES, PROCESS_SCOPES, patch_carbon_factors
 

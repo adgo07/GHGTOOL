@@ -58,40 +58,40 @@ _LAYER_DEPENDENCIES = {
     "ui": {"ui", "application", "core", "user_copy", "qt_chinese_resource", "product_version"},
 }
 
-# These edges belong to the existing compatibility and presentation adapters.
-# Each entry identifies the importing file and the imported module.
-_KNOWN_LAYER_IMPORTS = {
-    ('persistence/_legacy_factories.py', 'packages.application.catalog_queries'),
-    ('persistence/_legacy_factories.py', 'packages.application.project_payload_codec'),
+# Historical entry points for callers outside the current composition root.
+_COMPATIBILITY_IMPORTS = {
     ('application/enterprise_workbook.py', 'packages.excel.enterprise_workbook'),
     ('application/industry_workbook.py', 'packages.excel.industry_workbook'),
     ('application/legacy_excel_factories.py', 'packages.excel.carbon_material_adapter'),
     ('application/legacy_excel_factories.py', 'packages.excel.enterprise_workbook'),
     ('core/parameter_resolution.py', 'packages.standards.g05_rule_catalog'),
+    ('persistence/_legacy_factories.py', 'packages.application.catalog_queries'),
+    ('persistence/_legacy_factories.py', 'packages.application.project_payload_codec'),
+}
+
+# Existing desktop file operations and default renderer wiring.
+_UI_ADAPTER_IMPORTS = {
+    ('ui/export_location.py', 'packages.infrastructure.export_files'),
+    ('ui/industry_review.py', 'packages.excel.industry_workbook'),
+    ('ui/report_export.py', 'packages.infrastructure.export_files'),
+    ('ui/report_export.py', 'packages.infrastructure.reporting'),
+}
+
+# Types, errors, labels, and field metadata read by the desktop.
+_UI_TYPE_AND_METADATA_IMPORTS = {
     ('ui/carbon_material_energy.py', 'packages.standards.carbon_material'),
     ('ui/carbon_material_excel.py', 'packages.standards.carbon_material'),
     ('ui/carbon_material_feedback.py', 'packages.standards.carbon_material'),
-    ('ui/carbon_material_feedback.py', 'packages.standards.carbon_material_normalization'),
     ('ui/carbon_material_feedback.py', 'packages.standards.carbon_material_process_inputs'),
     ('ui/carbon_material_form_fields.py', 'packages.standards.carbon_material'),
     ('ui/carbon_material_fuel.py', 'packages.standards.carbon_material'),
-    ('ui/carbon_material_fuel.py', 'packages.standards.carbon_material_input_policy'),
     ('ui/carbon_material_fuel_controls.py', 'packages.standards.carbon_material'),
-    ('ui/carbon_material_fuel_controls.py', 'packages.standards.carbon_material_business_policy'),
-    ('ui/carbon_material_fuel_controls.py', 'packages.standards.carbon_material_input_policy'),
-    ('ui/carbon_material_fuel_controls.py', 'packages.standards.carbon_material_national_defaults'),
     ('ui/carbon_material_input.py', 'packages.standards.carbon_material'),
     ('ui/carbon_material_input.py', 'packages.standards.carbon_material_external_co2'),
     ('ui/carbon_material_input.py', 'packages.standards.carbon_material_input_policy'),
-    ('ui/carbon_material_input.py', 'packages.standards.carbon_material_normalization'),
     ('ui/carbon_material_input.py', 'packages.standards.carbon_material_process_inputs'),
     ('ui/carbon_material_legacy_state.py', 'packages.standards.carbon_material'),
-    ('ui/carbon_material_page.py', 'packages.standards.carbon_material'),
     ('ui/carbon_material_process_controls.py', 'packages.standards.carbon_material'),
-    ('ui/carbon_material_process_controls.py', 'packages.standards.carbon_material_business_policy'),
-    ('ui/carbon_material_process_controls.py', 'packages.standards.carbon_material_fume_segments'),
-    ('ui/carbon_material_process_controls.py', 'packages.standards.carbon_material_input_policy'),
-    ('ui/carbon_material_process_controls.py', 'packages.standards.carbon_material_normalization'),
     ('ui/carbon_material_process_controls.py', 'packages.standards.carbon_material_process_inputs'),
     ('ui/carbon_material_projects.py', 'packages.standards.carbon_material'),
     ('ui/carbon_material_row_widgets.py', 'packages.standards.carbon_material'),
@@ -100,19 +100,33 @@ _KNOWN_LAYER_IMPORTS = {
     ('ui/carbon_material_state.py', 'packages.standards.carbon_material'),
     ('ui/carbon_material_state.py', 'packages.standards.carbon_material_input_policy'),
     ('ui/carbon_material_state.py', 'packages.standards.carbon_material_process_inputs'),
-    ('ui/enterprise_page.py', 'packages.standards.industry_enterprise_inputs'),
     ('ui/enterprise_page.py', 'packages.standards.industry_enterprise_rows'),
     ('ui/enterprise_page.py', 'packages.standards.industry_factor_policy'),
-    ('ui/enterprise_page.py', 'packages.standards.industry_formula'),
     ('ui/excel_import_page.py', 'packages.excel.ingress'),
-    ('ui/export_location.py', 'packages.infrastructure.export_files'),
     ('ui/factor_library_page.py', 'packages.standards.national_default_factors'),
-    ('ui/industry_review.py', 'packages.excel.industry_workbook'),
     ('ui/record_experience.py', 'packages.standards.carbon_material'),
-    ('ui/report_export.py', 'packages.infrastructure.export_files'),
-    ('ui/report_export.py', 'packages.infrastructure.reporting'),
     ('ui/standard_library_page.py', 'packages.standards.catalog'),
 }
+
+# Current UI paths that invoke domain behavior, including mixed imports.
+_UI_POLICY_IMPORTS = {
+    ('ui/carbon_material_feedback.py', 'packages.standards.carbon_material_normalization'),
+    ('ui/carbon_material_fuel.py', 'packages.standards.carbon_material_input_policy'),
+    ('ui/carbon_material_fuel_controls.py', 'packages.standards.carbon_material_business_policy'),
+    ('ui/carbon_material_fuel_controls.py', 'packages.standards.carbon_material_input_policy'),
+    ('ui/carbon_material_input.py', 'packages.standards.carbon_material_normalization'),
+    ('ui/carbon_material_page.py', 'packages.standards.carbon_material'),
+    ('ui/carbon_material_process_controls.py', 'packages.standards.carbon_material_business_policy'),
+    ('ui/carbon_material_process_controls.py', 'packages.standards.carbon_material_fume_segments'),
+    ('ui/carbon_material_process_controls.py', 'packages.standards.carbon_material_input_policy'),
+    ('ui/carbon_material_process_controls.py', 'packages.standards.carbon_material_normalization'),
+    ('ui/enterprise_page.py', 'packages.standards.industry_enterprise_inputs'),
+    ('ui/enterprise_page.py', 'packages.standards.industry_formula'),
+}
+
+_KNOWN_LAYER_IMPORTS = (
+    _COMPATIBILITY_IMPORTS | _UI_ADAPTER_IMPORTS | _UI_TYPE_AND_METADATA_IMPORTS | _UI_POLICY_IMPORTS
+)
 
 
 def _layer_imports(path: Path) -> tuple[tuple[str, int], ...]:
@@ -166,16 +180,26 @@ assert not any(name.startswith((
         self.assertEqual(run.returncode, 0, run.stderr)
 
     def test_layer_dependencies_follow_the_application_boundary(self) -> None:
-        violations = []
+        imports_outside_boundary: dict[tuple[str, str], list[int]] = {}
         for layer in _LAYER_DEPENDENCIES:
             root = PACKAGES_ROOT / layer
             self.assertTrue(root.is_dir(), f"Configured layer is missing: {root}")
             for path in _python_files(root):
                 filename = path.relative_to(PACKAGES_ROOT).as_posix()
                 for module, line in _layer_imports(path):
-                    if _violates_layer(layer, module) and (filename, module) not in _KNOWN_LAYER_IMPORTS:
-                        violations.append(f"{filename}:{line}: {module}")
-        self.assertEqual(violations, [], "forbidden architectural imports:\n" + "\n".join(violations))
+                    if _violates_layer(layer, module):
+                        imports_outside_boundary.setdefault((filename, module), []).append(line)
+
+        discovered = set(imports_outside_boundary)
+        added = sorted(discovered - _KNOWN_LAYER_IMPORTS)
+        stale = sorted(_KNOWN_LAYER_IMPORTS - discovered)
+        details = [
+            f"{filename}:{line}: prohibited import {module}"
+            for filename, module in added
+            for line in imports_outside_boundary[filename, module]
+        ]
+        details.extend(f"{filename}: remove unused exception for {module}" for filename, module in stale)
+        self.assertSetEqual(discovered, _KNOWN_LAYER_IMPORTS, "\n".join(details))
 
     def test_ui_does_not_construct_sqlite_record_repository(self) -> None:
         violations: list[str] = []

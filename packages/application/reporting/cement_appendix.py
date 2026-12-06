@@ -1,10 +1,7 @@
 """Project available enterprise-level GB/T 32151.8—2023 Appendix B evidence."""
 
-from .types import ReportCell, ReportRow, ReportSection, ReportTable
-
-
-def _rows(values):
-    return tuple(ReportRow(tuple(ReportCell(str(value)) for value in row)) for row in values)
+from .tables import report_table
+from .types import ReportSection
 
 
 def cement_appendix(record, raw, trace):
@@ -30,8 +27,8 @@ def cement_appendix(record, raw, trace):
         ("企业层级碳排放总量", "不包括购入和输出的电力和热力", "原记录未单独保存"),
         ("企业层级碳排放总量", "包括购入和输出的电力和热力", record.calculation_result.total_amount),
     ))
-    output = [ReportTable("cement-b1", "表 B.1　报告主体企业层级年度碳排放量报告",
-                          ("排放源类别", "核算明细", "排放量（tCO₂）"), _rows(result_rows))]
+    output = [report_table("cement-b1", "表 B.1　报告主体企业层级年度碳排放量报告",
+                          ("排放源类别", "核算明细", "排放量（tCO₂）"), result_rows)]
     missing_fields = "原记录未单独保存"
     for suffix, number, name, unit in (("power", "B.4", "电力", "MWh"), ("heat", "B.5", "热力", "GJ")):
         values = []
@@ -50,10 +47,10 @@ def cement_appendix(record, raw, trace):
                 ))
         if not values:
             continue
-        output.append(ReportTable(
+        output.append(report_table(
             f"cement-{number.lower()}", f"表 {number}　企业层级购入和输出{name}对应的活动数据及排放因子数据一览表",
             ("项目", f"{name}量（{unit}）", f"排放因子（tCO₂/{unit}）", "计入企业总量的排放贡献（tCO₂）"),
-            _rows(values),
+            values,
         ))
     return (ReportSection("cement-annex-b", "附录 B 企业层级核算数据", tuple(output), (
         "各排放明细按冻结结果列示。输出电力和热力直接列示冻结记录中带符号的排放贡献。",

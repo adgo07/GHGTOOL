@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime
 from enum import Enum
 from typing import Protocol
 
@@ -144,9 +143,3 @@ class ProjectWorkspaceRepository(Protocol):
     def get(self, project_id: str) -> ProjectWorkspace | None: ...
     def list_all(self) -> tuple[ProjectWorkspace, ...]: ...
     def delete(self, project_id: str) -> bool: ...
-
-
-class ProjectWorkspaceTimestampRepository(Protocol):
-    """Optional read-only timestamp query for repositories that expose one."""
-
-    def list_updated_at_by_project_id(self) -> dict[str, datetime]: ...

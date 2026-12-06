@@ -380,6 +380,20 @@ class Rs03ExcelEntrypointTests(unittest.TestCase):
         audit.assert_not_called()
         self.assertEqual(self._frozen_state(record.record_id), before)
 
+    def _assert_no_report_export_audit(self, record_id: str) -> None:
+        with closing(sqlite3.connect(self.records_path)) as connection:
+            self.assertEqual(
+                connection.execute("SELECT COUNT(*) FROM report_export_history WHERE record_id = ?", (record_id,)).fetchone()[0],
+                0,
+            )
+            self.assertEqual(
+                connection.execute(
+                    "SELECT COUNT(*) FROM audit_log WHERE record_id = ? AND action = 'REPORT_EXPORT'",
+                    (record_id,),
+                ).fetchone()[0],
+                0,
+            )
+
     def test_word_generation_failure_preserves_existing_file_and_record(self) -> None:
         record = self._create_record()
         before = self._frozen_state(record.record_id)
@@ -411,18 +425,8 @@ class Rs03ExcelEntrypointTests(unittest.TestCase):
         self.assertIn("文件未保存", failure.call_args.args[2])
         self.assertEqual(destination.read_bytes(), original)
         self.assertEqual(self._frozen_state(record.record_id), before)
-        with closing(sqlite3.connect(self.records_path)) as connection:
-            self.assertEqual(
-                connection.execute("SELECT COUNT(*) FROM report_export_history WHERE record_id = ?", (record.record_id,)).fetchone()[0],
-                0,
-            )
-            self.assertEqual(
-                connection.execute(
-                    "SELECT COUNT(*) FROM audit_log WHERE record_id = ? AND action = 'REPORT_EXPORT'",
-                    (record.record_id,),
-                ).fetchone()[0],
-                0,
-            )
+        self._assert_no_report_export_audit(record.record_id)
+
 
     def test_word_write_failure_preserves_existing_file_and_record(self) -> None:
         record = self._create_record()
@@ -456,18 +460,8 @@ class Rs03ExcelEntrypointTests(unittest.TestCase):
         self.assertEqual(destination.read_bytes(), original)
         self.assertEqual(tuple(self.root.glob(".ghg-report-*.tmp")), ())
         self.assertEqual(self._frozen_state(record.record_id), before)
-        with closing(sqlite3.connect(self.records_path)) as connection:
-            self.assertEqual(
-                connection.execute("SELECT COUNT(*) FROM report_export_history WHERE record_id = ?", (record.record_id,)).fetchone()[0],
-                0,
-            )
-            self.assertEqual(
-                connection.execute(
-                    "SELECT COUNT(*) FROM audit_log WHERE record_id = ? AND action = 'REPORT_EXPORT'",
-                    (record.record_id,),
-                ).fetchone()[0],
-                0,
-            )
+        self._assert_no_report_export_audit(record.record_id)
+
 
     def test_word_audit_failure_reports_saved_path_without_claiming_completion(self) -> None:
         record = self._create_record()
@@ -505,18 +499,8 @@ class Rs03ExcelEntrypointTests(unittest.TestCase):
         parsed = Document(BytesIO(destination.read_bytes()))
         self.assertTrue(parsed.paragraphs)
         self.assertEqual(self._frozen_state(record.record_id), before)
-        with closing(sqlite3.connect(self.records_path)) as connection:
-            self.assertEqual(
-                connection.execute("SELECT COUNT(*) FROM report_export_history WHERE record_id = ?", (record.record_id,)).fetchone()[0],
-                0,
-            )
-            self.assertEqual(
-                connection.execute(
-                    "SELECT COUNT(*) FROM audit_log WHERE record_id = ? AND action = 'REPORT_EXPORT'",
-                    (record.record_id,),
-                ).fetchone()[0],
-                0,
-            )
+        self._assert_no_report_export_audit(record.record_id)
+
 
     def test_adjusted_word_suffix_collision_requires_confirmation(self) -> None:
         record = self._create_record()

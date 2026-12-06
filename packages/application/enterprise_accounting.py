@@ -20,7 +20,8 @@ from packages.core.xml_text import unsupported_xml_character
 from .canonical_input_errors import CanonicalInputCodecError
 from .reporting.industry_display import display_amount
 from .reporting.supplementary import CEMENT_REPORT_FIELDS, SUPPLEMENTARY_FIELDS, export_evidence_sections, supplementary_defaults
-from .reporting.types import ReportCell, ReportModel, ReportRow, ReportSection, ReportTable
+from .reporting.tables import report_table
+from .reporting.types import ReportModel, ReportSection
 from .standard_profiles import BUILDING_GYPSUM_IDENTITY
 from .standard_registry import (
     DESKTOP_PROJECT_CAPABILITIES,
@@ -301,16 +302,13 @@ def enterprise_report(record, raw, trace, provenance, reporting, qualification, 
           and std == "gbt_32151_9_2023"),
     )
 
-    def table(key,title,columns,entries):
-        return ReportTable(key,title,columns,tuple(ReportRow(tuple(ReportCell(str(v)) for v in row)) for row in entries))
-
     balance=[(line["label"],display_amount(line["amount"]),line["unit"]) for line in trace_lines]
     balance.append(("企业合计",display_amount(record.calculation_result.total_amount),record.calculation_result.total_unit))
-    totals=table("results","年度排放量",("项目","数值","单位"),balance)
+    totals=report_table("results","年度排放量",("项目","数值","单位"),balance)
     summary=[totals]
     secondary=[(row["label"],display_amount(row["amount"]),row["unit"]) for row in trace.get("secondary_results",())]
     if secondary:
-        summary.append(table("production","生产或工序口径（单列）",("对象","数值","单位"),secondary))
+        summary.append(report_table("production","生产或工序口径（单列）",("对象","数值","单位"),secondary))
     separate=[(row.get("label",""),row.get("value",""),row.get("unit","")) for row in disclosures]
     disclosure_evidence = ["；".join(str(row[key]) for key in ("method", "source", "clause") if row.get(key))
                            for row in disclosures]
@@ -322,7 +320,7 @@ def enterprise_report(record, raw, trace, provenance, reporting, qualification, 
             separate.append((label,value,unit))
     unit_totals = trace.get("unit_totals", {})
     if unit_totals and (len(unit_totals) > 1 or "企业" not in unit_totals):
-        summary.append(table("units","核算单元排放量",("核算单元","数值","单位"),
+        summary.append(report_table("units","核算单元排放量",("核算单元","数值","单位"),
                              ((label, display_amount(value), record.calculation_result.total_unit) for label, value in unit_totals.items())))
 
     # Keep non-additive amounts separate. The trace already carries the adopted
@@ -354,10 +352,10 @@ def enterprise_report(record, raw, trace, provenance, reporting, qualification, 
     if separate:
         if any(disclosure_evidence):
             sources = disclosure_evidence + [""] * (len(separate) - len(disclosure_evidence))
-            summary.append(table("separate","单独报告事项",("事项","数值或说明","单位","方法、来源或条款"),
+            summary.append(report_table("separate","单独报告事项",("事项","数值或说明","单位","方法、来源或条款"),
                                  ((*entry, evidence) for entry, evidence in zip(separate, sources))))
         else:
-            summary.append(table("separate","单独报告事项",("事项","数值或说明","单位"),separate))
+            summary.append(report_table("separate","单独报告事项",("事项","数值或说明","单位"),separate))
     from .reporting.annual_sources import parameter_rows
     params, missing_parameter_sources = parameter_rows(raw, trace, provenance, standard_id=std)
     sections=[ReportSection("enterprise","年度核算",tuple(summary),tuple(f"{k}：{v}" for k,v in info))]
@@ -408,7 +406,7 @@ def enterprise_report(record, raw, trace, provenance, reporting, qualification, 
             from .reporting.industry_annex import energy_annex
             sections.extend(energy_annex(record, raw, trace, provenance))
     if params:
-        sections.append(ReportSection("parameters","核算依据",(table("adopted","采用的活动数据及参数",("项目","采用值","单位","来源或条款"),params),)))
+        sections.append(ReportSection("parameters","核算依据",(report_table("adopted","采用的活动数据及参数",("项目","采用值","单位","来源或条款"),params),)))
     if layout:
         contributions = [
             (line["label"], line.get("clause") or "条款未单独记录", line["amount"], line["unit"])
@@ -418,7 +416,7 @@ def enterprise_report(record, raw, trace, provenance, reporting, qualification, 
             total_text = f"{record.calculation_result.total_amount} {record.calculation_result.total_unit}"
             note = f"冻结记录中的企业合计为 {total_text}。"
             sections.append(ReportSection("calculation", "核算分项复核", (
-                table("calculation-lines", "冻结记录中的分项结果",
+                report_table("calculation-lines", "冻结记录中的分项结果",
                       ("分项", "计算依据", "计算值（含正负号）", "单位"), contributions),
             ), (note,)))
         inputs = []
@@ -437,7 +435,7 @@ def enterprise_report(record, raw, trace, provenance, reporting, qualification, 
                         entries.append((row_number, caption, value, unit, source if first else ""))
                         first = False
             if entries:
-                inputs.append(table(f"input-{group_number}", label, ("原表行", "填报项目", "原始填报值", "单位或选项", "本行来源说明"), entries))
+                inputs.append(report_table(f"input-{group_number}", label, ("原表行", "填报项目", "原始填报值", "单位或选项", "本行来源说明"), entries))
         sections.append(ReportSection("inputs", "企业填报资料", tuple(inputs)))
     cover_fields = ()
     if layout:

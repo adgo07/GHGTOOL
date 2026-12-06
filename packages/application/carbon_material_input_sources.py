@@ -12,7 +12,7 @@ from packages.core.parameter_resolution import ParameterResolutionContext, Param
 from packages.standards.carbon_material import (
     STANDARD_ID, FuelInput, FuelPath, FuelType, ParameterSourceKind, ParameterValue,
 )
-from packages.standards.carbon_material_input_policy import InputOrigin, match_fuel_option
+from packages.standards.carbon_material_input_policy import FUEL_QUANTITIES, InputOrigin, match_fuel_option
 from packages.standards.carbon_material_national_defaults import PROCESS_DEFAULTS, national_binding_for
 from packages.standards.catalog import FactorCatalogRecord
 
@@ -48,6 +48,13 @@ def confirmed_fuel_option(
     if legacy_custom_identity or not confirmed_name:
         return None
     return match_fuel_option(options, confirmed_name)
+
+
+def fuel_lhv_uses_path(unit: str, path: FuelPath) -> bool:
+    """Match the selected path against the catalog heating-value unit."""
+    aliases = str.maketrans({"₂": "2", "³": "3", "⁴": "4"})
+    expected = FUEL_QUANTITIES[path.value].lhv_unit
+    return unit.translate(aliases) == expected.translate(aliases)
 
 
 def _parameter_source_kind(value_type: ValueType) -> ParameterSourceKind:

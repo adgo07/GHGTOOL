@@ -1,22 +1,16 @@
 import os
-import tempfile
 import unittest
-from datetime import date
 from decimal import Decimal
-from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QSignalBlocker
-from PySide6.QtWidgets import QApplication
 
 from apps.carbon_accounting_desktop.app import create_main_window
 from apps.carbon_accounting_desktop.config import AppConfig
-from packages.application import CatalogQueryService
+from packages.application.carbon_material_input_sources import parameter_value_from_factor
 from packages.core import DomainValidationError
-from packages.persistence import SQLiteCatalogRepository, build_catalog_database
 from packages.persistence.in_memory_records import InMemoryRecordRepository
-from packages.reference_data import DEFAULT_SOURCE_PATH
 from packages.standards.carbon_material import EmissionSourceStatus, FGDInput, InputOrigin, ParameterSourceKind
 from packages.ui.carbon_material_page import CarbonMaterialAccountingPage
 from packages.ui.name_selector import NameSelector, chemical_label
@@ -24,22 +18,10 @@ from packages.ui.compact_choices import SegmentedChoiceControl
 from packages.ui.shell import AppShell
 from packages.ui.view_models import AppRoute
 from tests.ui_tree_helpers import dispose_test_widget
+from tests.carbon_material_window_fixture import CarbonMaterialCatalogUiFixture
 
 
-class G06FgdUiTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls) -> None:
-        cls.application = QApplication.instance() or QApplication([])
-        cls.temp_directory = tempfile.TemporaryDirectory()
-        cls.catalog_path = Path(cls.temp_directory.name) / "catalog.sqlite"
-        build_catalog_database(DEFAULT_SOURCE_PATH, cls.catalog_path)
-        cls.catalog_repository = SQLiteCatalogRepository(cls.catalog_path)
-        cls.catalog_service = CatalogQueryService(cls.catalog_repository, as_of=date(2026, 9, 12))
-
-    @classmethod
-    def tearDownClass(cls) -> None:
-        cls.temp_directory.cleanup()
-
+class G06FgdUiTests(CarbonMaterialCatalogUiFixture, unittest.TestCase):
     def setUp(self) -> None:
         self.window = create_main_window(
             AppConfig(catalog_database=self.catalog_path),
@@ -231,7 +213,7 @@ class G06FgdUiTests(unittest.TestCase):
         restored = restored_unit.components[0]
         i_factor = self.page._fgd_resolution(self._unit()["components"][0], "i").factor
         tr_factor = self.page._fgd_resolution(self._unit()["components"][0], "tr").factor
-        expected_ef = self.page._parameter_value_from_factor(
+        expected_ef = parameter_value_from_factor(
             option.factor, option.selection_reason
         )
         self.assertEqual(restored.emission_factor.value, Decimal(str(option.factor.value)))

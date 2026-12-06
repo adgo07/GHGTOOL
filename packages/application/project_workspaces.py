@@ -19,7 +19,6 @@ from packages.core.workspace_contracts import (
     ProjectWorkspaceReadOnlyError as ProjectWorkspaceReadOnlyError,
     ProjectWorkspaceRepository as ProjectWorkspaceRepository,
     ProjectWorkspaceRepositoryError as ProjectWorkspaceRepositoryError,
-    ProjectWorkspaceTimestampRepository as ProjectWorkspaceTimestampRepository,
 )
 
 

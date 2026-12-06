@@ -1,5 +1,5 @@
 """GB/T 32151.3—2015 A.1–A.3, projected from the frozen enterprise boundary."""
-from .tables import report_table
+from .tables import frozen_component_subtotal, report_table
 from .types import ReportSection
 
 
@@ -14,11 +14,12 @@ def magnesium_appendix(record, raw, trace):
     activity, factors, steps = [], [], []
     result_lines = {(line.get("source_key"), line.get("source_id")): line for line in trace["lines"]}
     for key, caption in categories.items():
-        groups = {line["group"] for line in trace["lines"] if line.get("component") == key}
-        if len(groups) > 1 or not groups.issubset(trace["subtotals"]):
+        subtotal = frozen_component_subtotal(trace, key)
+        if subtotal is None:
             return ()
-        totals.append((caption, trace["subtotals"][next(iter(groups))] if groups else "0"))
-        if not groups:
+        amount, has_activity = subtotal
+        totals.append((caption, amount))
+        if not has_activity:
             activity.append((caption, "本期无该项活动", "—", "—", "—"))
             factors.append((caption, "本期无该项活动", "—", "—"))
     for key, rows in tables.items():

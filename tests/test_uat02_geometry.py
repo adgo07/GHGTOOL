@@ -3,61 +3,21 @@
 from __future__ import annotations
 
 import os
-import tempfile
 import time
 import unittest
 from collections import deque
 from collections.abc import Callable
-from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
 
-from apps.carbon_accounting_desktop.app import create_main_window
-from apps.carbon_accounting_desktop.config import AppConfig
-from packages.application import CatalogQueryService
-from packages.persistence import SQLiteCatalogRepository, build_catalog_database
-from packages.reference_data import DEFAULT_SOURCE_PATH
-from packages.persistence.in_memory_records import InMemoryRecordRepository
 from packages.standards.carbon_material import EmissionSourceStatus
 from packages.ui.view_models import AppRoute
-from tests.ui_tree_helpers import dispose_test_widget
+from tests.carbon_material_window_fixture import CarbonMaterialWindowFixture
 
 
-class UAT02GeometryTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls) -> None:
-        cls.application = QApplication.instance() or QApplication([])
-        cls.temp_directory = tempfile.TemporaryDirectory()
-        cls.catalog_path = Path(cls.temp_directory.name) / "catalog.sqlite"
-        build_catalog_database(DEFAULT_SOURCE_PATH, cls.catalog_path)
-        cls.catalog_service = CatalogQueryService(
-            SQLiteCatalogRepository(cls.catalog_path),
-        )
-
-    @classmethod
-    def tearDownClass(cls) -> None:
-        cls.temp_directory.cleanup()
-
-    def setUp(self) -> None:
-        self.window = create_main_window(
-            AppConfig(catalog_database=self.catalog_path),
-            catalog_service=self.catalog_service,
-            record_repository=InMemoryRecordRepository(),
-        )
-        self.window.show()
-        self.shell = self.window.centralWidget()
-        self.shell.navigate(AppRoute.NEW_ACCOUNTING)
-        self.application.processEvents()
-        self.page = self.shell.pages[AppRoute.NEW_ACCOUNTING]
-
-    def tearDown(self) -> None:
-        self.window.close()
-        dispose_test_widget(self.window)
-        self.application.processEvents()
-
+class UAT02GeometryTests(CarbonMaterialWindowFixture, unittest.TestCase):
     def _process_layout_events(
         self,
         expected_change: Callable[[int, int], bool] | None = None,

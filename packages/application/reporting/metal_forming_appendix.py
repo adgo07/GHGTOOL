@@ -3,7 +3,7 @@ from dataclasses import replace
 from decimal import Decimal, localcontext
 
 from packages.standards.industry_formula import POLICY
-from .tables import report_table
+from .tables import frozen_component_subtotal, report_table
 from .supplementary import IDENTITY_APPENDIX_FIELDS
 from .types import ReportSection
 
@@ -28,10 +28,11 @@ def forming_appendix(record, raw, trace, supplementary):
                       [(fields[k], supplementary.get(k) or "本次导出未提供") for k in order])
     summary = []
     for key, title in (("fuel", "化石燃料燃烧"), (pkey, "购入电力"), (hkey, "购入热力")):
-        groups = {r["group"] for r in trace["lines"] if r.get("component") == key}
-        if len(groups) > 1 or not groups.issubset(trace["subtotals"]):
+        subtotal = frozen_component_subtotal(trace, key)
+        if subtotal is None:
             return ()
-        summary.append((title, trace["subtotals"][next(iter(groups))] if groups else "0"))
+        amount, _ = subtotal
+        summary.append((title, amount))
     summary.extend((("不包括购入电力和热力的总量", summary[0][1]),
                     ("包括购入电力和热力的总量", str(record.calculation_result.total_amount))))
     annex = [identity, report_table("forming-b2", "表 B.2　年度排放量汇总表", ("排放源类别", "排放量（tCO₂）"), summary)]
