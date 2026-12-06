@@ -177,7 +177,7 @@ def fill_gui(gui):
 
 
 def workbook(path):
-    """v11实际母版填写；Decimal只作为数值写入，未由输出生成任何输入。"""
+    """填写当前受控模板，Decimal 作为输入数值。"""
     w = load_workbook(BytesIO(ExcelTemplateService.default().read_bytes()))
     s = w['B.2']
     for i,f in enumerate(G01['fuels']):

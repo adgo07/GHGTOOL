@@ -66,7 +66,7 @@ class AppendixBGuiParityTests(unittest.TestCase):
                 gui.reporting_fields["purchased_green_usage"].setText("未使用外购绿色电力")
                 gui.reporting_fields["purchased_green_mwh"].setText("0")
                 self.assertNotEqual(gui._current_business_fingerprint(), legacy_fingerprint)
-                gui.quick_calculate_button.click()
+                gui.calculate_button.click()
                 self.app.processEvents()
                 self.assertEqual(len(records.list_all()), 1)
                 gui_record = records.get(gui._latest_record_id)

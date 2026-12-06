@@ -65,7 +65,7 @@ def supplementary_defaults(record: AccountingRecord, reporting: Mapping, prepare
     defaults = {key: reporting.get(key) for key, _ in (*report_supplementary_fields(record.standard_id), *identity_fields(record.standard_id))}
     defaults.update(
         enterprise_name=reporting.get("enterprise_name") or record.input_snapshot.enterprise_name,
-        phone=reporting.get("preparer_contact"),
+        phone=reporting.get("preparer_contact") or reporting.get("phone"),
         prepared_on=prepared_on,
         supplementary_note=reporting.get("other_report_information"),
     )

@@ -402,7 +402,7 @@ class AppendixBWorkbookImporter:
                     canonical_path=canonical_path,
                     source=EXCEL_APPENDIX_B,
                     # Freeze the verified master at ingress, never infer it at export.
-                    template_master_sha256=template.sha256 if template_version == template.template_version else None,
+                    template_master_sha256=self.template_service.master_sha256_for_version(template_version, STANDARD_ID),
                 ),
                 units=(unit,),
                 warnings=tuple(warnings),

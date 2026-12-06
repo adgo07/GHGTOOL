@@ -123,14 +123,22 @@ DIRECTIONAL_UTILITY_TABLES = {
     "heat_steam_saturated", "heat_steam_superheated",
 }
 FACTOR_BASIS_SUFFIX = "_factor_basis"
-FACTOR_BASIS_HELP = (
-    "电热因子和水泥替代燃料按热量计算的因子填写“国家库”。"
-    "化工碳酸盐和己二酸生成因子按单笔物料或工艺选择后填写“国家库”。"
-    "其他因子填写“国家库：条目适用对象”。"
-    "标准允许实测时，填写“实测：对应检测报告及批次”。"
-    "自行计算因子填写“计算：公式或方法｜底层取值及出处”。"
-    "外部已核分项填写“核算报告：报告编号｜分项明细位置｜底层因子及出处”。"
-)
+_BASIS_DETAILS = {
+    "国家库": "条目适用对象",
+    "实测": "检测报告及批次",
+    "检测报告": "报告编号及批次",
+    "供应商": "资料名称及编号",
+    "供热方": "资料名称及编号",
+    "自备电厂": "资料名称及编号",
+    "矿井鉴定": "鉴定报告编号",
+    "供电方": "资料名称及编号",
+    "计算": "公式或方法｜所用数值及出处",
+    "核算报告": "报告编号｜分项位置｜所用因子及出处",
+}
+FACTOR_BASIS_HELP = "\n".join(f"{mode}：{_BASIS_DETAILS[mode]}" for mode in ("国家库", "实测", "计算", "核算报告"))
+BASIS_EXAMPLES_LABEL = "可用格式"
+BASIS_REQUIRED_HINT = "请填写取值依据。"
+BASIS_FORMAT_HINT = "取值依据格式有误。"
 FUEL_CARBON = {"carbon_per_gj", "carbon_intensity"}
 GAS_OR_MASS_CARBON = {
     "fuel_gas", "fuel_mass", "fuel_mass_carbon", "fuel_gas_carbon", "gangue",
@@ -321,6 +329,21 @@ def _modes(standard, table, field, unit, row):
             return ("国家库",)
         return ("国家库", "实测", "供热方")
     return ("国家库", "实测", "检测报告", "供应商", "计算")
+
+
+def _national_subject_is_implicit(standard, table, field, unit):
+    return (unit in ELECTRIC_UNITS or _is_heat_table(table) or table == ALTERNATIVE_FUEL_HEAT
+            or _needs_process_subject(standard, table, field))
+
+
+def factor_basis_examples(standard, table, field, unit, row=None):
+    """Examples from the same accepted source modes used for formal validation."""
+    modes = _modes(standard, table, field, unit, row or {})
+    if row is None and standard == COAL and table == "mines" and field == "ch4_factor":
+        underground = _modes(standard, table, field, unit, {"kind": "井工"})
+        modes = tuple(dict.fromkeys((*underground, *modes)))
+    implicit = _national_subject_is_implicit(standard, table, field, unit)
+    return tuple("国家库" if mode == "国家库" and implicit else f"{mode}：{_BASIS_DETAILS[mode]}" for mode in modes)
 
 
 def _is_heat_table(table):
@@ -519,28 +542,19 @@ def _select(standard, table, field, unit, row, basis, period, *, as_of):
     source = _text(basis, "取值依据")
     mode, *details = re.split("[：:]", source, maxsplit=1)
     mode, detail = mode.strip(), details[0].strip() if details else ""
-    can_infer_subject = (unit in ELECTRIC_UNITS or _is_heat_table(table) or table == ALTERNATIVE_FUEL_HEAT
-                         or _needs_process_subject(standard, table, field))
+    can_infer_subject = _national_subject_is_implicit(standard, table, field, unit)
     if mode not in modes or (not detail and not (mode == "国家库" and can_infer_subject)):
-        choices = "、".join(modes)
-        if "实测" in modes:
-            example = "例如填写“实测：检测报告及批次”。"
-        elif "国家库" in modes:
-            example = "选用国家库时填写“国家库”。" if can_infer_subject else "选用国家库时填写“国家库：条目适用对象”。"
-        else:
-            example = "请填写“核算报告：报告编号｜分项明细位置｜底层因子及出处”。"
-        raise ValueError(f"请填写取值依据（{choices}）。{example}旧缺省值或来源不明的数字须重新核对。")
+        hint = BASIS_REQUIRED_HINT if not source else BASIS_FORMAT_HINT
+        examples = factor_basis_examples(standard, table, field, unit, row)
+        raise ValueError(f"{hint}{BASIS_EXAMPLES_LABEL}：{'／'.join(examples)}。")
     if mode == "国家库":
         return _national(standard, table, field, unit, row, detail, period, as_of=as_of)
     if _blank(row.get(field)):
-        raise ValueError("请填写有据可核的采用值。")
+        raise ValueError("请填写因子数值。如为零，请填 0。")
     if mode == "核算报告":
         parts = [part.strip() for part in re.split("[｜|]", detail)]
         if len(parts) != 3 or not all(parts):
-            raise ValueError(
-                "请分别列明报告编号、分项明细位置和底层因子及出处。"
-                "旧分项金额或独立试算结果须补充正式核算依据。"
-            )
+            raise ValueError(f"{BASIS_FORMAT_HINT}请填写“核算报告：{_BASIS_DETAILS['核算报告']}”。")
         report, location, factor_evidence = parts
         return {
             "value": str(POLICY.parse(row[field])), "source": f"核算报告：{report}",
@@ -549,7 +563,7 @@ def _select(standard, table, field, unit, row, basis, period, *, as_of):
     if mode == "计算":
         parts = [part.strip() for part in re.split("[｜|]", detail)]
         if len(parts) != 2 or not all(parts):
-            raise ValueError("请填写“计算：公式或方法｜底层取值及出处”。仅提供分项试算名称或结果无法核对因子。")
+            raise ValueError(f"{BASIS_FORMAT_HINT}请填写“计算：{_BASIS_DETAILS['计算']}”。")
         location, factor_evidence = parts
         return {
             "value": str(POLICY.parse(row[field])), "source": "自行计算",
@@ -617,8 +631,11 @@ def resolve_annual_factor_inputs(standard, spec, header, tables, *, as_of):
             fixed_fuel = required_factors(table, row)
         for field, label, unit in columns:
             if power_fuel and row.get("fuel_kind") == UNLISTED and field in FIELDS:
-                source_key = field + FACTOR_BASIS_SUFFIX
-                reference = unlisted_source(field, original.get(source_key))
+                source_key, source_label, _ = _source_field(field, label)
+                try:
+                    reference = unlisted_source(field, original.get(source_key))
+                except ValueError as exc:
+                    raise ValueError(f"{location}的{source_label}。{exc}") from exc
                 if _blank(row.get(field)):
                     raise ValueError(f"{location}的{label}缺少采用值。")
                 row[source_key] = reference["source"]
@@ -659,7 +676,16 @@ def resolve_annual_factor_inputs(standard, spec, header, tables, *, as_of):
             try:
                 snapshot = _select(standard, table, field, unit, selector_row, basis, period, as_of=as_of)
             except ValueError as exc:
-                raise ValueError(f"{location}的{label}。{exc}") from exc
+                message = str(exc)
+                if message.startswith(BASIS_REQUIRED_HINT):
+                    source_label = _source_field(field, label)[1]
+                    help_text = message.removeprefix(BASIS_REQUIRED_HINT)
+                    raise ValueError(f"{location}未填写“{source_label}”。{help_text}") from exc
+                if message.startswith(BASIS_FORMAT_HINT):
+                    source_label = _source_field(field, label)[1]
+                    help_text = message.removeprefix(BASIS_FORMAT_HINT)
+                    raise ValueError(f"{location}的{source_label}格式有误。{help_text}") from exc
+                raise ValueError(f"{location}的{label}。{message}") from exc
             row[field] = selector_row[field]
             if standard == GRID and table == "header":
                 row["factor_source"] = snapshot["source"]

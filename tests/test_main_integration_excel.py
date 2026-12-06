@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from decimal import Decimal, ROUND_HALF_UP, localcontext
 import json
+from importlib.resources import files
 from pathlib import Path
 import tempfile
 import unittest
@@ -15,6 +16,7 @@ from packages.application.carbon_accounting import create_g06_parameter_resolver
 from packages.application.catalog_queries import CatalogQueryService
 from packages.excel.appendix_b import AppendixBWorkbookImporter
 from packages.excel.ingress import WorkbookFatalError
+from packages.excel.templates import APPROVED_TEMPLATE_V11_RESOURCE, APPROVED_TEMPLATE_V11_SHA256
 from packages.persistence.catalog_builder import build_catalog_database
 from packages.persistence.catalog_repository import SQLiteCatalogRepository
 from packages.reference_data import DEFAULT_SOURCE_PATH
@@ -170,6 +172,25 @@ class MainIntegrationExcelTests(unittest.TestCase):
         self.assertEqual(preview_outcome.result, expected.result)
         self.assertEqual(preview_outcome.traces, expected.traces)
         self.assertIsNone(preview_outcome.record)
+
+    def test_old_template_and_current_guide_template_have_the_same_calculation(self) -> None:
+        legacy_bytes = files("resources").joinpath(APPROVED_TEMPLATE_V11_RESOURCE).read_bytes()
+        legacy = write_valid_appendix_b_workbook(self.root / "legacy.xlsx", all_sources=True, template_bytes=legacy_bytes)
+        current = write_valid_appendix_b_workbook(self.root / "current.xlsx", all_sources=True)
+        legacy_preview = self.importer.import_preview(legacy, context=self._context())
+        current_preview = self.importer.import_preview(current, context=self._context())
+        self.assertEqual(legacy_preview.provenance.template_version, "2.9.0")
+        self.assertEqual(legacy_preview.provenance.template_master_sha256, APPROVED_TEMPLATE_V11_SHA256)
+        self.assertEqual(current_preview.provenance.template_version, "2.10.0")
+        legacy_unit, current_unit = legacy_preview.units[0], current_preview.units[0]
+        for unit in (legacy_unit, current_unit):
+            self.assertTrue(unit.can_calculate, unit.errors)
+            self.assertIsNone(unit.calculation.record)
+        legacy_trace = json.loads(legacy_unit.calculation.evidence.trace_snapshot_json)
+        current_trace = json.loads(current_unit.calculation.evidence.trace_snapshot_json)
+        self.assertEqual(legacy_trace["source_subtotals"], current_trace["source_subtotals"])
+        self.assertEqual(legacy_trace["aggregations"], current_trace["aggregations"])
+        self.assertEqual(legacy_unit.result.total_amount, current_unit.result.total_amount)
 
     def test_invalid_cell_blocks_the_entire_workbook_even_with_other_valid_sources(self) -> None:
         for case, invalid_value, code in (

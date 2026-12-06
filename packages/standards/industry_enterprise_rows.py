@@ -7,7 +7,9 @@ from decimal import Context, Decimal, DecimalException, localcontext
 from .industry_formula import Formula, POLICY
 from .industry_thermal import steam_heat_with_state
 from .steam_if97 import SteamKind
-from .industry_input_values import _check_fields, _rows, _snapshot, _text, _whole_number
+from .industry_input_values import (
+    ACTIVITY_PROOF_WARNING, SCOPE_CONFIRMATION_REQUIRED, _check_fields, _rows, _snapshot, _text, _whole_number,
+)
 
 
 META_COLUMNS = (("id", "明细编号（选填）", ""), ("label", "明细名称（选填）", ""))
@@ -159,7 +161,7 @@ class AnnualRows:
         if not self.lines:
             self.warnings.append("已确认本期核算边界，所列企业排放活动均未发生。")
         elif any(not item["source"] for item in self.parameters):
-            self.warnings.append("部分参数未填写来源说明，本次按采用值核算。")
+            self.warnings.append(ACTIVITY_PROOF_WARNING)
         result = {
             "standard_id": self.definition.standard_id, "standard_version": self.definition.version,
             "algorithm_version": self.definition.algorithm_version, "year": self.year,
@@ -214,7 +216,7 @@ class IndustryEnterprise:
         _check_fields(payload, {"year", "scope_confirmed", "enterprise_name", "tables",
                                 *(c[0] for c in self.headers)}, "企业年度输入")
         if payload.get("scope_confirmed") is not True:
-            raise ValueError("请确认本期企业核算边界及各类排放活动。")
+            raise ValueError(SCOPE_CONFIRMATION_REQUIRED)
         _text(payload.get("enterprise_name"), "企业名称")
         year = _whole_number(payload.get("year"), "核算年度", 1, 9999)
         tables = payload.get("tables")

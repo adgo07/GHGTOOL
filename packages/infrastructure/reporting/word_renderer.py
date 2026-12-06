@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from io import BytesIO
 from pathlib import Path
 
@@ -13,6 +14,8 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
 
+from packages.user_copy import DRAFT_REPORT_NOTICE
+from packages.application.reporting.industry_display import group_decimal_text
 from packages.application.reporting.model import ReportCell, ReportModel, ReportRow, ReportTable
 from packages.core.xml_text import xml_display_text
 
@@ -91,11 +94,12 @@ def _add_table(document: Document, table_model: ReportTable, *, page_before: boo
         context.paragraph_format.page_break_before = page_before
         for run in context.runs:
             _set_run_font(run, size=10, bold=True)
-    heading = document.add_paragraph()
-    heading.paragraph_format.keep_with_next = True
-    heading.paragraph_format.space_before = Pt(8)
-    run = heading.add_run(xml_display_text(table_model.title))
-    _set_run_font(run, size=11, bold=True, color="000000")
+    if table_model.title:
+        heading = document.add_paragraph()
+        heading.paragraph_format.keep_with_next = True
+        heading.paragraph_format.space_before = Pt(8)
+        run = heading.add_run(xml_display_text(table_model.title))
+        _set_run_font(run, size=11, bold=True, color="000000")
     headers = table_model.header_rows or (ReportRow(tuple(ReportCell(c) for c in table_model.columns)),)
     table = document.add_table(rows=len(headers) + len(table_model.rows), cols=len(table_model.columns))
     table.style = "Table Grid"
@@ -131,6 +135,10 @@ def _add_table(document: Document, table_model: ReportTable, *, page_before: boo
         if is_header:
             _repeat_header(row)
         for i, cell_model in enumerate(report_row.cells):
+            if not is_header and any(term in table_model.columns[i] for term in (
+                "金额", "排放量", "排放当量", "排放总量",
+            )):
+                cell_model = replace(cell_model, value=group_decimal_text(cell_model.value))
             row.cells[i].text = _cell_text(cell_model)
         # Allow automatic height, but avoid splitting one material/source row across pages.
         no_split = OxmlElement("w:cantSplit")
@@ -182,6 +190,8 @@ def render_report_docx(model: ReportModel, destination: str | Path | None = None
     title.paragraph_format.space_after = Pt(8)
     run = title.add_run(xml_display_text(model.standard_name))
     _set_run_font(run, size=18, bold=True, color="000000")
+    draft_note = document.add_paragraph(DRAFT_REPORT_NOTICE)
+    draft_note.alignment = WD_ALIGN_PARAGRAPH.CENTER
     subtitle = document.add_paragraph()
     subtitle.alignment = WD_ALIGN_PARAGRAPH.CENTER
     subtitle_text = f"核算期间：{model.period_text}"
@@ -189,12 +199,10 @@ def render_report_docx(model: ReportModel, destination: str | Path | None = None
         subtitle_text += f"    编制日期：{model.prepared_on}"
     run = subtitle.add_run(xml_display_text(subtitle_text))
     _set_run_font(run, size=10, color="000000")
-    if model.standard_version and model.standard_version not in model.standard_name:
-        run = document.add_paragraph().add_run(xml_display_text(f"适用版本：{model.standard_version}"))
-        _set_run_font(run,size=9,color="000000")
-
-    document.core_properties.version = xml_display_text(model.schema_version)
-    document.core_properties.comments = xml_display_text(f"业务表式：{model.layout_id}（{model.schema_version}）；来源母版 SHA256：{model.template_sha256}；输入模板：{model.input_template_version or '未记录'} 母版 SHA256：{model.input_template_sha256 or '未记录'}")
+    document.core_properties.title = xml_display_text(model.standard_name)
+    document.core_properties.version = ""
+    document.core_properties.author = "青舟温室气体排放核算软件"
+    document.core_properties.comments = "由青舟温室气体排放核算软件生成。"
     for label, value in model.cover_fields:
         cover_field = document.add_paragraph()
         cover_field.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -203,8 +211,12 @@ def render_report_docx(model: ReportModel, destination: str | Path | None = None
     if model.cover_fields:
         document.add_page_break()
     current_landscape = False
+    omitted = []
     for report_section in model.sections:
         renderable_tables = tuple(table for table in report_section.tables if table.rows)
+        omitted.extend(table.title or report_section.title for table in report_section.tables if not table.rows)
+        if not renderable_tables and not report_section.notes:
+            continue
         first_orientation = renderable_tables[0].landscape if renderable_tables else current_landscape
         # Start the summary after the cover. Same-orientation detail tables flow
         # together; Word repeats their headers when the available space runs out.
@@ -224,10 +236,11 @@ def render_report_docx(model: ReportModel, destination: str | Path | None = None
         run = heading.add_run(xml_display_text(report_section.title))
         _set_run_font(run, size=14, bold=True, color="000000")
         for table_index, table_model in enumerate(report_section.tables):
+            if model.cover_fields and table_model.table_id == "basic-info":
+                table_model = replace(table_model, rows=tuple(
+                    row for row in table_model.rows if row.cells[0].value != "企业名称"
+                ))
             if not table_model.rows:
-                empty = document.add_paragraph("该记录未保存此项明细。")
-                for run in empty.runs:
-                    _set_run_font(run, size=9, color="657080")
                 continue
             if table_model.landscape != current_landscape:
                 section = document.add_section()
@@ -240,6 +253,9 @@ def render_report_docx(model: ReportModel, destination: str | Path | None = None
             for run in paragraph.runs:
                 _set_run_font(run, size=9, color="657080")
 
+    if omitted:
+        names = "、".join(dict.fromkeys(omitted))
+        document.add_paragraph(xml_display_text(f"以下附表的明细当时未记录：{names}。"))
     if model.notices:
         if current_landscape and not model.compact_pagination:
             _format_section(document.add_section(), False)

@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QTableWidget,
     QTableWidgetItem,
     QTextEdit,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -80,6 +81,21 @@ class ExcelImportPreviewPanel(QFrame):
         )
         layout.addWidget(self.details)
 
+        self.technical_toggle = QToolButton(self)
+        self.technical_toggle.setText("技术详情")
+        self.technical_toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.technical_toggle.setCheckable(True)
+        self.technical_toggle.setArrowType(Qt.ArrowType.RightArrow)
+        self.technical_toggle.hide()
+        layout.addWidget(self.technical_toggle, alignment=Qt.AlignmentFlag.AlignLeft)
+        self.technical_details = QLabel(self)
+        self.technical_details.setTextFormat(Qt.TextFormat.PlainText)
+        self.technical_details.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.technical_details.setWordWrap(True)
+        self.technical_details.hide()
+        layout.addWidget(self.technical_details)
+        self.technical_toggle.toggled.connect(self._toggle_technical_details)
+
     def set_summary(self, text: str, *, state: str = "info") -> None:
         self.summary.setText(text)
         color = {
@@ -117,15 +133,25 @@ class ExcelImportPreviewPanel(QFrame):
         if values and selectable:
             self.units.selectRow(0)
 
-    def set_empty(self, message: str) -> None:
-        self.set_summary(message)
+    def set_empty(self, message: str, *, state: str = "info") -> None:
+        self.set_summary(message, state=state)
         self.set_units(())
         self.details.clear()
         self.details.hide()
+        self.set_technical_details("")
 
     def set_details(self, text: str) -> None:
         self.details.setVisible(bool(text))
         self.details.setPlainText(text)
+
+    def set_technical_details(self, text: str) -> None:
+        self.technical_toggle.setChecked(False)
+        self.technical_details.setText(text)
+        self.technical_toggle.setVisible(bool(text))
+
+    def _toggle_technical_details(self, expanded: bool) -> None:
+        self.technical_details.setVisible(expanded)
+        self.technical_toggle.setArrowType(Qt.ArrowType.DownArrow if expanded else Qt.ArrowType.RightArrow)
 
 
 __all__ = ["ExcelImportPreviewPanel"]

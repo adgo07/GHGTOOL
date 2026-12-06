@@ -169,7 +169,7 @@ class P3DFAccountingLayoutTests(unittest.TestCase):
         self.assertIsInstance(status_layout, QGridLayout)
         assert isinstance(status_layout, QGridLayout)
         self.assertIsNotNone(status_layout.itemAtPosition(1, 0))
-        self.assertIs(status_layout.itemAtPosition(0, 4).widget(), page.calculate_button)
+        self.assertIsNone(status_layout.itemAtPosition(0, 4))
         self.assertTrue(page.calculation_status_hint.wordWrap())
         self.assertTrue(page.calculate_button.isVisible())
 

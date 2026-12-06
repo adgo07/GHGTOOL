@@ -189,7 +189,7 @@ class NarrowEnterprisePageTests(unittest.TestCase):
                         enter_quantity("10")
                         page.selector.setCurrentIndex(page.selector.findData("fuel_gas"))
                         enter_quantity("10")
-                        preview = next(b for b in page.findChildren(QPushButton) if b.text() == "预览结果")
+                        preview = next(b for b in page.findChildren(QPushButton) if b.text() == "试算预览")
                         click(preview)
                         self.assertIn("预览 · 年度排放量", page.feedback.text())
                         self.assertIn("22.00", page.feedback.text())
@@ -216,7 +216,7 @@ class NarrowEnterprisePageTests(unittest.TestCase):
                         self.assertIn("22.00", page.feedback.text())
                         self.assertTrue(in_view(page.feedback))
                         self.assertFalse(repo.list_all())
-                        calculate = next(b for b in page.findChildren(QPushButton) if b.text()=="计算并保存记录")
+                        calculate = next(b for b in page.findChildren(QPushButton) if b.text()=="核算并生成记录")
                         click(calculate)
                         self.assertIn("请先保存项目", page.feedback.text())
                         self.assertTrue(page.save_button.hasFocus())
@@ -300,7 +300,8 @@ class NarrowEnterprisePageTests(unittest.TestCase):
                             self.assertEqual(page.selector.count(), len(page.spec["tables"]))
                             for idx in range(page.selector.count()):
                                 page.selector.setCurrentIndex(idx)
-                                self.assertTrue(page.table.horizontalHeaderItem(0).toolTip())
+                                first_heading = page.table.horizontalHeaderItem(0)
+                                self.assertNotEqual(first_heading.toolTip(), first_heading.text())
                             trials = [b for b in page.findChildren(QPushButton) if b.text()=="分项试算"]
                             self.assertEqual(len(trials),1)
                     # Switch back to an already constructed industry, update its source status

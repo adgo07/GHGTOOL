@@ -2,6 +2,7 @@
 from .design_tokens import ACCOUNTING_COLORS
 from PySide6.QtCore import Qt, Signal, QTimer, QPoint, QEvent, QSize
 from .source_cards import SourceHeaderSwitch
+from packages.user_copy import DISABLED_SOURCE
 from PySide6.QtWidgets import QWidget, QHBoxLayout, QVBoxLayout, QFrame, QLabel, QPushButton, QSizePolicy, QScrollArea, QComboBox, QBoxLayout, QApplication
 
 
@@ -72,7 +73,6 @@ class SourceDirectory(QWidget):
         self.setObjectName("accountingSourceDirectory")
         self.cards = dict((key, card) for key, title, card in entries)
         self.buttons, self.placeholders, self.indices = {}, {}, {}
-        self.placeholder_labels = {}
         self.enable_buttons = {}
         self._scroll_positions = {}
         self._selected = None
@@ -126,10 +126,6 @@ class SourceDirectory(QWidget):
             contents.setAlignment(Qt.AlignmentFlag.AlignTop)
             placeholder = QWidget(panel)
             empty = QVBoxLayout(placeholder)
-            text = QLabel(title + "尚未启用，已有输入仍保留。", placeholder)
-            text.setWordWrap(True)
-            empty.addWidget(text)
-            self.placeholder_labels[key] = text
             enable = SourceHeaderSwitch(title, placeholder)
             enable.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
@@ -211,7 +207,7 @@ class SourceDirectory(QWidget):
             button.setEnabled(not read_only)
         self.navigation_tip.setText(
             "当前项目只读，可切换查看已启用的排放源。" if read_only
-            else "选择未启用的排放源会启用；停用保留输入。"
+            else f"按下未启用项可启用该排放源。{DISABLED_SOURCE}"
         )
 
     def activate(self, key):
@@ -300,7 +296,6 @@ class SourceDirectory(QWidget):
         self.buttons[group].setAccessibleDescription(state)
         self.compact_selector.setItemText(self.compact_selector.findData(group), self.titles[group] + " · " + state)
         self.enable_buttons[group].set_source_state(state)
-        self.placeholder_labels[group].setText(self.titles[group] + "：" + state + "，已有输入仍保留。")
 
     def refresh(self):
         for group, card in self.cards.items():

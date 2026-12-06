@@ -182,7 +182,7 @@ class ExportLocationTests(unittest.TestCase):
             self.assertEqual(result[0], selected)
             opener.assert_called_once()
             warning.assert_called_once()
-            self.assertIn("明确选择", warning.call_args.args[2])
+            self.assertIn("选择可以保存文件的位置", warning.call_args.args[2])
             self.assertEqual(
                 warning.call_args.args[0].windowTitle(),
                 parent.windowTitle(),
@@ -228,10 +228,10 @@ class ExportLocationTests(unittest.TestCase):
         filename = report_export_filename(record)
 
         self.assertIn("青舟_材料_厂_", filename)
-        self.assertIn("2026-01-01_2026-12-31", filename)
-        self.assertIn("GB_T_32151.34_2024_v2024", filename)
-        self.assertIn("34567890", filename)
-        self.assertTrue(filename.endswith(".docx"))
+        self.assertIn("2026-01-01至2026-12-31", filename)
+        self.assertNotIn("GB_T_32151.34_2024_v2024", filename)
+        self.assertNotIn("34567890", filename)
+        self.assertTrue(filename.endswith("（编制稿）.docx"))
         self.assertEqual(sanitize_filename_component("CON"), "_CON")
 
 

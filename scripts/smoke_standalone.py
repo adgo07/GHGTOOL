@@ -7,13 +7,21 @@ import json
 import hashlib
 import os
 import subprocess
+import sys
 import tempfile
 import time
 from decimal import Decimal
 from pathlib import Path
 
 
-APP_NAME = "QingzhouCarbonAccounting.exe"
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from apps.carbon_accounting_desktop.release_info import DATA_SUBDIRECTORY, EXECUTABLE_NAME, LOG_SUBDIRECTORY
+
+
+APP_NAME = f"{EXECUTABLE_NAME}.exe"
 ANNUAL_PARAMETER_ASSETS = {
     "grid_2015_parameters.json",
     "energy_gwp_parameters.json",
@@ -131,10 +139,10 @@ def smoke(artifact: str | Path, *, starts: int = 2, wait_seconds: float = 90.0) 
         for attempt in range(1, starts + 1):
             user_root = Path(data_root) / f"startup-{attempt}"
             user_root.mkdir()
-            app_data = user_root / "QingzhouEnergySuite" / "carbon_accounting"
-            records = app_data / "data" / "records.sqlite"
-            projects = app_data / "data" / "projects.sqlite"
-            logs = app_data / "logs" / "application.jsonl"
+            database_dir = user_root.joinpath(*DATA_SUBDIRECTORY)
+            records = database_dir / "records.sqlite"
+            projects = database_dir / "projects.sqlite"
+            logs = user_root.joinpath(*LOG_SUBDIRECTORY, "application.jsonl")
             start = time.monotonic()
             process = subprocess.Popen(
                 [str(executable)],

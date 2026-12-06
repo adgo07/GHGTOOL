@@ -18,6 +18,7 @@ from packages.persistence.catalog_queries_factory import create_catalog_query_se
 from packages.core.repositories import RecordRepository
 
 from .config import AppConfig
+from .release_info import RELEASE_VERSION
 from packages.ui.shell import AppShell
 from .standard_presentations import desktop_standard_presentations
 from packages.ui.export_location import ExportLocationService
@@ -32,12 +33,16 @@ DEFAULT_STANDARD_IDENTITIES = {
 }
 
 
-def carbon_accounting_view_model() -> ShellViewModel:
+def carbon_accounting_view_model(config: AppConfig | None = None) -> ShellViewModel:
     """Return the stable shell model; catalog data is queried separately."""
 
+    app_config = config or AppConfig()
     return ShellViewModel(
         product_name="温室气体排放核算软件",
         home_title="温室气体排放核算",
+        application_name=app_config.app_name,
+        core_version=app_config.app_version,
+        release_version=RELEASE_VERSION,
         navigation=(
             NavigationItemViewModel(AppRoute.HOME, "首页", "home"),
             NavigationItemViewModel(AppRoute.STANDARDS, "标准库", "standards"),
@@ -84,7 +89,7 @@ def create_shell(
         default_standard_identity = preferred if preferred in standard_presentations else registry.preferred_identity
 
     return AppShell(
-        carbon_accounting_view_model(),
+        carbon_accounting_view_model(config),
         logo_path=config.logo_path(),
         icon_directory=config.icons_directory(),
         catalog_service=catalog,

@@ -257,8 +257,8 @@ class RS02RecordEvidenceTests(unittest.TestCase):
         self.assertEqual(b1_table.rows[-2].cells[2].value, "0.14")
         self.assertEqual(b1_table.rows[-1].cells[2].value, "0.14")
         # Unrecorded sources stay visibly absent in this frozen Record; the report must not turn them into zero.
-        self.assertEqual(b1_table.rows[4].cells[2].value, "历史未记录")
-        self.assertEqual(b1_table.rows[5].cells[2].value, "历史未记录")
+        self.assertEqual(b1_table.rows[4].cells[2].value, "当时未记录")
+        self.assertEqual(b1_table.rows[5].cells[2].value, "当时未记录")
         self.assertEqual(b2_table.rows[0].cells[2].value, "t")
         self.assertIn("证据1", activity_view)
         self.assertIn("B.1 温室气体排放量汇总", report)
@@ -358,19 +358,19 @@ class RS02RecordEvidenceTests(unittest.TestCase):
             self.assertEqual([row.cells[1].source_detail for row in table.rows], ["手工录入", "手工录入"])
             self.assertIn((0, 1, 1, 1), table.body_merges)
             self.assertEqual([row.cells[2].value for row in table.rows], ["CaCO3", "MgCO3"])
-            self.assertEqual([row.cells[4].value for row in table.rows], ["0.44", "0.52"])
+            self.assertEqual([row.cells[4].value for row in table.rows], ["0.4400", "0.5220"])
             source_detail = (
                 "选择方式：标准规定值；来源类型：标准规定值；来源定位："
                 "GB/T 32151.34—2024 附录C表C.2；PDF第27页；印刷页19；"
-                "来源版本：2024；因子年度：2024"
+                "来源资料版本：2024；因子年度：2024"
             )
             self.assertEqual(table.rows[0].cells[4].source_detail, source_detail)
             self.assertEqual(
                 table.rows[1].cells[4].source_detail,
-                source_detail + "；展示前完整值：0.522 tCO2/t",
+                source_detail,
             )
             self.assertEqual([row.cells[6].value for row in table.rows], ["0.90", ""])
-            self.assertTrue(any("历史记录未保存逐组分排放量时不重新计算" in note for note in b7.notes))
+            self.assertTrue(any("逐组分排放量以核算记录中保存的数据为准" in note for note in b7.notes))
             self.assertNotIn("设施1", report)
 
     def test_snapshot_states_distinguish_present_empty_legacy_and_corrupt(self) -> None:
@@ -441,14 +441,13 @@ class RS02RecordEvidenceTests(unittest.TestCase):
                 self.assertEqual(outcome.report_qualification.code, "CAR-VAL-ANNUAL-REPORT-PERIOD")
                 self.assertFalse(any(problem.code == "CAR-VAL-ANNUAL-REPORT-PERIOD" for problem in outcome.problems))
                 self.assertEqual(repository.get_report_qualification(outcome.record.record_id)["level"], "ERROR")
-                view = _PRESENTATION["build_quality_view"](
-                    outcome.record,
-                    repository.get_report_qualification(outcome.record.record_id),
-                    SnapshotState.PRESENT,
+                from packages.ui.record_presentation import report_period_status, status_label
+
+                self.assertTrue(status_label(outcome.record.status).startswith("已完成"))
+                period = report_period_status(
+                    repository.get_report_qualification(outcome.record.record_id), SnapshotState.PRESENT, period_type,
                 )
-                self.assertIn("核算状态：已完成", view)
-                self.assertIn("年度报告资格：不符合年度报告周期要求", view)
-                self.assertNotIn("核算状态：核算失败", view)
+                self.assertIn("仅作本期核算", period)
 
     def test_fatal_calculator_error_still_creates_no_record_and_legacy_trace_is_absent(self) -> None:
         repository = SQLiteRecordRepository(Path(tempfile.mkdtemp()) / "records.sqlite")

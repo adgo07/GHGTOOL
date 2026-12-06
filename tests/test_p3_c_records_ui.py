@@ -97,13 +97,13 @@ class P3CRecordUiTests(unittest.TestCase):
         self.assertEqual(
             [self.page.record_list.horizontalHeaderItem(column).text()
              for column in range(self.page.record_list.columnCount())],
-            ["企业 / 项目", "核算期间", "标准", "排放总量", "状态", "日期", "操作"],
+            ["企业 / 项目", "核算期间", "标准", "排放总量", "核算状态", "核算时间", "操作"],
         )
         self.page.search_input.setText("p3c.two")
         self.page.record_list.cellWidget(self.page.record_list.currentRow(), 6).click()
         self.assertIs(self.page.view_stack.currentWidget(), self.page.detail_view)
         self.assertEqual([self.page.detail_tabs.tabText(i) for i in range(2)],
-                         ["基本信息与结果", "输入数据与计算依据"])
+                         ["基本信息与结果", "附表与来源"])
         self.assertEqual(self.page.detail_tabs.count(), 2)
         self.assertEqual(len(self.page.findChildren(QTabWidget)), 1)
         self.assertTrue(self.page.input_basis_view.isReadOnly())
@@ -207,7 +207,7 @@ class P3CRecordUiTests(unittest.TestCase):
             side_effect=AssertionError("No historical recalculation")):
             self.assertTrue(self.page.open_record(record.record_id))
         basis_label = next(label for label in self.page.input_basis_view.business_basis_labels
-                           if "悬停本段" in label.text())
+                           if "以上为核算时保存的资料" in label.text())
         self.assertNotIn("采用值 1", basis_label.text())
         self.assertNotIn("；实例 ", basis_label.text())
         self.assertNotIn("按映射变量代入", basis_label.text())
@@ -242,7 +242,7 @@ class P3CRecordUiTests(unittest.TestCase):
         self.assertNotIn("来源定位：", _table_text(b2))
         evidence = _business_table(self.page, "evidence-register")
         self.assertIn("燃料计量台账-001", _table_text(evidence))
-        self.assertIsNone(self.page.input_basis_view.audit_panel)
+        self.assertTrue(self.page.input_basis_view.audit_panel.isHidden())
         self.assertNotIn("审计日志：", _business_basis_text(self.page))
         self.assertNotIn("'formula_steps':", _business_basis_text(self.page))
         self.assertNotIn("instance_id", _business_basis_text(self.page))
@@ -250,7 +250,7 @@ class P3CRecordUiTests(unittest.TestCase):
         first_tab_text = _table_text(_business_table(self.page, "b1", summary=True))
         self.assertIn("7.30", first_tab_text)
         self.assertIn("9.70", first_tab_text)
-        self.assertIsNone(self.page.input_basis_view.audit_toggle)
+        self.assertEqual(self.page.input_basis_view.audit_toggle.accessibleName(), "展开来源与依据")
         source_details = "\n".join(
             card.table_widget.item(row, column).toolTip()
             for card in self.page.input_basis_view.report_table_cards
@@ -268,10 +268,10 @@ class P3CRecordUiTests(unittest.TestCase):
     def test_corrupt_trace_is_explicit_and_does_not_prevent_saved_inputs(self):
         with patch.object(self.repo, "get_trace_snapshot", side_effect=ValueError("corrupt")):
             self.assertTrue(self.page.open_record("p3c.one"))
-        self.assertIn("无法读取该历史信息", _business_basis_text(self.page))
+        self.assertIn("无法读取这项资料", _business_basis_text(self.page))
         self.assertIn("G07 测试选择理由", _business_basis_text(self.page))
 
-    def test_ordinary_details_keep_legacy_business_basis_without_audit_entry(self):
+    def test_ordinary_details_keep_legacy_business_basis_with_collapsed_sources(self):
         record = self.repo.get("p3c.one")
         before = (asdict(record), self.repo.list_audit(record.record_id),
                   self.repo.get_raw_input_snapshot(record.record_id))
@@ -279,8 +279,8 @@ class P3CRecordUiTests(unittest.TestCase):
             "packages.standards.carbon_material.CarbonMaterialCalculator.calculate",
             side_effect=AssertionError("No historical recalculation")):
             self.assertTrue(self.page.open_record(record.record_id))
-        self.assertIsNone(self.page.findChild(QToolButton, "recordReportAuditToggle"))
-        self.assertIsNone(self.page.input_basis_view.audit_panel)
+        self.assertIsNotNone(self.page.findChild(QToolButton, "recordReportAuditToggle"))
+        self.assertTrue(self.page.input_basis_view.audit_panel.isHidden())
         text = "\n".join(label.text() for label in self.page.input_basis_view.findChildren(QLabel)
                          if label.objectName() == "recordBusinessBasisText")
         for value in ("10 MWh", "0.125", "测试来源第1条", "G07 测试选择理由", "GB/T 32151.34"):
@@ -302,7 +302,7 @@ class P3CRecordUiTests(unittest.TestCase):
         self.assertIn("10 MWh", basis)
         self.assertIn("0.125", basis)
         self.assertIn("G07 测试选择理由", basis)
-        self.assertIsNone(self.page.findChild(QToolButton, "recordReportAuditToggle"))
+        self.assertIsNotNone(self.page.findChild(QToolButton, "recordReportAuditToggle"))
         self.assertEqual(asdict(self.repo.get(record.record_id)), before)
 
     def test_business_source_choices_do_not_rewrite_document_references(self):
@@ -338,7 +338,7 @@ class P3CRecordUiTests(unittest.TestCase):
         audit = self.repo.list_audit("p3c.one")
         with patch("packages.ui.pages.QMessageBox.question", return_value=QMessageBox.StandardButton.No) as confirm:
             self.page.delete_button.click()
-        self.assertIn("删除后无法在软件中查看该记录，审计信息仍会保留", confirm.call_args.args[2])
+        self.assertIn("删除后软件将隐藏这条记录，并保留删除操作的记录", confirm.call_args.args[2])
         self.assertIsNotNone(self.repo.get("p3c.one"))
         self.assertEqual(self.repo.list_audit("p3c.one"), audit)
         with patch("packages.ui.pages.QMessageBox.question", return_value=QMessageBox.StandardButton.Yes):
@@ -403,7 +403,7 @@ class P3CRecordUiTests(unittest.TestCase):
         record_count = len(self.repo.list_all())
         with patch.object(calculator, "calculate", side_effect=AssertionError("No record recalculation")):
             self.assertTrue(self.page.open_record(record_id))
-        basis = next(label for label in self.page.input_basis_view.business_basis_labels if "悬停本段" in label.text())
+        basis = next(label for label in self.page.input_basis_view.business_basis_labels if "以上为核算时保存的资料" in label.text())
         self.assertIn("购入电量：100.12 MWh", basis.text())
         self.assertIn("电力排放因子", basis.text())
         self.assertNotIn("采用值 1", basis.text())

@@ -5,6 +5,11 @@ from decimal import Decimal
 from .industry_formula import POLICY
 
 
+SCOPE_CONFIRMATION = "已核对本年度核算边界，并按实际发生的活动填报"
+SCOPE_CONFIRMATION_REQUIRED = f"请先勾选“{SCOPE_CONFIRMATION}”。"
+ACTIVITY_PROOF_WARNING = "部分参数所在行缺少活动凭证。可补充对应的计量单、台账或其他凭证。"
+
+
 def _text(value, title, *, required=False):
     if value is None:
         value = ""

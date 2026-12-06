@@ -86,7 +86,7 @@ _SNAPSHOT_LABELS = {
     "parameter_id": "参数编号",
     "source_kind": "参数来源类型",
     "source_id": "来源编号",
-    "source_version": "来源版本",
+    "source_version": "来源资料版本",
     "source_location": "来源定位",
     "selection_reason": "选择理由",
     "factor_id": "因子编号",
@@ -293,7 +293,7 @@ def _format_business_snapshot(raw_snapshot: object) -> str:
     """Render the immutable raw snapshot as business-oriented read-only sections."""
 
     if not isinstance(raw_snapshot, dict):
-        return "无法读取历史输入快照。"
+        return "无法读取该记录生成时保存的填报数据。"
 
     lines: list[str] = []
     activity = {key: raw_snapshot[key] for key in _SNAPSHOT_ACTIVITY_KEYS if key in raw_snapshot}
@@ -326,7 +326,7 @@ def _format_business_snapshot(raw_snapshot: object) -> str:
 
 def _format_reporting_snapshot(reporting_snapshot: object) -> str:
     if not isinstance(reporting_snapshot, dict) or not reporting_snapshot:
-        return "历史记录未保存该信息。"
+        return "当时未记录"
     return "\n".join(
         _snapshot_lines(reporting_snapshot, excluded_keys=_SNAPSHOT_INTERNAL_EVIDENCE_KEYS)
     )
@@ -334,7 +334,7 @@ def _format_reporting_snapshot(reporting_snapshot: object) -> str:
 
 
 class CarbonMaterialRecordPresentation:
-    total_caption = "原标准核算总量 ET（冻结值）"
+    total_caption = "标准核算排放总量"
     summary_sections = frozenset({"basic", "b1"})
     source_tooltip = staticmethod(business_source_text)
 
@@ -343,9 +343,9 @@ class CarbonMaterialRecordPresentation:
         if any(section.section_id == "evidence" for section in detail_sections):
             return ""
         if states["reporting"] is SnapshotState.LEGACY:
-            return "该历史记录生成时未保存报告信息快照，独立来源证据不可用。"
+            return "独立来源资料当时未记录。"
         if states["reporting"] is SnapshotState.CORRUPT:
-            return "无法读取该记录的报告信息快照，独立来源证据不可用。"
+            return "无法读取这条记录的来源资料。"
         return "该记录未保存独立来源证据条目；已记录的活动数据和参数来源见 B.2—B.9。"
 
     @staticmethod
@@ -358,16 +358,15 @@ class CarbonMaterialRecordPresentation:
             SnapshotState.EMPTY if schema_available else SnapshotState.LEGACY
         )
         parameters = build_parameter_view(record, evidence_names_for(reporting), parameter_state)
-        quality = build_quality_view(record, values["qualification"], states["qualification"])
-        basis_states = {"Trace 快照": states["trace"], "Provenance 快照": states["provenance"]}
+        quality = build_quality_view(record)
         basis = build_calculation_basis_view(
-            record, trace=values["trace"], provenance=values["provenance"], states=basis_states,
+            record, trace=values["trace"], provenance=values["provenance"], states=states,
         )
         if states["trace"] is SnapshotState.LEGACY:
-            basis += "\n\n该记录生成时未保存完整计算过程快照。"
+            basis += "\n\n当时未记录完整计算过程。"
         full_basis = build_calculation_basis_view(
             record, trace=values["trace"], provenance=values["provenance"],
-            states=basis_states, display_values=False,
+            states=states, display_values=False,
         )
         fallback_inputs = (
             ("已保存的活动数据", build_frozen_activity_view(record)),
@@ -378,6 +377,6 @@ class CarbonMaterialRecordPresentation:
             ("活动数据与来源证据", activity),
             ("参数与因子来源", parameters),
             ("数据质量与提醒", quality),
-            ("冻结计算依据", basis),
+            ("计算依据", basis),
         )
         return fallback_inputs, sections, basis, full_basis

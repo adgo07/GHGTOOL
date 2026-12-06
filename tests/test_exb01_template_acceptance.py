@@ -19,6 +19,7 @@ from packages.excel.templates import (
     APPROVED_TEMPLATE_V2_SHA256,
     ExcelTemplateService,
 )
+from scripts.project_appendix_b_v12 import generated_bytes
 
 
 class AppendixBTemplateAcceptanceTests(unittest.TestCase):
@@ -28,6 +29,7 @@ class AppendixBTemplateAcceptanceTests(unittest.TestCase):
     def test_controlled_resource_is_formula_free_and_keeps_key_layout(self) -> None:
         content = self.service.read_bytes()
         self.assertEqual(sha256(content).hexdigest(), APPROVED_TEMPLATE_SHA256)
+        self.assertEqual(content, generated_bytes())
         workbook = load_workbook(BytesIO(content), data_only=False, read_only=False)
         try:
             self.assertEqual(tuple(workbook.sheetnames), CURRENT_TEMPLATE_SHEETS)
@@ -49,8 +51,17 @@ class AppendixBTemplateAcceptanceTests(unittest.TestCase):
             self.assertIn("B3:B5", {str(area) for area in workbook["B.7"].merged_cells.ranges})
             self.assertIn(workbook["B.9"]["G3"].value, (None, ""))
             self.assertIn(workbook["B.9"]["G4"].value, (None, ""))
-            self.assertIn("H明确选已知焓", workbook["B.9"]["A6"].value)
-            self.assertIn("选实测值须填G", workbook["B.9"]["A6"].value)
+            self.assertEqual(workbook.active.title, "填写说明")
+            self.assertEqual([sheet.title for sheet in workbook if sheet.sheet_view.tabSelected], ["填写说明"])
+            guide = "\n".join(cell.value for cell in workbook["填写说明"]["A"] if cell.value)
+            self.assertIn("选“已知焓”时，于 F 列填焓值", guide)
+            self.assertIn("选“实测值”须填 G 列", guide)
+            self.assertIn("多组分逐项实测", guide)
+            notes = "\n".join(
+                cell.value for sheet in workbook for row in sheet for cell in row if isinstance(cell.value, str)
+            )
+            for version in ("V5：", "V7（", "V8（", "V9（", "V10（"):
+                self.assertNotIn(version, notes)
 
             validations = {
                 sheet.title: {
@@ -71,8 +82,10 @@ class AppendixBTemplateAcceptanceTests(unittest.TestCase):
             b7_by_range = {str(item.sqref): item for item in workbook["B.7"].data_validations.dataValidation}
             self.assertEqual(b7_by_range["J3:J8"].error, "请选择缺省值或实测值。")
             self.assertTrue(all(workbook[name].protection.sheet for name in APPENDIX_B_SHEETS))
-            self.assertTrue(workbook["B.2"]["A20"].value.startswith("燃料输入规则 V5："))
-            self.assertIn("多组分逐项实测", workbook["B.7"]["A9"].value)
+            for name, row in (("B.3", 12), ("B.4", 12), ("B.5", 11)):
+                self.assertIn("填写说明", workbook[name][f"A{row}"].value)
+                self.assertIsNone(workbook[name][f"A{row + 1}"].value)
+                self.assertIsNone(workbook[name][f"A{row + 2}"].value)
             self.assertIn(("B3:B4", "list", '"电网电力,非化石电力"'), validations["B.8"])
             self.assertIn(("B3:B4", "list", '"饱和蒸汽,过热蒸汽"'), validations["B.9"])
         finally:
@@ -96,7 +109,7 @@ class AppendixBTemplateAcceptanceTests(unittest.TestCase):
             for sheet in ("B.3", "B.4", "B.5"):
                 for col in "IJKLM":
                     self.assertFalse(workbook[sheet][f"{col}4"].protection.locked, (sheet,col))
-            self.assertEqual(self.service.validate_structure(workbook),"2.9.0")
+            self.assertEqual(self.service.validate_structure(workbook), "2.10.0")
         finally:
             workbook.close()
 

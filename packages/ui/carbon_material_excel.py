@@ -4,18 +4,19 @@ from PySide6.QtCore import QSignalBlocker
 from PySide6.QtWidgets import QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout
 
 from packages.standards.carbon_material import CarbonReportingData
+from packages.user_copy import PREVIEW_WORKBOOK
 
 from .business_page_style import BusinessCheckBox
 
 
 class CarbonMaterialExcelPresentation:
     ingress_source = "EXCEL_APPENDIX_B"
-    template_kind = "附录B输入模板"
-    preview_prompt = "选择工作簿、补充核算信息并确认边界后，点击“检查并预览”。"
+    template_kind = "附录B填报模板"
+    preview_prompt = f"补充核算信息并确认边界后，点击“{PREVIEW_WORKBOOK}”。"
     upgrade_confirmation = (
         "将保留原项目并另存输入规则升级副本：材料按角色计碳及显式换算，脱硫明确设施、批次与组分身份；"
         "字段、单位及来源保留，不补默认。烟气旧输入保留但不补造区间：需在当前模板填写真实监测段，"
-        "再预览并另存项目，未补齐不能正式核算。尚未试算，不声明数值差异。升级不产生核算记录；取消不写回。"
+        "再检查并预览工作簿，另存项目。补齐监测段后即可核算。升级副本不会生成核算记录。"
     )
     upgrade_completed = (
         "已保存输入规则升级副本；必要数据仍需校验。旧烟气需用当前模板补齐真实监测区间再预览另存，"

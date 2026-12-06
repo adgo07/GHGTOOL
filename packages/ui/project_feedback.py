@@ -12,6 +12,10 @@ from .dialogs import MessageBox
 
 _LOGGER = logging.getLogger(__name__)
 
+PROJECT_READ_ERROR = "无法读取本地项目。请确认当前 Windows 账户可以访问项目数据文件夹，再重新打开项目。"
+PROJECT_WRITE_ERROR = "无法写入项目数据。请确认数据文件夹有剩余空间，且当前 Windows 账户有写入权限。"
+PROJECT_STATUS_ERROR = "暂时无法确认项目是否可写。请重新打开项目，查看是否提示恢复。"
+
 
 def project_recovery_ids(service: ProjectWorkspaceService | None) -> set[str]:
     reader = getattr(service, "recovery_issues", None)
@@ -66,7 +70,7 @@ class ProjectRecoveryNotice(QWidget):
         except (ProjectWorkspaceRepositoryError, OSError):
             _LOGGER.exception("Unable to read project recovery status")
             self.set_issue(None)
-            self.summary.setText("暂时无法确认项目的恢复状态。请检查本地项目数据，重新打开项目后再试。")
+            self.summary.setText(PROJECT_STATUS_ERROR)
             self.show()
             return True
         self.set_issue(issue, project_name)
@@ -88,8 +92,10 @@ class ProjectRecoveryNotice(QWidget):
         )
         box.setText(
             f"项目：{self._project_name}\n"
-            "请先关闭软件并备份当前本地数据。请让数据管理员核对可用备份和记录关联后恢复项目。"
-            "恢复完成后重新打开软件。其他项目可以继续使用。\n\n"
+            "请先关闭软件并备份本地数据。联系技术支持时，可展开并复制诊断信息。"
+            "恢复完成后重新打开项目。其他项目可以继续使用。"
+        )
+        box.setDetailedText(
             f"项目标识：{issue.project_id}\n核算记录标识：{issue.record_id}\n核算单元标识：{issue.unit_id}"
         )
         box.addButton(MessageBox.StandardButton.Ok)
@@ -113,18 +119,18 @@ def project_association_notice(error: Exception, *, editor_can_save: bool = Fals
             )
         if error.association_saved:
             status = (
-                "核算记录已生成并关联到项目，但恢复标记未能清理。"
+                "核算记录已生成并关联到项目，项目仍显示待恢复。"
                 if editor_can_save
-                else "正式记录已保存，项目关联也已保存，但恢复标记未能清理。"
+                else "核算记录已保存，项目关联也已保存，项目仍显示待恢复。"
             )
             return (
                 status,
-                "项目关联已经保存，标记仍待恢复流程处理。可在核算记录页面查看该记录。",
+                "可在核算记录页面查看该记录。请重新打开软件以完成恢复。",
             )
         if error.recovery_pending:
             return (
                 "正式记录已保存，但项目关联失败；恢复信息已保留，项目关联待恢复。",
-                "恢复标记已经写入。可重新打开软件继续恢复，或在核算记录页面查看该记录。",
+                "请重新打开软件继续恢复。可在核算记录页面查看该记录。",
             )
         guidance = (
             "请点击“保存项目”保存当前关联。"
@@ -132,11 +138,11 @@ def project_association_notice(error: Exception, *, editor_can_save: bool = Fals
             else "请在核算记录页面查看该记录，并保存诊断信息以便排查项目关联。"
         )
         status = (
-            "正式记录已保存，但项目关联失败，恢复标记未写入。"
+            "核算记录已保存，但项目关联失败，无法自动恢复。"
             if editor_can_save
             else "正式记录已保存，但项目关联和恢复信息均未保存。"
         )
-        return status, f"恢复标记写入失败。{guidance}"
+        return status, guidance
     return (
         "正式记录已保存，但项目关联状态无法确认。",
         "请先在核算记录页面检查该记录，并保存诊断信息以便排查。",

@@ -12,7 +12,7 @@ from datetime import date
 from pathlib import Path
 from PySide6.QtCore import QCoreApplication, QEvent, QPoint, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QDialog, QDialogButtonBox, QLabel, QLineEdit, QListWidget, QPushButton, QTabWidget, QHeaderView
+from PySide6.QtWidgets import QApplication, QDialog, QDialogButtonBox, QLabel, QLineEdit, QListWidget, QPushButton, QTabWidget, QHeaderView, QToolButton
 from apps.carbon_accounting_desktop.app import create_main_window
 from apps.carbon_accounting_desktop.config import AppConfig
 from packages.application.catalog_queries import CatalogQueryService
@@ -21,6 +21,7 @@ from packages.persistence import SQLiteCatalogRepository, build_catalog_database
 from packages.persistence.in_memory_records import InMemoryRecordRepository
 from packages.reference_data import DEFAULT_SOURCE_PATH
 from packages.ui.view_models import AppRoute
+from packages.user_copy import CREATE_RECORD, RECORD_CREATED_EACH_TIME
 
 
 class StandardLibraryPilotTests(unittest.TestCase):
@@ -155,7 +156,7 @@ class StandardLibraryPilotTests(unittest.TestCase):
                 self.flush()
                 page = self.shell.pages[AppRoute.NEW_ACCOUNTING]
                 self.assertLessEqual(page.width(), viewport.width())
-                for text in ("查看本行参数", "保存项目", "计算并保存记录"):
+                for text in ("查看本行参数", "保存项目", CREATE_RECORD):
                     button = next(button for button in page.findChildren(QPushButton) if button.text() == text)
                     self.assertLessEqual(button.mapTo(viewport, QPoint(button.width(), 0)).x(), viewport.width())
 
@@ -166,10 +167,12 @@ class StandardLibraryPilotTests(unittest.TestCase):
         self.assertEqual(visible.count(detail.standard.standard_number), 1)
         self.assertEqual(visible.count(detail.standard.standard_name), 1)
         for object_name in ("standardDetailNumber", "standardDetailName", "standardDetailStatus",
-                            "standardSoftwareSupport", "standardDetailVersion", "standardPublicationDate",
-                            "standardImplementationDate", "standardAbolitionDate"):
+                            "standardSoftwareSupport", "standardPublicationDate", "standardImplementationDate"):
             self.assertIsNotNone(self.page.findChild(QLabel, object_name), object_name)
+        self.assertIsNone(self.page.findChild(QLabel, "standardDetailVersion"))
+        self.assertIsNone(self.page.findChild(QLabel, "standardAbolitionDate"))
         self.assertEqual(self.page.findChild(QLabel, "standardSoftwareSupport").text(), "已实现，待验收")
+        self.assertEqual(self.page.findChild(QPushButton, "startAccountingButton").text(), "按此标准核算（待验收）")
         self.assertIsNone(self.page.detail_host.findChild(QTabWidget))
         self.assertFalse(any("不设置详情页签" in text for text in visible))
 
@@ -182,6 +185,9 @@ class StandardLibraryPilotTests(unittest.TestCase):
         self.assertEqual(list(support_by_id.values()).count("测试"), 51)
         self.assertEqual(support_by_id[CARBON_MATERIAL_IDENTITY[0]], "已实现，待验收")
         self.assertEqual(support_by_id["gbt_32150_2025"], "—")
+        legend = self.page.findChild(QToolButton, "informationTip")
+        for label in set(support_by_id.values()):
+            self.assertIn(f"{label}：", legend.accessibleDescription())
         self.open_standard("gbt_32151_11_2026")
         self.assertEqual(self.page.findChild(QLabel, "standardDetailStatus").text(), "即将实施")
         self.assertEqual(self.page.findChild(QLabel, "standardSoftwareSupport").text(), "测试")
@@ -193,7 +199,7 @@ class StandardLibraryPilotTests(unittest.TestCase):
         self.assertEqual(status.text(), "现行")
         self.assertEqual(self.page.findChild(QLabel, "standardSoftwareSupport").text(), "测试")
         start = self.page.findChild(QPushButton, "startAccountingButton")
-        self.assertEqual(start.text(), "按此标准核算（测试）")
+        self.assertEqual(start.text(), "按此标准核算")
         self.assertTrue(start.isEnabled())
         start.click()
         self.flush()
@@ -211,9 +217,9 @@ class StandardLibraryPilotTests(unittest.TestCase):
                 page = self.shell.pages[route]
                 self.assertTrue(page.findChild(QLabel, "pageTitle").text().endswith("（测试）"))
                 buttons = {button.text(): button for button in page.findChildren(QPushButton)}
-                self.assertIn("导入已填模板", buttons)
-                consequence = buttons["计算并保存记录"].accessibleDescription()
-                self.assertIn("每次计算成功都会新增一条不可编辑的记录", consequence)
+                self.assertIn("导入年度 Excel 填报模板", buttons)
+                consequence = buttons[CREATE_RECORD].accessibleDescription()
+                self.assertIn(RECORD_CREATED_EACH_TIME, consequence)
                 self.assertIn(consequence, [label.text() for label in page.findChildren(QLabel) if label.isVisible()])
 
     def test_fixed_gypsum_profile_shows_testing_without_a_standard_selector(self):
@@ -265,9 +271,13 @@ class StandardLibraryPilotTests(unittest.TestCase):
                 self.page.findChild(QPushButton, "backToStandardListButton").click()
                 self.flush()
             self.open_standard(standard_id)
-            self.assertEqual(len(self.page.findChildren(QPushButton, "startAccountingButton")), 1)
+            buttons = self.page.findChildren(QPushButton, "startAccountingButton")
             self.assertEqual(len(self.page.findChildren(QPushButton, "viewOfficialSourceButton")), 1)
-            self.assertEqual(self.page.findChild(QPushButton, "startAccountingButton").property("standardId"), standard_id)
+            if standard_id == "gbt_32150_2025":
+                self.assertFalse(buttons)
+            else:
+                self.assertEqual(len(buttons), 1)
+                self.assertEqual(buttons[0].property("standardId"), standard_id)
 
     def test_styles_stay_page_local_and_do_not_modify_home(self):
         home = self.shell.pages[AppRoute.HOME]

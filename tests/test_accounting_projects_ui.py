@@ -133,7 +133,7 @@ class AccountingProjectUiTests(unittest.TestCase):
         self.assertIn("待恢复炭素项目", self.page.project_recovery_notice.summary.text())
         self.assertFalse(self.page.save_project_button.isEnabled())
         self.assertFalse(self.page.delete_project_button.isEnabled())
-        self.assertFalse(self.page.quick_calculate_button.isEnabled())
+        self.assertFalse(self.page.calculate_button.isEnabled())
         self.assertEqual(self.page.enterprise_name.currentText(), "已保存企业")
         self.page.source_directory.activate("fuel")
         self.assertFalse(self.page._source_is_enabled(F01))
@@ -297,16 +297,17 @@ class AccountingProjectUiTests(unittest.TestCase):
         self.assertIs(custom.period_type, PeriodType.CUSTOM)
         self.assertEqual((custom.start.isoformat(), custom.end.isoformat()), ("2026-03-14", "2026-08-22"))
 
-    def test_natural_gas_defaults_to_volume_and_displays_units_in_labels(self) -> None:
+    def test_natural_gas_defaults_to_volume_and_displays_units_beside_labels(self) -> None:
         row = self.page._fuel_rows[0]
         row.fuel_type.setCurrentIndex(row.fuel_type.findData(FuelType.NATURAL_GAS))
         row.activity.setText("10")
 
         self.assertIs(FuelPath(row.path.currentData()), FuelPath.VOLUME)
-        self.assertIn("活动量（10⁴Nm³）", row.activity_label.text())
-        self.assertIn("低位发热量（GJ/10⁴Nm³）", row.lhv_label.text())
-        self.assertIn("单位热值含碳量（tC/GJ）", row.carbon_label.text())
-        self.assertEqual(row.activity.placeholderText(), "活动量")
+        self.assertEqual(row.activity_label.text(), "活动数据")
+        self.assertEqual(row.activity_unit.text(), "10⁴Nm³")
+        self.assertEqual(row.lhv_unit.text(), "GJ/10⁴Nm³")
+        self.assertEqual(row.carbon_unit.text(), "tC/GJ")
+        self.assertEqual(row.activity.placeholderText(), "例如 1200.00")
         self.assertEqual(Decimal(row.oxidation.text()), Decimal("98.60"))
         self.assertIn("已取得适用低位发热量和国家因子库燃料参数。", row.parameter_summary.text())
         fuel = self.page._fuel()[0]
@@ -319,14 +320,14 @@ class AccountingProjectUiTests(unittest.TestCase):
         self.page.boundary_confirmed.setChecked(True)
         self._enable_fuel()
         card = self.page._source_cards[F01]
-        action = self.page.quick_calculate_button
+        action = self.page.calculate_button
         self.assertEqual(action.parentWidget().objectName(), "pageHeader")
-        self.assertEqual(action.text(), "计算并生成正式记录")
-        self.assertEqual(self.page.calculate_button.text(), action.text())
+        self.assertEqual(action.text(), "核算并生成记录")
+        self.assertEqual(self.page.findChildren(type(action), "calculateAccountingButton"), [action])
         action.click()
         self.application.processEvents()
         validation_text = "\n".join(tree_texts(self.page.validation_list))
-        self.assertIn("活动量", validation_text)
+        self.assertIn("活动数据", validation_text)
         self.assertTrue(self.page.result_card.isHidden())
         self.assertEqual(self.records.list_all(), ())
 
@@ -638,6 +639,11 @@ class AccountingProjectUiTests(unittest.TestCase):
         self.page._open_selected_project()
 
         reopened_controls = self.page._material_controls["calcination"]
+        self.assertFalse(self.page.material_rules_upgrade.isHidden())
+        self.assertEqual(
+            self.page.findChildren(type(self.page.material_rules_upgrade), "upgradeMaterialRulesButton"),
+            [self.page.material_rules_upgrade],
+        )
         self.assertEqual(reopened_controls["mass_basis"].currentData(), MaterialBasis.DRY)
         self.assertEqual(reopened_controls["composition_basis"].currentData(), MaterialBasis.DRY)
         self.assertEqual(reopened_controls["normalized_basis"].currentData(), MaterialBasis.RECEIVED)
@@ -664,7 +670,7 @@ class AccountingProjectUiTests(unittest.TestCase):
 
         self.page._run_calculation()
         validation_text = "\n".join(tree_texts(self.page.validation_list))
-        self.assertIn("当前材料规则", validation_text)
+        self.assertIn("升级旧版物料录入规则", validation_text)
         self.assertTrue(self.page.result_card.isHidden())
         self.assertEqual(self.records.list_all(), ())
 
@@ -856,7 +862,7 @@ class AccountingProjectUiTests(unittest.TestCase):
         self.assertEqual(str(restored_input.calcinations[0].gc.value), "100")
         self.assertNotEqual(self.page._unit().input_fingerprint, legacy_fingerprint)
         self.assertEqual(self.page._unit().result_snapshot, historical_result)
-        self.assertIn("上次成功结果", self.page.unit_result_summary.text())
+        self.assertIn("上次核算结果", self.page.unit_result_summary.text())
         self.assertFalse(self.page.result_card.isHidden())
         self.assertEqual(self.records.list_all(), (historical_record,))
 
@@ -936,14 +942,14 @@ class AccountingProjectUiTests(unittest.TestCase):
         self.assertEqual(persisted.units[0].record_ids, (self.records.list_all()[0].record_id,))
 
         fuel.activity.setText("12")
-        self.assertIn("上一计算结果已过期", self.page.unit_result_summary.text())
+        self.assertIn("上次核算结果已过期", self.page.unit_result_summary.text())
         with (
             patch("packages.ui.carbon_material_page.QInputDialog.getItem", return_value=("生产工序", True)),
             patch("packages.ui.carbon_material_page.QInputDialog.getText", return_value=("过期状态切换单元", True)),
         ):
             self.page._add_accounting_unit()
         self.page.unit_selector.setCurrentIndex(self.page.unit_selector.findData(first_unit_id))
-        self.assertIn("上一计算结果已过期", self.page.unit_result_summary.text())
+        self.assertIn("上次核算结果已过期", self.page.unit_result_summary.text())
         self.assertTrue(self.page._save_project())
 
         self.page.close()
@@ -952,7 +958,7 @@ class AccountingProjectUiTests(unittest.TestCase):
         self.page = self._new_page()
         self.page._open_selected_project()
         self.page.unit_selector.setCurrentIndex(self.page.unit_selector.findData(first_unit_id))
-        self.assertIn("上一计算结果已过期", self.page.unit_result_summary.text())
+        self.assertIn("上次核算结果已过期", self.page.unit_result_summary.text())
         self.assertTrue(self.page.result_card.isHidden())
 
     def test_report_only_change_keeps_calculation_result_and_new_record_freezes_updated_details(self) -> None:
@@ -973,7 +979,7 @@ class AccountingProjectUiTests(unittest.TestCase):
         self.page.reporting_fields["industry"].setText("更新后的行业信息")
         self.assertFalse(self.page._calculation_result_is_stale(self.page._unit()))
         self.assertFalse(self.page.result_card.isHidden())
-        self.assertIn("报告信息已修改", self.page.unit_result_summary.text())
+        self.assertIn("上次核算结果", self.page.unit_result_summary.text())
         self.assertIn("报告资料已修改", self.page.report_changes_status.text())
         self.assertEqual(self.page._unit().result_snapshot["total"], first_result["total"])
         self.assertEqual(self.records.list_all(), (first_record,))

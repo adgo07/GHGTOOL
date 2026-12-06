@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
 
 from apps.carbon_accounting_desktop.app import create_main_window
 from apps.carbon_accounting_desktop.product import carbon_accounting_view_model
+from apps.carbon_accounting_desktop.release_info import APP_NAME, CORE_VERSION, RELEASE_VERSION
 from packages.application.project_workspaces import ProjectWorkspaceService
 from packages.persistence import SQLiteProjectWorkspaceRepository
 import packages.ui.shell as shell_module
@@ -160,8 +161,10 @@ class G03ShellTest(unittest.TestCase):
         self.assertIsNone(home.findChild(QWidget, "recentStandardsCard"))
         self.assertEqual(home.findChild(QLabel, "projectRecentStateTitle").text(), "暂无已保存项目")
         self.assertEqual(home.findChild(QLabel, "recordRecentStateTitle").text(), "暂无核算记录")
-        self.assertIsNone(home.findChild(QLabel, "projectRecentStateDescription"))
-        self.assertIsNone(home.findChild(QLabel, "recordRecentStateDescription"))
+        self.assertIn("继续编辑", home.findChild(QLabel, "projectRecentStateDescription").text())
+        self.assertIn("生成记录", home.findChild(QLabel, "recordRecentStateDescription").text())
+        self.assertIsNone(home.findChild(QPushButton, "projectRecentStateAction"))
+        self.assertIsNone(home.findChild(QPushButton, "recordRecentStateAction"))
         self.assertIsNone(home.findChild(QLabel, "statusSummary"))
         all_text = "\n".join(widget.text() for widget in home.findChildren(QLabel))
         self.assertNotIn("企业数量", all_text)
@@ -227,8 +230,13 @@ class G03ShellTest(unittest.TestCase):
         self.assertTrue(path.isReadOnly())
         self.assertTrue(path.text())
         help_button = export.findChild(QToolButton, "informationTip")
-        self.assertEqual(help_button.accessibleName(), "导出位置说明")
+        self.assertEqual(help_button.text(), "导出说明")
         self.assertEqual(help_button.focusPolicy(), Qt.FocusPolicy.StrongFocus)
+        about = settings.findChild(QFrame, "settingsAboutSurface")
+        about_labels = {label.text() for label in about.findChildren(QLabel)}
+        self.assertIn(APP_NAME, about_labels)
+        self.assertIn(f"核心版本  {CORE_VERSION}", about_labels)
+        self.assertIn(f"发行版本  {RELEASE_VERSION}", about_labels)
 
     def test_page_margin_matches_v4_viewport_clamp(self) -> None:
         self.assertEqual(responsive_page_margin(1366), 46)
@@ -275,7 +283,7 @@ class G03ShellTest(unittest.TestCase):
         self.assertEqual(AppRoute.EXCEL_IMPORT.value, "excel_import")
         template = page.findChild(QFrame, "excelImportTemplateSection")
         template_help = template.findChild(QToolButton, "informationTip")
-        self.assertEqual(template_help.accessibleName(), "填报模板说明")
+        self.assertEqual(template_help.accessibleName(), "模板说明")
         self.assertIn(page.excel_adapter.template_description,
                       [label.text() for label in template_help.findChildren(QLabel)])
         for section_name, title in (
@@ -429,8 +437,10 @@ class G03ShellTest(unittest.TestCase):
         self.assertLessEqual(pixmap.height(), 52)
         self.assertAlmostEqual(pixmap.width() / pixmap.height(), 4.03, delta=0.15)
         self.assertEqual(shell.main_scroll_area.horizontalScrollBarPolicy(), Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.assertEqual(self.window.minimumWidth(), 960)
-        self.assertEqual(self.window.minimumHeight(), 600)
+        available = self.window.screen().availableGeometry()
+        frame = self.window.frameGeometry()
+        self.assertEqual(self.window.minimumWidth(), min(960, available.width() - frame.width() + self.window.width()))
+        self.assertEqual(self.window.minimumHeight(), min(600, available.height() - frame.height() + self.window.height()))
         self.window.resize(960, 600)
         shell.navigate(AppRoute.NEW_ACCOUNTING)
         self.application.processEvents()

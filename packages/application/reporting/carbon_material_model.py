@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, localcontext
 import re
 from typing import Any, Mapping, Sequence
 
@@ -22,8 +22,9 @@ from packages.standards.carbon_material import (
     SOURCE_PURCHASED_HEAT,
 )
 
+from .industry_display import group_decimal_text
 from .supplementary import export_evidence_sections, supplementary_defaults
-from .types import REPORT_SCHEMA_VERSION,ReportCell,ReportRow,ReportTable,ReportSection,ReportModel
+from .types import signature_section, REPORT_SCHEMA_VERSION,ReportCell,ReportRow,ReportTable,ReportSection,ReportModel
 
 
 _SOURCE_NAMES = {
@@ -98,13 +99,19 @@ def _text(value: object) -> str:
     return str(value)
 
 
-def _display_amount(value: object) -> str:
+def _display_amount(value: object, *, group: bool = True) -> str:
     """Round a frozen result for presentation without changing its saved Decimal."""
 
     if value in (None, ""):
         return ""
     try:
-        return DecimalPolicy().format_for_display(value if isinstance(value, Decimal) else str(value))
+        policy = DecimalPolicy()
+        number = policy.parse(value if isinstance(value, Decimal) else str(value))
+        shown = policy.format_for_display(number)
+        if number and Decimal(shown).is_zero():
+            with localcontext(policy.context()):
+                return format(number, ".2E")
+        return group_decimal_text(shown) if group else shown
     except (InvalidOperation, ValueError):
         return _text(value)
 
@@ -130,7 +137,7 @@ def _snapshot_audit_detail(snapshot: Mapping[str, Any] | None) -> str | None:
     pieces = ["选择方式："+_enum(snapshot.get("selection_method"),_SOURCE_NAMES)]
     if snapshot.get("source_type"):
         pieces.append("来源类型："+_enum(snapshot.get("source_type"),_SOURCE_NAMES))
-    labels={"source_location":"来源定位","source_version":"来源版本","factor_year":"因子年度"}
+    labels={"source_location":"来源定位","source_version":"来源资料版本","factor_year":"因子年度"}
     for field,label in labels.items():
         value=snapshot.get(field)
         if value not in (None,""):
@@ -263,8 +270,7 @@ def _build_carbon_material_report_model(
 
     enterprise_name = chosen("enterprise_name")
     prepared_on = chosen("prepared_on")
-    basic_rows = (
-        ("报告主体", enterprise_name),
+    basic_rows = tuple((label, value) for label, value in (
         ("企业名称", enterprise_name),
         ("统一社会信用代码", chosen("social_credit_code")),
         ("地址", chosen("address")),
@@ -274,19 +280,17 @@ def _build_carbon_material_report_model(
         ("联系人", chosen("contact_person")),
         ("编制人", chosen("preparer_name")),
         ("联系电话", chosen("phone")),
-        ("核算期间", period_text),
         ("核算边界", _text(reporting.get("boundary_description")) or "按本次核算记录保存的边界确认"),
         ("主要产品及工艺", chosen("products_and_process")),
         ("排放源识别说明", _text(reporting.get("emission_source_identification"))),
-        ("核算依据", "GB/T 32151.34—2024"),
-        ("编制日期", prepared_on),
-        ("其他说明", chosen("supplementary_note")),
-    )
+    ) if value)
 
     from .appendix_b import build_appendix_b_sections, APPROVED_TEMPLATE_SHA256, LAYOUT_ID
 
+    qualification = _mapping(report_qualification)
+    has_cover = carbon_cover and qualification.get("eligible")
     sections: list[ReportSection] = [
-        ReportSection("basic", "企业及核算基本情况", (_table("basic-info", "报告基本信息", ("项目", "内容"), basic_rows),)),
+        ReportSection("basic", "企业及核算基本情况", (_table("basic-info", "", ("项目", "内容"), basic_rows),)),
         *build_appendix_b_sections(record, raw, trace, parameter_snapshots, enterprise_name=enterprise_name),
     ]
 
@@ -294,8 +298,8 @@ def _build_carbon_material_report_model(
     supplement_display = software_supplement_display(trace)
     if supplement_display is not None:
         supplement_rows, supplement_notes = supplement_display
-        sections.insert(2, ReportSection('software-supplement', '外部CO₂软件补充（非标准表）',
-            (_table('software-supplement', '外部量与软件补充合计', ('项目','冻结值／状态'), supplement_rows),), supplement_notes))
+        sections.insert(2, ReportSection('software-supplement', '外部已核算排放补充',
+            (_table('software-supplement', '外部排放量与补充合计', ('项目','数值或状态'), supplement_rows),), supplement_notes))
 
     evidence_rows: list[Sequence[ReportCell | str]] = []
     for evidence_type, collection in (("活动数据", "activity_evidence"), ("实测因子", "measured_factor_evidence")):
@@ -325,7 +329,7 @@ def _build_carbon_material_report_model(
     if evidence_rows:
         sections.append(ReportSection("evidence", "数据来源及支撑信息", (_table(
             "evidence-register", "记录内保存的数据来源信息", ("信息类型", "适用业务", "来源/编号", "方法与质量信息", "说明"), evidence_rows, landscape=True,
-        ),), ("本节内容来自该核算记录保存的报告信息快照。",)))
+        ),), ("本节列出核算记录保存的数据来源。",)))
 
     green_usage = _text(reporting.get("purchased_green_usage")).strip()
     green_mwh = _display_amount(reporting.get("purchased_green_mwh"))
@@ -344,12 +348,11 @@ def _build_carbon_material_report_model(
             if message not in notices:
                 notices.append(message)
     if snapshot_schema_version == 0 or not raw:
-        notices.append("本历史记录生成时未保存完整业务输入快照；本报告仅列出该记录已冻结的核算结果和可取得的信息。")
-    qualification = _mapping(report_qualification)
+        notices.append("这条核算记录当时未记录完整业务输入。编制稿列出已保存的核算结果及资料。")
     if qualification and not qualification.get("eligible", True):
-        notices.append(_text(qualification.get("message")) or "该核算期间不满足年度报告资格要求。")
+        notices.append("本次核算期间不是完整年度，编制稿仅供本期核算核对。")
     if _mapping(provenance_snapshot) == {}:
-        notices.append("历史来源快照不完整；报告未使用当前参数库补齐历史值。")
+        notices.append("部分来源当时未记录，请核对原始填报资料。")
     # Input identity belongs to this Record, never to the current template registry.
     # workbook.sha256 is the filled workbook hash, not an approved master hash.
     ingress = _mapping(raw.get("ingress_provenance"))
@@ -358,8 +361,8 @@ def _build_carbon_material_report_model(
     input_template_version = str(workbook_evidence.get("template_version") or "") if excel_ingress else ""
     input_template_sha256 = str(workbook_evidence.get("template_master_sha256") or "") if excel_ingress else ""
     cover_fields = ()
-    if carbon_cover and qualification.get("eligible"):
-        cover_fields = (("报告主体（盖章）", enterprise_name), ("报告年度", str(period.start.year)), ("编制日期", prepared_on))
+    if has_cover:
+        cover_fields = (("报告主体（盖章）", enterprise_name or "未填写"), ("编制日期", prepared_on))
         sections.extend((
             ReportSection("activity-source-notes", "活动数据及来源说明", (), (
                 "参见表 B.2 至 B.9 及本报告所列来源信息。监测计划和未随核算记录保存的原始凭证由编制人补充。",
@@ -373,23 +376,19 @@ def _build_carbon_material_report_model(
         sections.append(ReportSection("conclusion", "核算结论", (), (
             f"本次核算记录的排放总量为 {total}。报告期间、分项及未覆盖的监测时段以本报告的核算信息为准。",
         )))
-        sections.append(ReportSection("signature", "报告签署（由报告主体确认）", (), (
-            "本企业承诺对本报告的真实性负责。",
-            "法定代表人或授权代表签字 ________________",
-            "日期 ______ 年 ____ 月 ____ 日",
-        )))
+        sections.append(signature_section())
     sections.extend(export_evidence_sections(supplementary))
     return ReportModel(
         schema_version=REPORT_SCHEMA_VERSION if frozen_software_supplement(trace) is not None else "3.0.0",
         record_id=record.record_id,
-        standard_name="GB/T 32151.34—2024 炭素材料生产企业温室气体排放核算报告",
+        standard_name="GB/T 32151.34—2024 炭素材料生产企业温室气体排放核算报告（编制稿）",
         standard_version=record.standard_version or "未记录",
         period_text=period_text,
         prepared_on=prepared_on,
         basic_information=basic_rows,
         sections=tuple(sections),
         notices=tuple(notices),
-        supplementary_note=_text((supplementary_info or {}).get("supplementary_note")) or None,
+        supplementary_note=chosen("supplementary_note") or None,
         template_sha256=APPROVED_TEMPLATE_SHA256,
         input_template_sha256=input_template_sha256,
         input_template_version=input_template_version,

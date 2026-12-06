@@ -73,7 +73,11 @@ def _assert_word_tables_match_model(case: unittest.TestCase, document, report) -
             from packages.application.reporting.model import ReportCell, ReportRow
 
             headers = (ReportRow(tuple(ReportCell(column) for column in report_table.columns)),)
-        expected_rows = (*headers, *report_table.rows)
+        data_rows = report_table.rows
+        if report.cover_fields and report_table.table_id == "basic-info":
+            case.assertIn("报告主体（盖章）", "\n".join(p.text for p in document.paragraphs))
+            data_rows = tuple(row for row in data_rows if row.cells[0].value != "企业名称")
+        expected_rows = (*headers, *data_rows)
         case.assertEqual(len(word_table.rows), len(expected_rows), report_table.table_id)
         case.assertEqual(len(word_table.columns), len(report_table.columns), report_table.table_id)
         covered = _covered_by_merges(report_table.header_merges)
@@ -267,7 +271,9 @@ class Exb01RPT02IntegrationTests(unittest.TestCase):
         for section in appendix_sections:
             self.assertIn(section.title, headings)
         _assert_word_tables_match_model(self, document, report)
-        self.assertEqual(document.core_properties.comments, f"业务表式：{report.layout_id}（{report.schema_version}）；来源母版 SHA256：{report.template_sha256}；输入模板：{report.input_template_version or '未记录'} 母版 SHA256：{report.input_template_sha256 or '未记录'}")
+        self.assertEqual(document.core_properties.comments, "由青舟温室气体排放核算软件生成。")
+        self.assertIn("编制稿", document.core_properties.title)
+        self.assertEqual(document.core_properties.version, "")
         self.assertEqual(asdict(self.repository.get(record.record_id)), frozen_record)
         self.assertEqual(len(self.repository.list_all()), 1)
         self.assertEqual(

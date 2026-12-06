@@ -107,6 +107,6 @@ class ExternalChainTests(unittest.TestCase):
             self.assertNotIn('B.10',text)
             self.assertIn('20.39',gui.external_result_summary.text())
             with ZipFile(BytesIO(word)) as z:xml=z.read('word/document.xml').decode()
-            self.assertIn('软件补充合计',xml);self.assertIn('20.39',xml)
+            self.assertIn('补充后合计',xml);self.assertIn('20.39',xml)
             self.assertEqual((root/'records.sqlite').read_bytes(),original)
             self.assertEqual(records.get_raw_input_snapshot(rid),raw);self.assertEqual(records.get_trace_snapshot(rid),trace)

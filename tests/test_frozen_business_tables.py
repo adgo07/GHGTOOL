@@ -82,7 +82,7 @@ class FrozenBusinessTableTests(unittest.TestCase):
         with patch.object(CarbonMaterialCalculator,"calculate",side_effect=AssertionError("report must not calculate")),patch.object(type(self.resolver),"get_factor",side_effect=AssertionError("report must not read live factors")):
             model=build_saved_record_report(repository,record)
             table=next(s for s in model.sections if s.section_id=="b2").tables[0]
-            self.assertEqual(table.rows[0].cells[3].value,"5.96")
+            self.assertEqual(table.rows[0].cells[3].value,"5.9564")
             self.assertEqual(table.rows[0].cells[4].value,"计算值")
             self.assertIn("5.956443",table.rows[0].cells[3].source_detail)
             self.assertEqual(table.rows[0].cells[7].source,"实测值")
@@ -90,7 +90,7 @@ class FrozenBusinessTableTests(unittest.TestCase):
             legacy_trace={key:value for key,value in trace.items() if key not in {"derived_display_evidence","display_evidence_schema_version","parameter_source_types"}}
             legacy=build_report_model(record,raw,legacy_trace,{}, {}, {})
             old_table=next(s for s in legacy.sections if s.section_id=="b2").tables[0]
-            self.assertEqual(old_table.rows[0].cells[3].value,"未记录（采用单位热值含碳量）")
+            self.assertEqual(old_table.rows[0].cells[3].value,"当时未记录（采用单位热值含碳量）")
         self.assertEqual(len(repository.list_all()),1)
         self.assertEqual(repository.get_trace_snapshot(record.record_id),trace)
 

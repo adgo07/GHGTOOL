@@ -72,7 +72,7 @@ class UAT03AccountingPageV2Tests(unittest.TestCase):
         self.assertEqual(
             labels,
             ["化石燃料燃烧", "原料煅烧", "炭素制品焙烧（炭化）", "炭素制品石墨化",
-             "烟气焚烧治理", "烟气脱硫净化", "购入/输出电力", "购入/输出热力/动力"],
+             "烟气焚烧治理", "烟气脱硫净化", "购入/输出电力", "购入/输出热力"],
         )
         purchase = self.page._source_statuses["CAR-SRC-PURCHASED-ELECTRICITY-001"]
         exported = self.page._source_statuses["CAR-SRC-EXPORTED-ELECTRICITY-001"]
@@ -233,8 +233,9 @@ class UAT03AccountingPageV2Tests(unittest.TestCase):
     def test_heat_labeled_fields_hide_as_groups_and_keep_method_labels_distinct(self) -> None:
         row = self.page._energy_family_rows["heat"][0]
         self.assertEqual(row.heat_kind_field.findChild(QLabel, "detailFieldLabel").text(), "蒸汽状态")
-        self.assertEqual(row.pressure_field.findChild(QLabel, "detailFieldLabel").text(), "蒸汽压力（MPa，绝压）")
-        self.assertEqual(row.temperature_field.findChild(QLabel, "fieldUnitHint").text(), "℃（过热蒸汽）")
+        self.assertEqual(row.pressure_field.findChild(QLabel, "detailFieldLabel").text(), "蒸汽压力")
+        self.assertEqual(row.pressure_field.findChild(QLabel, "fieldUnitHint").text(), "MPa（绝压）")
+        self.assertEqual(row.temperature_field.findChild(QLabel, "fieldUnitHint").text(), "℃")
         self.assertEqual(row.enthalpy_field.findChild(QLabel, "fieldUnitHint").text(), "kJ/kg")
         self.assertEqual(row.measured_heat_factor_field.findChild(QLabel, "fieldUnitHint").text(), "tCO₂/GJ")
         self.assertTrue(row.temperature_field.isHidden())

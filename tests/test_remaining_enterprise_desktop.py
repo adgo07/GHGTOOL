@@ -23,6 +23,7 @@ from packages.persistence import SQLiteRecordRepository
 from packages.persistence.projects_repository import SQLiteProjectWorkspaceRepository
 from packages.ui.enterprise_page import EnterpriseAccountingPage
 from packages.ui.view_models import AppRoute
+from packages.user_copy import EXPORT_REPORT
 from tests.annual_source_fixture import reviewed_test_input, isolated_source_bindings
 
 
@@ -106,7 +107,7 @@ class RemainingEnterpriseDesktopTests(unittest.TestCase):
             patch("packages.application.enterprise_accounting.EnterpriseCalculator.calculate",
                   side_effect=AssertionError("历史记录导出不得重算")),
         ):
-            self.click(detail, "导出报告（Word）")
+            self.click(detail, EXPORT_REPORT)
             critical.assert_not_called()
             warning.assert_not_called()
         self.assertTrue(destination.is_file())
@@ -130,7 +131,7 @@ class RemainingEnterpriseDesktopTests(unittest.TestCase):
                 })
                 for table, (row,) in reviewed.items():
                     self.enter(page, table, row)
-                self.click(page, "预览结果")
+                self.click(page, "试算预览")
                 self.assertIn("10.1", page.feedback.text())
                 self.assertEqual(len(records.list_all()), 0)
                 self.click(page, "保存项目")
@@ -146,7 +147,7 @@ class RemainingEnterpriseDesktopTests(unittest.TestCase):
                 self.assertIsInstance(page, EnterpriseAccountingPage)
                 self.assertEqual(page.standard_id, GYPSUM)
                 self.assertEqual(page.canonical(), saved_input)
-                self.click(page, "计算并保存记录")
+                self.click(page, "核算并生成记录")
                 self.assertEqual(len(records.list_all()), 1, page.feedback.text())
                 first = page.links[-1]
                 self.assertEqual(records.get(first).calculation_result.total_amount, Decimal("10.1"))
@@ -155,10 +156,10 @@ class RemainingEnterpriseDesktopTests(unittest.TestCase):
                 old_params = records.get(first).parameter_snapshots
 
                 self.enter(page, "power_in", {"amount": 20}, row=0)
-                self.click(page, "计算并保存记录")
+                self.click(page, "核算并生成记录")
                 self.assertEqual(len(records.list_all()), 1)
                 self.click(page, "保存项目")
-                self.click(page, "计算并保存记录")
+                self.click(page, "核算并生成记录")
                 self.assertEqual(len(records.list_all()), 2, page.feedback.text())
                 second = page.links[-1]
                 self.assertNotEqual(first, second)
@@ -183,9 +184,8 @@ class RemainingEnterpriseDesktopTests(unittest.TestCase):
             self.enter(page, "heat_in", {"thermal_mass": 100, "temperature": 80, "factor": "0.05",
                                          "factor_factor_basis": "供热方：合成热力示例 HEAT-01"})
             keys = [k for k, _, _ in page.spec["tables"]["heat_in"][1]]
-            self.assertTrue(page.factor_guidance.isVisible())
             basis_header = page.table.horizontalHeaderItem(keys.index("factor_factor_basis"))
-            self.assertIn("对应检测报告及批次", basis_header.toolTip())
+            self.assertIn("供热方：资料名称及编号", basis_header.toolTip())
             model = page.table.model()
             cell = model.index(0, keys.index("heat_method"))
             delegate = page.table.itemDelegate()
@@ -196,8 +196,22 @@ class RemainingEnterpriseDesktopTests(unittest.TestCase):
             editor.setCurrentText("热水")
             delegate.setModelData(editor, model, cell)
             self.click(page, "保存项目")
-            self.click(page, "计算并保存记录")
+            self.click(page, "核算并生成记录")
             self.assertEqual(records.get(page.links[-1]).calculation_result.total_amount, Decimal("1.25604"))
+
+    def test_missing_basis_points_to_the_basis_column_and_its_available_formats(self):
+        with tempfile.TemporaryDirectory() as tmp, self.desktop(Path(tmp)) as (shell, records, _):
+            page = self.open_editor(shell, GYPSUM)
+            page.fields["year"].setText("2026")
+            page.confirm.setChecked(True)
+            self.enter(page, "heat_in", {"heat_method": "热水", "thermal_mass": 100, "temperature": 80,
+                                         "factor": "0.05"})
+            self.click(page, "试算预览")
+            self.assertFalse(records.list_all())
+            fields = [key for key, _, _ in page.spec["tables"]["heat_in"][1]]
+            self.assertEqual(page.table.currentColumn(), fields.index("factor_factor_basis"))
+            self.assertIn("第 1 行未填写", page.feedback.text())
+            self.assertIn("供热方：资料名称及编号", page.feedback.text())
 
     def test_close_checks_the_uncommitted_table_editor(self):
         with tempfile.TemporaryDirectory() as tmp, self.desktop(Path(tmp)) as (shell, _, projects):
@@ -236,7 +250,7 @@ class RemainingEnterpriseDesktopTests(unittest.TestCase):
                 self.enter(page, table, row)
             self.enter(page, "welding_co2", {"mass": "2.04", "volume_pct": 20, "molar_mass": "40.8"})
             self.click(page, "保存项目")
-            self.click(page, "计算并保存记录")
+            self.click(page, "核算并生成记录")
             self.assertEqual(len(records.list_all()), 1, page.feedback.text())
             record = records.get(page.links[-1])
             # 3 + 20*0.4 - 5*0.4 + 0.44 = 9.44 tCO2e.
@@ -248,7 +262,7 @@ class RemainingEnterpriseDesktopTests(unittest.TestCase):
                 "power_out": 2, "power_out_factor_basis": "核算报告：合成审核材料 OUT-01｜第 1 项｜合成检测记录及因子计算明细",
             }, row=0)
             self.click(page, "保存项目")
-            self.click(page, "计算并保存记录")
+            self.click(page, "核算并生成记录")
             self.assertEqual(len(records.list_all()), 1, page.feedback.text())
             self.assertIn("保留一种", page.feedback.text())
 

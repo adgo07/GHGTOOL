@@ -481,13 +481,16 @@ class RecordReportTab(QWidget):
                             cell.source_detail,
                         ))
 
+        if not audit_rows and not audit_sections:
+            return
+
         toggle = QToolButton(self.content)
         toggle.setObjectName("recordReportAuditToggle")
         toggle.setCheckable(True)
         toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         toggle.setArrowType(Qt.ArrowType.RightArrow)
-        toggle.setText(f"查看来源与计算审计（{len(audit_rows)} 项来源明细）")
-        toggle.setAccessibleName("展开来源与计算审计")
+        toggle.setText(f"来源与依据（{len(audit_rows)} 项）" if audit_rows else "来源与依据")
+        toggle.setAccessibleName("展开来源与依据")
         toggle.setStyleSheet(
             "QToolButton#recordReportAuditToggle { color: #12649A; border: none; padding: 8px 3px; "
             "font-size: 12px; font-weight: 650; text-align: left; }"
@@ -533,10 +536,6 @@ class RecordReportTab(QWidget):
             ))
             panel_layout.addWidget(audit_text)
             self.audit_text = audit_text
-        if not audit_rows and not audit_sections:
-            empty = QLabel("该记录没有可展开的额外来源审计信息。", panel)
-            empty.setWordWrap(True)
-            panel_layout.addWidget(empty)
         panel.setVisible(False)
         self.content_layout.addWidget(panel)
         toggle.toggled.connect(lambda checked: self._toggle_audit(checked, toggle, panel))
@@ -547,7 +546,7 @@ class RecordReportTab(QWidget):
     def _toggle_audit(checked: bool, toggle: QToolButton, panel: QWidget) -> None:
         panel.setVisible(checked)
         toggle.setArrowType(Qt.ArrowType.DownArrow if checked else Qt.ArrowType.RightArrow)
-        toggle.setAccessibleName("收起来源与计算审计" if checked else "展开来源与计算审计")
+        toggle.setAccessibleName("收起来源与依据" if checked else "展开来源与依据")
 
 
 __all__ = ["RecordReportTab", "ReportTableCard"]

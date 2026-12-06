@@ -27,12 +27,12 @@ def cement_appendix(record, raw, trace):
     if len(result_rows) != len(lines):
         return ()
     result_rows.extend((
-        ("企业层级碳排放总量", "不包括购入和输出的电力和热力", "原记录未单独保存"),
+        ("企业层级碳排放总量", "不包括购入和输出的电力和热力", "当时未记录"),
         ("企业层级碳排放总量", "包括购入和输出的电力和热力", record.calculation_result.total_amount),
     ))
     output = [ReportTable("cement-b1", "表 B.1　报告主体企业层级年度碳排放量报告",
                           ("排放源类别", "核算明细", "排放量（tCO₂）"), _rows(result_rows))]
-    missing_fields = "原记录未单独保存"
+    missing_fields = "当时未记录"
     for suffix, number, name, unit in (("power", "B.4", "电力", "MWh"), ("heat", "B.5", "热力", "GJ")):
         values = []
         for prefix, direction in (("bought", "购入"), ("sold", "输出")):

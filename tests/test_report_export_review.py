@@ -172,6 +172,9 @@ class ReportExportReviewTests(unittest.TestCase):
         self.assertTrue(self.export(repo, outcome.record, destination, {})[0])
         rows = document_rows(Document(destination))
         for key, title, unit in (("carbon_per_gj", "单位热值含碳量", "tC/GJ"), ("oxidation_pct", "碳氧化率", "%")):
+            source_rows = [row for row in rows if len(row) == 4 and row[:2] == ("液化石油气", title)]
+            value = "0.0170" if key == "carbon_per_gj" else fuel[key]
+            self.assertEqual(source_rows, [("液化石油气", title, f"{value} {unit}", fuel[key + "_factor_basis"])])
             self.assertIn(("液化石油气", title, fuel[key], unit, fuel[key + "_factor_basis"]), rows)
         with closing(sqlite3.connect(self.path)) as db:
             self.assertEqual(db.execute("SELECT COUNT(*) FROM accounting_records").fetchone()[0], 1)
@@ -189,15 +192,15 @@ class ReportExportReviewTests(unittest.TestCase):
         def inspect(dialog):
             form = dialog.findChild(QFormLayout)
             fields = [
-                (form.itemAt(row, QFormLayout.ItemRole.LabelRole).widget().text(), field.text(), field.accessibleName())
+                (form.itemAt(row, QFormLayout.ItemRole.LabelRole).widget().text(), field.text(), field.isReadOnly())
                 for row in range(form.rowCount())
                 if (item := form.itemAt(row, QFormLayout.ItemRole.FieldRole)) and isinstance(field := item.widget(), QLineEdit)
             ]
-            self.assertIn(("企业名称", "本次主体", "企业名称"), fields)
-            self.assertIn(("联系人", "", "联系人"), fields)
-            self.assertIn(("主要产品及工艺", "补充工艺", "主要产品及工艺"), fields)
+            self.assertIn(("企业名称", record.input_snapshot.enterprise_name, True), fields)
+            self.assertIn(("主要产品及工艺", "补充工艺", True), fields)
+            self.assertEqual(dialog.windowTitle(), "导出 Word 报告（编制稿）")
             buttons = dialog.findChild(QDialogButtonBox)
-            self.assertEqual(buttons.button(QDialogButtonBox.StandardButton.Ok).text(), "继续导出")
+            self.assertEqual(buttons.button(QDialogButtonBox.StandardButton.Ok).text(), "选择保存位置")
             self.assertEqual(buttons.button(QDialogButtonBox.StandardButton.Cancel).text(), "取消")
             return QDialog.DialogCode.Rejected
 

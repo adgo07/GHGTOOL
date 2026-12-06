@@ -7,6 +7,7 @@ from packages.ui.dialogs import MessageBox as QMessageBox
 import logging
 import os
 import re
+from datetime import date
 from pathlib import Path
 from typing import BinaryIO, Callable
 from uuid import uuid4
@@ -68,33 +69,19 @@ def sanitize_filename_component(
 
 
 def report_export_filename(record: object) -> str:
-    """Build a readable, collision-resistant name from one frozen Record."""
-    snapshot = getattr(record, "input_snapshot")
-    period = getattr(snapshot, "period")
-    start = getattr(period, "start")
-    end = getattr(period, "end")
-    start_text = start.isoformat() if hasattr(start, "isoformat") else str(start)
-    end_text = end.isoformat() if hasattr(end, "isoformat") else str(end)
-    record_id = str(getattr(record, "record_id", "record"))
-    record_short = sanitize_filename_component(record_id.rsplit(".", 1)[-1][-8:])
-    standard_id = str(getattr(record, "standard_id", "标准"))
-    standard_version = getattr(record, "standard_version", None)
-    standard_label = (
-        f"{standard_id}_{standard_version}" if standard_version else standard_id
-    )
-    standard = sanitize_filename_component(standard_label, max_length=48)
-    enterprise = str(getattr(snapshot, "enterprise_name", "") or "").strip()
-    parts = ["温室气体核算报告"]
-    if enterprise:
-        parts.append(sanitize_filename_component(enterprise, max_length=48))
-    parts.extend(
-        (
-            f"{sanitize_filename_component(start_text)}_{sanitize_filename_component(end_text)}",
-            standard,
-            record_short,
-        )
-    )
-    return "_".join(parts) + ".docx"
+    """Describe the enterprise, reporting period and accounting time."""
+    snapshot = record.input_snapshot
+    start, end = snapshot.period.start, snapshot.period.end
+    start_text, end_text = str(start), str(end)
+    period = f"{start_text}至{end_text}"
+    if isinstance(start, date) and start == date(start.year, 1, 1) and end == date(start.year, 12, 31):
+        period = f"{start.year}年度"
+    enterprise = sanitize_filename_component(snapshot.enterprise_name, fallback="未填写企业", max_length=48)
+    parts = ["温室气体排放核算报告", enterprise, period]
+    created_at = getattr(record, "created_at", None)
+    if created_at is not None:
+        parts.append(created_at.astimezone().strftime("核算于%Y%m%d-%H%M%S"))
+    return "_".join(parts) + "（编制稿）.docx"
 
 
 def template_export_filename(
@@ -156,7 +143,7 @@ class ExportLocationService:
             if selected:
                 directory = Path(selected).expanduser()
                 if not directory.is_absolute():
-                    raise ExportLocationError("已保存的导出文件夹必须是绝对路径。")
+                    raise ExportLocationError("已保存的请选择完整的导出文件夹路径。")
                 return directory
         return self.default_directory()
 
@@ -166,13 +153,13 @@ class ExportLocationService:
 
     def set_preferred_directory(self, directory: str | Path) -> Path:
         if self.settings_repository is None:
-            raise ExportLocationError("用户设置存储尚未配置。")
+            raise ExportLocationError("无法读取本地导出设置。")
         value = str(directory).strip()
         if not value:
             raise ExportLocationError("请选择导出文件夹。")
         selected = Path(value).expanduser()
         if not selected.is_absolute():
-            raise ExportLocationError("导出文件夹必须是绝对路径。")
+            raise ExportLocationError("请选择完整的导出文件夹路径。")
         save_entry = getattr(self.settings_repository, "save_entry", None)
         if callable(save_entry):
             save_entry(SettingEntry(EXPORT_DIRECTORY_SETTING_KEY, str(selected)))
@@ -262,7 +249,7 @@ def choose_export_path(
         QMessageBox.warning(
             parent,
             "默认导出位置不可用",
-            "无法创建或访问默认导出文件夹。请在随后打开的对话框中明确选择一个可写位置。",
+            "无法创建或访问默认导出文件夹。请在随后打开的窗口中选择可以保存文件的位置。",
         )
         initial_path = service.explicit_browse_start_path(filename)
     dialog = file_dialog or _save_file_dialog

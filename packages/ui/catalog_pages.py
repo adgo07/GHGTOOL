@@ -43,10 +43,19 @@ from packages.standards.catalog import (
     StandardCatalogRecord,
     StandardDetail,
 )
+from packages.user_copy import (
+    GENERAL_SUPPORT_QUALIFICATION,
+    STANDARD_COMMON_RULES_LABEL,
+    STANDARD_IMPLEMENTED_LABEL,
+    STANDARD_TESTING_LABEL,
+    STANDARD_TRIAL_LABEL,
+    STANDARD_UNAVAILABLE_LABEL,
+    SUPPORT_STATUS_HELP,
+)
 
 from .pages import BasePage, Navigate, _card
 from .business_page_style import InfoTip, ReadableTable, surface
-from .standard_presentation import STANDARD_TESTING_LABEL, StandardPresentations
+from .standard_presentation import StandardPresentations
 from .design_tokens import BORDER, CARD_BACKGROUND, PRIMARY_BRAND, PRIMARY_TEXT, SECONDARY_TEXT, SURFACE_MUTED
 from .view_models import AppRoute
 
@@ -57,7 +66,6 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 _NATIONAL_CATALOG_UNAVAILABLE = "当前国家库资料无法读取，请检查软件所附资料。"
-_STANDARD_IMPLEMENTED_LABEL = "已实现，待验收"
 
 
 def _date_text(value: object) -> str:
@@ -238,6 +246,7 @@ class StandardLibraryPage(BasePage):
         summary_row.addStretch(1)
         self.result_summary = QLabel(list_card)
         self.result_summary.setObjectName("secondaryText")
+        summary_row.addWidget(self.result_summary)
         list_card_layout.addLayout(summary_row)
 
         self.standard_table = _StandardLibraryTable(list_card)
@@ -266,13 +275,12 @@ class StandardLibraryPage(BasePage):
         self.standard_table.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.standard_table.setMinimumHeight(300)
         list_card_layout.addWidget(self.standard_table, 1)
-        from .business_page_style import InfoTip
+        support_help = [f"{label}：{description}" for label, description in SUPPORT_STATUS_HELP.items()]
         self.header_actions.addWidget(InfoTip(
             "软件支持说明",
-            "“测试”表示已开放核算测试，正式支持待验收。配套通则随行业标准使用，“—”表示无单独支持等级。",
+            "\n".join((*support_help, GENERAL_SUPPORT_QUALIFICATION)),
             self,
         ))
-        list_card_layout.addWidget(self.result_summary)
         list_layout.addWidget(list_card)
         list_layout.addStretch(1)
         self.view_stack.addWidget(self.list_view)
@@ -311,13 +319,13 @@ class StandardLibraryPage(BasePage):
 
     def _software_support_label(self, standard: StandardCatalogRecord) -> str:
         if self._can_account(standard) and standard.calculation_status == "IMPLEMENTED":
-            return STANDARD_TESTING_LABEL if self._standard_presentation(standard).testing else _STANDARD_IMPLEMENTED_LABEL
+            return STANDARD_TESTING_LABEL if self._standard_presentation(standard).testing else STANDARD_IMPLEMENTED_LABEL
         if (
             standard.calculation_status == "COMMON_RULES_ONLY"
             and standard.standard_type is CatalogStandardType.COMMON_RULES
         ):
-            return "—"
-        return "可分项试算" if self._trial_formulas(standard) else "未开放"
+            return STANDARD_COMMON_RULES_LABEL
+        return STANDARD_TRIAL_LABEL if self._trial_formulas(standard) else STANDARD_UNAVAILABLE_LABEL
 
     def _refresh(self) -> None:
         from PySide6.QtGui import QFontMetrics
@@ -357,7 +365,7 @@ class StandardLibraryPage(BasePage):
                     badge = self._standard_badge(value, "standardStatusBadge", tone, self.standard_table)
                     badge.setAccessibleName(f"标准状态：{value}")
                     self.standard_table.setCellWidget(row_number, column, badge)
-                elif column == 4 and value in (_STANDARD_IMPLEMENTED_LABEL, STANDARD_TESTING_LABEL):
+                elif column == 4 and value in (STANDARD_IMPLEMENTED_LABEL, STANDARD_TESTING_LABEL):
                     tone = "testing" if value == STANDARD_TESTING_LABEL else "implemented"
                     badge = self._standard_badge(value, "standardCalculationBadge", tone, self.standard_table)
                     badge.setAccessibleName(f"软件支持：{value}")
@@ -485,12 +493,14 @@ class StandardLibraryPage(BasePage):
         grid.setContentsMargins(0, 0, 0, 0)
         grid.setHorizontalSpacing(24)
         grid.setVerticalSpacing(12)
-        rows = (
-            ("版本", standard.version, "standardDetailVersion"),
+        rows = [
             ("发布日期", _date_text(standard.publication_date), "standardPublicationDate"),
             ("实施日期", _date_text(standard.implementation_date), "standardImplementationDate"),
-            ("废止日期", _date_text(standard.abolition_date), "standardAbolitionDate"),
-        )
+        ]
+        if standard.standard_number.replace("—", "-").rsplit("-", 1)[-1] != standard.version:
+            rows.insert(0, ("标准版本", standard.version, "standardDetailVersion"))
+        if standard.abolition_date is not None:
+            rows.append(("废止日期", _date_text(standard.abolition_date), "standardAbolitionDate"))
         for index, (label_text, value_text, object_name) in enumerate(rows):
             cell = QWidget(card)
             cell_layout = QHBoxLayout(cell)
@@ -528,6 +538,7 @@ class StandardLibraryPage(BasePage):
         )
         contribution = self._standard_presentation(standard)
         testing = implemented and contribution is not None and contribution.testing
+        common_rules = standard.standard_type is CatalogStandardType.COMMON_RULES
         if self.page_title is not None:
             self.page_title.setText("标准详情")
 
@@ -551,35 +562,22 @@ class StandardLibraryPage(BasePage):
             self._can_account(standard)
             and detail.status is CatalogStatus.CURRENT
         )
-        if can_start:
-            accounting_label = f"按此标准核算（{STANDARD_TESTING_LABEL}）" if testing else "按此标准核算"
-            accounting_tooltip = ""
-        elif (
-            standard.calculation_status == "COMMON_RULES_ONLY"
-            and standard.standard_type is CatalogStandardType.COMMON_RULES
-        ):
-            accounting_label = "配套通则，不单独核算"
-            accounting_tooltip = "通则作为配套规则使用，不单独发起核算。"
-        elif self._can_account(standard):
-            accounting_label = "当前状态下不可新建核算"
-            accounting_tooltip = "当前标准状态不满足新建核算条件。"
-        elif formulas:
-            accounting_label = "企业核算待验证"
-            accounting_tooltip = "已核对的活动可使用分项试算。"
-        else:
-            accounting_label = "当前配置未开放核算"
-            accounting_tooltip = "当前配置仅提供该标准的目录资料。"
-        accounting_button = QPushButton(accounting_label, actions)
-        accounting_button.setObjectName("startAccountingButton")
-        accounting_button.setEnabled(can_start)
-        accounting_button.setProperty("standardId", standard.standard_id)
-        if can_start:
-            accounting_button.clicked.connect(
-                lambda: self.accounting_requested.emit(standard.standard_id, standard.version)
-            )
-        else:
-            accounting_button.setToolTip(accounting_tooltip)
-        actions_layout.addWidget(accounting_button)
+        accounting_button = None
+        if not common_rules:
+            if can_start:
+                accounting_label = "按此标准核算（待验收）" if implemented and not testing else "按此标准核算"
+            elif self._can_account(standard):
+                accounting_label = "当前标准状态不可新建核算"
+            else:
+                accounting_label = "企业核算未开放"
+            accounting_button = QPushButton(accounting_label, actions)
+            accounting_button.setObjectName("startAccountingButton")
+            accounting_button.setEnabled(can_start)
+            accounting_button.setProperty("standardId", standard.standard_id)
+            if can_start:
+                accounting_button.clicked.connect(
+                    lambda: self.accounting_requested.emit(standard.standard_id, standard.version)
+                )
         self.detail_layout.addWidget(actions)
 
         hero = QFrame(self.detail_host)
@@ -592,7 +590,7 @@ class StandardLibraryPage(BasePage):
         number.setTextFormat(Qt.TextFormat.PlainText)
         number.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         hero_layout.addWidget(number)
-        name = QLabel(standard.standard_name + ("（配套通则）" if standard.standard_type is CatalogStandardType.COMMON_RULES else ""), hero)
+        name = QLabel(standard.standard_name + ("（配套通则）" if common_rules else ""), hero)
         name.setObjectName("standardDetailName")
         name.setWordWrap(True)
         name.setTextFormat(Qt.TextFormat.PlainText)
@@ -619,11 +617,13 @@ class StandardLibraryPage(BasePage):
         support.setProperty("standardBadge", True)
         support.setProperty("tone", "testing" if testing else "implemented" if implemented else "muted")
         badges.addWidget(support)
-        if standard.standard_type is CatalogStandardType.COMMON_RULES:
-            from .business_page_style import InfoTip
-            badges.addWidget(InfoTip("配套通则支持说明", "作为行业核算配套规则使用，不单独发起核算；未单独给出支持等级。", hero))
         badges.addStretch(1)
         hero_layout.addLayout(badges)
+        if common_rules:
+            note = QLabel("配套通则随行业标准使用，不单独核算。", hero)
+            note.setObjectName("standardImplementationNote")
+            note.setWordWrap(True)
+            hero_layout.addWidget(note)
         self.detail_layout.addWidget(hero)
         self._add_basic_information(detail)
 
@@ -635,57 +635,12 @@ class StandardLibraryPage(BasePage):
         scope_card = _text_section("适用范围", self.detail_host, scope_text)
         scope_card.layout().setContentsMargins(20, 16, 20, 18)
         self.detail_layout.addWidget(scope_card)
-        requirements, requirements_layout = _card("标准要求", self.detail_host)
-        requirements_layout.setContentsMargins(20, 16, 20, 18)
-        requirements_layout.setSpacing(16)
-        implementation_note = QLabel(
-            "软件测试范围，正式支持待验收。" if testing else "以下是软件实现说明，不是标准原文要求。",
-            requirements,
-        )
-        implementation_note.setObjectName("standardImplementationNote")
-        implementation_note.setWordWrap(True)
-        requirements_layout.addWidget(implementation_note)
-        requirement_text = (
-            (
-                "配套通则，作为行业核算的通用规则依据。",
-                "已登记的通则参数供行业核算按适用条件采用。",
-                "不单独发起核算；报告使用行业核算的已保存记录。",
-            )
-            if standard.standard_type is CatalogStandardType.COMMON_RULES
-            else contribution.requirements
-            if implemented and contribution is not None and contribution.requirements
-            else (
-                "企业年度边界内已覆盖的排放源。",
-                "逐笔填报或导入企业输入模板。",
-                "计算成功后生成不可编辑的记录，可导出 Word 报告。",
-            )
-            if implemented
-            else (
-                "已按本行业条款核对部分活动。",
-                "选择分项即可查看所需数据、单位和条款，也可用模板批量预览。",
-                "分项试算仅给出所选活动的结果。",
-            )
-            if formulas
-            else (
-                "当前仅显示目录信息，不提供正式业务核算。",
-                "可查看标准信息、适用范围和官方原文链接。",
-            )
-        )
-        grid = QGridLayout()
-        grid.setContentsMargins(0, 0, 0, 0)
-        grid.setHorizontalSpacing(20)
-        grid.setVerticalSpacing(14)
-        for row, (title, body) in enumerate(zip(("适用业务", "活动数据", "核算与报告"), requirement_text)):
-            heading = QLabel(title, requirements)
-            heading.setObjectName("standardRequirementTitle")
-            heading.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
-            description = QLabel(body, requirements)
-            description.setObjectName("standardRequirementText")
-            description.setWordWrap(True)
-            grid.addWidget(heading, row, 0)
-            grid.addWidget(description, row, 1)
-        grid.setColumnStretch(1, 1)
-        requirements_layout.addLayout(grid)
+        if implemented and contribution is not None and contribution.requirements:
+            support_card = _detail_section("软件支持概况", self.detail_host, zip(
+                ("适用业务", "活动数据", "核算与报告"), contribution.requirements,
+            ))
+            support_card.layout().setContentsMargins(20, 16, 20, 18)
+            self.detail_layout.addWidget(support_card)
 
         # Official text remains an action; do not create a source-information area.
         has_official_url = bool(standard.official_source_url)
@@ -702,10 +657,9 @@ class StandardLibraryPage(BasePage):
             source_button.clicked.connect(
                 lambda _checked=False, url=standard.official_source_url: QDesktopServices.openUrl(QUrl(url))
             )
-        else:
-            source_button.setToolTip("当前目录未配置标准官方页面，暂不能打开原文。")
-        actions_layout.insertWidget(actions_layout.count() - 1, source_button)
-        self.detail_layout.addWidget(requirements)
+        actions_layout.addWidget(source_button)
+        if accounting_button is not None:
+            actions_layout.addWidget(accounting_button)
         self.detail_layout.addStretch(1)
 
 
@@ -748,8 +702,8 @@ class StandardLibraryPage(BasePage):
             QLabel[standardMetaValue="true"] {{ font-size: 14px; color: {PRIMARY_TEXT}; }}
             QWidget#standardDetailHost QLabel#cardTitle {{ font-size: 16px; font-weight: 600; }}
             QWidget#standardDetailHost QLabel#detailParagraph {{ font-size: 14px; color: {PRIMARY_TEXT}; }}
-            QLabel#standardRequirementTitle {{ font-size: 14px; font-weight: 600; color: #28516E; }}
-            QLabel#standardRequirementText {{ font-size: 14px; color: {PRIMARY_TEXT}; }}
+            QWidget#standardDetailHost QLabel#detailFieldLabel {{ font-size: 14px; font-weight: 600; color: #28516E; }}
+            QWidget#standardDetailHost QLabel#detailFieldValue {{ font-size: 14px; color: {PRIMARY_TEXT}; }}
             QLabel#standardSourceNote, QLabel#officialSourceUnavailable {{ font-size: 13px; color: {SECONDARY_TEXT}; }}
         """)
 
@@ -836,8 +790,9 @@ class ParameterFactorLibraryPage(BasePage):
         self.header_actions.addWidget(self.return_to_accounting_button)
         self.header_actions.addWidget(InfoTip(
             "因子取值说明",
-            "缺省排放因子采用同口径的国家因子库条目。实测、供方数据、合规零因子、全球变暖潜势（GWP）"
-            "及固定系数按标准取值。国家库缺项时，请按标准核对其他取值路径。历史缺省仅供追溯。",
+            "可查询国家排放因子库公布的数值、适用条件和标准取值要求。"
+            "核算时请按标准核对国家库条目是否适用；国家库缺项时，按标准核对其他取值依据。"
+            "历史取值保留供追溯。",
             self,
         ))
 
@@ -868,10 +823,15 @@ class ParameterFactorLibraryPage(BasePage):
         self.context_notice = self._label("", filters, "secondaryText")
         self.context_notice.hide()
         filters_layout.addWidget(self.context_notice)
-        self.national_scope_button = QPushButton("按核算工况查询", filters)
+        self.national_scope_button = QPushButton("按标准筛选国家库条目", filters)
         self.national_scope_button.setObjectName("factorLibraryScopeSearch")
         self.national_scope_button.setCheckable(True)
         filters_layout.addWidget(self.national_scope_button, alignment=Qt.AlignmentFlag.AlignLeft)
+        self.national_scope_notice = self._label(
+            "当前按所选标准、核算年度和活动筛选国家库条目。", filters, "secondaryText",
+        )
+        self.national_scope_notice.hide()
+        filters_layout.addWidget(self.national_scope_notice)
 
         self.filter_stack = _LibraryStack(filters)
         self.filter_stack.currentChanged.connect(self.filter_stack.updateGeometry)
@@ -884,18 +844,18 @@ class ParameterFactorLibraryPage(BasePage):
 
         national = self._filter_grid(self.national_panel)
         self.national_search = self._search_entry(
-            self.national_panel, "按条目编号、名称、发布版本或日期查询",
+            self.national_panel, "按条目编号、名称、发布版次或日期查询",
         )
         self.release_filter = self._combo(self.national_panel)
         self.category_filter = self._combo(self.national_panel)
         self.binding_filter = self._combo(self.national_panel)
-        self.binding_filter.addItem("全部条目（已绑定优先）", None)
-        self.binding_filter.addItem("仅看本软件已绑定", True)
-        self.binding_filter.addItem("仅看未绑定条目", False)
+        self.binding_filter.addItem("全部条目", None)
+        self.binding_filter.addItem("仅看本软件已采用", True)
+        self.binding_filter.addItem("仅看本软件未采用", False)
         self._grid_field(national, "搜索", self.national_search, 0, 0, 2)
         self._grid_field(national, "国家库发布版次", self.release_filter, 2, 0)
         self._grid_field(national, "条目类别", self.category_filter, 2, 1)
-        self._grid_field(national, "软件绑定", self.binding_filter, 4, 0, 2)
+        self._grid_field(national, "本软件采用情况", self.binding_filter, 4, 0, 2)
         self.release_filter.addItem("全部版次", None)
         self.category_filter.addItem("全部类别", None)
         try:
@@ -911,11 +871,11 @@ class ParameterFactorLibraryPage(BasePage):
         self.accounting_year_filter = self._combo(self.standard_panel)
         self.activity_filter = self._combo(self.standard_panel)
         self.standard_search = self._search_entry(self.standard_panel, "按活动、参数名称或条款查询")
-        self._grid_field(standard, "标准版次", self.standard_filter, 0, 0, 2)
+        self._grid_field(standard, "标准版本", self.standard_filter, 0, 0, 2)
         self._grid_field(standard, "核算年度", self.accounting_year_filter, 2, 0)
         self._grid_field(standard, "活动", self.activity_filter, 2, 1)
         self._grid_field(standard, "搜索", self.standard_search, 4, 0, 2)
-        self.standard_filter.addItem("请选择标准版次", None)
+        self.standard_filter.addItem("请选择标准版本", None)
         for item in self._standards.values():
             text = f"{item.standard_number}  {item.standard_name}"
             self.standard_filter.addItem(text, item.standard_id)
@@ -1103,9 +1063,11 @@ class ParameterFactorLibraryPage(BasePage):
             self.national_search.setFocus()
 
     def _sync_filter_panel(self) -> None:
-        self.national_scope_button.setVisible(self._mode == 0)
+        national_mode = self._mode == 0
+        self.national_scope_button.setVisible(national_mode)
+        self.national_scope_notice.setVisible(national_mode and self._use_context_search)
         self.national_scope_button.setText(
-            "返回发布资料查询" if self._use_context_search else "按核算工况查询",
+            "查看国家库发布资料" if self._use_context_search else "按标准筛选国家库条目",
         )
         self.filter_stack.setCurrentIndex(0 if self._is_release_search() else 1)
 
@@ -1203,6 +1165,7 @@ class ParameterFactorLibraryPage(BasePage):
         self._page_number = 0
         self._results = ()
         self._empty_message = "没有符合查询条件的条目。"
+        query_completed = False
         try:
             if self._is_release_search():
                 self._results = self._query.national_entries(
@@ -1212,6 +1175,7 @@ class ParameterFactorLibraryPage(BasePage):
                     bound=self.binding_filter.currentData(),
                 )
                 self._results = tuple(sorted(self._results, key=lambda row: not row.bound))
+                query_completed = True
             elif (standard_id := self.standard_filter.currentData()) is not None:
                 self._results = self._query.standard_entries(
                     standard_id,
@@ -1223,14 +1187,16 @@ class ParameterFactorLibraryPage(BasePage):
                 )
                 if self._mode == 0:
                     self._results = tuple(row for row in self._results if row.audit_status)
+                query_completed = True
             else:
-                self._empty_message = "选择标准版次后查看参数、因子适用情况和取值要求。"
+                self._empty_message = "选择标准版本后查看参数、因子适用情况和取值要求。"
         except AnnualFactorLibraryAssetError as error:
             _LOGGER.exception("Unable to read annual factor applicability")
             self._empty_message = error.user_message
         except NationalFactorAssetError:
             _LOGGER.exception("Unable to read the factor library")
             self._empty_message = _NATIONAL_CATALOG_UNAVAILABLE
+        self.result_summary.setVisible(query_completed)
         self._render_result_page()
 
     def _turn_page(self, direction: int) -> None:
@@ -1394,11 +1360,11 @@ class ParameterFactorLibraryPage(BasePage):
         ))
         self._add_detail_fields("发布依据", (
             ("官方条目编号", result.official_number or "官方条目未标明"),
-            ("来源版本", entry.source_version),
             ("国家库发布版次", f"{entry.edition_year} 年版" if entry.edition_year else "官方条目未标明"),
             ("因子发布日期", _date_text(entry.published_at)),
             ("可用起始日期", _date_text(entry.available_from)),
             ("官方出处", entry.source_location),
+            ("来源资料版本", entry.source_version),
         ))
         self._add_reference_links((
             ("打开国家库官方条目", entry.source_url),
@@ -1447,8 +1413,8 @@ class ParameterFactorLibraryPage(BasePage):
     def _add_binding_history(self, host: QWidget, layout: QVBoxLayout, history) -> None:
         card, choice_layout = surface("软件登记的适用工况", host)
         choice = self._combo(card)
-        choice.setAccessibleName("适用的标准版次和工况")
-        choice.addItem("选择标准版次和工况", None)
+        choice.setAccessibleName("适用的标准版本和工况")
+        choice.addItem("选择标准版本和工况", None)
         directions = {"purchase": "购入", "export": "输出"}
         for scope, binding in history:
             standard = self._standards.get(scope[0])
@@ -1488,7 +1454,7 @@ class ParameterFactorLibraryPage(BasePage):
         self._add_detail_heading(result.parameter, result.value, result.unit, result.status)
         standard = self._standards.get(self.standard_filter.currentData())
         rows = [
-            ("标准版次", standard.standard_number if standard else "—"),
+            ("标准版本", standard.standard_number if standard else "—"),
             ("活动", result.activity),
             ("参数类型", result.kind),
             ("计量单位", result.unit),
@@ -1542,7 +1508,7 @@ class ParameterFactorLibraryPage(BasePage):
         if context is not None:
             standard = self._standards.get(context.standard_id)
             standard_id = context.standard_id if standard and standard.version == context.standard_version else None
-            notice = [standard.standard_number] if standard_id else ["当前产品配置未收录项目所选标准版次"]
+            notice = [standard.standard_number] if standard_id else ["当前产品配置未收录项目所选标准版本"]
             conditions = dict(context.conditions)
             if context.period_start and context.period_end:
                 start, end = context.period_start.isoformat(), context.period_end.isoformat()
@@ -1566,7 +1532,7 @@ class ParameterFactorLibraryPage(BasePage):
             activity = activities[0] if len(activities) == 1 else None
             if activity:
                 notice.append(activity)
-            self.context_notice.setText("核算项目 · " + " · ".join(notice))
+            self.context_notice.setText("来自核算项目 · " + " · ".join(notice))
             self._selected_parameter = context.parameter
             self._set_standard_filters(
                 1, standard_id, context.accounting_year,

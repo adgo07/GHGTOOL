@@ -50,7 +50,7 @@ from .design_tokens import (
 from .icons import load_tinted_icon
 from .name_selector import normalized_name
 from .branding import BrandLogo
-from .project_feedback import project_recovery_ids
+from .project_feedback import PROJECT_READ_ERROR, project_recovery_ids
 from .wheel_guard import protect_wheel_inputs
 from .dialogs import InputDialog, MessageBox
 from .pages import create_page
@@ -554,7 +554,7 @@ class AppShell(QWidget):
             workspace = self.project_service.get(project_id)
         except Exception:
             _LOGGER.exception("Unable to read saved project")
-            MessageBox.warning(self, "项目打开失败", "无法读取所选项目。请检查本地项目数据后重试。")
+            MessageBox.warning(self, "项目打开失败", PROJECT_READ_ERROR)
             return
         if workspace is None:
             MessageBox.warning(self, "项目打开失败", "未找到所选项目。请刷新项目列表后重试。")
@@ -586,7 +586,7 @@ class AppShell(QWidget):
                 recovery_ids = project_recovery_ids(self.project_service)
             except Exception:
                 _LOGGER.exception("Unable to list saved projects")
-                MessageBox.warning(self, "项目列表无法打开", "无法读取本地项目。请检查项目数据后重试。")
+                MessageBox.warning(self, "项目列表无法打开", PROJECT_READ_ERROR)
                 return
         registry = self.standard_runtime.registry
         selected = self.default_standard_identity

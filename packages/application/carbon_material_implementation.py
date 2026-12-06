@@ -18,8 +18,11 @@ def create_calculator(catalog):
 
 class CarbonMaterialExcel:
     template_button_label = "下载附录 B 填报模板"
-    template_description = "使用 GB/T 32151.34—2024 附录 B 模板，填写 B.2～B.9 活动数据。"
-    template_dialog_title = "保存 GB/T 32151.34—2024 附录 B 模板"
+    template_description = (
+        "新填报请下载当前模板，按工作簿的“填写说明”操作。"
+        "旧版附录 B 模板仅供兼容读取已填工作簿。"
+    )
+    template_dialog_title = "保存 GB/T 32151.34—2024 附录 B 填报模板"
     template_filename = "GB_T_32151_34_2024_Appendix_B.xlsx"
     path_error_code = "EXB01_FUEL_PATH_REQUIRED"
 

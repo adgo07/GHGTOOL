@@ -75,16 +75,18 @@ class P3DFFactorTests(unittest.TestCase):
         self.assertEqual(page.page_jump.value(), 1)
         self.assertEqual(page._results, tuple(row for row in all_rows if row.bound))
 
-    def test_both_modes_offer_keyboard_help_on_factor_precedence_and_exceptions(self):
+    def test_both_modes_offer_keyboard_help_on_factor_lookup_and_applicability(self):
         page = self.page
         help_button = page.findChild(QToolButton, "informationTip")
         self.assertTrue(help_button.isVisible())
         self.assertEqual(help_button.focusPolicy(), Qt.FocusPolicy.StrongFocus)
         self.assertTrue(page.national_mode_button.isChecked())
-        for phrase in ("同口径的国家因子库", "实测", "供方数据", "合规零因子", "全球变暖潜势", "固定系数", "历史缺省仅供追溯"):
+        for phrase in ("适用条件", "国家库缺项时", "历史取值保留供追溯"):
             self.assertIn(phrase, help_button.accessibleDescription())
         page.standard_mode_button.click()
         self.assertTrue(help_button.isVisible())
+        self.assertTrue(page.result_summary.isHidden())
+        self.assertIn("选择标准版本", page.empty_message.text())
 
     def test_market_zero_shows_standard_source_and_evidence_before_details(self):
         page = self.page
@@ -163,7 +165,7 @@ class P3DFFactorTests(unittest.TestCase):
         for expected in (result.entry.value_text, result.entry.original_unit, "官方适用说明", "发布依据", "核验日期"):
             self.assertIn(expected, labels)
         binding_selector = next(control for control in page.detail_host.findChildren(QComboBox)
-                                if control.accessibleName() == "适用的标准版次和工况")
+                                if control.accessibleName() == "适用的标准版本和工况")
         self.assertGreater(binding_selector.count(), 1)
         binding_selector.setCurrentIndex(1)
         evidence = "\n".join(label.text() for label in page.detail_host.findChildren(QLabel))
@@ -195,7 +197,7 @@ class P3DFFactorTests(unittest.TestCase):
 
         def verify(dialog):
             text = "\n".join(label.text() for label in dialog.findChildren(QLabel))
-            self.assertIn("核算时采用的冻结依据", text)
+            self.assertIn("采用说明", text)
             self.assertNotIn("当前目录中的同一修订", text)
             self.assertIn("当时未记录", text)
             self.assertIn(evidence.binding_id, text)

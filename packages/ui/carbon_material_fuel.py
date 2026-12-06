@@ -158,10 +158,10 @@ class _FuelRow(QWidget):
         self.path.view().setRowHidden(2, True)
 
         self.activity = create_typed_input(self, get_field_spec("fuel_activity"), f"fuelActivityInput{index}")
-        self.activity.setPlaceholderText("活动量")
+        self.activity.setPlaceholderText("例如 1200.00")
         self.fuel_type_label = QLabel("燃料种类", self)
         self.path_label = QLabel("计量方式", self)
-        self.activity_label = QLabel("活动量", self)
+        self.activity_label = QLabel("活动数据", self)
         self.carbon_basis_label = QLabel("含碳量数据来源", self)
 
         self.lower_heating_value = create_typed_input(self, get_field_spec("fuel_lhv"), f"fuelLhvInput{index}")
@@ -189,7 +189,12 @@ class _FuelRow(QWidget):
         self.lhv_label = QLabel("低位发热量", self)
         self.carbon_label = QLabel("单位热值含碳量", self)
         self.direct_carbon_label = QLabel("直接单位含碳量", self)
-        self.oxidation_label = QLabel("碳氧化率（%）", self)
+        self.oxidation_label = QLabel("碳氧化率", self)
+        self.activity_unit = QLabel(self)
+        self.lhv_unit = QLabel(self)
+        self.carbon_unit = QLabel("tC/GJ", self)
+        self.direct_carbon_unit = QLabel(self)
+        self.oxidation_unit = QLabel("%", self)
         self.source_reference_label = QLabel("实测报告/来源定位", self)
         self.source_reference_control = QWidget(self)
         source_layout = QVBoxLayout(self.source_reference_control)
@@ -231,22 +236,30 @@ class _FuelRow(QWidget):
         # Compact C+A layout; source qualification remains on the original combos.
         self.path_choices = TwoChoiceControl(self.path, parent=self)
         self.identity_cells = []
-        for column, (label, widget) in enumerate(((self.fuel_type_label, self.fuel_type), (self.path_label, self.path_choices), (self.activity_label, self.activity))):
-            cell = self._field_cell(label, widget)
+        for column, (label, widget, unit) in enumerate((
+            (self.fuel_type_label, self.fuel_type, None),
+            (self.path_label, self.path_choices, None),
+            (self.activity_label, self.activity, self.activity_unit),
+        )):
+            cell = self._field_cell(label, widget, unit)
             self.identity_cells.append(cell)
             grid.addWidget(cell, 0, column, Qt.AlignmentFlag.AlignTop)
         self.basis_field = self._field_cell(self.carbon_basis_label, self.carbon_basis_choices)
         grid.addWidget(self.basis_field, 1, 0, 1, 3)
         self.parameter_cells = []
-        for column, (label, widget) in enumerate(((self.lhv_label, self.lhv_control), (self.carbon_label, self.carbon_control), (self.oxidation_label, self.oxidation_control))):
-            cell = self._field_cell(label, widget)
+        for column, (label, widget, unit) in enumerate((
+            (self.lhv_label, self.lhv_control, self.lhv_unit),
+            (self.carbon_label, self.carbon_control, self.carbon_unit),
+            (self.oxidation_label, self.oxidation_control, self.oxidation_unit),
+        )):
+            cell = self._field_cell(label, widget, unit)
             self.parameter_cells.append(cell)
             grid.addWidget(cell, 2, column, Qt.AlignmentFlag.AlignTop)
         self.inactive_parameters_toggle = QPushButton("查看未参与本次计算的热值参数", self)
         self.inactive_parameters_toggle.setCheckable(True)
         self.inactive_parameters_toggle.toggled.connect(self.refresh_parameter_visibility)
         grid.addWidget(self.inactive_parameters_toggle, 4, 0, 1, 3, Qt.AlignmentFlag.AlignLeft)
-        self.carbon_value_field = self._field_cell(self.direct_carbon_label, carbon_value_cell)
+        self.carbon_value_field = self._field_cell(self.direct_carbon_label, carbon_value_cell, self.direct_carbon_unit)
         grid.addWidget(self.carbon_value_field, 3, 0, Qt.AlignmentFlag.AlignTop)
         grid.addWidget(self.source_reference_control, 3, 1, 1, 2, Qt.AlignmentFlag.AlignTop)
         grid.setHorizontalSpacing(20)
@@ -261,7 +274,7 @@ class _FuelRow(QWidget):
         activity_notice = QHBoxLayout()
         self.activity_draft_notice = QLabel(self)
         self.activity_draft_notice.setWordWrap(True)
-        self.restore_activity_button = QPushButton("恢复当前燃料原单位活动量", self)
+        self.restore_activity_button = QPushButton("恢复原单位的活动数据", self)
         self.activity_draft_notice.hide()
         self.restore_activity_button.hide()
         activity_notice.addWidget(self.activity_draft_notice, 1)
@@ -326,12 +339,19 @@ class _FuelRow(QWidget):
                 self.refresh_parameter_visibility()
 
     @staticmethod
-    def _field_cell(label: QLabel, widget: QWidget) -> QWidget:
+    def _field_cell(label: QLabel, widget: QWidget, unit: QLabel | None = None) -> QWidget:
         cell = QWidget(label.parentWidget())
         layout = QVBoxLayout(cell)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(3)
-        layout.addWidget(label)
+        if unit is None:
+            layout.addWidget(label)
+        else:
+            heading = QHBoxLayout()
+            heading.addWidget(label, 1)
+            unit.setObjectName("fieldUnitHint")
+            heading.addWidget(unit)
+            layout.addLayout(heading)
         layout.addWidget(widget)
         return cell
 
