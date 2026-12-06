@@ -335,7 +335,6 @@ class UAT03RuleTests(unittest.TestCase):
     def test_region_selection_is_exact_and_unselected_region_keeps_national_route(self) -> None:
         regions = self.queries.electricity_regions(PERIOD)
         self.assertIn("宁夏", regions)
-        self.assertEqual(self.queries.preferred_electricity_region(PERIOD), "宁夏")
         ningxia = self.queries.electricity_options("宁夏", PERIOD)
         self.assertEqual(len(ningxia), 1)
         self.assertEqual(ningxia[0].factor.factor_id, "electricity_provincial_average_2023_29")

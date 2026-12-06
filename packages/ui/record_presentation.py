@@ -95,6 +95,7 @@ def build_record_report_model(
 
     return build_report_model(
         record, raw, trace, provenance or {}, reporting, qualification or {},
+        current_presentation=True,
         snapshot_schema_version=1 if isinstance(raw, Mapping) else 0,
         standard_registry=standard_registry,
     )

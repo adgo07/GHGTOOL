@@ -383,7 +383,10 @@ class BusinessPageVisualTests(unittest.TestCase):
             badge = host.findChild(QLabel, "recordStatusBadge")
             self.assertGreaterEqual(host.width(), badge.minimumWidth() + 8)
             date_item = page.record_list.item(row, 5)
-            self.assertGreaterEqual(page.record_list.columnWidth(5), page.record_list.fontMetrics().horizontalAdvance(date_item.text()) + 20)
+            date_and_time = date_item.text().splitlines()
+            self.assertEqual(len(date_and_time), 2)
+            for line in date_and_time:
+                self.assertGreaterEqual(page.record_list.columnWidth(5), page.record_list.fontMetrics().horizontalAdvance(line) + 20)
 
     def test_frozen_report_header_displays_complete_enthalpy_unit(self):
         page = self.page(AppRoute.RECORDS)

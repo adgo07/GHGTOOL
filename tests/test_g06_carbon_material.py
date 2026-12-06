@@ -1304,7 +1304,10 @@ class G06CalculatorTests(unittest.TestCase):
         negative_outcome = CarbonMaterialCalculator(parameter_resolver=_resolver()).calculate(
             _input(calcination=negative), calculated_at=SNAPSHOT_AT
         )
-        self.assertTrue(any(problem.code == "CAR-VAL-MATERIAL-BALANCE-NEGATIVE" for problem in negative_outcome.problems))
+        message = next(problem.message for problem in negative_outcome.problems
+                       if problem.code == "CAR-VAL-MATERIAL-BALANCE-NEGATIVE")
+        self.assertIn("固定碳投入 0.01 tC，输出 0.02 tC，差额 -0.01 tC", message)
+        self.assertTrue(negative_outcome.blocked)
 
         duplicate = CalcinationInput(
             gc="100", wfc="0.008", cc="70", ucc="5", du="1", wfc_c="0.002",

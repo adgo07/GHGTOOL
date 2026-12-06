@@ -130,26 +130,26 @@ class UIR04FinalizationTests(unittest.TestCase):
         self.assertIsNone(self.page.findChild(QWidget, "checkAccountingButton"))
         self.assertIsNone(self.page.findChild(QWidget, "showProfessionalDetailsCheckBox"))
         self.assertIn("已确认排放源：0", self.page.confirmed_source_count.text())
-        self.assertIn("错误：0", self.page.error_count.text())
+        self.assertIn("错误：待检查", self.page.error_count.text())
         self.assertEqual(self.page.calculation_status_hint.text(), "计算通过后自动新增正式记录。")
 
     def test_error_count_comes_from_domain_validation_not_widget_heuristics(self) -> None:
         self.page.enterprise_name.setText("延后校验企业")
         self.page.boundary_confirmed.setChecked(True)
         self.application.processEvents()
-        self.assertIn("错误：0", self.page.error_count.text())
+        self.assertIn("错误：待检查", self.page.error_count.text())
 
         self._involve(P01)
         self.application.processEvents()
         self.assertIn("已确认排放源：1", self.page.confirmed_source_count.text())
-        self.assertIn("错误：0", self.page.error_count.text())
+        self.assertIn("错误：待检查", self.page.error_count.text())
         self.page._process_rows["calcination"][0]["materials"][0]["mass"].setText("100")
         self.application.processEvents()
         self.assertIs(
             self.page._source_cards[P01].presentation_state,
             SourceCardPresentationState.NEEDS_ATTENTION,
         )
-        self.assertIn("错误：0", self.page.error_count.text())
+        self.assertIn("错误：待检查", self.page.error_count.text())
         self.page._run_calculation()
         self.application.processEvents()
         self.assertGreater(int(self.page.error_count.text().split("：", 1)[1]), 0)
@@ -207,6 +207,50 @@ class UIR04FinalizationTests(unittest.TestCase):
         self.assertNotIn("CAR-FLD-", self.page.result_line_details.text())
         self.assertIsNone(self.page.findChild(QWidget, "viewCalculationProcessButton"))
         self.assertIsNone(self.page.findChild(QWidget, "showProfessionalDetailsCheckBox"))
+
+    def test_source_shares_exclude_subtotals_and_show_signed_deductions(self) -> None:
+        from dataclasses import replace
+        from packages.core.models import CalculationLine
+
+        self.page._run_calculation()
+        record = self.page.record_repository.list_all()[0]
+
+        def line(key, source, amount):
+            return CalculationLine(key, source, "CO2", Decimal(amount), "tCO2")
+
+        sources = self.page.result_sources
+        result = replace(record.calculation_result, total_amount=Decimal("400"), lines=(
+            line("power", I01, "300"), line("heat", I02, "100"),
+        ))
+        sources.set_record(replace(record, calculation_result=result))
+        self.assertFalse(sources.bar.isHidden())
+        self.assertIn("图例", sources.table.horizontalHeaderItem(0).text())
+        for index, percent in enumerate(("75.00%", "25.00%")):
+            item = sources.table.item(index, 0)
+            self.assertFalse(item.icon().isNull())
+            color = item.icon().pixmap(12, 12).toImage().pixelColor(6, 6).name()
+            self.assertIn(color, sources.segments.itemAt(index).widget().styleSheet().lower())
+            self.assertEqual(sources.table.item(index, 2).text(), percent)
+
+        for purchase, export, total, shares in (
+            ("2000", "500", "1500", ("133.33%", "-33.33%")),
+            ("500", "500", "0", ("—", "—")),
+        ):
+            lines = (
+                line("in", I01, purchase),
+                line("out", "CAR-SRC-EXPORTED-ELECTRICITY-001", export),
+                line("subtotal", "CAR-SRC-GAS-CONTROL-001", "0"),
+                line("total", "CAR-RULE-TOTAL-001", total),
+            )
+            result = replace(record.calculation_result, lines=lines, total_amount=Decimal(total))
+            sources.set_record(replace(record, calculation_result=result))
+            self.assertEqual(sources.table.rowCount(), 2)
+            self.assertEqual(sources.table.item(1, 0).text(), "输出电力（扣减）")
+            self.assertEqual(sources.table.item(1, 1).text(), "-500.00")
+            self.assertEqual(tuple(sources.table.item(i, 2).text() for i in range(2)), shares)
+            self.assertTrue(sources.bar.isHidden())
+            self.assertTrue(sources.table.item(0, 0).icon().isNull())
+            self.assertEqual(sources.table.horizontalHeaderItem(0).text(), "排放源")
 
     def test_empty_enterprise_name_is_optional_and_creates_a_record(self) -> None:
         self.page.calculate_button.click()

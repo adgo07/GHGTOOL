@@ -122,7 +122,7 @@ class G06PageTests(unittest.TestCase):
             [label for _group_id, label, _source_ids in self.page._source_toggle_groups],
         )
         expected = {
-            "calcination": ["原料", "煅后料", "欠煅烧料", "碳粉尘"],
+            "calcination": ["待煅烧原料", "煅后料", "欠烧煅料", "炭粉尘"],
             "baking": ["填充料", "待焙烧（炭化）品", "焙烧（炭化）品", "粉尘", "碎屑", "副产品"],
             "graphitization": ["保温料", "电阻料", "待石墨化品", "石墨化品", "粉尘", "碎屑", "残块", "副产品"],
         }

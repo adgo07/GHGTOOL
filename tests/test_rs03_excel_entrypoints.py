@@ -142,7 +142,7 @@ class Rs03ExcelEntrypointTests(unittest.TestCase):
         return page
 
     def _create_record(self):
-        self.page.quick_calculate_button.click()
+        self.page.calculate_button.click()
         self.app.processEvents()
         records = self.repository.list_all()
         self.assertEqual(len(records), 1)

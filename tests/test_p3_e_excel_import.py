@@ -2,6 +2,7 @@
 
 from datetime import date, datetime, timezone
 from decimal import Decimal
+from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -9,6 +10,7 @@ import unittest
 from unittest.mock import patch
 
 from PySide6.QtWidgets import QApplication, QFrame
+from openpyxl import load_workbook
 
 from packages.application.project_workspaces import AccountingUnitType
 from packages.core.models import AccountingPeriod, PeriodType
@@ -71,6 +73,39 @@ class P3EExcelImportPresentationTests(unittest.TestCase):
             self.assertEqual(destination.read_bytes(), ExcelTemplateService.default().read_bytes())
             self.assertIn(ExcelTemplateService.default().get().template_version, dialog.call_args.args[2])
             self.assertEqual(success.call_args.args[-1], destination)
+
+    def test_material_category_error_names_row_and_only_its_admissible_categories(self):
+        self.page.import_period_type.setCurrentIndex(self.page.import_period_type.findData("ANNUAL"))
+        self.page.import_period_start.setText("2025-01-01")
+        self.page.import_period_end.setText("2025-12-31")
+        self.page.import_boundary_confirmed.setChecked(True)
+        workbook = load_workbook(BytesIO(ExcelTemplateService.default().read_bytes()))
+        with TemporaryDirectory() as directory:
+            source = Path(directory) / "物料类别.xlsx"
+            sheet = workbook["B.3"]
+            sheet["B6"] = "原料"
+            sheet["C6"] = "错填类别样例"
+            sheet["D6"] = 10
+            workbook.save(source)
+            workbook.close()
+            self.page._preview_workbook(source)
+        details = self.page.preview_text.toPlainText()
+        self.assertIn("B.3 第 6 行", details)
+        self.assertIn("B.3!B6", details)
+        self.assertIn("物料类别「原料」不适用于本行。本行可选：煅后料、欠烧煅料、炭粉尘", details)
+        self.assertFalse(self.page.save_project_button.isEnabled())
+
+    def test_empty_project_list_has_text_and_calculation_prerequisite(self):
+        self.page.project_service = SimpleNamespace(list_all=lambda: ())
+        self.page._refresh_saved_projects()
+        self.page._update_controls()
+        self.page.existing_project_toggle.setChecked(True)
+        self.assertTrue(self.page.saved_projects.isHidden())
+        self.assertFalse(self.page.empty_saved_projects.isHidden())
+        self.assertEqual(self.page.empty_saved_projects.text(), "暂无已保存项目")
+        self.assertFalse(self.page.calculate_button.isHidden())
+        self.assertFalse(self.page.calculate_button.isEnabled())
+        self.assertIn("请先保存或打开项目", self.page.save_scope_label.text())
 
     def test_mixed_preview_shows_each_unit_and_cell_location(self) -> None:
         provenance = WorkbookProvenance(

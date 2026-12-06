@@ -231,7 +231,7 @@ class UAT02UsabilityTests(unittest.TestCase):
         row.path.setCurrentIndex(row.path.findData(FuelPath.MASS))
         row.carbon_basis.setCurrentIndex(row.carbon_basis.findData("DIRECT"))
         row.activity.setText("1")
-        self.page.quick_calculate_button.click()
+        self.page.calculate_button.click()
         self.application.processEvents()
         self.application.processEvents()
         # PR59 deliberately waits for layout/range stability before focus.

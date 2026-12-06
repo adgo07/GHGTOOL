@@ -237,6 +237,23 @@ class P3CRecordUiTests(unittest.TestCase):
             self.assertIn(section, detail_titles)
         b2 = _business_table(self.page, "b2")
         self.assertEqual(b2.editTriggers(), QAbstractItemView.EditTrigger.NoEditTriggers)
+        pane = self.page.input_basis_view
+        b8 = _business_table(self.page, "b8")
+        toggle = pane._section_toggles[b8]
+        self.assertFalse(toggle.isChecked())
+        toggle.click()
+        self.assertTrue(toggle.isChecked())
+        toggle.click()
+        # Find an actual frozen value that appears only in this table.
+        other_cells = {card.table_widget.item(row, col).text()
+                       for card in pane.report_table_cards if card.table_widget is not b8
+                       for row in range(card.table_widget.rowCount())
+                       for col in range(card.table_widget.columnCount()) if card.table_widget.item(row, col)}
+        needle = next(item.text() for item in b8.findItems("", Qt.MatchFlag.MatchContains)
+                      if item.text() and all(item.text() not in text for text in other_cells))
+        pane.find_field.setText(needle)
+        pane._find_next()
+        self.assertTrue(toggle.isChecked())
         self.assertEqual(b2.rowSpan(0, 0), 2)
         self.assertEqual(b2.columnSpan(0, 1), 2)
         self.assertNotIn("来源定位：", _table_text(b2))

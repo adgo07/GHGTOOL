@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from html import escape
+import re
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
@@ -126,6 +128,21 @@ class ExcelImportPreviewPanel(QFrame):
     def set_details(self, text: str) -> None:
         self.details.setVisible(bool(text))
         self.details.setPlainText(text)
+
+    def set_unit_details(self, summary, diagnostics):
+        paragraphs = "".join(f"<p>{escape(line)}</p>" for line in summary)
+        if diagnostics:
+            header = "".join(f"<th>{label}</th>" for label in ("状态", "工作表与行号", "单元格", "填报项", "处理说明"))
+            rows = []
+            for severity, item, message in diagnostics:
+                address = item.location or ""
+                cell = re.fullmatch(r"(.+)!([A-Z]+)([0-9]+)", address)
+                origin = f"{cell[1]} 第 {cell[3]} 行" if cell else "工作簿或核算信息"
+                values = (severity, origin, address or "—", item.field_label or "—", message)
+                rows.append("<tr>" + "".join(f"<td>{escape(v)}</td>" for v in values) + "</tr>")
+            paragraphs += f"<table border='1' cellspacing='0' cellpadding='4'><tr>{header}</tr>{''.join(rows)}</table>"
+        self.details.setHtml(paragraphs)
+        self.details.show()
 
 
 __all__ = ["ExcelImportPreviewPanel"]

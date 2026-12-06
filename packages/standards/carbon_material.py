@@ -2501,7 +2501,25 @@ class CarbonMaterialCalculator:
                 else:
                     amount = fn(**values)
                 if amount < 0:
-                    problems.append(_problem("CAR-VAL-MATERIAL-BALANCE-NEGATIVE", IssueLevel.ERROR, f"{source_id} 物料平衡结果为负。", f"{source_id}.{instance_id}"))
+                    if isinstance(payload, CalcinationInput):
+                        fixed_input = values["gc"] * values["wfc"]
+                        fixed_output = (role_output_carbon if role_output_carbon is not None else
+                                        (values["cc"] + values["ucc"] + values["du"]) * values["wfc_c"])
+                    elif isinstance(payload, BakingInput):
+                        fixed_input = values["bpm"] * values["bpmfc"] + values["bg"] * values["bgfc"]
+                        fixed_output = values["bwt"] + values["bp"] * values["bpfc"]
+                    else:
+                        fixed_input = values["gpm"] * values["gpmfc"] + values["gta"] * values["gtafc"]
+                        fixed_output = values["gwt"] + values["gp"] * values["gpfc"]
+                    problems.append(_problem(
+                        "CAR-VAL-MATERIAL-BALANCE-NEGATIVE", IssueLevel.ERROR,
+                        f"物料平衡结果为负。固定碳投入 {fixed_input.normalize():f} tC，"
+                        f"输出 {fixed_output.normalize():f} tC，差额 {(fixed_input - fixed_output).normalize():f} tC。"
+                        f"计入挥发分后的工序排放量为 {amount.normalize():f} tCO₂。请核对本工序各投入、产出物料。",
+                        f"{source_id}.{instance_id}",
+                        (("fixed_input_tC", str(fixed_input)), ("fixed_output_tC", str(fixed_output)),
+                         ("fixed_difference_tC", str(fixed_input - fixed_output)), ("emission_tCO2", str(amount))),
+                    ))
                 if getattr(payload, "carbon_output_included_in_input", False):
                     problems.append(_problem("CAR-VAL-CARBON-OUTPUT-DUPLICATE", IssueLevel.ERROR, f"{source_id} 的碳输出已在输入/产量中重复使用。", f"{source_id}.{instance_id}"))
                 lines.append(CalculationLine(instance_line_id, source_id, CO2_ID, amount, "tCO2"))

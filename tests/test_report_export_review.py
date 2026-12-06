@@ -204,6 +204,31 @@ class ReportExportReviewTests(unittest.TestCase):
         with patch.object(QDialog, "exec", new=inspect):
             self.assertIsNone(report_export.report_supplementary_dialog(self.parent, repository, record))
 
+    def test_carbon_completeness_review_preserves_form_and_allows_partial_export(self):
+        repository, record = self.carbon()
+        no, yes = report_export.QMessageBox.StandardButton.No, report_export.QMessageBox.StandardButton.Yes
+        def interact(dialog):
+            edits = {w.accessibleName(): w for w in dialog.findChildren(QLineEdit) if w.accessibleName()}
+            edits["核算边界说明"].clear()
+            edits["排放源识别说明"].setText("现场核对了蒸汽结算表")
+            button = dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Ok)
+            with patch.object(report_export.QMessageBox, "question", side_effect=(no, yes)) as review:
+                button.click()
+                self.assertNotEqual(dialog.result(), QDialog.DialogCode.Accepted)
+                self.assertIn("核算边界说明", review.call_args.args[2])
+                self.assertNotIn("排放源识别说明", review.call_args.args[2])
+                button.click()
+                self.assertEqual(review.call_count, 2)
+            return dialog.result()
+        with patch.object(QDialog, "exec", new=interact):
+            inputs = report_export.report_supplementary_dialog(self.parent, repository, record)
+        destination = self.root / "partial.docx"
+        self.assertTrue(self.export(repository, record, destination, inputs)[0])
+        rows = document_rows(Document(destination))
+        self.assertIn(("核算边界", "—"), rows)
+        self.assertIn(("排放源识别说明", "现场核对了蒸汽结算表"), rows)
+        self.assertEqual(repository.get_latest_report_export_supplementary(record.record_id), inputs)
+
     def test_delete_during_dialog_or_render_never_replaces_destination_or_audits(self):
         for phase in ("dialog", "render"):
             with self.subTest(phase=phase):

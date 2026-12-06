@@ -339,6 +339,13 @@ class CarbonMaterialRecordPresentation:
     source_tooltip = staticmethod(business_source_text)
 
     @staticmethod
+    def source_summary(record, parent):
+        from .carbon_result_sources import CarbonResultSources
+        widget = CarbonResultSources(parent)
+        widget.set_record(record)
+        return widget
+
+    @staticmethod
     def detail_notice(states, detail_sections):
         if any(section.section_id == "evidence" for section in detail_sections):
             return ""
@@ -359,6 +366,10 @@ class CarbonMaterialRecordPresentation:
         )
         parameters = build_parameter_view(record, evidence_names_for(reporting), parameter_state)
         quality = build_quality_view(record, values["qualification"], states["qualification"])
+        trace = values.get("trace")
+        comparison = trace.get("same_period_comparison") if isinstance(trace, dict) else None
+        if isinstance(comparison, dict) and isinstance(comparison.get("summary"), str):
+            quality += "\n\n" + "\n".join((comparison["summary"], *comparison.get("factor_changes", [])))
         basis_states = {"Trace 快照": states["trace"], "Provenance 快照": states["provenance"]}
         basis = build_calculation_basis_view(
             record, trace=values["trace"], provenance=values["provenance"], states=basis_states,

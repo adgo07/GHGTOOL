@@ -121,6 +121,9 @@ class FormalAccountingUseCase:
         self.record_repository = record_repository
         self._create_with_details = create_with_details
 
+    def review_completed_calculation(self, outcome: CalculationOutcome) -> CalculationOutcome:
+        return outcome
+
     def calculate(
         self,
         input_value: object,
@@ -143,6 +146,8 @@ class FormalAccountingUseCase:
             evidence.standard_version,
         ) != self.standard_identity:
             raise RecordPersistenceError("核算结果与所选标准或版本不一致，未保存正式记录。")
+        outcome = self.review_completed_calculation(outcome)
+        evidence, result = outcome.evidence, outcome.result
         status = (
             RecordStatus.COMPLETED_WITH_WARNINGS
             if contains_warnings((*outcome.problems, *result.problems))

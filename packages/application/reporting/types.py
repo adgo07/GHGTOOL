@@ -31,6 +31,7 @@ class ReportTable:
     footnotes: tuple[str, ...] = ()
     column_weights: tuple[float, ...] = ()
     context_label: str | None = None
+    grouped_numeric_columns: tuple[int, ...] = field(default=(), repr=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,5 +61,6 @@ class ReportModel:
     # Legacy report model fingerprints predate pagination metadata.
     compact_pagination: bool = field(default=False, repr=False)
     cover_fields: tuple[tuple[str, str], ...] = field(default=(), repr=False)
+    include_contents: bool = field(default=False, repr=False)
 
 

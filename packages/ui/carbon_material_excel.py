@@ -6,9 +6,17 @@ from PySide6.QtWidgets import QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit,
 from packages.standards.carbon_material import CarbonReportingData
 
 from .business_page_style import BusinessCheckBox
+from .record_experience import electricity_factor_lines
 
 
 class CarbonMaterialExcelPresentation:
+    @staticmethod
+    def preview_factor_lines(outcome, *, saved=False):
+        lines = electricity_factor_lines(outcome)
+        if lines and not saved:
+            return (*lines, "如需切换电力地区，请在上方修改“电力地区”并重新预览。")
+        return lines
+
     ingress_source = "EXCEL_APPENDIX_B"
     template_kind = "附录B输入模板"
     preview_prompt = "选择工作簿、补充核算信息并确认边界后，点击“检查并预览”。"

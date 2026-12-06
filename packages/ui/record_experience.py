@@ -187,6 +187,37 @@ def build_activity_evidence_view(raw: object, reporting: object, reporting_state
     return "\n".join(output)
 
 
+def factor_display(value):
+    """Retain exact factor digits and show at least four decimal places."""
+    amount = Decimal(str(value))
+    return f"{amount:.{max(4, -amount.as_tuple().exponent)}f}"
+
+
+def electricity_factor_lines(outcome) -> tuple[str, ...]:
+    """Describe the exact electricity factors selected in this calculation."""
+    regions = {}
+    inputs = getattr(outcome, "input", None)
+    for line in getattr(inputs, "electricity_details", ()):
+        regions.setdefault(line.detail_id, set()).add(line.region)
+    for line in getattr(inputs, "exported_electricity", ()):
+        for key in (line.line_id, f"CAR-FLD-POWER-EXPORTED-EF.{line.line_id}"):
+            regions.setdefault(key, set()).add(line.region)
+    descriptions = []
+    for snapshot in getattr(outcome, "parameter_snapshots", ()):
+        if snapshot.unit_used.replace("₂", "2") != "tCO2/MWh":
+            continue
+        matches = regions.get(snapshot.detail_id, set())
+        region = next(iter(matches)) if snapshot.factor_id and len(matches) == 1 else None
+        if not region and snapshot.factor_id and snapshot.parameter_id.startswith("electricity_emission_factor_national"):
+            region = "全国"
+        details = "；".join(filter(None, (
+            region, f"{snapshot.factor_year}年" if snapshot.factor_year else None, snapshot.source_location,
+        )))
+        label = f"电力因子 {factor_display(snapshot.value_used)} {snapshot.unit_used.replace('CO2', 'CO₂')}"
+        descriptions.append(f"{label}（{details}）" if details else label)
+    return tuple(dict.fromkeys(descriptions))
+
+
 def build_parameter_view(record: AccountingRecord, evidence_names: Mapping[str, str], state: SnapshotState) -> str:
     if state is SnapshotState.LEGACY:
         return SNAPSHOT_STATE_LABELS[SnapshotState.LEGACY]

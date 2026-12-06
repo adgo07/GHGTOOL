@@ -72,7 +72,7 @@ class UAT03AccountingPageV2Tests(unittest.TestCase):
         self.assertEqual(
             labels,
             ["化石燃料燃烧", "原料煅烧", "炭素制品焙烧（炭化）", "炭素制品石墨化",
-             "烟气焚烧治理", "烟气脱硫净化", "购入/输出电力", "购入/输出热力/动力"],
+             "烟气焚烧治理", "烟气脱硫净化", "购入/输出电力", "购入/输出热力"],
         )
         purchase = self.page._source_statuses["CAR-SRC-PURCHASED-ELECTRICITY-001"]
         exported = self.page._source_statuses["CAR-SRC-EXPORTED-ELECTRICITY-001"]
@@ -232,6 +232,11 @@ class UAT03AccountingPageV2Tests(unittest.TestCase):
 
     def test_heat_labeled_fields_hide_as_groups_and_keep_method_labels_distinct(self) -> None:
         row = self.page._energy_family_rows["heat"][0]
+        self.assertIn("最近使用", self.page.enterprise_name.lineEdit().placeholderText())
+        row.pressure.setText("1.2")
+        self.assertIn("IF97焓值", row.status.text())
+        row.pressure.clear()
+        self.assertNotIn("IF97焓值", row.status.text())
         self.assertEqual(row.heat_kind_field.findChild(QLabel, "detailFieldLabel").text(), "蒸汽状态")
         self.assertEqual(row.pressure_field.findChild(QLabel, "detailFieldLabel").text(), "蒸汽压力（MPa，绝压）")
         self.assertEqual(row.temperature_field.findChild(QLabel, "fieldUnitHint").text(), "℃（过热蒸汽）")
@@ -311,6 +316,10 @@ class UAT03AccountingPageV2Tests(unittest.TestCase):
         self.assertEqual(row.carbon.text(), "0.0138")
 
     def test_project_unit_controls_are_attached_and_folded_by_default(self) -> None:
+        self.page.source_directory_toggle.click()
+        self.assertTrue(self.page.source_directory.isHidden())
+        self.page._scroll_to_widget(self.page.source_directory)
+        self.assertFalse(self.page.source_directory.isHidden())
         self.assertTrue(self.page.project_unit_card.isHidden())
         self.page.project_unit_toggle.click()
         self.assertFalse(self.page.project_unit_card.isHidden())

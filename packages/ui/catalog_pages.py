@@ -1275,6 +1275,8 @@ class ParameterFactorLibraryPage(BasePage):
                     item = QTableWidgetItem(value or "—")
                     item.setToolTip(item.text())
                     item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+                    if column == 2:
+                        item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
                     table.setItem(row, column, item)
             table.clearSelection()
             table.scrollToTop()

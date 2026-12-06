@@ -1,6 +1,6 @@
 """Explicit process/material grouping for the current approved template."""
 from packages.standards.carbon_material_normalization import MaterialInputLine,MaterialDataSource
-from packages.standards.carbon_material_process_inputs import process_role_component
+from packages.standards.carbon_material_process_inputs import process_category_choices, process_role_component
 from .ingress import ImportMessage
 from .templates import template_capabilities
 
@@ -25,7 +25,7 @@ def parse_process_sheets(importer,workbook,context,reader,errors,warnings,output
         for row in range(4,stop):
             if not any(_has_value(sheet[f"{column}{row}"]) for column in ("DEIJKLM" if template_capabilities(template_version).material_basis else "DE")):
                 continue
-            category=reader.text(workbook,sheet_name,f"B{row}",errors,required=True,field_label="物料类别")
+            category=reader.text(workbook,sheet_name,f"B{row}",errors,field_label="物料类别")
             name=reader.text(workbook,sheet_name,f"C{row}",errors,required=True,field_label="实际物料名称")
             process=reader.text(workbook,sheet_name,f"G{row}",errors,required=True,field_label="工序名称")
             material=reader.text(workbook,sheet_name,f"H{row}",errors,required=True,field_label="物料序号")
@@ -35,7 +35,13 @@ def parse_process_sheets(importer,workbook,context,reader,errors,warnings,output
                 continue
             role_kind=process_role_component(sheet_name,group,category)
             if role_kind is None:
-                errors.append(ImportMessage("EXB01_PROCESS_ROW_UNMAPPED","物料类别与过程分组不匹配；请选择明确的类别与碳/挥发分分组。",f"{sheet_name}!B{row}","物料类别"))
+                choices = process_category_choices(sheet_name, group)
+                if choices:
+                    reason = f"物料类别「{category}」不适用于本行" if category else "请填写物料类别"
+                    message = f"{reason}。本行可选：{'、'.join(choices)}。"
+                    errors.append(ImportMessage("EXB01_PROCESS_ROW_UNMAPPED", message, f"{sheet_name}!B{row}", "物料类别"))
+                else:
+                    errors.append(ImportMessage("EXB01_PROCESS_ROW_UNMAPPED", "请恢复本行在模板中的过程分组。", f"{sheet_name}!A{row}", "过程分组"))
                 continue
             role,component=role_kind
             mass=reader.number(workbook,sheet_name,f"D{row}",errors,required=True,field_label="活动数据")

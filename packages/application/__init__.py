@@ -4,7 +4,6 @@ from .catalog_queries import CatalogQueryService
 from .enterprise_history import list_enterprise_name_candidates
 from .formal_accounting import (
     PreviewAccountingUseCase as CarbonAccountingPreviewUseCase,
-    FormalAccountingUseCase as CarbonAccountingUseCase,
     resolve_formal_record_repository,
     RecordPersistenceError,
     RecordRepositoryConfigurationError,
@@ -29,3 +28,10 @@ __all__ = [
     "RecordPersistenceError",
     "RecordRepositoryConfigurationError",
 ]
+
+
+def __getattr__(name):
+    if name == "CarbonAccountingUseCase":
+        from .carbon_accounting import CarbonAccountingUseCase
+        return CarbonAccountingUseCase
+    raise AttributeError(name)

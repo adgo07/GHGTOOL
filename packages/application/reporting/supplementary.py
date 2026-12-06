@@ -50,7 +50,20 @@ CEMENT_REPORT_FIELDS = (
 )
 
 
+CARBON_STANDARD = "gbt_32151_34_2024"
+CARBON_DESCRIPTION_FIELDS = (
+    ("boundary_description", "核算边界说明"),
+    ("emission_source_identification", "排放源识别说明"),
+)
+CARBON_REVIEW_KEYS = {
+    "organization_nature", "industry", "social_credit_code", "address",
+    "legal_representative", "products_and_process", "boundary_description", "emission_source_identification",
+}
+
+
 def report_supplementary_fields(standard_id):
+    if standard_id == CARBON_STANDARD:
+        return SUPPLEMENTARY_FIELDS + CARBON_DESCRIPTION_FIELDS
     return SUPPLEMENTARY_FIELDS + CEMENT_REPORT_FIELDS if standard_id == "gbt_32151_8_2023" else SUPPLEMENTARY_FIELDS
 
 

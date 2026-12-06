@@ -1760,7 +1760,10 @@ class RecordLibraryPage(BasePage):
             if not summary_sections:
                 summary_sections, detail_sections = detail_sections, ()
             source_tooltip = presentation.source_tooltip if presentation is not None else None
-            self.summary_view.set_sections(summary_sections, notices=model.notices, source_tooltip=source_tooltip)
+            make_summary = getattr(presentation, "source_summary", None)
+            summary_widget = make_summary(record, self.summary_view.content) if make_summary else None
+            self.summary_view.set_sections(summary_sections, notices=model.notices, source_tooltip=source_tooltip,
+                                           summary_widget=summary_widget)
             self.input_basis_view.set_sections(
                 detail_sections,
                 notices=detail_notices,
@@ -2227,16 +2230,6 @@ class ExcelImportPage(BasePage):
 
         return re.sub(r"(?:CAR|GEN)-(?:FLD|VAL|PAR|FML|SRC|RULE)-[A-Z0-9_.-]+", "对应数据项", message)
 
-    @classmethod
-    def _format_import_message(cls, message) -> str:
-        display = cls._friendly_import_message(message.message)
-        location = getattr(message, "location", None)
-        field_label = getattr(message, "field_label", None)
-        parts = [str(part) for part in (location, field_label) if part]
-        if parts and not all(part in display for part in parts):
-            return f"{' · '.join(parts)}：{display}"
-        return display
-
     def _render_import_preview(self, preview) -> None:
         self._preview_units = tuple(preview.units)
         unit_warnings = tuple(message for unit in preview.units for message in unit.warnings)
@@ -2285,21 +2278,21 @@ class ExcelImportPage(BasePage):
                 "状态：有效，可保存为项目。预览排放总量："
                 f"{format_amount(unit.result.total_amount, unit.result.total_unit)}"
             )
+            factor_lines = getattr(self.excel_presentation, "preview_factor_lines", None)
+            if callable(factor_lines):
+                lines.extend(factor_lines(unit.calculation))
         else:
             lines.append("状态：需要修正；该单元不会保存到项目。")
-        if unit.errors:
-            lines.append("\n需要修正")
-            lines.extend(f"- {self._format_import_message(item)}" for item in unit.errors)
-        if unit.warnings:
-            lines.append("\n单元提醒")
-            lines.extend(f"- {self._format_import_message(item)}" for item in unit.warnings)
-        if self._preview_workbook_warnings:
-            lines.append("\n工作簿提醒")
-            lines.extend(
-                f"- {self._format_import_message(item)}"
-                for item in self._preview_workbook_warnings
+        diagnostics = [
+            (severity, item, self._friendly_import_message(item.message))
+            for severity, messages in (
+                ("需修正", unit.errors),
+                ("单元提醒", unit.warnings),
+                ("工作簿提醒", self._preview_workbook_warnings),
             )
-        self.preview_panel.set_details("\n".join(lines))
+            for item in messages
+        ]
+        self.preview_panel.set_unit_details(lines, diagnostics)
 
     @staticmethod
     def _plain_json_value(value):
@@ -2490,6 +2483,7 @@ class ExcelImportPage(BasePage):
                 placeholder = "无法读取项目"
                 self.status_label.setText("无法读取已保存项目。请检查本地项目数据后重试。")
         self.saved_projects.setPlaceholderText(placeholder)
+        self.empty_saved_projects.setText(placeholder)
         for workspace in workspaces:
             if self._workspace_matches(workspace) and self._supports_project_units(
                 [unit for unit in workspace.units if unit.canonical_input is not None]
@@ -2497,6 +2491,11 @@ class ExcelImportPage(BasePage):
                 suffix = "（待恢复，只读）" if workspace.project_id in recovery_ids else ""
                 self.saved_projects.addItem(workspace.name + suffix, workspace.project_id)
         index = self.saved_projects.findData(previous)
+        has_projects = self.saved_projects.count() > 0
+        self.empty_saved_projects.setVisible(not has_projects)
+        self.saved_projects.setVisible(has_projects)
+        self.saved_projects_caption.setVisible(has_projects)
+        self.open_project_button.setVisible(has_projects)
         if self.saved_projects.count():
             self.saved_projects.setCurrentIndex(max(index, 0))
         del blocker
@@ -2623,6 +2622,9 @@ class ExcelImportPage(BasePage):
             )
             self.preview_panel.set_units(((unit.name, "可正式核算", total),), selectable=False)
             lines.append(f"预览排放总量：{total}")
+            factor_lines = getattr(self.excel_presentation, "preview_factor_lines", None)
+            if callable(factor_lines):
+                lines.extend(factor_lines(outcome, saved=True))
         else:
             self.preview_panel.set_summary("当前核算单元需要修正。", state="warning")
             self.preview_panel.set_units(((unit.name, "需修正", "—"),), selectable=False)
@@ -2699,7 +2701,8 @@ class ExcelImportPage(BasePage):
             )))
         self.calculate_button.setText("再次核算并新增记录" if unit is not None and unit.record_ids else "核算并生成记录")
         self.unit_selector.setVisible(self._workspace is not None)
-        self.calculate_button.setVisible(self._workspace is not None)
+        self.calculate_button.setVisible(True)
+        self.calculate_button.setToolTip("请先保存或打开项目，再正式核算。" if self._workspace is None else "")
         self.unit_record_selector.setVisible(bool(unit is not None and unit.record_ids))
         self.open_history_record_button.setVisible(bool(unit is not None and unit.record_ids))
         for field, label in self._import_action_labels.items():
@@ -2715,6 +2718,8 @@ class ExcelImportPage(BasePage):
             self.save_scope_label.setText(scope if valid_count else "")
         elif can_calculate:
             self.save_scope_label.setText("核算成功后将新增一条不可编辑的正式记录。")
+        elif self._workspace is None:
+            self.save_scope_label.setText("请先保存或打开项目，再正式核算。")
         else:
             self.save_scope_label.clear()
         self.save_scope_label.setVisible(bool(self.save_scope_label.text()))
@@ -3011,7 +3016,9 @@ class ExcelImportPage(BasePage):
         self.existing_project_panel = QWidget(template_section)
         existing_row = QHBoxLayout(self.existing_project_panel)
         existing_row.setContentsMargins(0, 0, 0, 0)
-        saved_project_caption = QLabel("已保存项目", self.existing_project_panel)
+        self.empty_saved_projects = QLabel(self.existing_project_panel)
+        existing_row.addWidget(self.empty_saved_projects)
+        saved_project_caption = self.saved_projects_caption = QLabel("已保存项目", self.existing_project_panel)
         saved_project_caption.setBuddy(self.saved_projects)
         self.saved_projects.setAccessibleName(saved_project_caption.text())
         existing_row.addWidget(saved_project_caption)
