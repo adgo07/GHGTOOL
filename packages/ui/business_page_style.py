@@ -1,6 +1,6 @@
 """Opt-in, presentation-only styles for the reference/import/record/settings pages.
 
-Not an application theme. Styles are applied once; table reflow stays local.
+Not an application theme. Controls use shared design tokens; table reflow stays local.
 No business state, assets, dependencies, locale, or business policy.
 """
 from __future__ import annotations
@@ -102,14 +102,6 @@ def surface(title: str, parent: QWidget, name: str = "businessSurface") -> tuple
         heading.setWordWrap(True)
         layout.addWidget(heading)
     return frame, layout
-
-
-def apply_business_page_style(page: QWidget) -> None:
-    """Append scoped UI styles once; do not restyle on navigation/input/refresh."""
-    if page.property("businessVisualApplied"):
-        return
-    page.setProperty("businessVisualApplied", True)
-
 
 
 class BusinessCheckBox(QCheckBox):

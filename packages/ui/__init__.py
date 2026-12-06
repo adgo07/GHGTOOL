@@ -1,4 +1,3 @@
-"""Reserved shared presentation package for later Goals."""
 """Shared Qt Widgets shell components."""
 
 from .routing import PageRouter

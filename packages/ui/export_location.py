@@ -8,13 +8,13 @@ import logging
 import os
 import re
 from pathlib import Path
-from typing import BinaryIO, Callable
-from uuid import uuid4
+from typing import Callable
 
 from PySide6.QtCore import QStandardPaths, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QFileDialog, QWidget
 
+from packages.infrastructure.export_files import open_exclusive_export_temporary_file
 from packages.core.models import SettingEntry, Settings
 from packages.core.repositories import SettingsRepository
 
@@ -34,24 +34,6 @@ class ExportLocationError(RuntimeError):
 
 
 FileDialog = Callable[[QWidget, str, str, str], tuple[str, str]]
-
-
-def open_exclusive_export_temporary_file(
-    directory: Path, prefix: str, *, delete_on_close: bool = False,
-) -> tuple[Path, BinaryIO]:
-    """Open a sibling temporary file and retry only a filename collision."""
-    flags = getattr(os, "O_TEMPORARY", 0) if delete_on_close else 0
-
-    def opener(path: str, mode_flags: int) -> int:
-        return os.open(path, mode_flags | flags, 0o600)
-
-    for attempt in range(3):
-        path = directory / f"{prefix}{uuid4().hex}.tmp"
-        try:
-            return path, open(path, "xb", opener=opener)
-        except FileExistsError:
-            if attempt == 2:
-                raise
 
 
 def sanitize_filename_component(

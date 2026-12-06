@@ -23,7 +23,6 @@ class NavigationItemViewModel:
     route: AppRoute
     label: str
     icon_name: str
-    reserved: bool = False
 
 
 @dataclass(frozen=True, slots=True)

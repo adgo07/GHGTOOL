@@ -7,7 +7,7 @@ from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFileDialog
     QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QTableWidget, QTableWidgetItem,
     QVBoxLayout, QWidget)
 
-from packages.application.industry_workbook import read_industry_workbook, write_industry_template
+from packages.excel.industry_workbook import read_industry_workbook, write_industry_template
 from .export_location import EXPORT_PATH_OCCUPIED_MESSAGE, choose_excel_template_path
 
 

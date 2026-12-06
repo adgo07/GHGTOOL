@@ -8,6 +8,7 @@ from enum import Enum
 import re
 from typing import Any
 
+from packages.application.reporting.carbon_source_labels import DETAILED_SOURCE_NAMES
 from packages.core.models import AccountingRecord
 from packages.standards.carbon_material import (
     SOURCE_BAKING,
@@ -244,14 +245,14 @@ def _business_warning(message: str) -> str:
 
 def business_choice_label(value: object, *, field_name: str | None = None) -> str:
     """Translate saved choices for viewing; never alter their frozen values."""
-    from packages.application.reporting.carbon_material_model import _FUEL_NAMES, _SOURCE_NAMES
+    from packages.application.reporting.carbon_material_model import _FUEL_NAMES
     if isinstance(value, bool):
         return "是" if value else "否"
     text = str(value.value if isinstance(value, Enum) else value)
     if field_name == "fuel_type" and text in _FUEL_NAMES:
         return _FUEL_NAMES[text]
     names = {
-        **_FUEL_NAMES, **_SOURCE_NAMES, **SOURCE_KIND_LABELS, **SOURCE_TYPE_LABELS,
+        **_FUEL_NAMES, **DETAILED_SOURCE_NAMES, **SOURCE_KIND_LABELS, **SOURCE_TYPE_LABELS,
         **SELECTION_LABELS,
         "VOLUME": "体积计量", "MASS": "质量计量", "HEAT": "热量计量",
         "HEAT_CONTENT": "按低位发热量和单位热值含碳量", "DIRECT": "直接采用含碳量",

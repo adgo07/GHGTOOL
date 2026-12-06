@@ -328,15 +328,13 @@ def main():
             from PySide6.QtCore import QBuffer, QIODevice
             from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QStyle, QStyleOptionButton
             from packages.ui.design_tokens import application_stylesheet
-            from packages.ui.business_page_style import apply_business_page_style, BusinessCheckBox
+            from packages.ui.business_page_style import BusinessCheckBox
             indicator_hashes = {}
             comparison_images = {}
             for key in ("baseline", "business-page", "unchecked", "disabled-checked", "partial", "focus"):
                 probe = QWidget()
                 probe.setFont(QFont("Microsoft YaHei UI", 10))
                 probe.setStyleSheet(application_stylesheet())
-                if key != "baseline":
-                    apply_business_page_style(probe)
                 probe.resize(360, 70)
                 check = (QCheckBox if key == "baseline" else BusinessCheckBox)("已确认组织边界", probe)
                 check.setChecked(key != "unchecked")
