@@ -403,10 +403,11 @@ class RS02RecordEvidenceTests(unittest.TestCase):
 
         with sqlite3.connect(database) as connection:
             connection.execute(
-                "UPDATE accounting_records SET reporting_snapshot_json = ? WHERE record_id = ?",
-                ("not-json", outcome.record.record_id),
+                "UPDATE accounting_records SET trace_snapshot_json = ?, reporting_snapshot_json = ? WHERE record_id = ?",
+                ('{"evidence": true}', "not-json", outcome.record.record_id),
             )
-        self.assertEqual(repository.get_snapshot_schema_version(outcome.record.record_id), 1)
+        with self.assertRaisesRegex(RecordRepositoryError, "reporting_snapshot_json"):
+            repository.get_snapshot_schema_version(outcome.record.record_id)
         with self.assertRaises(RecordRepositoryError):
             repository.get_reporting_snapshot(outcome.record.record_id)
         self.assertIs(

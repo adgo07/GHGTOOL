@@ -62,10 +62,10 @@ class P3EExcelImportPresentationTests(unittest.TestCase):
             destination = Path(directory) / "approved-copy.xlsx"
             with (
                 patch(
-                    "packages.ui.pages.choose_export_path",
+                    "packages.ui.excel_import_page.choose_export_path",
                     return_value=(str(destination), "Excel 工作簿 (*.xlsx)"),
                 ) as dialog,
-                patch("packages.ui.pages.show_export_success") as success,
+                patch("packages.ui.excel_import_page.show_export_success") as success,
             ):
                 self.page.templateButton.click()
             self.assertEqual(destination.read_bytes(), ExcelTemplateService.default().read_bytes())

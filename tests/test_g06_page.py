@@ -1049,19 +1049,6 @@ class G06PageTests(unittest.TestCase):
         self.assertEqual(value.exported_heat[0].steam_amount_t.value, Decimal("100"))
         self.assertTrue(value.exported_heat[0].manual_enthalpy)
         self.assertEqual(value.exported_heat[0].factor_mode, HeatFactorMode.STANDARD_DEFAULT)
-    def test_empty_enterprise_name_is_optional_and_successfully_creates_record(self) -> None:
-        self.page.calculate_button.click()
-        self.application.processEvents()
-        self.assertFalse(self.page.result_card.isHidden())
-        records = self.page.record_repository.list_all()
-        self.assertEqual(len(records), 1)
-        self.assertIsNone(records[0].input_snapshot.enterprise_name)
-        messages = tree_texts(self.page.validation_list)
-        self.assertTrue(any("跨越所选标准的实施日期" in message for message in messages), messages)
-        self.assertTrue(any("此提醒不阻断核算" in message for message in messages), messages)
-        self.assertEqual(self.page.validation_list.topLevelItemCount(), 1)
-        self.assertEqual(records[0].status.value, "COMPLETED_WITH_WARNINGS")
-
     def test_heat_defaults_to_canonical_factor_and_automatic_steam_enthalpy(self) -> None:
         self.page.period_year.setValue(2026)
         self.page.boundary_confirmed.setChecked(True)

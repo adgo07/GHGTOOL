@@ -3,7 +3,6 @@ from __future__ import annotations
 from contextlib import closing
 from dataclasses import asdict
 from hashlib import sha256
-from io import BytesIO
 import gc
 import json
 import os
@@ -19,7 +18,6 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import QCoreApplication, QEvent
 from PySide6.QtWidgets import QApplication
 from docx import Document
-from openpyxl import load_workbook
 
 from apps.carbon_accounting_desktop.app import create_main_window
 from apps.carbon_accounting_desktop.config import AppConfig
@@ -33,6 +31,7 @@ from packages.persistence.projects_repository import SQLiteProjectWorkspaceRepos
 from packages.reference_data import DEFAULT_SOURCE_PATH
 from packages.ui.view_models import AppRoute
 from tests.carbon_national_fixture import GAS_SCOPES, patch_carbon_factors
+from tests.appendix_b_import_fixture import set_annual_import_context, write_natural_gas_workbook
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -131,22 +130,13 @@ class Exb01RPT02IntegrationTests(unittest.TestCase):
     def _write_real_appendix_b_workbook(self) -> tuple[Path, str]:
         template_bytes = ExcelTemplateService.default().read_bytes()
         self.assertEqual(sha256(template_bytes).hexdigest(), APPROVED_TEMPLATE_SHA256)
-        workbook = load_workbook(BytesIO(template_bytes))
-        fuel = workbook["B.2"]
-        fuel["C14"] = "10⁴Nm³"
-        fuel["A14"], fuel["B14"] = "天然气", 1.25
-        fuel['E14'], fuel['G14'], fuel['J14'], fuel['N14'] = "计算值", "缺省值", "缺省值", "缺省值"
-        destination = self.root / "经批准附录B工作簿.xlsx"
-        workbook.save(destination)
-        workbook.close()
+        destination = write_natural_gas_workbook(
+            self.root / "经批准附录B工作簿.xlsx", template_bytes=template_bytes,
+        )
         return destination, sha256(destination.read_bytes()).hexdigest()
 
     def _set_import_context(self) -> None:
-        self.page.import_enterprise_name.setText("EXB01 与 RPT02 联合验收企业")
-        self.page.import_period_type.setCurrentIndex(self.page.import_period_type.findData("ANNUAL"))
-        self.page.import_period_start.setText("2025-01-01")
-        self.page.import_period_end.setText("2025-12-31")
-        self.page.import_boundary_confirmed.setChecked(True)
+        set_annual_import_context(self.page, 2025, "EXB01 与 RPT02 联合验收企业")
 
     def test_approved_workbook_preview_project_record_and_frozen_word_report(self) -> None:
         workbook_path, workbook_digest = self._write_real_appendix_b_workbook()

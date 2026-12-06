@@ -12,6 +12,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   windows-python-312-merge-integration:
     name: Windows / Python 3.12 / Merge-ref Full Tests
@@ -223,6 +227,7 @@ jobs:
 
   windows-python-312-independent-hosts:
     name: Windows / Python 3.12 / ${{ matrix.profile }}
+    needs: windows-python-312-merge-integration
     runs-on: windows-latest
     timeout-minutes: 30
     strategy:

@@ -35,6 +35,7 @@ from packages.persistence.in_memory_records import InMemoryRecordRepository
 from packages.reference_data import DEFAULT_SOURCE_PATH
 from packages.standards.carbon_material import EmissionSourceStatus, FuelPath, FuelType
 from packages.ui.view_models import AppRoute
+from tests.appendix_b_import_fixture import set_annual_import_context, write_natural_gas_workbook
 
 
 class FailingDetailedRecordRepository(InMemoryRecordRepository):
@@ -113,22 +114,10 @@ class MainIntegrationUiTests(unittest.TestCase):
         self.app.processEvents()
 
     def _set_import_context(self, page) -> None:
-        page.import_enterprise_name.setText("集成验收企业")
-        page.import_period_type.setCurrentIndex(page.import_period_type.findData("ANNUAL"))
-        page.import_period_start.setText("2025-01-01")
-        page.import_period_end.setText("2025-12-31")
-        page.import_boundary_confirmed.setChecked(True)
+        set_annual_import_context(page, 2025, "集成验收企业")
 
     def _workbook(self) -> Path:
-        workbook = load_workbook(BytesIO(ExcelTemplateService.default().read_bytes()))
-        fuel = workbook["B.2"]
-        fuel["C14"] = "10⁴Nm³"
-        fuel["A14"], fuel["B14"] = "天然气", 1.25
-        fuel['E14'], fuel['G14'], fuel['J14'], fuel["N14"] = "计算值", "缺省值", "缺省值", "缺省值"
-        destination = self.root / "输入.xlsx"
-        workbook.save(destination)
-        workbook.close()
-        return destination
+        return write_natural_gas_workbook(self.root / "输入.xlsx")
 
     def test_custom_fuel_both_quantities_and_carbon_routes_match_excel_exactly(self):
         from packages.standards.carbon_material import ParameterSourceKind

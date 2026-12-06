@@ -293,7 +293,7 @@ class P3CRecordUiTests(unittest.TestCase):
     def test_record_without_business_tables_retains_result_input_and_source_basis(self):
         record = self.repo.get("p3c.one")
         before = asdict(record)
-        with patch("packages.ui.pages.build_record_report_model", side_effect=ValueError("no table layout")):
+        with patch("packages.ui.record_library_page.build_record_report_model", side_effect=ValueError("no table layout")):
             self.assertTrue(self.page.open_record(record.record_id))
         self.assertEqual(self.page.detail_tabs.count(), 2)
         summary = "\n".join(label.text() for label in self.page.summary_view.findChildren(QLabel))
@@ -311,7 +311,7 @@ class P3CRecordUiTests(unittest.TestCase):
                                 "activity": {"value": "0", "unit": "t", "source_type": "METER",
                                              "source_reference": "SOURCE_REPORT_X"}}]}
         self.repo.create_with_details(record, raw_input=raw)
-        with patch("packages.ui.pages.build_record_report_model", side_effect=ValueError("legacy without tables")), patch(
+        with patch("packages.ui.record_library_page.build_record_report_model", side_effect=ValueError("legacy without tables")), patch(
             "packages.standards.carbon_material.CarbonMaterialCalculator.calculate",
             side_effect=AssertionError("No historical recalculation")):
             self.assertTrue(self.page.open_record(record.record_id))
@@ -325,11 +325,11 @@ class P3CRecordUiTests(unittest.TestCase):
         self.assertTrue(self.page.open_record("p3c.one"))
         other = next(i for i, record in enumerate(self.page._records) if record.record_id == "p3c.two")
         self.page.record_list.setCurrentCell(other, 0)
-        with patch("packages.ui.pages.export_saved_record_report") as exporter:
+        with patch("packages.ui.record_library_page.export_saved_record_report") as exporter:
             self.page.export_word_button.click()
         self.assertEqual(exporter.call_args.args[2].record_id, "p3c.one")
         self.page.back_to_records_button.click()
-        with patch("packages.ui.pages.export_saved_record_report") as exporter:
+        with patch("packages.ui.record_library_page.export_saved_record_report") as exporter:
             self.page.export_word_button.click()
         exporter.assert_not_called()
 

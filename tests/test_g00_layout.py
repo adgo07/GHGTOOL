@@ -16,7 +16,6 @@ class G00LayoutTest(unittest.TestCase):
             "packages/standards",
             "packages/reference_data",
             "packages/persistence",
-            "packages/audit",
             "specs/common",
             "specs/carbon_accounting",
             "data-source/common",

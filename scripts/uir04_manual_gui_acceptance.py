@@ -42,8 +42,8 @@ from packages.standards.carbon_material import (  # noqa: E402
     FuelType,
     MaterialBasis,
 )
-from packages.standards.carbon_material_normalization import MaterialRole
 from packages.ui.view_models import AppRoute  # noqa: E402
+from scripts.calcination_acceptance_fixture import fill_calcination_fixture
 
 
 F01 = "CAR-SRC-FUEL-001"
@@ -159,22 +159,7 @@ def _scenario_b(application: QApplication, catalog_service: CatalogQueryService,
         page.enterprise_name.setText("场景B收到基企业")
         page.boundary_confirmed.setChecked(True)
         _involve(page, P01)
-        process = page._process_rows["calcination"][0]
-        feed = next(
-            row for row in process["materials"]
-            if row["role"].currentData() == MaterialRole.CALCINATION_FEED
-        )
-        feed["role"].setCurrentIndex(feed["role"].findData(MaterialRole.CALCINATION_FEED))
-        feed["name"].setText("煅烧原料")
-        feed["mass"].setText("100")
-        feed["fixed_carbon"].setText("50")
-        feed["volatile_matter"].setText("10")
-        product = page._add_material_line(process)
-        product["role"].setCurrentIndex(product["role"].findData(MaterialRole.CALCINED_PRODUCT))
-        product["name"].setText("煅后料")
-        product["mass"].setText("70")
-        product["fixed_carbon"].setText("25")
-        product["volatile_matter"].setText("2")
+        fill_calcination_fixture(page)
         current = page._input().calcinations[0]
         assert current.mass_basis is MaterialBasis.RECEIVED
         assert current.composition_basis is MaterialBasis.RECEIVED
@@ -197,22 +182,7 @@ def _scenario_c(application: QApplication, catalog_service: CatalogQueryService,
         page.enterprise_name.setText("场景C历史口径兼容企业")
         page.boundary_confirmed.setChecked(True)
         _involve(page, P01)
-        process = page._process_rows["calcination"][0]
-        feed = next(
-            row for row in process["materials"]
-            if row["role"].currentData() == MaterialRole.CALCINATION_FEED
-        )
-        feed["role"].setCurrentIndex(feed["role"].findData(MaterialRole.CALCINATION_FEED))
-        feed["name"].setText("煅烧原料")
-        feed["mass"].setText("100")
-        feed["fixed_carbon"].setText("50")
-        feed["volatile_matter"].setText("10")
-        product = page._add_material_line(process)
-        product["role"].setCurrentIndex(product["role"].findData(MaterialRole.CALCINED_PRODUCT))
-        product["name"].setText("煅后料")
-        product["mass"].setText("70")
-        product["fixed_carbon"].setText("25")
-        product["volatile_matter"].setText("2")
+        fill_calcination_fixture(page)
 
         # Simulate a saved legacy project carrying non-received-basis rows.
         # Preserve those values; missing conversion evidence must block by the

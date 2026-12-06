@@ -23,11 +23,11 @@ from packages.persistence import SQLiteCatalogRepository, build_catalog_database
 from packages.reference_data import DEFAULT_SOURCE_PATH
 from packages.standards.carbon_material import CarbonMaterialCalculator, EmissionSourceStatus, FuelPath
 from packages.persistence.in_memory_records import InMemoryRecordRepository
-from packages.standards.carbon_material_normalization import MaterialRole
 from packages.ui.carbon_material_page import CarbonMaterialAccountingPage
 from packages.ui.source_cards import SourceCard, SourceCardPresentationState
 from packages.ui.view_models import AppRoute
 from tests.ui_tree_helpers import dispose_test_widget, tree_items, tree_texts
+from scripts.calcination_acceptance_fixture import fill_calcination_fixture
 
 
 I01 = "CAR-SRC-PURCHASED-ELECTRICITY-001"
@@ -103,22 +103,7 @@ class UIR04FinalizationTests(unittest.TestCase):
 
     def _set_received_calcination(self) -> None:
         self._involve(P01)
-        process = self.page._process_rows["calcination"][0]
-        feed = next(
-            item for item in process["materials"]
-            if item["role"].currentData() == MaterialRole.CALCINATION_FEED
-        )
-        feed["role"].setCurrentIndex(feed["role"].findData(MaterialRole.CALCINATION_FEED))
-        feed["name"].setText("煅烧原料")
-        feed["mass"].setText("100")
-        feed["fixed_carbon"].setText("50")
-        feed["volatile_matter"].setText("10")
-        product = self.page._add_material_line(process)
-        product["role"].setCurrentIndex(product["role"].findData(MaterialRole.CALCINED_PRODUCT))
-        product["name"].setText("煅后料")
-        product["mass"].setText("70")
-        product["fixed_carbon"].setText("25")
-        product["volatile_matter"].setText("2")
+        fill_calcination_fixture(self.page)
 
     def test_uncomputed_page_uses_compact_status_and_hides_empty_sections(self) -> None:
         self.assertFalse(self.page.result_card.isVisible())
@@ -219,6 +204,7 @@ class UIR04FinalizationTests(unittest.TestCase):
         messages = tree_texts(self.page.validation_list)
         self.assertTrue(any("跨越所选标准的实施日期" in message for message in messages), messages)
         self.assertTrue(any("此提醒不阻断核算" in message for message in messages), messages)
+        self.assertEqual(self.page.validation_list.topLevelItemCount(), 1)
         self.assertEqual(records[0].status.value, "COMPLETED_WITH_WARNINGS")
 
     def test_domain_error_keeps_result_hidden_even_when_result_object_exists(self) -> None:

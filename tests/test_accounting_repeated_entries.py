@@ -1,21 +1,10 @@
 """Repeat-item disclosure retains original input/identity and reveals errors."""
 import unittest
 from PySide6.QtWidgets import QApplication, QPushButton
-from tests import test_accounting_projects_ui as project_fixture
+from tests.accounting_project_ui_fixture import AccountingProjectUiFixture
 
 
-class RepeatedEntryTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        project_fixture.AccountingProjectUiTests.setUpClass.__func__(cls)
-
-    @classmethod
-    def tearDownClass(cls):
-        project_fixture.AccountingProjectUiTests.tearDownClass.__func__(cls)
-    setUp = project_fixture.AccountingProjectUiTests.setUp
-    tearDown = project_fixture.AccountingProjectUiTests.tearDown
-    _new_page = project_fixture.AccountingProjectUiTests._new_page
-
+class RepeatedEntryTests(AccountingProjectUiFixture, unittest.TestCase):
     def test_disclosure_preserves_form_and_participation_for_all_families(self):
         page = self.page
         hosts = [page._fuel_rows[0], *page._energy_rows,

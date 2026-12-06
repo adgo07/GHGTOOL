@@ -14,7 +14,8 @@ from openpyxl.utils import get_column_letter
 
 from apps.carbon_accounting_desktop.app import create_main_window
 from apps.carbon_accounting_desktop.config import AppConfig
-from packages.application.enterprise_accounting import COMMON_FIELDS, INDUSTRIES
+from packages.application.enterprise_accounting import COMMON_FIELDS
+from packages.application.enterprise_registry import INDUSTRIES
 from packages.application.enterprise_workbook import template_tables
 from packages.application.project_workspaces import ProjectWorkspaceService
 from packages.persistence import SQLiteRecordRepository, build_catalog_database

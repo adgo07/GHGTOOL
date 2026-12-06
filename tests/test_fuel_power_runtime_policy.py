@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from packages.core.business_field_policy import apply_policy
 from packages.standards.carbon_material_business_policy import (
-    BusinessPolicyConfigurationError, _decode_resource, _document,
+    BusinessPolicyConfigurationError, _FUEL_POWER_RESOURCE, _document,
     evaluate_fuel_power_field, electricity_catalogue_parameters,
 )
 from scripts.project_fuel_power_rules import (
@@ -35,7 +35,7 @@ class FuelPowerRuntimePolicyTests(unittest.TestCase):
 
     def test_projection_is_reproducible_and_limited_to_five_fields(self):
         verify_projection()
-        document = _decode_resource((ROOT / RUNTIME_PATH).read_bytes())
+        document = _FUEL_POWER_RESOURCE.decode((ROOT / RUNTIME_PATH).read_bytes())
         self.assertEqual(set(document["fields"]), set(ADOPTED_FIELDS))
         self.assertEqual(len(document["sources"]), 3)
         self.assertEqual(document["fields"]["fuel.lhv"]["revision"], "adoption-2026-10-17-fuel-power1")
@@ -61,7 +61,7 @@ class FuelPowerRuntimePolicyTests(unittest.TestCase):
 
     def test_missing_or_tampered_runtime_resource_never_uses_old_policy(self):
         with self.assertRaises(BusinessPolicyConfigurationError):
-            _decode_resource(b"{}")
+            _FUEL_POWER_RESOURCE.decode(b"{}")
         _document.cache_clear()
         with patch("packages.standards.carbon_material_business_policy.files", side_effect=FileNotFoundError):
             with self.assertRaises(BusinessPolicyConfigurationError):

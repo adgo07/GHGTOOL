@@ -2,23 +2,17 @@ from __future__ import annotations
 
 import os
 import sqlite3
-import tempfile
 import unittest
 from contextlib import closing
 from dataclasses import replace
-from datetime import date
 from decimal import Decimal
-from pathlib import Path
-from hashlib import sha256
 from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QDate
-from PySide6.QtWidgets import QApplication, QMessageBox, QPushButton, QWidget
+from PySide6.QtWidgets import QMessageBox, QPushButton, QWidget
 
-from packages.application import CatalogQueryService, ProjectWorkspaceService
-from packages.application.carbon_accounting import CarbonAccountingUseCase, create_g06_parameter_resolver
 from packages.core import (
     ElectricityAcquisitionMode,
     ElectricityAttribute,
@@ -26,11 +20,7 @@ from packages.core import (
     ElectricityProofType,
     PeriodType,
 )
-from packages.persistence import SQLiteCatalogRepository, SQLiteProjectWorkspaceRepository, build_catalog_database
-from packages.persistence.in_memory_records import InMemoryRecordRepository
-from packages.reference_data import DEFAULT_SOURCE_PATH
 from packages.standards.carbon_material import (
-    CarbonMaterialCalculator,
     EmissionSourceStatus,
     HeatFactorMode,
     MaterialBasis,
@@ -40,66 +30,14 @@ from packages.standards.carbon_material import (
     ParameterSourceKind,
 )
 from packages.standards.carbon_material_normalization import MaterialDataSource, MaterialRole
-from packages.ui.carbon_material_page import CarbonMaterialAccountingPage
+from tests.accounting_project_ui_fixture import AccountingProjectUiFixture
 from tests.ui_tree_helpers import dispose_test_widget, tree_texts
 
 
 F01 = "CAR-SRC-FUEL-001"
 
 
-class AccountingProjectUiTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls) -> None:
-        cls.application = QApplication.instance() or QApplication([])
-        # Only immutable catalog data is shared. Projects, records, services and
-        # widgets are freshly constructed for every test, including reopen tests.
-        cls.catalog_directory = tempfile.TemporaryDirectory()
-        cls.catalog_path = build_catalog_database(
-            DEFAULT_SOURCE_PATH, Path(cls.catalog_directory.name) / "catalog.sqlite"
-        )
-        cls.catalog_hash = sha256(cls.catalog_path.read_bytes()).hexdigest()
-
-    @classmethod
-    def tearDownClass(cls) -> None:
-        try:
-            if sha256(cls.catalog_path.read_bytes()).hexdigest() != cls.catalog_hash:
-                raise AssertionError("共享只读目录夹具被修改")
-        finally:
-            cls.catalog_directory.cleanup()
-
-    def setUp(self) -> None:
-        from tests.carbon_national_fixture import PROJECT_SCOPES, patch_carbon_factors
-
-        self.enterContext(patch_carbon_factors(*PROJECT_SCOPES))
-        self.temp_directory = tempfile.TemporaryDirectory()
-        root = Path(self.temp_directory.name)
-        self.root = root
-        self.catalog_service = CatalogQueryService(
-            SQLiteCatalogRepository(self.catalog_path), as_of=date(2026, 9, 23)
-        )
-        self.project_service = ProjectWorkspaceService(
-            SQLiteProjectWorkspaceRepository(root / "projects.sqlite")
-        )
-        self.records = InMemoryRecordRepository()
-        self.page = self._new_page()
-
-    def tearDown(self) -> None:
-        self.page.close()
-        dispose_test_widget(self.page)
-        self.application.processEvents()
-        self.temp_directory.cleanup()
-
-    def _new_page(self) -> CarbonMaterialAccountingPage:
-        calculator = CarbonMaterialCalculator(
-            parameter_resolver=create_g06_parameter_resolver(self.catalog_service.repository)
-        )
-        return CarbonMaterialAccountingPage(
-            catalog_service=self.catalog_service,
-            record_repository=self.records,
-            calculation_use_case=CarbonAccountingUseCase(calculator, self.records),
-            project_service=self.project_service,
-        )
-
+class AccountingProjectUiTests(AccountingProjectUiFixture, unittest.TestCase):
     def _enable_fuel(self) -> None:
         toggle = self.page.source_directory.enable_buttons["fuel"]
         toggle.click()

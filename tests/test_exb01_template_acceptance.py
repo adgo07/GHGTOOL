@@ -10,13 +10,10 @@ from unittest.mock import patch
 
 from openpyxl import load_workbook
 
+from packages.excel_template_resources import TEMPLATE_IDENTITIES
 from packages.excel.templates import (
     APPENDIX_B_SHEETS, CURRENT_TEMPLATE_SHEETS,
     APPROVED_TEMPLATE_SHA256,
-    APPROVED_TEMPLATE_V2_RESOURCE,
-    APPROVED_TEMPLATE_V3_RESOURCE,
-    APPROVED_TEMPLATE_V3_SHA256,
-    APPROVED_TEMPLATE_V2_SHA256,
     ExcelTemplateService,
 )
 
@@ -100,21 +97,29 @@ class AppendixBTemplateAcceptanceTests(unittest.TestCase):
         finally:
             workbook.close()
 
-    def test_real_v21_template_keeps_its_original_identity_and_bytes(self) -> None:
-        content = files("resources").joinpath(APPROVED_TEMPLATE_V3_RESOURCE).read_bytes()
-        self.assertEqual(sha256(content).hexdigest(), APPROVED_TEMPLATE_V3_SHA256)
-        workbook = load_workbook(BytesIO(content), data_only=False, read_only=False)
-        try:
-            self.assertEqual(self.service.validate_structure(workbook), "2.1.0")
-        finally:
-            workbook.close()
+    def test_all_distributed_masters_and_legacy_fixture_keep_their_identity(self) -> None:
+        masters = files("resources").joinpath("excel_templates")
+        registered = set()
+        for number, expected_version in enumerate(
+            ("2.0.0", "2.1.0", "2.2.0", "2.3.0", "2.4.0", "2.5.0", "2.6.0", "2.7.0", "2.8.0", "2.9.0"),
+            start=2,
+        ):
+            with self.subTest(version=expected_version):
+                filename = f"gb_t_32151_34_2024_appendix_b_v{number}.xlsx"
+                registered.add(filename)
+                content = masters.joinpath(filename).read_bytes()
+                self.assertEqual(sha256(content).hexdigest(), TEMPLATE_IDENTITIES[expected_version].sha256)
+                workbook = load_workbook(BytesIO(content))
+                try:
+                    self.assertEqual(self.service.validate_structure(workbook), expected_version)
+                finally:
+                    workbook.close()
+        self.assertEqual({path.name for path in masters.iterdir() if path.name.endswith(".xlsx")}, registered)
 
-    def test_real_v2_template_remains_recognized_without_relabeling(self) -> None:
-        content = files("resources").joinpath(APPROVED_TEMPLATE_V2_RESOURCE).read_bytes()
-        self.assertEqual(sha256(content).hexdigest(), APPROVED_TEMPLATE_V2_SHA256)
-        workbook = load_workbook(BytesIO(content), data_only=False, read_only=False)
+        fixture = Path(__file__).with_name("fixtures") / "exb01" / "appendix_b_v1.xlsx"
+        workbook = load_workbook(fixture)
         try:
-            self.assertEqual(self.service.validate_structure(workbook), "2.0.0")
+            self.assertEqual(self.service.validate_structure(workbook), "1.0.0")
         finally:
             workbook.close()
 

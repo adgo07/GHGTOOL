@@ -35,26 +35,13 @@ from packages.core import (
     ReviewStatus,
     default_g05_rules,
 )
+from tests.parameter_repository_fixture import MemoryParameterRepository
 
 
 STANDARD_ID = "gbt_32151_34_2024"
 COMMON_ID = "gbt_32150_2025"
 NOW = datetime(2026, 9, 12, 12, 0, tzinfo=timezone.utc)
 
-
-class MemoryParameterRepository:
-    def __init__(self, parameters: tuple[Parameter, ...], factors: tuple[Factor, ...]) -> None:
-        self.parameters = parameters
-        self.factors = factors
-
-    def get_parameter(self, parameter_id: str) -> Parameter | None:
-        return next((item for item in self.parameters if item.parameter_id == parameter_id), None)
-
-    def get_factor(self, factor_id: str) -> Factor | None:
-        return next((item for item in self.factors if item.factor_id == factor_id), None)
-
-    def list_factors(self, parameter_id: str) -> tuple[Factor, ...]:
-        return tuple(item for item in self.factors if item.parameter_id == parameter_id)
 
 
 class MemoryRuleRepository:

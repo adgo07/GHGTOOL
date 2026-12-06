@@ -43,7 +43,7 @@ CA_BINDING = "binding-" + CA_FACTOR
 CA_ASSET = "asset-" + CA_FACTOR
 
 
-class FGDResolverSpecialistTests(unittest.TestCase):
+class FGDResolverFixture:
     @classmethod
     def setUpClass(cls):
         cls.temporary = tempfile.TemporaryDirectory(prefix="ghg-fgd-M-")
@@ -61,9 +61,6 @@ class FGDResolverSpecialistTests(unittest.TestCase):
         defaults.update(kwargs)
         return resolve_fgd_field(field, **defaults)
 
-    def outcome(self, field, resolved, source="STANDARD_DEFAULT"):
-        return evaluate_fgd_field(field, {**resolved.context, "business_source": source})
-
     def mutated_resolver(self, *statements):
         # Only a private copy is changed; no user/reference database is opened.
         directory = tempfile.TemporaryDirectory(prefix="corrupt-", dir=self.root)
@@ -75,6 +72,18 @@ class FGDResolverSpecialistTests(unittest.TestCase):
                 for query, args in statements:
                     connection.execute(query, args)
         return create_g06_parameter_resolver(SQLiteCatalogRepository(path))
+
+    def targets(self):
+        return (
+            ("fgd.factor", CA_FACTOR, "carbonate_mgco3_gbt32151_34_c2", "tCO2/GJ"),
+            ("fgd.ratio", "fgd_carbonate_content_default_gbt32151_34_2024", "fgd_conversion_rate_default_gbt32151_34_2024", "t"),
+            ("fgd.conversion", "fgd_conversion_rate_default_gbt32151_34_2024", "fgd_carbonate_content_default_gbt32151_34_2024", "t"),
+        )
+
+
+class FGDResolverSpecialistTests(FGDResolverFixture, unittest.TestCase):
+    def outcome(self, field, resolved, source="STANDARD_DEFAULT"):
+        return evaluate_fgd_field(field, {**resolved.context, "business_source": source})
 
     def assert_no_default(self, field, resolver):
         selected = self.resolve(field, resolver=resolver)
@@ -153,13 +162,6 @@ class FGDResolverSpecialistTests(unittest.TestCase):
         self.assertIsNone(selected.factor)
         self.assertEqual(self.outcome("fgd.factor", selected)["status"], "BLOCKED")
 
-    def targets(self):
-        return (
-            ("fgd.factor", CA_FACTOR, "carbonate_mgco3_gbt32151_34_c2", "tCO2/GJ"),
-            ("fgd.ratio", "fgd_carbonate_content_default_gbt32151_34_2024", "fgd_conversion_rate_default_gbt32151_34_2024", "t"),
-            ("fgd.conversion", "fgd_conversion_rate_default_gbt32151_34_2024", "fgd_carbonate_content_default_gbt32151_34_2024", "t"),
-        )
-
     def test_wrong_asset_is_not_a_valid_binding_for_any_fgd_field(self):
         for field, factor_id, other, _unit in self.targets():
             with self.subTest(field=field):
@@ -237,19 +239,7 @@ class FGDResolverSpecialistTests(unittest.TestCase):
             _fgd_document.cache_clear()
 
 
-class FGDDomainSpecialistTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        FGDResolverSpecialistTests.setUpClass.__func__(cls)
-
-    @classmethod
-    def tearDownClass(cls):
-        FGDResolverSpecialistTests.tearDownClass.__func__(cls)
-
-    resolve = FGDResolverSpecialistTests.resolve
-    mutated_resolver = FGDResolverSpecialistTests.mutated_resolver
-    targets = FGDResolverSpecialistTests.targets
-
+class FGDDomainSpecialistTests(FGDResolverFixture, unittest.TestCase):
     def parameter(self, field, label="CaCO3", *, value=None, unit=None, custom=False):
         from packages.standards.carbon_material import ParameterValue, ParameterSourceKind
         if value is not None:
@@ -431,7 +421,7 @@ class FGDDomainSpecialistTests(unittest.TestCase):
         from decimal import localcontext, ROUND_DOWN, ROUND_HALF_UP
         from packages.core.decimal_policy import DecimalPolicy
         from packages.standards import carbon_material as module
-        from packages.standards._numeric_authority import current_declared_numeric_profile
+        from packages.standards._numeric_authority import _ACTIVE_POLICY
         component = self.component("未登记物种", amount="9.87654321098765432109876543210987654321",
             fraction=".123456789012345678901234567890123456789",
             conversion=".987654321098765432109876543210987654321",
@@ -441,7 +431,7 @@ class FGDDomainSpecialistTests(unittest.TestCase):
         consumed = []
         original = module.fgd_emission
         def observed(components):
-            consumed.append(current_declared_numeric_profile())
+            consumed.append(_ACTIVE_POLICY.get())
             return original(components)
         with patch.object(module, "fgd_emission", observed):
             with localcontext() as context:

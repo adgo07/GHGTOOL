@@ -24,12 +24,12 @@ from packages.standards.carbon_material import (
     MaterialBasis,
     MaterialComponentKind,
 )
-from packages.standards.carbon_material_normalization import MaterialRole
 from packages.persistence.in_memory_records import InMemoryRecordRepository
 from packages.ui.carbon_material_page import CarbonMaterialAccountingPage
 from packages.ui.source_cards import SourceCard
 from packages.ui.view_models import AppRoute
 from tests.ui_tree_helpers import dispose_test_widget, tree_texts
+from scripts.calcination_acceptance_fixture import fill_calcination_fixture
 
 
 CALCINATION_SOURCE = "CAR-SRC-CALCINATION-001"
@@ -95,22 +95,7 @@ class UIR03AdvancedDetailsTests(unittest.TestCase):
         self.page.enterprise_name.setText("UIR03 测试企业")
         self.page.boundary_confirmed.setChecked(True)
         self._set_involved(CALCINATION_SOURCE)
-        process = self.page._process_rows["calcination"][0]
-        feed = next(
-            item for item in process["materials"]
-            if item["role"].currentData() == MaterialRole.CALCINATION_FEED
-        )
-        feed["role"].setCurrentIndex(feed["role"].findData(MaterialRole.CALCINATION_FEED))
-        feed["name"].setText("煅烧原料")
-        feed["mass"].setText("100")
-        feed["fixed_carbon"].setText("50")
-        feed["volatile_matter"].setText("10")
-        product = self.page._add_material_line(process)
-        product["role"].setCurrentIndex(product["role"].findData(MaterialRole.CALCINED_PRODUCT))
-        product["name"].setText("煅后料")
-        product["mass"].setText("70")
-        product["fixed_carbon"].setText("25")
-        product["volatile_matter"].setText("2")
+        fill_calcination_fixture(self.page)
     def _set_basis(self, mass: str, composition: str, normalized: str = "RECEIVED") -> None:
         controls = self.page._material_controls["calcination"]
         for key, value in (

@@ -3,24 +3,10 @@ import unittest
 from PySide6.QtCore import Qt, QCoreApplication, QEvent
 from PySide6.QtWidgets import QApplication, QPushButton, QRadioButton, QTreeWidgetItem, QWidget
 from packages.ui.compact_choices import SegmentedChoiceControl
-from tests import test_accounting_projects_ui as project_fixture
+from tests.accounting_project_ui_fixture import AccountingProjectUiFixture
 
 
-class SourceDirectoryTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        # This class borrows the project fixture's per-case lifecycle below;
-        # initialize and release its own immutable catalog as one fixture too.
-        project_fixture.AccountingProjectUiTests.setUpClass.__func__(cls)
-
-    @classmethod
-    def tearDownClass(cls):
-        project_fixture.AccountingProjectUiTests.tearDownClass.__func__(cls)
-
-    setUp = project_fixture.AccountingProjectUiTests.setUp
-    tearDown = project_fixture.AccountingProjectUiTests.tearDown
-    _new_page = project_fixture.AccountingProjectUiTests._new_page
-
+class SourceDirectoryTests(AccountingProjectUiFixture, unittest.TestCase):
     def pump(self):
         for _ in range(3):
             self.application.processEvents()

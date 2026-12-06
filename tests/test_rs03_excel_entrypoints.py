@@ -39,6 +39,7 @@ from packages.persistence import (
 from packages.reference_data import DEFAULT_SOURCE_PATH
 from packages.ui.view_models import AppRoute
 from tests.carbon_national_fixture import GAS_SCOPES, patch_carbon_factors
+from tests.appendix_b_import_fixture import set_annual_import_context, write_natural_gas_workbook
 
 
 FIXED_CALCULATED_AT = datetime(2024, 12, 31, 12, 34, 56, tzinfo=timezone.utc)
@@ -101,11 +102,7 @@ class Rs03ExcelEntrypointTests(unittest.TestCase):
 
     @staticmethod
     def _set_import_context(page, year: int, enterprise_name: str = "RS03 集成验收企业") -> None:
-        page.import_enterprise_name.setText(enterprise_name)
-        page.import_period_type.setCurrentIndex(page.import_period_type.findData("ANNUAL"))
-        page.import_period_start.setText(f"{year}-01-01")
-        page.import_period_end.setText(f"{year}-12-31")
-        page.import_boundary_confirmed.setChecked(True)
+        set_annual_import_context(page, year, enterprise_name)
 
     @staticmethod
     def _context(year: int, enterprise_name: str = "RS03 集成验收企业") -> AppendixBImportContext:
@@ -120,19 +117,7 @@ class Rs03ExcelEntrypointTests(unittest.TestCase):
         )
 
     def _workbook(self, year: int = 2025) -> Path:
-        workbook = load_workbook(BytesIO(ExcelTemplateService.default().read_bytes()))
-        fuel = workbook["B.2"]
-        fuel["C14"] = "10⁴Nm³"
-        fuel["A14"] = "天然气"
-        fuel["B14"] = 1.25
-        fuel['E14'] = "计算值"
-        fuel['G14'] = "缺省值"
-        fuel['J14'] = "缺省值"
-        fuel['N14'] = "缺省值"
-        destination = self.root / f"输入-{year}.xlsx"
-        workbook.save(destination)
-        workbook.close()
-        return destination
+        return write_natural_gas_workbook(self.root / f"输入-{year}.xlsx")
 
     def _record_page(self, record_id: str):
         self.shell.navigate(AppRoute.RECORDS)
@@ -570,8 +555,8 @@ class Rs03ExcelEntrypointTests(unittest.TestCase):
         page = self.shell.pages[AppRoute.EXCEL_IMPORT]
         destination = self.root / "exported-Appendix-B-template.xlsx"
         with (
-            patch("packages.ui.pages.choose_export_path", return_value=(str(destination), "")),
-            patch("packages.ui.pages.show_export_success") as success,
+            patch("packages.ui.excel_import_page.choose_export_path", return_value=(str(destination), "")),
+            patch("packages.ui.excel_import_page.show_export_success") as success,
         ):
             page.templateButton.click()
             self.app.processEvents()

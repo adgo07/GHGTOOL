@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import closing
 import json
 from shutil import copyfile
 import sqlite3
@@ -8,8 +9,10 @@ import unittest
 from pathlib import Path
 
 from packages.persistence import (
+    CatalogRepositoryError,
     MigrationError,
     MigrationRunner,
+    SQLiteCatalogRepository,
     build_all_databases,
     build_catalog_database,
     initialize_database,
@@ -50,6 +53,33 @@ def _rows(path: Path, table: str, order_column: str) -> list[tuple[object, ...]]
 
 
 class PersistenceTests(unittest.TestCase):
+    def test_reference_registry_allows_missing_tables_only_in_001_catalog(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            migrations = root / "legacy_migrations" / "catalog"
+            migrations.mkdir(parents=True)
+            initial = MigrationRunner().discover("catalog")[0]
+            copyfile(initial.path, migrations / initial.path.name)
+            legacy = initialize_database(root / "legacy.sqlite", "catalog", runner=MigrationRunner(migrations.parent))
+            modern = initialize_database(root / "modern.sqlite", "catalog")
+            tables = {
+                "reference_source_tables": "list_source_tables",
+                "reference_data_assets": "list_reference_data_assets",
+                "reference_data_bindings": "list_reference_data_bindings",
+            }
+            for table, reader in tables.items():
+                with self.subTest(table=table):
+                    self.assertEqual(getattr(SQLiteCatalogRepository(legacy), reader)(), ())
+                    with closing(sqlite3.connect(modern)) as connection, connection:
+                        connection.execute(f"DROP TABLE {table}")
+                    with self.assertRaisesRegex(CatalogRepositoryError, f"no such table: {table}"):
+                        getattr(SQLiteCatalogRepository(modern), reader)()
+
+            with closing(sqlite3.connect(legacy)) as connection, connection:
+                connection.execute("CREATE VIEW reference_data_assets AS SELECT * FROM missing_dependency")
+            with self.assertRaisesRegex(CatalogRepositoryError, "missing_dependency"):
+                SQLiteCatalogRepository(legacy).list_reference_data_assets()
+
     def test_failed_upgrade_rolls_back_schema_and_metadata_and_can_be_retried(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

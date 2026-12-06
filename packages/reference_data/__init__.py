@@ -1,4 +1,3 @@
-"""Reserved reference-data package for later Goals."""
 """Canonical reference-data loading and validation."""
 
 from .validation import (

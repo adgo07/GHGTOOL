@@ -8,7 +8,8 @@ from unittest.mock import patch
 
 from scripts.standalone_industry_probe import ASSETS, verify_industries
 from scripts import standalone_entry
-from packages.application.enterprise_accounting import EnterpriseCalculator, EnterpriseInput, INDUSTRIES
+from packages.application.enterprise_accounting import EnterpriseCalculator, EnterpriseInput
+from packages.application.enterprise_registry import INDUSTRIES
 
 
 CASES = Path(__file__).resolve().parents[1] / "conformance" / "regional"

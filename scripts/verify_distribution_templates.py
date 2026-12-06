@@ -13,6 +13,13 @@ import tarfile
 from zipfile import ZipFile
 
 
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from packages.excel_template_resources import TEMPLATE_IDENTITIES
+
+
 def _verify_distribution_templates(project_root: Path, output_root: Path, runtime_root: Path) -> dict:
     prerequisite = subprocess.run(
         [sys.executable, "-B", "-m", "pip", "--version"],
@@ -50,24 +57,32 @@ def _verify_distribution_templates(project_root: Path, output_root: Path, runtim
         source, "build.log")
     wheel, = archives.glob("*.whl")
     sdist, = archives.glob("*.tar.gz")
-    expected = {p.relative_to(project_root).as_posix(): p.read_bytes()
-                for p in (project_root / "resources/excel_templates").glob("*.xlsx")}
-    if not expected:
-        raise RuntimeError("no controlled Excel templates")
+    expected_hashes = {
+        f"resources/{identity.resource_path}": identity.sha256 for identity in TEMPLATE_IDENTITIES.values()
+    }
+    source_templates = {
+        p.relative_to(project_root).as_posix()
+        for p in (project_root / "resources/excel_templates").glob("*.xlsx")
+    }
+    if source_templates != set(expected_hashes):
+        raise RuntimeError(f"unexpected or missing Excel templates: {sorted(source_templates ^ set(expected_hashes))}")
     with ZipFile(wheel) as z, tarfile.open(sdist) as tar:
+        wheel_names = z.namelist()
         names = tar.getnames()
-        for name in (*z.namelist(), *names):
+        for name in (*wheel_names, *names):
             assert Path(name).name.lower() not in {'user.sqlite', 'projects.sqlite', 'records.sqlite'}, name
             assert '计算表' not in Path(name).parts, name
-        for name, raw in expected.items():
-            assert z.read(name) == raw, ("wheel template drift", name)
+        assert sorted(name for name in wheel_names if name.lower().endswith(".xlsx")) == sorted(expected_hashes)
+        assert sorted(name.partition("/")[2] for name in names if name.lower().endswith(".xlsx")) == sorted(expected_hashes)
+        for name, digest in expected_hashes.items():
+            assert sha256((project_root / name).read_bytes()).hexdigest() == digest, ("source template drift", name)
+            assert sha256(z.read(name)).hexdigest() == digest, ("wheel template drift", name)
             matches = [n for n in names if n.endswith("/" + name)]
             assert len(matches) == 1, ("sdist missing/duplicate template", name)
-            assert tar.extractfile(matches[0]).read() == raw, ("sdist template drift", name)
+            assert sha256(tar.extractfile(matches[0]).read()).hexdigest() == digest, ("sdist template drift", name)
     installed = runtime_root / "installed"
     run([sys.executable, "-B", "-m", "pip", "install", "--no-deps", "--no-index",
          "--no-compile", "--target", str(installed), str(wheel)], output_root, "install.log")
-    expected_hashes = {name: sha256(raw).hexdigest() for name, raw in expected.items()}
     probe = (
         "import sys,json,hashlib;from pathlib import Path;"
         f"sys.path.insert(0,{str(installed)!r});import resources;"

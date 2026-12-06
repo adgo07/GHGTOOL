@@ -14,8 +14,9 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from packages.application.enterprise_accounting import COMMON_FIELDS, EnterpriseCalculator, EnterpriseInput, INDUSTRIES, industry_module
-from packages.application.enterprise_workbook import read_enterprise_template, template_tables, write_enterprise_template
+from packages.application.enterprise_accounting import COMMON_FIELDS, EnterpriseCalculator, EnterpriseInput, industry_module
+from packages.application.enterprise_registry import INDUSTRIES
+from packages.excel.enterprise_workbook import read_enterprise_template, template_tables, write_enterprise_template
 from packages.standards.industry_factor_policy import annual_factor_form
 from scripts.standalone_industry_probe import _fixture_input, _positive_fixture
 

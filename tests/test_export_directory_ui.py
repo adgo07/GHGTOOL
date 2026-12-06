@@ -116,7 +116,7 @@ class ExportDirectoryUiTests(unittest.TestCase):
 
             with (
                 patch(
-                    "packages.ui.pages.choose_export_path",
+                    "packages.ui.excel_import_page.choose_export_path",
                     return_value=(str(target), "Excel 工作簿 (*.xlsx)"),
                 ),
                 patch(
@@ -132,14 +132,14 @@ class ExportDirectoryUiTests(unittest.TestCase):
 
             with (
                 patch(
-                    "packages.ui.pages.choose_export_path",
+                    "packages.ui.excel_import_page.choose_export_path",
                     return_value=(str(target), "Excel 工作簿 (*.xlsx)"),
                 ),
                 patch(
                     "packages.ui.pages.QMessageBox.question",
                     return_value=QMessageBox.StandardButton.Yes,
                 ) as question,
-                patch("packages.ui.pages.show_export_success") as success,
+                patch("packages.ui.excel_import_page.show_export_success") as success,
             ):
                 page.templateButton.click()
 
@@ -218,9 +218,8 @@ class ExportDirectoryUiTests(unittest.TestCase):
             dialog = lambda *_args: (str(target), "Word 文档 (*.docx)")
             with (
                 patch.object(report_export, "report_export_filename", return_value=target.name),
-                patch.object(
-                    report_export,
-                    "build_saved_record_report",
+                patch(
+                    "packages.application.reporting.export.build_saved_record_report",
                     return_value=SimpleNamespace(schema_version="report-schema-1"),
                 ),
                 patch.object(report_export.QMessageBox, "question", return_value=QMessageBox.StandardButton.No) as confirm,
@@ -243,9 +242,8 @@ class ExportDirectoryUiTests(unittest.TestCase):
 
             with (
                 patch.object(report_export, "report_export_filename", return_value=target.name),
-                patch.object(
-                    report_export,
-                    "build_saved_record_report",
+                patch(
+                    "packages.application.reporting.export.build_saved_record_report",
                     return_value=SimpleNamespace(schema_version="report-schema-1"),
                 ),
                 patch.object(report_export.QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes) as confirm,
@@ -308,7 +306,7 @@ class ExportDirectoryUiTests(unittest.TestCase):
                                   return_value=(str(target.with_suffix("")), "")),
                             patch("packages.ui.export_location.QMessageBox.question") as confirm,
                             patch("packages.ui.pages.QMessageBox.critical") as critical,
-                            patch("packages.ui.pages.show_export_success") as success,
+                            patch("packages.ui.excel_import_page.show_export_success") as success,
                             patch(f"{module}.publish_export_file", side_effect=occupy_target),
                         ):
                             download()

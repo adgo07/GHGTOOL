@@ -6,7 +6,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from packages.application.enterprise_accounting import EnterpriseCalculator, EnterpriseInput, INDUSTRIES, industry_module
+from packages.application.enterprise_accounting import EnterpriseCalculator, EnterpriseInput, industry_module
+from packages.application.enterprise_registry import INDUSTRIES
 from packages.application.formal_accounting import FormalAccountingUseCase
 from packages.persistence import SQLiteRecordRepository
 from tests.annual_source_fixture import reviewed_test_input, isolated_source_bindings

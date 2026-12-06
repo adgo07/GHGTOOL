@@ -11,7 +11,7 @@ from PySide6.QtCore import QLocale
 from PySide6.QtWidgets import QApplication, QLineEdit
 from packages.ui.chinese import initialize_chinese, load_translator, translation_path, report_chinese_failure
 from packages.ui.dialogs import MessageBox, InputDialog
-from scripts.standalone_entry import verify_chinese_resources
+from scripts.standalone_probes import verify_chinese_resources
 
 
 class ChineseUiTests(unittest.TestCase):

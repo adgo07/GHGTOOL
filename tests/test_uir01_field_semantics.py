@@ -25,7 +25,6 @@ from packages.standards.carbon_material import (
     MaterialBasis,
     MaterialComponentKind,
 )
-from packages.standards.carbon_material_normalization import MaterialRole
 from packages.ui.carbon_material_page import CarbonMaterialAccountingPage, SOURCE_LABELS
 from packages.ui.field_specs import (
     CURRENT_UI_INPUT_KEYS,
@@ -39,6 +38,7 @@ from packages.ui.field_specs import (
 from packages.ui.typed_inputs import create_typed_input
 from packages.persistence import SQLiteCatalogRepository, build_catalog_database
 from packages.reference_data import DEFAULT_SOURCE_PATH
+from scripts.calcination_acceptance_fixture import fill_calcination_fixture
 
 
 class UIR01FieldSemanticsTests(unittest.TestCase):
@@ -266,22 +266,7 @@ class UIR01FieldSemanticsTests(unittest.TestCase):
         page.enterprise_name.setText("UIR01 等价企业")
         page.boundary_confirmed.setChecked(True)
         page.source_directory.enable_buttons["calcination"].click()
-        process_row = page._process_rows["calcination"][0]
-        feed = next(
-            item for item in process_row["materials"]
-            if item["role"].currentData() == MaterialRole.CALCINATION_FEED
-        )
-        feed["role"].setCurrentIndex(feed["role"].findData(MaterialRole.CALCINATION_FEED))
-        feed["name"].setText("煅烧原料")
-        feed["mass"].setText("100")
-        feed["fixed_carbon"].setText("50")
-        feed["volatile_matter"].setText("10")
-        product = page._add_material_line(process_row)
-        product["role"].setCurrentIndex(product["role"].findData(MaterialRole.CALCINED_PRODUCT))
-        product["name"].setText("煅后料")
-        product["mass"].setText("70")
-        product["fixed_carbon"].setText("25")
-        product["volatile_matter"].setText("2")
+        fill_calcination_fixture(page)
 
         ui_input = page._input()
         actual_process = ui_input.calcinations[0]
