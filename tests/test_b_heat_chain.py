@@ -231,7 +231,7 @@ class HeatExcelTests(HeatQtTests):
             with patch.object(type(gui.calculator),"calculate",side_effect=AssertionError("frozen")),patch.object(gui._parameter_resolver,"resolve",side_effect=AssertionError("frozen")):
                 model=build_report_model(saved.get(rid),raw_input_snapshot=saved.get_raw_input_snapshot(rid),trace_snapshot=saved.get_trace_snapshot(rid),
                     provenance_snapshot=saved.get_provenance_snapshot(rid),reporting_snapshot=saved.get_reporting_snapshot(rid),report_qualification=saved.get_report_qualification(rid))
-                self.assertEqual(model.input_template_version,"2.9.0")
+                self.assertEqual(model.input_template_version,"2.10.0")
                 b9=next(table for section in model.sections for table in section.tables if table.table_id=="b9")
                 self.assertEqual(len(b9.rows),2)
                 word=render_report_docx(model)

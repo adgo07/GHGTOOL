@@ -25,7 +25,7 @@ def forming_appendix(record, raw, trace, supplementary):
              "department_email", "department_fax", "contact_person", "phone", "contact_mobile", "contact_email",
              "contact_fax", "contact_mail", "contact_postcode", "products_and_process", "report_boundary", "boundary_changes")
     identity = _table("forming-b1", "表 B.1　报告主体基本信息", ("信息项", "内容"),
-                      [(fields[k], supplementary.get(k) or "本次导出未提供") for k in order])
+                      [(fields[k], supplementary.get(k) or "未填写") for k in order])
     summary = []
     for key, title in (("fuel", "化石燃料燃烧"), (pkey, "购入电力"), (hkey, "购入热力")):
         groups = {r["group"] for r in trace["lines"] if r.get("component") == key}

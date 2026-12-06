@@ -404,7 +404,7 @@ class G04CatalogTests(unittest.TestCase):
             self.application.processEvents()
         accounting_button = _standard_action_button(page, "gbt_32151_5_2026")
         self.assertFalse(accounting_button.isEnabled())
-        self.assertEqual(accounting_button.text(), "当前状态下不可新建核算")
+        self.assertEqual(accounting_button.text(), "当前标准状态不可新建核算")
 
         page.findChild(QPushButton, "backToStandardListButton").click()
         page.status_filter.setCurrentIndex(0)
@@ -450,14 +450,14 @@ class G04CatalogTests(unittest.TestCase):
             for label in page.detail_host.findChildren(QLabel, "cardTitle")
             if label.isVisible()
         ]
-        self.assertEqual(card_titles, ["基本信息", "适用范围", "标准要求"])
+        self.assertEqual(card_titles, ["基本信息", "适用范围", "软件支持概况"])
         detail_text = "\n".join(
             label.text()
             for label in page.detail_host.findChildren(QLabel)
             if label.isVisible()
         )
         self.assertIn("适用于炭素材料生产企业温室气体排放量的核算。", detail_text)
-        self.assertIn("使用已实现的行业核算流程", detail_text)
+        self.assertIn("可根据核算记录生成 Word 报告（编制稿）", detail_text)
         for forbidden in (
             "发布单位",
             "标准关系",

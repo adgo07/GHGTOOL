@@ -9,6 +9,12 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from openpyxl import load_workbook
+from packages.excel_template_resources import (
+    APPROVED_TEMPLATE_RESOURCE,
+    APPROVED_TEMPLATE_SHA256,
+    APPROVED_TEMPLATE_V11_RESOURCE,
+    APPROVED_TEMPLATE_V11_SHA256,
+)
 from packages.infrastructure.export_files import publish_export_file
 
 from packages.standards.carbon_material import STANDARD_ID, STANDARD_VERSION
@@ -33,10 +39,10 @@ APPROVED_TEMPLATE_V9_RESOURCE = "excel_templates/gb_t_32151_34_2024_appendix_b_v
 APPROVED_TEMPLATE_V9_SHA256 = "0fa20cbc126fadd2807fe02bea9b26b4a8855285e6b90fc171985557a895fae9"
 APPROVED_TEMPLATE_V10_RESOURCE = "excel_templates/gb_t_32151_34_2024_appendix_b_v10.xlsx"
 APPROVED_TEMPLATE_V10_SHA256 = "705a9326f6910bceaad34ce955975a6150731fa8ed2b50ddfe8c2c5188deb729"
-APPROVED_TEMPLATE_RESOURCE = "excel_templates/gb_t_32151_34_2024_appendix_b_v11.xlsx"
-APPROVED_TEMPLATE_SHA256 = "b1e843a1eb8980c5a9bf4ee11d5b2369abcb89ebf4ca5b8659d8cccaefd166c4"
 APPENDIX_B_SHEETS = tuple(f"B.{number}" for number in range(1, 10))
-CURRENT_TEMPLATE_SHEETS = (*APPENDIX_B_SHEETS, "软件补充")
+SUPPLEMENT_TEMPLATE_SHEETS = (*APPENDIX_B_SHEETS, "软件补充")
+GUIDE_SHEET = "填写说明"
+CURRENT_TEMPLATE_SHEETS = (*SUPPLEMENT_TEMPLATE_SHEETS, GUIDE_SHEET)
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,6 +71,7 @@ _TEMPLATE_CAPABILITIES = {
     "2.7.0": TemplateCapabilities(True, True, True, True, True, True, True),
     "2.8.0": TemplateCapabilities(True, True, True, True, True, True, True, True),
     "2.9.0": TemplateCapabilities(True, True, True, True, True, True, True, True, True),
+    "2.10.0": TemplateCapabilities(True, True, True, True, True, True, True, True, True),
 }
 
 
@@ -91,7 +98,7 @@ class ExcelTemplate:
 
 APPENDIX_B_TEMPLATE = ExcelTemplate(
     STANDARD_ID, STANDARD_VERSION,
-    "GHGTOOL_GBT_32151_34_2024_APPENDIX_B", "2.9.0",
+    "GHGTOOL_GBT_32151_34_2024_APPENDIX_B", "2.10.0",
     APPROVED_TEMPLATE_RESOURCE, APPROVED_TEMPLATE_SHA256,
 )
 
@@ -119,6 +126,21 @@ class ExcelTemplateService:
         content = template.approved_master_path.read_bytes()
         if sha256(content).hexdigest() != template.sha256:
             raise ValueError("正式 Excel 模板校验失败，请重新安装完整软件。")
+        return content
+
+    def master_sha256_for_version(self, version: str, standard_id: str = STANDARD_ID) -> str | None:
+        template = self.get(standard_id)
+        if version == template.template_version:
+            return template.sha256
+        if version == "2.9.0":
+            return APPROVED_TEMPLATE_V11_SHA256
+        return None
+
+    @staticmethod
+    def _read_legacy_bytes(version: str, resource: str, digest: str) -> bytes:
+        content = files("resources").joinpath(resource).read_bytes()
+        if sha256(content).hexdigest() != digest:
+            raise ValueError(f"无法读取此旧版 Excel 工作簿（模板校验失败，版次 {version}）。")
         return content
 
     def copy_to(self, target: str | Path, standard_id: str = STANDARD_ID, *, overwrite: bool = True) -> Path:
@@ -149,9 +171,15 @@ class ExcelTemplateService:
         """
         if standard_id != STANDARD_ID:
             raise ValueError("此标准尚未实现正式 Excel 输入映射。")
-        if tuple(workbook.sheetnames) not in (APPENDIX_B_SHEETS, CURRENT_TEMPLATE_SHEETS):
-            raise ValueError("工作簿必须保留原顺序的 B.1 至 B.9；新版另有软件补充页。")
-        has_supplement = tuple(workbook.sheetnames) == CURRENT_TEMPLATE_SHEETS
+        sheet_names = tuple(workbook.sheetnames)
+        if sheet_names == CURRENT_TEMPLATE_SHEETS:
+            if workbook[GUIDE_SHEET].sheet_state != "visible":
+                raise ValueError("填写说明页必须保持可见。")
+            self._validate_reference_structure(workbook, self.read_bytes(standard_id), has_supplement=True)
+            return self.get(standard_id).template_version
+        if sheet_names not in (APPENDIX_B_SHEETS, SUPPLEMENT_TEMPLATE_SHEETS):
+            raise ValueError("请保留所用模板的全部工作表及原顺序，或下载当前模板重新填写。")
+        has_supplement = sheet_names == SUPPLEMENT_TEMPLATE_SHEETS
         is_v21 = (
             workbook["B.2"]["M2"].value == "名称类型"
             and workbook["B.2"]["N2"].value == "FCh来源"
@@ -172,6 +200,8 @@ class ExcelTemplateService:
             and workbook["B.7"]["I2"].value == "名称类型"
         )
         if not is_v21 and not is_v20:
+            if has_supplement:
+                raise ValueError("软件补充页必须与原模板的 B.1 至 B.9 配套使用。")
             for name in APPENDIX_B_SHEETS:
                 sheet = workbook[name]
                 if sheet.sheet_state != "visible":
@@ -213,7 +243,9 @@ class ExcelTemplateService:
             raise ValueError("软件补充页必须与完整新版标准九表配套。")
         if has_supplement:
             template_version = "2.9.0"
-            reference_bytes = self.read_bytes(standard_id)
+            reference_bytes = self._read_legacy_bytes(
+                template_version, APPROVED_TEMPLATE_V11_RESOURCE, APPROVED_TEMPLATE_V11_SHA256,
+            )
         else:
             # Later formats retain earlier markers. Select the newest matching master.
             for matches, version, resource, digest in (
@@ -229,10 +261,13 @@ class ExcelTemplateService:
             ):
                 if matches:
                     template_version = version
-                    reference_bytes = files("resources").joinpath(resource).read_bytes()
-                    if sha256(reference_bytes).hexdigest() != digest:
-                        raise ValueError(f"旧版 {version} Excel 模板校验失败，无法安全读取该版本工作簿。")
+                    reference_bytes = self._read_legacy_bytes(version, resource, digest)
                     break
+        self._validate_reference_structure(workbook, reference_bytes, has_supplement=has_supplement)
+        return template_version
+
+    @staticmethod
+    def _validate_reference_structure(workbook, reference_bytes, *, has_supplement: bool) -> None:
         reference = load_workbook(BytesIO(reference_bytes), data_only=False)
         try:
             for name in APPENDIX_B_SHEETS:
@@ -270,4 +305,3 @@ class ExcelTemplateService:
                     raise ValueError("软件补充页存在未登记的表外单元格。")
         finally:
             reference.close()
-        return template_version

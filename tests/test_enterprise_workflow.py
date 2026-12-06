@@ -22,6 +22,47 @@ GRID="gbt_32151_2_2015"
 
 
 class EnterpriseWorkflowTests(unittest.TestCase):
+    def test_annual_guide_and_condensed_headings_preserve_older_workbooks(self):
+        standard = "gbt_32151_8_2023"
+        spec = industry_module(standard).FORM_SPEC
+        form = annual_factor_form(standard, spec)
+
+        def original_label(field):
+            _, label, unit = field
+            return f"{label}（{unit}）" if unit else label
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "年度填报.xlsx"
+            write_enterprise_template(path, standard, spec)
+            book = load_workbook(path)
+            try:
+                comments = [(sheet.title, cell.coordinate) for sheet in book
+                            for row in sheet.iter_rows() for cell in row if cell.comment]
+                self.assertEqual(comments, [("企业信息", "A1")])
+                guide = [row[0] for row in book["填写说明"].values]
+                self.assertTrue(any("实际值为零时填 0" in line for line in guide))
+                self.assertTrue(any("熟料产量" in line and "择一填报" in line for line in guide))
+                self.assertFalse(any("己二酸" in line for line in guide))
+                book["企业信息"]["B2"] = 2026
+                first = next(iter(template_tables(form)))
+                heading = [cell.value for cell in book[first[1]][2]]
+                self.assertEqual(heading[:2], ["明细编号", "明细名称"])
+                self.assertIn("本笔活动凭证", heading)
+                book[first[1]]["A3"] = "活动 1"
+                book.save(path)
+                current = read_enterprise_template(path, standard, spec)
+
+                del book["填写说明"]
+                for row, field in enumerate((*COMMON_FIELDS, *form["headers"]), 2):
+                    book["企业信息"].cell(row, 1, original_label(field))
+                for _, sheet_name, _, fields in template_tables(form):
+                    for column, field in enumerate(fields, 1):
+                        book[sheet_name].cell(2, column, original_label(field))
+                book.save(path)
+                self.assertEqual(read_enterprise_template(path, standard, spec), current)
+            finally:
+                book.close()
+
     def test_annual_grid_through_workbook_and_sqlite(self):
         with tempfile.TemporaryDirectory() as directory:
             base=Path(directory)
@@ -69,10 +110,10 @@ class EnterpriseWorkflowTests(unittest.TestCase):
             rate_rows = [
                 tuple(cell.value for cell in row.cells)
                 for section in report.sections for table in section.tables for row in table.rows
-                if "所在区域年平均供电排放因子" in row.cells[0].value
+                if table.table_id == "adopted" and "所在区域年平均供电排放因子" in row.cells[1].value
             ]
             self.assertEqual(len(rate_rows), 1)
-            self.assertEqual(rate_rows[0][1:3], ("0.5857", "tCO₂/MWh"))
+            self.assertEqual(rate_rows[0][2], "0.5857 tCO₂/MWh")
             self.assertIn("西北／2022 年数据详情", rate_rows[0][3])
 
     def test_legacy_grid_workbook_opens_and_explains_missing_factor_evidence(self):
@@ -104,5 +145,5 @@ class EnterpriseWorkflowTests(unittest.TestCase):
             outcome = adapter.import_preview(path, "legacy-grid")
             self.assertTrue(outcome.blocked)
             self.assertIn("所在区域年平均供电排放因子", outcome.problems[0].message)
-            self.assertIn("旧缺省值或来源不明的数字须重新核对", outcome.problems[0].message)
+            self.assertIn("可用格式：国家库", outcome.problems[0].message)
             self.assertFalse(repo.list_all())

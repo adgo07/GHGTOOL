@@ -158,7 +158,7 @@ class BusinessPageVisualTests(unittest.TestCase):
         with patch.object(QDialog, "exec", new=inspect):
             page.history_button.click()
         self.assertEqual(len(rows), 2)
-        self.assertIn("导出报告", rows[0])
+        self.assertIn("导出 Word 报告（编制稿）", rows[0])
         self.assertIn("年度报告.docx", rows[0])
         self.assertIn("生成核算记录", rows[1])
         self.assertNotIn("时间未记录", "".join(rows))
@@ -274,20 +274,21 @@ class BusinessPageVisualTests(unittest.TestCase):
         original = page._records[0]
         page._records = (replace(original, total_amount=None), *page._records[1:])
         page._show_selected_record(0)
-        self.assertIn("未保存", page.record_total_value.text())
-        self.assertIn("原标准核算总量 ET", page.record_total_caption.text())
+        self.assertIn("当时未记录", page.record_total_value.text())
+        self.assertIn("标准核算排放总量", page.record_total_caption.text())
         self.assertNotIn("0.00", page.record_total_value.text())
         page._records = (replace(original, total_amount=Decimal("0")), *page._records[1:])
         page._show_selected_record(0)
         self.assertIn("0.00", page.record_total_value.text())
 
-    def test_standard_software_note_and_official_action_are_separate(self):
+    def test_standard_software_overview_and_official_action_are_separate(self):
         page = self.page(AppRoute.STANDARDS)
         page.search_input.setText("32151.34")
         page.standard_table.cellActivated.emit(0, 0)
         self.flush()
-        note = page.findChild(QLabel, "standardImplementationNote")
-        self.assertIn("不是标准原文要求", note.text())
+        titles = [label.text() for label in page.detail_host.findChildren(QLabel, "cardTitle")]
+        self.assertIn("软件支持概况", titles)
+        self.assertNotIn("标准要求", titles)
         action = page.findChild(QPushButton, "viewOfficialSourceButton")
         self.assertEqual(action.parent().objectName(), "standardDetailActions")
         self.assertTrue(action.property("officialSourceUrl").startswith("https://"))

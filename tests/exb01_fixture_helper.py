@@ -31,11 +31,15 @@ def appendix_b_context(*, year: int = 2025, region: str | None = None,
     )
 
 
-def write_valid_appendix_b_workbook(path: str | Path, *, all_sources: bool = False) -> Path:
+def write_valid_appendix_b_workbook(
+    path: str | Path, *, all_sources: bool = False, template_bytes: bytes | None = None,
+) -> Path:
     """Write a master-based workbook; `all_sources=True` fills one complete source row/group each."""
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    workbook = load_workbook(BytesIO(ExcelTemplateService.default().read_bytes()), data_only=False)
+    if template_bytes is None:
+        template_bytes = ExcelTemplateService.default().read_bytes()
+    workbook = load_workbook(BytesIO(template_bytes), data_only=False)
     for row in range(4,19):
         workbook["B.2"][f"C{row}"] = "10⁴Nm³" if row in (14,15,16,17) else "t"
     if all_sources:

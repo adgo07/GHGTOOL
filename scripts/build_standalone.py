@@ -11,7 +11,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import tomllib
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -20,26 +19,18 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from apps.carbon_accounting_desktop.release_info import CORE_VERSION, EXECUTABLE_NAME, RELEASE_VERSION
 from packages.application.enterprise_registry import INDUSTRIES
 from packages.persistence import build_catalog_database
 from packages.persistence.sqlite import DATABASE_KINDS, MigrationRunner
 from packages.reference_data import DEFAULT_SOURCE_PATH
 from scripts.inspect_release import (
     ALLOWED_RESOURCE_FILES,
-    APPROVED_TEMPLATE_PATH,
-    APPROVED_TEMPLATE_SHA256,
-    COMPATIBILITY_TEMPLATE_PATH,
-    COMPATIBILITY_TEMPLATE_SHA256,
-    V5_TEMPLATE_PATH, V5_TEMPLATE_SHA256, V10_TEMPLATE_PATH, V10_TEMPLATE_SHA256,
-    V6_TEMPLATE_PATH, V6_TEMPLATE_SHA256, V7_TEMPLATE_PATH, V7_TEMPLATE_SHA256, V8_TEMPLATE_PATH, V8_TEMPLATE_SHA256, V9_TEMPLATE_PATH, V9_TEMPLATE_SHA256,
-    PRIOR_TEMPLATE_PATH,
-    PRIOR_TEMPLATE_SHA256,
-    PREVIOUS_TEMPLATE_PATH,
-    PREVIOUS_TEMPLATE_SHA256,
+    TEMPLATE_SHA256_BY_PATH,
     EXCEL_SUFFIXES,
     inspect_release,
 )
-from scripts.build_environment import collect_build_environment, validate_build_environment
+from scripts.build_environment import collect_build_environment, collect_runtime_components, validate_build_environment
 from scripts.verify_release_archive import verify_release_archive
 from scripts.project_fuel_power_rules import verify_projection
 from scripts.project_material_rules import verify_material_projection
@@ -47,7 +38,7 @@ from scripts.project_heat_rules import verify_heat_projection
 from scripts.project_fgd_rules import verify_fgd_projection
 
 
-APP_NAME = "QingzhouCarbonAccounting"
+APP_NAME = EXECUTABLE_NAME
 ENTRY_POINT = PROJECT_ROOT / "scripts" / "standalone_entry.py"
 STANDARD_PROFILES = ("full", "carbon-material", "building-gypsum")
 
@@ -107,11 +98,6 @@ def _check_packaged_profile(executable: Path, profile: str, exclusions: set[str]
     }[profile]
     if missing := sorted(expected - packaged):
         raise RuntimeError(f"{profile} archive is missing required modules: {missing}")
-
-
-def _project_version() -> str:
-    with (PROJECT_ROOT / "pyproject.toml").open("rb") as stream:
-        return str(tomllib.load(stream)["project"]["version"])
 
 
 def _catalog_manifest(source: Path) -> dict[str, str]:
@@ -187,6 +173,8 @@ def _write_manifest(
         "artifact_name": APP_NAME,
         "standard_profile": standard_profile,
         "app_version": app_version,
+        "release_version": RELEASE_VERSION,
+        "runtime_components": collect_runtime_components(),
         "catalog_schema_version": catalog_meta["schema_version"],
         "catalog_data_version": catalog_meta["data_version"],
         "database_schema_versions": {
@@ -291,18 +279,7 @@ def _keep_chinese_translation_only(artifact: Path) -> None:
 
 def _validate_approved_template_inputs(project_root: Path = PROJECT_ROOT) -> None:
     resource_root = project_root / "resources"
-    expected_hashes = {
-        APPROVED_TEMPLATE_PATH: APPROVED_TEMPLATE_SHA256,
-        V6_TEMPLATE_PATH: V6_TEMPLATE_SHA256,
-        V7_TEMPLATE_PATH: V7_TEMPLATE_SHA256,
-        V8_TEMPLATE_PATH: V8_TEMPLATE_SHA256,
-        V9_TEMPLATE_PATH: V9_TEMPLATE_SHA256,
-        V10_TEMPLATE_PATH: V10_TEMPLATE_SHA256,
-        V5_TEMPLATE_PATH: V5_TEMPLATE_SHA256,
-        PRIOR_TEMPLATE_PATH: PRIOR_TEMPLATE_SHA256,
-        PREVIOUS_TEMPLATE_PATH: PREVIOUS_TEMPLATE_SHA256,
-        COMPATIBILITY_TEMPLATE_PATH: COMPATIBILITY_TEMPLATE_SHA256,
-    }
+    expected_hashes = TEMPLATE_SHA256_BY_PATH
     expected_paths = tuple(sorted(path.relative_to("resources").as_posix() for path in expected_hashes))
     workbook_files = tuple(
         sorted(
@@ -390,7 +367,7 @@ def build_standalone(
         artifact = stage_root / APP_NAME
         catalog_path = temp_root / "databases" / "catalog.sqlite"
         catalog_path.parent.mkdir(parents=True, exist_ok=True)
-        app_version = _project_version()
+        app_version = CORE_VERSION
         catalog_meta = _catalog_manifest(DEFAULT_SOURCE_PATH)
         build_catalog_database(DEFAULT_SOURCE_PATH, catalog_path, app_version=app_version)
         exclusions = _excluded_standard_modules(standard_profile)

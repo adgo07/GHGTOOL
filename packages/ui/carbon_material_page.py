@@ -161,6 +161,7 @@ from .responsive_fields import ResponsiveFieldGrid, AdaptiveFieldLayout
 from .typed_inputs import NumericLineEdit, create_typed_input
 from .view_models import AppRoute
 from .design_tokens import BORDER, PRIMARY_BRAND, SECONDARY_TEXT, SURFACE_MUTED, accounting_sample_stylesheet
+from packages.user_copy import CREATE_RECORD, EXPORT_REPORT, RECORD_CREATED_EACH_TIME
 
 
 _LOGGER = logging.getLogger(__name__)
@@ -171,18 +172,31 @@ _PROCESS_DEFAULT_PARAMETERS = {
     "baking": ("CAR-PAR-K2", "第5.2.3条"),
     "graphitization": ("CAR-PAR-K3", "第5.2.4条"),
 }
-_REPORT_SOURCE_OPTIONS = (
-    ("燃料", "CAR-SRC-FUEL-001"),
-    ("煅烧", "CAR-SRC-CALCINATION-001"),
-    ("焙烧/炭化", "CAR-SRC-BAKING-001"),
-    ("石墨化", "CAR-SRC-GRAPHITIZATION-001"),
-    ("烟气焚烧", "CAR-SRC-FUME-INCINERATION-001"),
-    ("烟气脱硫", "CAR-SRC-FGD-001"),
-    ("购入电力", "CAR-SRC-PURCHASED-ELECTRICITY-001"),
-    ("输出电力", "CAR-SRC-EXPORTED-ELECTRICITY-001"),
-    ("购入热力", "CAR-SRC-PURCHASED-HEAT-001"),
-    ("输出热力", "CAR-SRC-EXPORTED-HEAT-001"),
+_REPORT_SOURCE_IDS = (
+    "CAR-SRC-FUEL-001",
+    "CAR-SRC-CALCINATION-001",
+    "CAR-SRC-BAKING-001",
+    "CAR-SRC-GRAPHITIZATION-001",
+    "CAR-SRC-FUME-INCINERATION-001",
+    "CAR-SRC-FGD-001",
+    "CAR-SRC-PURCHASED-ELECTRICITY-001",
+    "CAR-SRC-EXPORTED-ELECTRICITY-001",
+    "CAR-SRC-PURCHASED-HEAT-001",
+    "CAR-SRC-EXPORTED-HEAT-001",
 )
+_PROCESS_ENTRY_NAMES = {
+    "calcination": "原料煅烧工序",
+    "baking": "焙烧（炭化）工序",
+    "graphitization": "石墨化工序",
+    "fume": "烟气焚烧监测段",
+    "fgd": "脱硫批次",
+}
+# Preserve the default names used by saved process inputs.
+_PROCESS_DEFAULT_NAMES = {
+    "calcination": "煅烧",
+    "baking": "焙烧/炭化",
+    "graphitization": "石墨化",
+}
 _FUEL_C1_ACTIVITY_PATH = {
     FuelType.NATURAL_GAS: FuelPath.VOLUME,
     FuelType.BLAST_FURNACE_GAS: FuelPath.VOLUME,
@@ -351,7 +365,7 @@ class _ElectricityRow(QWidget):
         remove_button = QPushButton("删除", self)
         remove_button.setObjectName(f"removeElectricityButton{index}")
         remove_button.clicked.connect(lambda: remove(self))
-        form.addRow("用电量（MWh）", self.amount)
+        form.addRow("电量（MWh）", self.amount)
         form.addRow("取得方式", self.acquisition)
         form.addRow("电力属性", self.attribute)
         form.addRow("证明类型", self.proof_type)
@@ -405,8 +419,8 @@ class _UnifiedEnergyRow(QWidget):
         self.line_id.setObjectName(f"energyLineId{index}")
         self.line_id.hide()
         self.amount = create_typed_input(self, get_field_spec("electricity.amount"), f"energyAmount{index}")
-        self.amount.setPlaceholderText("填写电量或热力量")
-        amount_title, amount_unit = ("电量", "MWh") if family == "electricity" else ("热力量", "t")
+        amount_title, amount_unit = ("电量", "MWh") if family == "electricity" else ("动力总量", "t")
+        self.amount.setProperty("businessFieldLabel", amount_title)
         self.amount_field = labeled_field(amount_title, self.amount, amount_unit)
         self.unit_label = self.amount_field.findChild(QLabel, "fieldUnitHint")
         amount_heading = self.unit_label.parentWidget().layout()
@@ -504,7 +518,7 @@ class _UnifiedEnergyRow(QWidget):
         region_layout.addWidget(self.region_field)
         self.manual_factor = QLineEdit(self.electricity_details)
         self.manual_factor.setObjectName(f"energyElectricityManualFactor{index}")
-        self.manual_factor.setPlaceholderText("输入电力排放因子")
+        self.manual_factor.setPlaceholderText("例如 0.5703")
         self.manual_factor_field = labeled_field("企业填写因子", self.manual_factor, "tCO₂/MWh")
         self.electricity_source = QLineEdit(self.electricity_details)
         self.electricity_source.setObjectName(f"energyElectricitySource{index}")
@@ -566,19 +580,18 @@ class _UnifiedEnergyRow(QWidget):
             self.heat_kind, values={SteamKind.SATURATED, SteamKind.SUPERHEATED}
         )
         self.heat_kind_field = labeled_field("蒸汽状态", self.heat_kind_choices)
-        self.pressure = create_typed_input(self.heat_details, get_field_spec("heat_pressure"), f"energyHeatPressure{index}", "绝压 MPa")
-        self.pressure_field = labeled_field("蒸汽压力（MPa，绝压）", self.pressure)
-        self.temperature = create_typed_input(self.heat_details, get_field_spec("heat_temperature"), f"energyHeatTemperature{index}", "℃（过热蒸汽）")
-        self.temperature_field = labeled_field("蒸汽温度", self.temperature, "℃（过热蒸汽）")
+        self.pressure = create_typed_input(self.heat_details, get_field_spec("heat_pressure"), f"energyHeatPressure{index}", "例如 1.60")
+        self.pressure_field = labeled_field("蒸汽压力", self.pressure, "MPa（绝压）")
+        self.temperature = create_typed_input(self.heat_details, get_field_spec("heat_temperature"), f"energyHeatTemperature{index}", "例如 250")
+        self.temperature_field = labeled_field("蒸汽温度", self.temperature, "℃")
         self.enthalpy_mode = QComboBox(self.heat_details)
         self.enthalpy_mode.setObjectName(f"energyHeatEnthalpyMode{index}")
         self.enthalpy_mode.addItem("按蒸汽状态自动获取", "AUTO")
         self.enthalpy_mode.addItem("填写已知焓值", "MANUAL")
         self.enthalpy_mode_choices = SegmentedChoiceControl(self.enthalpy_mode, values={"AUTO", "MANUAL"})
-        self.enthalpy_mode.setToolTip("自动获取采用既有 IF97 物性计算；已知焓值沿用独立输入路径。")
         self.enthalpy_mode_field = labeled_field("焓值获取方式", self.enthalpy_mode_choices)
-        self.enthalpy = create_typed_input(self.heat_details, get_field_spec("heat_enthalpy"), f"energyHeatEnthalpy{index}", "kJ/kg")
-        self.enthalpy_field = labeled_field("已知焓值", self.enthalpy, "kJ/kg")
+        self.enthalpy = create_typed_input(self.heat_details, get_field_spec("heat_enthalpy"), f"energyHeatEnthalpy{index}", "例如 2810")
+        self.enthalpy_field = labeled_field("蒸汽焓值", self.enthalpy, "kJ/kg")
         self.heat_factor_mode = QComboBox(self.heat_details)
         self.heat_factor_mode.setObjectName(f"energyHeatFactorMode{index}")
         self.heat_factor_mode.addItem("国家因子库缺省值", HeatFactorMode.STANDARD_DEFAULT)
@@ -589,7 +602,7 @@ class _UnifiedEnergyRow(QWidget):
         self.heat_factor_mode_field = labeled_field("热力排放因子来源", self.heat_factor_mode_choices)
         self.measured_heat_factor = QLineEdit(self.heat_details)
         self.measured_heat_factor.setObjectName(f"energyHeatMeasuredFactor{index}")
-        self.measured_heat_factor.setPlaceholderText("输入实测排放因子")
+        self.measured_heat_factor.setPlaceholderText("例如 0.11")
         self.measured_heat_factor_field = labeled_field("实测热力排放因子", self.measured_heat_factor, "tCO₂/GJ")
         self.heat_source = QLineEdit(self.heat_details)
         self.heat_source.setObjectName(f"energyHeatSource{index}")
@@ -700,7 +713,7 @@ class CarbonMaterialAccountingPage(BasePage):
         }
         self._process_row_serials = {key: 0 for key in self._process_rows}
         self._process_rows_layout: dict[str, QVBoxLayout] = {}
-        self._process_sections: dict[str, tuple[str, tuple[str, ...]]] = {}
+        self._process_sections: dict[str, tuple[str, ...]] = {}
         self._output_electricity_row_serial = 0
         self._output_electricity_rows: list[dict[str, object]] = []
         self._heat_row_serials = {"heat": 1, "exported_heat": 1}
@@ -716,7 +729,7 @@ class CarbonMaterialAccountingPage(BasePage):
             ("fume", SOURCE_LABELS["CAR-SRC-FUME-INCINERATION-001"], ("CAR-SRC-FUME-INCINERATION-001",)),
             ("fgd", SOURCE_LABELS["CAR-SRC-FGD-001"], ("CAR-SRC-FGD-001",)),
             ("electricity", "购入/输出电力", ("CAR-SRC-PURCHASED-ELECTRICITY-001", "CAR-SRC-EXPORTED-ELECTRICITY-001")),
-            ("heat", "购入/输出热力/动力", ("CAR-SRC-PURCHASED-HEAT-001", "CAR-SRC-EXPORTED-HEAT-001")),
+            ("heat", "购入/输出热力", ("CAR-SRC-PURCHASED-HEAT-001", "CAR-SRC-EXPORTED-HEAT-001")),
         )
         self._advanced_process_buttons: list[QPushButton] = []
         self._fields: dict[str, QLineEdit] = {}
@@ -727,6 +740,7 @@ class CarbonMaterialAccountingPage(BasePage):
         self._electricity_resolution_states: dict[str, str] = {}
         self._known_source_errors: set[str] = set()
         self._validation_count_override: tuple[int, int] | None = None
+        self._calculation_write_failed = False
         self._calculation_has_result = False
         self._stale_result_notice = False
         self._workspace = ProjectWorkspaceService.new_workspace(
@@ -851,11 +865,13 @@ class CarbonMaterialAccountingPage(BasePage):
         self.project_factor_library.clicked.connect(
             lambda: self._open_factor_library(self.project_factor_library)
         )
-        self.quick_calculate_button = QPushButton("计算并生成正式记录", self)
-        self.quick_calculate_button.setObjectName("quickCalculateAccountingButton")
-        self.quick_calculate_button.setProperty("visualRole", "primary")
-        self.quick_calculate_button.clicked.connect(self._run_calculation)
-        self.header_actions.addWidget(self.quick_calculate_button)
+        self.calculate_button = QPushButton(CREATE_RECORD, self)
+        self.calculate_button.setObjectName("calculateAccountingButton")
+        self.calculate_button.setProperty("visualRole", "primary")
+        self.calculate_button.setToolTip(RECORD_CREATED_EACH_TIME)
+        self.calculate_button.setAccessibleDescription(RECORD_CREATED_EACH_TIME)
+        self.calculate_button.clicked.connect(self._run_calculation)
+        self.header_actions.addWidget(self.calculate_button)
         self.project_recovery_notice = ProjectRecoveryNotice(self)
         self.project_recovery_notice.record_requested.connect(self.record_requested)
         self.body_layout.addWidget(self.project_recovery_notice)
@@ -944,7 +960,7 @@ class CarbonMaterialAccountingPage(BasePage):
         end_label.setBuddy(self.period_end)
         custom_layout.addWidget(end_label)
         custom_layout.addWidget(self.period_end)
-        self.custom_period_hint = QLabel("自定义日期仅用于内部周期核算。", self.custom_period_row)
+        self.custom_period_hint = QLabel("自定义期间用于本期核算。年度报告须选择完整年度。", self.custom_period_row)
         self.custom_period_hint.setWordWrap(True)
         custom_layout.addWidget(self.custom_period_hint, 1)
         self.custom_period_row.setVisible(False)
@@ -989,17 +1005,12 @@ class CarbonMaterialAccountingPage(BasePage):
         scope_layout = QHBoxLayout(self.scope_exclusion_notice)
         scope_layout.setContentsMargins(0, 0, 0, 0)
         self.scope_exclusion_label = QLabel(
-            "其他行业或运输声明仅作提醒，不阻断炭素核算，也不自动产生外部排放量；范围外运输不能混入补充。",
+            "其他行业活动和运输请按适用标准另行核算。请从本次外部 CO₂ 补充中排除范围外运输。",
             self.scope_exclusion_notice,
         )
         self.scope_exclusion_label.setWordWrap(True)
         scope_layout.addWidget(self.scope_exclusion_label, 1)
-        self.scope_exclusion_acknowledge = QPushButton("查看范围说明", self.scope_exclusion_notice)
-        self.scope_exclusion_acknowledge.setObjectName("confirmExcludedActivitiesButton")
-        self.scope_exclusion_acknowledge.clicked.connect(self._acknowledge_out_of_scope_activities)
-        self.scope_exclusion_acknowledge.hide()
         self.scope_exclusion_notice.setVisible(False)
-        identity_layout.addWidget(self.scope_exclusion_notice)
 
         self.report_data_toggle = BusinessCheckBox("补充报告信息与数据来源（选填）", identity)
         self.report_data_toggle.setObjectName("reportDataDetailsToggle")
@@ -1024,8 +1035,8 @@ class CarbonMaterialAccountingPage(BasePage):
             ("industry", "所属行业"),
             ("social_credit_code", "统一社会信用代码"),
             ("legal_representative", "法定代表人"),
-            ("preparer_name", "填报负责人"),
-            ("preparer_contact", "负责人联系方式"),
+            ("preparer_name", "编制人"),
+            ("preparer_contact", "联系电话"),
             ("boundary_description", "核算边界说明"),
             ("products_and_process", "主要产品/工艺流程"),
             ("emission_source_identification", "排放源识别说明"),
@@ -1039,11 +1050,10 @@ class CarbonMaterialAccountingPage(BasePage):
                 edit.setPlaceholderText("已确认的本期用量，可留空或填 0")
             elif key == "purchased_green_usage":
                 edit.setPlaceholderText("可留空，或填写本期使用情况及来源说明")
-            else:
-                edit.setPlaceholderText("可留空；作为本次输入和新记录的报告资料快照")
             self.reporting_fields[key] = edit
             report_form.addRow(label, edit)
         report_layout.addWidget(report_heading("报告资料与主体说明", "report"))
+        report_layout.addWidget(QLabel("填写的资料会随本次核算存入正式核算记录。", self.report_data_details))
         report_layout.addLayout(report_form)
 
         self.activity_evidence_fields: dict[str, QLineEdit] = {}
@@ -1058,15 +1068,15 @@ class CarbonMaterialAccountingPage(BasePage):
         ):
             edit = QLineEdit(self.report_data_details)
             edit.setObjectName(f"activity_evidence_{key}")
-            edit.setPlaceholderText("可选")
             self.activity_evidence_fields[key] = edit
             activity_form.addRow(label, edit)
         report_layout.addWidget(report_heading("活动数据证据", "activity"))
+        report_layout.addWidget(QLabel("可补充活动数据的来源与计量信息。", self.report_data_details))
         report_layout.addLayout(activity_form)
         activity_scope_grid = QGridLayout()
         self.activity_evidence_sources: dict[str, QCheckBox] = {}
-        for index, (label, source_id) in enumerate(_REPORT_SOURCE_OPTIONS):
-            check = BusinessCheckBox(label, self.report_data_details)
+        for index, source_id in enumerate(_REPORT_SOURCE_IDS):
+            check = BusinessCheckBox(SOURCE_LABELS[source_id], self.report_data_details)
             check.setObjectName(f"activityEvidenceSource{index}")
             self.activity_evidence_sources[source_id] = check
             activity_scope_grid.addWidget(check, index // 5, index % 5)
@@ -1084,15 +1094,15 @@ class CarbonMaterialAccountingPage(BasePage):
         ):
             edit = QLineEdit(self.report_data_details)
             edit.setObjectName(f"factor_evidence_{key}")
-            edit.setPlaceholderText("可选；标准缺省值无需重复填写")
             self.factor_evidence_fields[key] = edit
             factor_form.addRow(label, edit)
         report_layout.addWidget(report_heading("实测因子证据", "factor"))
+        report_layout.addWidget(QLabel("采用缺省因子时可留空。", self.report_data_details))
         report_layout.addLayout(factor_form)
         factor_scope_grid = QGridLayout()
         self.factor_evidence_sources: dict[str, QCheckBox] = {}
-        for index, (label, source_id) in enumerate(_REPORT_SOURCE_OPTIONS):
-            check = BusinessCheckBox(label, self.report_data_details)
+        for index, source_id in enumerate(_REPORT_SOURCE_IDS):
+            check = BusinessCheckBox(SOURCE_LABELS[source_id], self.report_data_details)
             check.setObjectName(f"factorEvidenceSource{index}")
             self.factor_evidence_sources[source_id] = check
             factor_scope_grid.addWidget(check, index // 5, index % 5)
@@ -1108,15 +1118,23 @@ class CarbonMaterialAccountingPage(BasePage):
         source_activity, source_activity_layout = _card("排放源与活动数据", self)
         source_activity.setProperty("dfActivityRegion", True)
         source_activity_layout.setSpacing(12)
+        self.material_rules_upgrade = QPushButton("升级旧版物料录入规则", source_activity)
+        self.material_rules_upgrade.setObjectName("upgradeMaterialRulesButton")
+        self.material_rules_upgrade.clicked.connect(self._upgrade_material_rules)
+        self.material_rules_upgrade.hide()
+        source_activity_layout.addWidget(self.material_rules_upgrade, 0, Qt.AlignmentFlag.AlignLeft)
         self._build_source_cards(source_activity_layout)
         self.body_layout.addWidget(source_activity)
 
         external_card, external_layout = _card('外部CO₂软件补充（非标准排放源）', self)
         self._external_state_recorded = True
         self._external_known_facts = {}
-        self.external_included = BusinessCheckBox('纳入补充（声明同边界、同期且原结果未计入）', external_card)
+        self.external_included = BusinessCheckBox('将外部 CO₂ 纳入本次合计', external_card)
         self.external_included.setObjectName('externalIncluded')
         external_layout.addWidget(self.external_included)
+        external_conditions = QLabel("纳入条件：核算边界和期间一致，且核算结果中尚未计入该项。", external_card)
+        external_conditions.setWordWrap(True)
+        external_layout.addWidget(external_conditions)
         external_details = QWidget(external_card)
         external_form = QFormLayout(external_details)
         external_form.setContentsMargins(0, 0, 0, 0)
@@ -1135,18 +1153,21 @@ class CarbonMaterialAccountingPage(BasePage):
         external_form.addRow('外部已核算CO₂（tCO₂）', self.external_amount)
         external_form.addRow('短名称（可选）', self.external_label)
         external_layout.addWidget(external_details)
-        self.external_state_hint = QLabel('未纳入；草稿保留但不参加合计。外部计算真实性由企业确认。', external_card)
+        self.external_state_hint = QLabel('填写内容随项目保存，本次合计不计入。', external_card)
         self.external_state_hint.setWordWrap(True)
         external_layout.addWidget(self.external_state_hint)
         self.other_activity_present.setText('另有其他行业活动（仅作声明）')
         self.transport_present.setText('另有运输活动（按适用标准另算）')
         external_layout.addWidget(self.other_activity_present)
         external_layout.addWidget(self.transport_present)
+        external_layout.addWidget(self.scope_exclusion_notice)
         self.other_activity_present.show()
         self.transport_present.show()
         self.external_included.toggled.connect(self._on_external_include_changed)
         self.external_amount.textChanged.connect(self._on_external_draft_changed)
         self.external_label.textChanged.connect(self._on_external_draft_changed)
+        self.other_activity_present.toggled.connect(self._refresh_external_controls)
+        self.transport_present.toggled.connect(self._refresh_external_controls)
         self._refresh_external_controls()
         self.body_layout.addWidget(external_card)
         self._project_input_sections = (
@@ -1159,11 +1180,12 @@ class CarbonMaterialAccountingPage(BasePage):
         self.result_total.setObjectName("calculationTotal")
         self.result_total.setWordWrap(True)
         result_layout.addWidget(self.result_total)
-        self.result_status = QLabel("状态：尚未计算", result_card)
+        self.result_status = QLabel("", result_card)
         self.result_status.setObjectName("calculationStatus")
         result_layout.addWidget(self.result_status)
-        self.report_qualification_status = QLabel("年度报告资格：尚未计算", result_card)
+        self.report_qualification_status = QLabel("", result_card)
         self.report_qualification_status.setObjectName("reportQualificationStatus")
+        self.report_qualification_status.setWordWrap(True)
         result_layout.addWidget(self.report_qualification_status)
         self.report_changes_status = QLabel("", result_card)
         self.report_changes_status.setObjectName("reportChangesStatus")
@@ -1192,7 +1214,7 @@ class CarbonMaterialAccountingPage(BasePage):
         self.view_record_button.clicked.connect(self._open_latest_record)
         result_actions.addWidget(self.view_breakdown_button)
         result_actions.addWidget(self.view_record_button)
-        self.export_report_button = QPushButton("导出核算报告（Word）", result_card)
+        self.export_report_button = QPushButton(EXPORT_REPORT, result_card)
         self.export_report_button.setObjectName("exportAccountingReportButton")
         self.export_report_button.setEnabled(False)
         self.export_report_button.clicked.connect(self._export_latest_record_report)
@@ -1221,13 +1243,13 @@ class CarbonMaterialAccountingPage(BasePage):
         status_layout.setHorizontalSpacing(16)
         status_layout.setVerticalSpacing(4)
         status_layout.setColumnStretch(3, 1)
-        self.confirmed_source_count = QLabel("已确认排放源：0", status_bar)
+        self.confirmed_source_count = QLabel("", status_bar)
         self.confirmed_source_count.setObjectName("confirmedSourceCount")
-        self.error_count = QLabel("错误：0", status_bar)
+        self.error_count = QLabel("", status_bar)
         self.error_count.setObjectName("calculationErrorCount")
-        self.reminder_count = QLabel("提醒：0", status_bar)
+        self.reminder_count = QLabel("", status_bar)
         self.reminder_count.setObjectName("calculationReminderCount")
-        self.calculation_status_hint = QLabel("计算通过后自动新增正式记录。", status_bar)
+        self.calculation_status_hint = QLabel("尚未校验", status_bar)
         self.calculation_status_hint.setObjectName("calculationStatusHint")
         self.calculation_status_hint.setWordWrap(True)
         status_layout.addWidget(self.confirmed_source_count, 0, 0)
@@ -1235,15 +1257,6 @@ class CarbonMaterialAccountingPage(BasePage):
         status_layout.addWidget(self.reminder_count, 0, 2)
         status_layout.addWidget(self.calculation_status_hint, 1, 0, 1, 4)
 
-        self.calculate_button = QPushButton(self.quick_calculate_button.text(), self)
-        self.calculate_button.setObjectName("calculateAccountingButton")
-        self.calculate_button.setProperty("primary", True)
-        self.calculate_button.setToolTip("每次通过校验都会新增一条只读核算记录。")
-        self.calculate_button.setAccessibleDescription(self.calculate_button.toolTip())
-        self.quick_calculate_button.setToolTip(self.calculate_button.toolTip())
-        self.quick_calculate_button.setAccessibleDescription(self.calculate_button.toolTip())
-        self.calculate_button.clicked.connect(self._run_calculation)
-        status_layout.addWidget(self.calculate_button, 0, 4, 2, 1)
         self.body_layout.addWidget(status_bar)
         # One unit-level region, outside the source stack. Keep existing widgets
         # and signal connections; moving them does not mutate calculation state.
@@ -1405,7 +1418,7 @@ class CarbonMaterialAccountingPage(BasePage):
             lambda visible: [button.setVisible(visible) for button in self._advanced_process_buttons]
         )
         layout.addWidget(self.manage_process_button)
-        self.unit_result_summary = QLabel("当前核算单元尚无成功计算结果。", card)
+        self.unit_result_summary = QLabel("", card)
         self.unit_result_summary.setObjectName("accountingUnitResultSummary")
         self.unit_result_summary.setWordWrap(True)
         overview_layout.addWidget(self.unit_result_summary)
@@ -1485,7 +1498,7 @@ class CarbonMaterialAccountingPage(BasePage):
         self.project_name.setReadOnly(self._project_read_only)
         for control in (
             *self._project_input_sections, self.save_project_button, self.calculate_button,
-            self.quick_calculate_button, self.add_unit_button, self.rename_unit_button,
+            self.material_rules_upgrade, self.add_unit_button, self.rename_unit_button,
             self.delete_unit_button, self.manage_process_button,
         ):
             control.setEnabled(not self._project_read_only)
@@ -1510,11 +1523,11 @@ class CarbonMaterialAccountingPage(BasePage):
     def _show_project_store_error(self, action: str, error: Exception) -> None:
         _LOGGER.exception("Unable to access saved project data")
         if isinstance(error, ProjectWorkspaceDataError):
-            reason = "已保存的项目数据格式异常。请从备份恢复项目数据。"
+            reason = "项目数据格式异常。请从备份恢复项目后重试。"
         elif isinstance(error, PermissionError):
-            reason = "请检查项目数据文件的访问权限，然后重试。"
+            reason = "暂时无法访问项目数据。请关闭正在使用该文件的程序后重试，如仍失败请联系管理员。"
         else:
-            reason = "请重试。若问题持续，请查看应用日志中的错误详情。"
+            reason = "请稍后重试。如仍失败，请联系管理员并提供操作时间。"
         message = f"{action}失败。{reason}"
         self.project_save_status.setText(message)
         QMessageBox.critical(self, "核算项目数据无法使用", message)
@@ -2779,10 +2792,10 @@ class CarbonMaterialAccountingPage(BasePage):
             self._migrate_legacy_energy_rows()
         self._refresh_external_controls()
         self.boundary_confirmed.setChecked(True)
-        self.scope_exclusion_notice.setVisible(
-            self.other_activity_present.isChecked() or self.transport_present.isChecked()
-        )
         self.validation_list.clear()
+        self._validation_count_override = None
+        self._calculation_write_failed = False
+        self._known_source_errors.clear()
         self.quality_card.setVisible(False)
         self.result_card.setVisible(False)
         self.result_line_details.setVisible(False)
@@ -2848,7 +2861,7 @@ class CarbonMaterialAccountingPage(BasePage):
         self._workspace = replace(self._workspace, active_unit_id=selected.unit_id)
         self._restore_saved_unit(selected)
         self._project_dirty = True
-        self.project_save_status.setText(f"项目有未保存的修改（当前单元：{selected.name}）。")
+        self.project_save_status.setText("项目有未保存的修改。")
 
     def _add_accounting_unit(self) -> None:
         if self._project_read_only:
@@ -2897,7 +2910,7 @@ class CarbonMaterialAccountingPage(BasePage):
             QMessageBox.information(self, "无法删除", "项目必须至少保留一个核算单元。")
             return
         unit = self._unit()
-        answer = QMessageBox.question(self, "删除核算单元", f"删除“{unit.name}”的未保存项目数据？历史核算记录不会删除。", button_texts={QMessageBox.StandardButton.Yes: "删除"})
+        answer = QMessageBox.question(self, "删除核算单元", f"删除“{unit.name}”的未保存项目数据？既有核算记录将保留。", button_texts={QMessageBox.StandardButton.Yes: "删除"})
         if answer != QMessageBox.StandardButton.Yes:
             return
         units = [item for item in self._workspace.units if item.unit_id != unit.unit_id]
@@ -2906,7 +2919,7 @@ class CarbonMaterialAccountingPage(BasePage):
         self._refresh_unit_selector(target.unit_id)
         self._restore_saved_unit(target)
         self._project_dirty = True
-        self.project_save_status.setText("项目有未保存的修改。历史核算记录未删除。")
+        self.project_save_status.setText("项目有未保存的修改。")
 
     def _save_project(self) -> bool:
         if not self._can_write_project("保存项目"):
@@ -3010,7 +3023,7 @@ class CarbonMaterialAccountingPage(BasePage):
             return
         if deleted and str(project_id) == self._workspace.project_id:
             self._reset_project()
-            self.project_save_status.setText("项目已删除；历史核算记录和审计未删除。")
+            self.project_save_status.setText("项目已删除。")
         self._refresh_saved_projects()
 
     def _start_project_from_read_only(self) -> None:
@@ -3036,20 +3049,16 @@ class CarbonMaterialAccountingPage(BasePage):
             return
         unit = self._workspace.units[self._active_unit_index]
         if unit.result_snapshot is None:
-            self.unit_result_summary.setText(f"{unit.name}：尚无成功计算结果。")
+            self.unit_result_summary.clear()
+            self.unit_result_summary.hide()
             return
+        self.unit_result_summary.show()
         is_calculation_stale = self._calculation_result_is_stale(unit)
-        current_fingerprint = self._current_business_fingerprint() if hasattr(self, "enterprise_name") else None
-        report_changed = current_fingerprint is None or current_fingerprint != unit.input_fingerprint
         if is_calculation_stale:
-            state = "计算输入已变更，上一计算结果已过期"
-        elif report_changed:
-            state = "报告信息已修改，需重新生成正式记录才能固化这些变化"
+            summary = "输入已修改，上次核算结果已过期"
         else:
-            state = "上次成功结果"
-        self.unit_result_summary.setText(
-            f"{unit.name}：{state} {unit.result_snapshot.get('total_display', '—')}。重新计算会新增记录，不覆盖历史记录。"
-        )
+            summary = f"上次核算结果 {unit.result_snapshot.get('total_display', '—')}"
+        self.unit_result_summary.setText(f"{unit.name}：{summary}")
 
     @staticmethod
     def _fingerprint_state(state: dict[str, object]) -> str:
@@ -3237,11 +3246,14 @@ class CarbonMaterialAccountingPage(BasePage):
 
     def _restore_unit_result(self) -> None:
         result = self._unit().result_snapshot
+        self.parameter_summary.hide()
+        self.parameter_summary_toggle.setChecked(False)
         if not result:
             self._stale_result_notice = False
             self.result_card.setVisible(False)
             self._calculation_has_result = False
             self._refresh_unit_result_summary()
+            self._refresh_live_feedback()
             return
         unit = self._unit()
         if self._calculation_result_is_stale(unit):
@@ -3249,20 +3261,34 @@ class CarbonMaterialAccountingPage(BasePage):
             self.result_card.setVisible(False)
             self._calculation_has_result = False
             self._refresh_unit_result_summary()
+            self._refresh_live_feedback()
             return
         self._stale_result_notice = False
         self.result_card.setVisible(True)
         self.result_total.setText(f"温室气体排放总量：{result.get('total_display', '—')}")
         self.result_status.setText(f"核算状态：{result.get('status_label', '已完成')}")
-        self.result_breakdown.setText(str(result.get("breakdown", "")))
-        self.report_qualification_status.setText(
-            "年度报告资格：" + str(result.get("report_qualification", "历史记录未保存该信息。"))
+        breakdown = str(result.get("breakdown", "")).partition("；记录：")[0]
+        self.result_breakdown.setText(
+            breakdown.replace("；购入/输出能源对应的净间接排放量：", "\n购入电力、热力扣除输出后的间接排放量：")
         )
+        saved_period = str(result.get("report_qualification", ""))
+        if saved_period.startswith("符合年度报告周期要求。"):
+            saved_period = self._annual_period_text(True)
+        elif saved_period.startswith("不符合年度报告周期要求。"):
+            saved_period = self._annual_period_text(False)
+        elif not saved_period.startswith("年度报告适用性："):
+            saved_period = self._annual_period_text(None)
+        self.report_qualification_status.setText(saved_period)
         self.report_changes_status.setText("")
         self.result_line_details.setText(str(result.get("line_details", "")))
-        self.parameter_snapshot_summary.setText(
-            str(result.get("parameter_snapshot_summary", "历史参数快照已保留在核算记录中。"))
-        )
+        saved_parameters = str(result.get("parameter_snapshot_summary", ""))
+        old_count = re.fullmatch(r"已形成 (\d+) 条参数快照（只读）。", saved_parameters)
+        if old_count:
+            saved_parameters = self._parameter_count_text(int(old_count.group(1)))
+        elif not saved_parameters.startswith("已保存 "):
+            saved_parameters = self._parameter_count_text(None)
+        self.parameter_snapshot_summary.setText(saved_parameters)
+        self.parameter_summary.show()
         self.result_line_details.setVisible(bool(result.get("show_breakdown", False)))
         self._calculation_has_result = True
         self._latest_record_id = result.get("record_id") or (unit.record_ids[-1] if unit.record_ids else None)
@@ -3272,14 +3298,15 @@ class CarbonMaterialAccountingPage(BasePage):
         self.view_record_button.setEnabled(bool(self._latest_record_id))
         self._sync_report_export_gate()
         if self._current_business_fingerprint() != unit.input_fingerprint:
-            self.report_changes_status.setText("报告资料已修改，需重新计算生成正式记录才能固化这些变化。")
+            self.report_changes_status.setText("报告资料已修改，请重新核算以保存更新。")
         self._refresh_unit_result_summary()
+        self._refresh_live_feedback()
 
     def _confirm_save_discard_cancel(self, action: str) -> bool:
         answer = QMessageBox.question(
             self,
             "退出软件" if action == "关闭软件" else "保存项目修改？",
-            "当前项目有未保存的修改。是否保存后退出？" if action == "关闭软件" else f"当前核算项目有未保存修改。是否先保存再{action}？",
+            "项目有未保存的修改。是否保存后退出？" if action == "关闭软件" else f"项目有未保存的修改。是否先保存再{action}？",
             QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard | QMessageBox.StandardButton.Cancel,
             QMessageBox.StandardButton.Save,
             button_texts={QMessageBox.StandardButton.Save: "保存后退出" if action == "关闭软件" else f"保存后{action}",
@@ -3462,10 +3489,13 @@ class CarbonMaterialAccountingPage(BasePage):
         enabled = self.external_included.isChecked()
         self.external_amount.setEnabled(enabled)
         self.external_label.setEnabled(enabled)
-        text = '勾选即声明同边界、同期且未重复计入；软件不审核外部计算。' if enabled else '未纳入；草稿保留但不参加合计。'
+        text = '请确认外部核算结果及其依据。' if enabled else '填写内容随项目保存，本次合计不计入。'
         if not self._external_state_recorded:
-            text = '该历史项目未记录外部补充状态；不补造0或纳入决定。'
+            text = '旧项目未保存外部 CO₂ 是否纳入，请确认本次是否计入。'
         self.external_state_hint.setText(text)
+        self.scope_exclusion_notice.setVisible(
+            self.other_activity_present.isChecked() or self.transport_present.isChecked()
+        )
 
     def _on_external_include_changed(self, _checked):
         if not getattr(self, '_restoring_workspace', False):
@@ -3499,7 +3529,6 @@ class CarbonMaterialAccountingPage(BasePage):
                 "CAR-SRC-CALCINATION-001",
                 lambda layout: self._build_process_section(
                     layout,
-                    "煅烧（P01）",
                     "calcination",
                     ("gc", "wfc", "cc", "ucc", "du", "wfc_c", "wvar", "wvar_c"),
                 ),
@@ -3508,7 +3537,6 @@ class CarbonMaterialAccountingPage(BasePage):
                 "CAR-SRC-BAKING-001",
                 lambda layout: self._build_process_section(
                     layout,
-                    "焙烧/炭化（P02）",
                     "baking",
                     ("bpm", "bpmfc", "bg", "bgfc", "bwt", "bp", "bpfc", "bpmvar", "bgvar"),
                 ),
@@ -3517,7 +3545,6 @@ class CarbonMaterialAccountingPage(BasePage):
                 "CAR-SRC-GRAPHITIZATION-001",
                 lambda layout: self._build_process_section(
                     layout,
-                    "石墨化（P03）",
                     "graphitization",
                     ("gpm", "gpmfc", "gta", "gtafc", "gwt", "gp", "gpfc", "gpmvar"),
                 ),
@@ -3526,7 +3553,6 @@ class CarbonMaterialAccountingPage(BasePage):
                 "CAR-SRC-FUME-INCINERATION-001",
                 lambda layout: self._build_process_section(
                     layout,
-                    "烟气焚烧治理（P04A）",
                     "fume",
                     ("q", "qvar", "hm", "fch", "fox", "duration"),
                 ),
@@ -3535,7 +3561,6 @@ class CarbonMaterialAccountingPage(BasePage):
                 "CAR-SRC-FGD-001",
                 lambda layout: self._build_process_section(
                     layout,
-                    "脱硫剂种类/配方（P04B）",
                     "fgd",
                     ("cal", "i", "ef1", "tr"),
                 ),
@@ -3599,14 +3624,18 @@ class CarbonMaterialAccountingPage(BasePage):
         parameter_summary = QWidget(self)
         parameter_summary_layout = QVBoxLayout(parameter_summary)
         parameter_summary_layout.setContentsMargins(0, 8, 0, 0)
-        parameter_summary_title = QLabel("本次计算参数状态（只读）", parameter_summary)
-        parameter_summary_title.setObjectName("parameterSummaryTitle")
-        parameter_summary_layout.addWidget(parameter_summary_title)
-        self.parameter_snapshot_summary = QLabel("尚未计算，暂无参数快照。", parameter_summary)
+        self.parameter_summary_toggle = QPushButton("查看参数采用与来源", parameter_summary)
+        self.parameter_summary_toggle.setObjectName("parameterSummaryToggle")
+        self.parameter_summary_toggle.setCheckable(True)
+        parameter_summary_layout.addWidget(self.parameter_summary_toggle, 0, Qt.AlignmentFlag.AlignLeft)
+        self.parameter_snapshot_summary = QLabel("", parameter_summary)
         self.parameter_snapshot_summary.setObjectName("parameterSnapshotSummary")
         self.parameter_snapshot_summary.setWordWrap(True)
+        self.parameter_snapshot_summary.hide()
         parameter_summary_layout.addWidget(self.parameter_snapshot_summary)
+        self.parameter_summary_toggle.toggled.connect(self.parameter_snapshot_summary.setVisible)
         self.parameter_summary = parameter_summary
+        self.parameter_summary.hide()
 
         self._refresh_source_cards()
 
@@ -3614,9 +3643,9 @@ class CarbonMaterialAccountingPage(BasePage):
         group_labels = {
             group_id: label for group_id, label, _source_ids in self._source_toggle_groups
         }
-        for family, hint, add_label in (
-            ("electricity", "停用后保留输入，不计入核算。", "新增电力来源"),
-            ("heat", "停用后保留输入，不计入核算。", "新增热力来源"),
+        for family, add_label in (
+            ("electricity", "新增电力来源"),
+            ("heat", "新增热力来源"),
         ):
             title = group_labels[family]
             card = QFrame(parent_layout.parentWidget())
@@ -3639,10 +3668,6 @@ class CarbonMaterialAccountingPage(BasePage):
             self._source_header_buttons.setdefault(family, []).append(header_switch)
             title_layout.addWidget(header_switch)
             layout.addWidget(title_bar)
-            help_text = QLabel(hint, card)
-            help_text.setObjectName("unifiedEnergyHelp")
-            help_text.setWordWrap(True)
-            layout.addWidget(help_text)
             host = QWidget(card)
             rows_layout = QVBoxLayout(host)
             rows_layout.setContentsMargins(0, 0, 0, 0)
@@ -3996,7 +4021,7 @@ class CarbonMaterialAccountingPage(BasePage):
         row.heat_details.setVisible(heat)
         is_electricity = row.family == "electricity"
         row.unit_label.setText("MWh" if is_electricity else "t")
-        row.amount.setPlaceholderText("填写电量" if is_electricity else "填写热力量")
+        row.amount.setPlaceholderText("例如 1200.00" if is_electricity else "例如 250.00")
         row.amount.setProperty("fieldUnit", "MWh" if is_electricity else "t")
 
         attribute_data = row.attribute.currentData()
@@ -4099,7 +4124,7 @@ class CarbonMaterialAccountingPage(BasePage):
                 row.heat_boundary.currentData() == "INSIDE_ENTERPRISE" or row.heat_fuel_accounted.currentData() is True):
             status = "请核实热源边界和供热燃料是否已计入本企业，未明确前不能核算本条购热。"
         elif row.enthalpy_mode.currentData() == "MANUAL":
-            status = "已知焓：待填写有依据的数值。" if not row.enthalpy.text().strip() else "采用独立已知焓，不查询自动物性或旧表。"
+            status = "已知焓：待填写有依据的数值。" if not row.enthalpy.text().strip() else "本次按填写的已知焓值核算。"
         else:
             problems = []
             try:
@@ -4108,7 +4133,7 @@ class CarbonMaterialAccountingPage(BasePage):
                     pressure_mpa=_value(row.pressure),
                     temperature_c=_value(row.temperature) if kind is SteamKind.SUPERHEATED else None)
                 result = self.calculator._enthalpy(line, problems)
-                status = ("IF97焓值：" + self.calculator.policy.format_for_display(result.value, 2) + " kJ/kg（仅显示修约）"
+                status = ("蒸汽焓值（自动计算）：" + self.calculator.policy.format_for_display(result.value, 2) + " kJ/kg"
                           if result is not None else "自动焓：" + (problems[0].message if problems else "请核对蒸汽状态。"))
             except (ValueError, DomainValidationError, ArithmeticError):
                 status = "自动焓：请核对蒸汽压力（绝压）和过热蒸汽温度。"
@@ -4436,7 +4461,9 @@ class CarbonMaterialAccountingPage(BasePage):
     def _refresh_fuel_activity_notice(self, row: _FuelRow) -> None:
         key = f"{row._committed_name}|{getattr(row.path.currentData(), 'value', row.path.currentData())}"
         pending = bool(row._activity_drafts) and not row.activity.text().strip()
-        row.activity_draft_notice.setText("计量方式已改变，请重新填写活动量；原值及原单位已保存在草稿中。" if pending else "")
+        row.activity_draft_notice.setText(
+            "计量方式已修改，请按新单位重新填写活动数据。原值和原单位已存入草稿。" if pending else ""
+        )
         row.activity_draft_notice.setVisible(pending)
         row.activity_draft_notice.setToolTip("\n".join(f"{name}: {amount}" for name,amount in row._activity_drafts.items()))
         row.restore_activity_button.setVisible(pending and key in row._activity_drafts)
@@ -4745,12 +4772,16 @@ class CarbonMaterialAccountingPage(BasePage):
         row.source_reference_control.setVisible(has_measured_parameter or origin is InputOrigin.CUSTOM)
         row.refresh_parameter_visibility()
         row.lower_heating_value.setEnabled(not direct and path is not FuelPath.HEAT)
-        row.activity_label.setText(f"活动量（{activity_unit}）")
+        row.activity_unit.setText(activity_unit)
         row.activity.setProperty("fieldUnit", activity_unit)
-        row.lhv_label.setText(f"低位发热量（{lhv_unit}）")
-        row.carbon_label.setText("单位热值含碳量（tC/GJ）")
+        row.activity.setProperty("businessFieldLabel", row.activity_label.text())
+        row.lhv_unit.setText(lhv_unit)
+        row.lower_heating_value.setProperty("businessFieldLabel", row.lhv_label.text())
+        row.carbon.setProperty("businessFieldLabel", row.carbon_label.text())
         direct_name = quantity.direct_carbon_name
-        row.direct_carbon_label.setText(f"{direct_name}（{direct_carbon_unit}）")
+        row.direct_carbon_label.setText(direct_name)
+        row.direct_carbon_unit.setText(direct_carbon_unit)
+        row.carbon_direct.setProperty("businessFieldLabel", direct_name)
         row.carbon_label.setVisible(True)
         row.direct_carbon_label.setVisible(True)
         row.carbon_direct.setProperty("fieldUnit", direct_carbon_unit)
@@ -4802,8 +4833,8 @@ class CarbonMaterialAccountingPage(BasePage):
         self._bind_fuel_aliases(self._fuel_rows[0] if self._fuel_rows else None)
         self._refresh_source_cards()
 
-    def _build_process_section(self, parent_layout: QVBoxLayout, title: str, prefix: str, fields: tuple[str, ...]) -> None:
-        self._process_sections[prefix] = (title, fields)
+    def _build_process_section(self, parent_layout: QVBoxLayout, prefix: str, fields: tuple[str, ...]) -> None:
+        self._process_sections[prefix] = fields
         host = QWidget(self)
         host.setObjectName(f"{prefix}_instances")
         host_layout = QVBoxLayout(host)
@@ -4811,7 +4842,7 @@ class CarbonMaterialAccountingPage(BasePage):
         self._process_rows_layout[prefix] = host_layout
         parent_layout.addWidget(host)
         buttons = QHBoxLayout()
-        add_button = QPushButton("新增脱硫批次" if prefix == "fgd" else "新增烟气监测段" if prefix == "fume" else f"新增{title.split('（')[0]}", host)
+        add_button = QPushButton(f"新增{_PROCESS_ENTRY_NAMES[prefix]}", host)
         add_button.setObjectName(f"add_{prefix}_instance")
         add_button.clicked.connect(
             lambda _checked=False, _prefix=prefix: self._add_and_reveal_entry(self._add_process_row,
@@ -4858,7 +4889,7 @@ class CarbonMaterialAccountingPage(BasePage):
             if len(restored_serial) == 2 and restored_serial[0] == prefix and restored_serial[1].isdigit():
                 self._process_row_serials[prefix] = max(self._process_row_serials[prefix], int(restored_serial[1]))
         first = not rows
-        fields = self._process_sections[prefix][1]
+        fields = self._process_sections[prefix]
         # Build off-tree, then attach the completed row once below. Otherwise
         # every nested field inherits and reparses the page stylesheet twice
         # while it is wrapped into its final disclosure layout.
@@ -4866,8 +4897,7 @@ class CarbonMaterialAccountingPage(BasePage):
         host.setObjectName(f"{prefix}Instance{instance_id}")
         host_layout = QVBoxLayout(host)
         host_layout.setContentsMargins(0, 8, 0, 8)
-        title, _ = self._process_sections[prefix]
-        display_title = "烟气监测段" if prefix == "fume" else title.split("（")[0]
+        display_title = _PROCESS_ENTRY_NAMES[prefix]
         toolbar = QHBoxLayout()
         title_label = QLabel(f"{display_title} {len(rows) + 1}", host)
         toolbar.addWidget(title_label)
@@ -4893,7 +4923,7 @@ class CarbonMaterialAccountingPage(BasePage):
         }
         factor_library.clicked.connect(lambda: self._open_process_factor_library(factor_library, prefix, row))
         if prefix in _PROCESS_MATERIAL_ROLES:
-            process_name = QLineEdit(instance_name or f"{display_title}{len(rows)+1}",host)
+            process_name = QLineEdit(instance_name or f"{_PROCESS_DEFAULT_NAMES[prefix]}{len(rows) + 1}", host)
             process_name.setObjectName(f"{prefix}_{instance_id}_businessName")
             process_name.setPlaceholderText("工序名称")
             process_name.setAccessibleName("工序名称")
@@ -5048,7 +5078,8 @@ class CarbonMaterialAccountingPage(BasePage):
                 material_rows_layout = QVBoxLayout(material_rows_host)
                 material_rows_layout.setContentsMargins(0, 0, 0, 0)
                 material_layout.addWidget(material_rows_host)
-                summary = QLabel("软件汇总值：等待录入物料。", material_host)
+                summary = QLabel("", material_host)
+                summary.hide()
                 summary.setObjectName(f"{prefix}_{instance_id}_materialSummary")
                 summary.setWordWrap(True)
                 material_layout.addWidget(summary)
@@ -5080,7 +5111,7 @@ class CarbonMaterialAccountingPage(BasePage):
                 advanced_check = QWidget(host)
                 advanced_layout = QVBoxLayout(advanced_check)
                 advanced_layout.setContentsMargins(0, 0, 0, 0)
-                explanation = QLabel("防重复计碳：同一份产品碳不能在不同过程重复扣减。仅发现重复计入时才勾选；勾选后会阻断计算。", advanced_check)
+                explanation = QLabel("同一份产品碳只能扣减一次。确认本过程已重复计入时请勾选，修正后才能核算。", advanced_check)
                 explanation.setWordWrap(True)
                 advanced_layout.addWidget(explanation)
                 advanced_layout.addWidget(checkbox)
@@ -5118,7 +5149,7 @@ class CarbonMaterialAccountingPage(BasePage):
             legacy_toggle.hide()
             row["legacy_editor"], row["legacy_toggle"] = legacy_editor, legacy_toggle
             row["legacy_values_seen"] = False
-        remove_button.setText("删除此监测段" if prefix == "fume" else "删除此脱硫剂" if prefix == "fgd" else "删除此工序")
+        remove_button.setText("删除此监测段" if prefix == "fume" else "删除此批次" if prefix == "fgd" else "删除此工序")
         frame_entry(host, title_label, remove_button, toolbar=toolbar)
         self._process_rows_layout[prefix].addWidget(host)
         rows.append(row)
@@ -5197,16 +5228,16 @@ class CarbonMaterialAccountingPage(BasePage):
         name.setPlaceholderText("如：煅烧石油焦")
         mass = QLineEdit(container)
         mass.setObjectName(f"{control_scope}_materialMass_{line_id}")
-        mass.setPlaceholderText("数量")
+        mass.setPlaceholderText("例如 1200.00")
         carbon = QLineEdit(container)
         carbon.setObjectName(f"{control_scope}_materialFixedCarbon_{line_id}")
-        carbon.setPlaceholderText("固定碳")
+        carbon.setPlaceholderText("例如 85.5")
         carbon_source = QComboBox(container)
         carbon_source.setObjectName(f"{control_scope}_materialFixedCarbonSource_{line_id}")
         self._populate_material_source_combo(carbon_source, "material.fixed_carbon")
         volatile = QLineEdit(container)
         volatile.setObjectName(f"{control_scope}_materialVolatile_{line_id}")
-        volatile.setPlaceholderText("挥发分")
+        volatile.setPlaceholderText("例如 3.2")
         volatile_source = QComboBox(container)
         volatile_source.setObjectName(f"{control_scope}_materialVolatileSource_{line_id}")
         self._populate_material_source_combo(volatile_source, "material.volatile_matter")
@@ -5276,17 +5307,11 @@ class CarbonMaterialAccountingPage(BasePage):
              ("收到基水分（%）", moisture), ("换算方法", method))])
         conversion_button = QPushButton("数据基准与换算 +", container)
         conversion_button.setStyleSheet("QPushButton {border:2px solid transparent;background:transparent;color:#116FAE;text-align:left;padding:0px 0;} QPushButton:hover {background:#E6F4FB;} QPushButton:focus {border:2px solid #197CC2;}")
-        conversion_button.setToolTip("展开数据基准与换算 +；仅查看不改变输入。")
         conversion_button.setCheckable(True)
         conversion._disclosure_button = conversion_button
         conversion_button.toggled.connect(conversion.setVisible)
         conversion_button.toggled.connect(lambda expanded: conversion_button.setText("数据基准与换算 −" if expanded else "数据基准与换算 +"))
         outer_layout.addWidget(conversion_button, 0, Qt.AlignmentFlag.AlignLeft)
-        upgrade_button = QPushButton("采用当前材料规则", container)
-        upgrade_button.setObjectName(f"{control_scope}_materialUpgrade_{line_id}")
-        upgrade_button.clicked.connect(self._upgrade_material_rules)
-        upgrade_button.setVisible(getattr(self, "_material_execution_version", "MATERIAL_V2") != "MATERIAL_V2")
-        outer_layout.addWidget(upgrade_button)
         outer_layout.addWidget(conversion)
         conversion.hide()
         for control in (mass_basis, composition_basis, method, moisture):
@@ -5333,8 +5358,8 @@ class CarbonMaterialAccountingPage(BasePage):
         if getattr(self, "_material_execution_version", "MATERIAL_V2") == "MATERIAL_V2":
             return
         answer = QMessageBox.question(self, "确认材料输入升级",
-            "将启用煅烧各输出角色分别计碳及明确的收到基换算。原字段、单位、来源和物料身份保留；不会补默认值。"
-            "尚未试算，不能据此确定排放差异。确认后原输入副本随项目保存，取消不改输入，也不生成记录。",
+            "升级后，煅烧各项输出分别计碳，物料按收到基换算。原输入副本随项目保存，历史核算记录保留。"
+            "系统不会补填默认值。请核对物料基准和换算依据，核算后再对比排放结果。",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
         if answer != QMessageBox.StandardButton.Yes:
             return
@@ -5342,9 +5367,7 @@ class CarbonMaterialAccountingPage(BasePage):
         original.pop("material_upgrade_original_state", None)
         self._material_upgrade_original_state = original
         self._material_execution_version = "MATERIAL_V2"
-        for button in self.findChildren(QPushButton):
-            if "_materialUpgrade_" in button.objectName():
-                button.hide()
+        self.material_rules_upgrade.hide()
         self._mark_input_dirty()
 
     def _on_material_source_confirmed(self, source: QComboBox, edit: QLineEdit) -> None:
@@ -5449,13 +5472,15 @@ class CarbonMaterialAccountingPage(BasePage):
                             label = str(key)
                         legacy.append(f"{label}：{widget.text().strip()}")
             if legacy:
-                summary.setText("旧项目汇总值（继续使用）：" + "；".join(legacy) + "。新增物料明细后将按明细自动汇总。")
+                summary.setText("旧版汇总：" + "，".join(legacy) + "。填写物料明细后将按明细自动汇总。")
             else:
-                summary.setText("软件汇总值：等待录入物料。")
+                summary.clear()
+            summary.setVisible(bool(legacy))
             return
+        summary.show()
         normalized = normalize_material_inputs(prefix, active, policy=self.calculator.policy)
         if normalized.problems:
-            summary.setText("软件汇总值：请补齐或修正物料数量和成分数值。")
+            summary.setText("请补齐或修正物料数量和成分含量。")
             return
         values = dict(normalized.values)
         policy = self.calculator.policy
@@ -5479,7 +5504,7 @@ class CarbonMaterialAccountingPage(BasePage):
                 f"产品 {format_value(values['gp'])} t（固定碳 {format_value(policy.multiply(values['gpfc'], Decimal('100')))}%）；"
                 f"粉尘/副产品碳 {format_value(values['gwt'])} tC"
             )
-        summary.setText("物料汇总（仅供查看）：\n" + text.replace("；", "\n"))
+        summary.setText("自动汇总（只读）\n" + text.replace("；", "\n"))
 
     def _carbonate_options(self) -> tuple[object, ...]:
         queries = self._uat03_parameter_queries
@@ -5583,9 +5608,14 @@ class CarbonMaterialAccountingPage(BasePage):
         row["duration_unit"] = unit
         duration = row.get("duration_editor")
         form.set_cells(segment_cells)
-        note = QLabel("每条为一个监测段；真实起止须为整小时，分钟和秒为0，不自动截断。时长优先用小时填写，与区间一致；天值按小时转天规范化校验。报告期独立，有缺口只计算已覆盖部分。", controls)
+        note = QLabel(
+            "起止时间请填整点。时长须与起止区间一致，建议按小时填写。"
+            "请按实际监测时间填写，排放量只汇总已覆盖的时段。",
+            host,
+        )
         note.setWordWrap(True)
         layout.addWidget(controls)
+        layout.addWidget(note)
         # The original editor is shared by V1 and V2. Only segment metadata and
         # its unit selector disappear for legacy input; never hide the V1 value.
         duration_host = QWidget(host)
@@ -5663,7 +5693,7 @@ class CarbonMaterialAccountingPage(BasePage):
 
     def _upgrade_fume_rules(self):
         answer = QMessageBox.question(self, "确认烟气输入升级",
-            "将保留原项目输入副本并采用监测分段。请自行填写真实起止区间、源实例和计量边界；不会把报告期补作监测证据，不改历史记录。取消保持原输入。",
+            "升级后，请按监测实况填写各段的起止时间、排放源实例和计量边界。原输入副本随项目保存，历史核算记录保留。",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
         if answer != QMessageBox.StandardButton.Yes:
             return
@@ -5702,8 +5732,8 @@ class CarbonMaterialAccountingPage(BasePage):
 
     def _upgrade_fgd_rules(self):
         answer = QMessageBox.question(self, "确认脱硫输入升级",
-            "将明确设施、批次与组分身份，按本批整剂净耗量核算。原输入副本保留，不补缺省值、不改历史记录。"
-            "旧组分用量不一致时，请先确认本批净耗量。取消保持原输入。",
+            "升级后按该批脱硫剂净耗量核算。请核对设施、批次和组分。"
+            "旧组分用量不一致时，请先确认本批净耗量。原输入副本随项目保存，历史核算记录保留。",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
         if answer != QMessageBox.StandardButton.Yes:
             return
@@ -6305,7 +6335,7 @@ class CarbonMaterialAccountingPage(BasePage):
                     facts = [row[key].currentText() for key in ("source_selector", "boundary_selector") if key in row]
                     facts += [row[key].text() for key in ("segment_start", "segment_end") if key in row and row[key].text()]
                     detail = " · ".join(facts)
-                display_name = {"calcination": "煅烧工序", "baking": "焙烧工序", "graphitization": "石墨化工序", "fgd": "脱硫剂条目", "fume": "烟气监测段"}[prefix]
+                display_name = row["display_title"]
                 # Process names already have their editable field in this header.
                 if prefix in _PROCESS_MATERIAL_ROLES:
                     detail = ""
@@ -6317,7 +6347,7 @@ class CarbonMaterialAccountingPage(BasePage):
                 for number, component in enumerate(row.get("components", ()), 1):
                     title = component.get("title")
                     if isinstance(title, QLabel):
-                        caption(title, f"{name.text() if isinstance(name, QLineEdit) and name.text() else '脱硫剂条目 ' + str(index)} · 组分 {number} · {component['carbonate_type'].currentText()}")
+                        caption(title, f"{name.text() if isinstance(name, QLineEdit) and name.text() else _PROCESS_ENTRY_NAMES['fgd'] + ' ' + str(index)} · 组分 {number} · {component['carbonate_type'].currentText()}")
 
     def _add_and_reveal_entry(self, create, *args, **kwargs):
         entry = create(*args, **kwargs)
@@ -6474,14 +6504,6 @@ class CarbonMaterialAccountingPage(BasePage):
         normalized_basis.setVisible(False)
         fixed_carbon_component_kind.setVisible(False)
         volatile_matter_component_kind.setVisible(False)
-
-        automatic_component_summary = QLabel(
-            "固定碳字段和挥发分字段由字段定义自动识别，不需要用户选择字段性质。",
-            basis_editor,
-        )
-        automatic_component_summary.setObjectName(f"{prefix}{suffix}_automaticComponentSummary")
-        automatic_component_summary.setWordWrap(True)
-        basis_editor_layout.addRow("字段性质", automatic_component_summary)
 
         moisture_evidence = create_typed_input(
             basis_editor,
@@ -6649,11 +6671,11 @@ class CarbonMaterialAccountingPage(BasePage):
         default_factor = self._canonical_default_factor(parameter_id)
         detail_lines = [
             "专业详情（只读）",
-            f"数据基准转换：质量数据 {mass_label}；成分含量 {composition_label}；内部归一目标：收到基。",
+            f"数据基准转换：质量数据 {mass_label}；成分含量 {composition_label}；统一换算基准：收到基。",
             "固定碳字段性质：固定碳（由字段定义自动确定）。",
             "挥发分字段性质：挥发分（由字段定义自动确定）。",
             (
-                f"国家因子库采用值：{default_factor.value}（比例）；参数 ID：{parameter_id}；"
+                f"国家因子库采用值：{default_factor.value}（比例）；参数编号：{parameter_id}；"
                 f"标准条款：{default_clause}；参数来源：{default_factor.source_id}；"
                 f"版本：{default_factor.factor_year}；定位：{default_factor.source_location}。"
                 if default_factor is not None
@@ -6783,7 +6805,7 @@ class CarbonMaterialAccountingPage(BasePage):
         )
         factor_selector = QComboBox(row_widget)
         factor_selector.setObjectName(f"exportedElectricityFactorSelector{object_suffix}")
-        factor_selector.addItem("自動采用适用标准因子", None)
+        factor_selector.addItem("自动采用适用标准因子", None)
         self._populate_factor_combo(factor_selector, "electricity_emission_factor_national")
         measured_value = QLineEdit(row_widget)
         measured_value.setObjectName(f"exportedElectricityMeasuredFactor{object_suffix}")
@@ -6843,7 +6865,7 @@ class CarbonMaterialAccountingPage(BasePage):
             selector.addItem(f"{item.normalized_value} {item.normalized_unit} · {item.factor_id}", item.factor_id)
 
     def _build_heat_section(self, parent_layout: QVBoxLayout) -> None:
-        parent_layout.addWidget(QLabel("购入热力/动力", self))
+        parent_layout.addWidget(QLabel("购入热力", self))
         self.heat_rows_host = QWidget(self)
         self.heat_rows_layout = QVBoxLayout(self.heat_rows_host)
         self.heat_rows_layout.setContentsMargins(0, 0, 0, 0)
@@ -6864,7 +6886,7 @@ class CarbonMaterialAccountingPage(BasePage):
         self._populate_heat_factor_selector()
 
     def _build_output_heat_section(self, parent_layout: QVBoxLayout) -> None:
-        parent_layout.addWidget(QLabel("输出热力/动力（从间接排放中抵扣）", self))
+        parent_layout.addWidget(QLabel("输出热力（从间接排放中扣除）", self))
         self.exported_heat_rows_host = QWidget(self)
         self.exported_heat_rows_layout = QVBoxLayout(self.exported_heat_rows_host)
         self.exported_heat_rows_layout.setContentsMargins(0, 0, 0, 0)
@@ -6991,7 +7013,7 @@ class CarbonMaterialAccountingPage(BasePage):
         preview.setWordWrap(True)
         form.addRow("来源名称（可选）", source_name)
         form.addRow("蒸汽类型", steam)
-        form.addRow("蒸汽量（t）", amount)
+        form.addRow("动力总量（t）", amount)
         form.addRow("蒸汽压力（MPa，绝压）", pressure)
         form.addRow("蒸汽温度（℃）", temperature)
         form.addRow("焓值方式", enthalpy_mode)
@@ -7127,7 +7149,7 @@ class CarbonMaterialAccountingPage(BasePage):
             if result is None:
                 preview.setText("自动焓：" + (problems[0].message if problems else "请核对蒸汽状态。"))
             else:
-                preview.setText("IF97自动焓：" + self.calculator.policy.format_for_display(result.value,2) + " kJ/kg（仅显示修约）")
+                preview.setText("蒸汽焓值（自动计算）：" + self.calculator.policy.format_for_display(result.value,2) + " kJ/kg")
         except (ValueError, ArithmeticError, DomainValidationError):
             preview.setText("自动焓：请核对蒸汽压力（绝压）和过热蒸汽温度。")
 
@@ -7763,6 +7785,9 @@ class CarbonMaterialAccountingPage(BasePage):
     def _refresh_source_cards(self, *_args: object) -> None:
         if not self._source_cards or not hasattr(self, "heat_factor_selector"):
             return
+        self.material_rules_upgrade.setVisible(
+            getattr(self, "_material_execution_version", "MATERIAL_V2") != "MATERIAL_V2"
+        )
         visibility_changed = False
         for source_id, card in self._source_cards.items():
             state, summary = self._derive_source_card_state(source_id)
@@ -7798,35 +7823,50 @@ class CarbonMaterialAccountingPage(BasePage):
             self._schedule_layout_refresh()
 
     def _refresh_live_feedback(self) -> None:
-        """Show the most recent Domain feedback without duplicating its rules."""
+        """Show validation counts only when they apply to the current input."""
 
         if not hasattr(self, "confirmed_source_count"):
             return
-        confirmed = sum(
-            _enum(combo.currentData(), EmissionSourceStatus) is EmissionSourceStatus.INVOLVED
-            for combo in self._source_statuses.values()
+        active_groups = sum(
+            any(self._source_is_enabled(source_id) for source_id in source_ids)
+            for _group_id, _label, source_ids in self._source_toggle_groups
         )
-        if self._validation_count_override is not None:
+        self.confirmed_source_count.setText(f"已启用排放源目录：{active_groups}/{len(self._source_toggle_groups)}")
+        checked = self._validation_count_override is not None
+        self.error_count.setVisible(checked)
+        self.reminder_count.setVisible(checked)
+        if checked:
             errors, reminders = self._validation_count_override
+            self.error_count.setText(f"必须修正：{errors}")
+            self.reminder_count.setText(f"提醒：{reminders}")
         else:
             errors = 0
-            reminders = 0
-        self.confirmed_source_count.setText(f"已确认排放源：{confirmed}")
-        self.error_count.setText(f"错误：{errors}")
-        self.reminder_count.setText(f"提醒：{reminders}")
-        if errors:
-            self.calculation_status_hint.setText(f"未完成：请修正{errors}项问题。点击问题可定位到输入项。")
-        elif reminders:
-            self.calculation_status_hint.setText(
-                f"已生成核算记录，含{reminders}项非致命提醒。"
-                if self._calculation_has_result else "仍有待确认或未完成的排放源；可继续填写后计算。"
-            )
+            self.error_count.clear()
+            self.reminder_count.clear()
+        if self._calculation_write_failed:
+            self.calculation_status_hint.setText("核算记录未保存，请查看问题汇总。")
+        elif errors:
+            self.calculation_status_hint.setText("在问题汇总中选择具体问题，可定位到相关输入项。")
         elif self._stale_result_notice:
-            self.calculation_status_hint.setText("输入已修改，原核算结果已过期；请重新计算，新记录不会覆盖旧记录。")
+            self.calculation_status_hint.setText("输入已修改，请重新核算。")
         elif self._calculation_has_result:
-            self.calculation_status_hint.setText("结果已生成；如修改输入，请重新计算以形成新的记录。")
+            self.calculation_status_hint.setText("已生成核算记录。")
         else:
-            self.calculation_status_hint.setText("计算通过后自动新增正式记录。")
+            self.calculation_status_hint.setText("尚未校验")
+
+    @staticmethod
+    def _annual_period_text(annual_period: bool | None) -> str:
+        if annual_period is True:
+            return "年度报告适用性：本次为完整年度，满足报告周期要求。"
+        if annual_period is False:
+            return "年度报告适用性：本次按月度或自定义期间核算，记录已保存。年度报告须使用完整年度的核算记录。"
+        return "年度报告适用性：旧记录未保存周期判断。"
+
+    @staticmethod
+    def _parameter_count_text(count: int | None) -> str:
+        if count is None:
+            return "参数采用与来源可在正式核算记录中查看。"
+        return f"已保存 {count} 条参数采用记录。可在正式核算记录中查看来源。"
 
     @staticmethod
     def _fuel_parameter(
@@ -8003,7 +8043,7 @@ class CarbonMaterialAccountingPage(BasePage):
                             f"{current_factor_value} tCO₂/t 不一致；请重新选择碳酸盐目录项确认，"
                             "或确认适用的实测来源并填写。"
                         )
-                    factor_value = self._parameter_value_from_factor(actual_factor, "按同次Resolver核验的精确C.2来源采用。")
+                    factor_value = self._parameter_value_from_factor(actual_factor, "采用本次核算适用的附录 C.2 标准值。")
                 elif factor_mode in {"CALCULATED", "MEASURED", "USER_DEFINED"} and ef_text is not None:
                     source_kind = {
                         "MEASURED": ParameterSourceKind.MEASURED,
@@ -8049,7 +8089,7 @@ class CarbonMaterialAccountingPage(BasePage):
                         if raw is None:
                             return None
                         return self._parameter_value_from_factor(
-                            factor, "采用当前核算期间 Resolver 核验的标准缺省参数。"
+                            factor, "采用本次核算期间适用的标准缺省值。"
                         ) if factor is not None else None
                     if mode == "STANDARD_DEFAULT":
                         raise DomainValidationError("多组分碳酸盐含量不能沿用单组分缺省值，请确认实测来源并填写。")
@@ -8282,7 +8322,7 @@ class CarbonMaterialAccountingPage(BasePage):
                 row = energy_rows.get(detail.detail_id)
                 self._electricity_resolution_states[detail.detail_id] = "ERROR"
                 if row is not None:
-                    row.status.setText("电力因子：当前参数服务不可用")
+                    row.status.setText("电力因子：当前参数库暂不可用")
             return
         try:
             resolutions = self._parameter_resolver.resolve_electricity_details(
@@ -8292,7 +8332,7 @@ class CarbonMaterialAccountingPage(BasePage):
         except (DomainValidationError, InvalidOperation, KeyError, ValueError) as exc:
             message = (
                 self._sanitize_business_message(str(exc)) if isinstance(exc, DomainValidationError)
-                else "请检查因子选项后重试。"
+                else "请重新选择适用的电力因子，或填写有来源依据的实测因子。"
             )
             for detail in details:
                 row = energy_rows.get(detail.detail_id)
@@ -8306,7 +8346,7 @@ class CarbonMaterialAccountingPage(BasePage):
             if resolution.route.value == "DELEGATE_DIRECT_FUEL_PATH":
                 self._electricity_resolution_states[detail_id] = "DELEGATED"
                 if row is not None:
-                    row.status.setText("电力因子：自发自用化石能源电力转入直接燃料排放路径")
+                    row.status.setText("电力因子：自发自用化石能源电力按燃料燃烧直接排放核算")
                 continue
             selected = resolution.parameter_resolution.recommended if resolution.parameter_resolution else None
             snapshot = resolution.snapshot
@@ -8319,7 +8359,7 @@ class CarbonMaterialAccountingPage(BasePage):
                     category = "用户手动填写" if is_user_provided else self.catalog_service.value_category_label(selected.category)
                     display_value = self.calculator.policy.format_for_display(Decimal(str(factor.value)), 2)
                     source_summary = (
-                        factor.source_location or ("本次用户填写" if is_user_provided else "来源资料见记录快照")
+                        factor.source_location or ("本次用户填写" if is_user_provided else "来源资料见核算记录")
                     )
                     row.status.setToolTip(source_summary)
                     selected_option = row.factor_selector.currentData()
@@ -8336,7 +8376,7 @@ class CarbonMaterialAccountingPage(BasePage):
             self._electricity_resolution_states[detail_id] = "BLOCKED"
             if row is not None:
                 problem = resolution.problems[0] if resolution.problems else None
-                message = getattr(problem, "message", "当前明细未形成可用参数快照")
+                message = getattr(problem, "message", "该明细缺少可采用的参数")
                 row.status.setText(f"电力因子：需要处理 · {message}")
 
     def _heat(self, prefix: str) -> tuple[HeatInput, ...]:
@@ -8362,7 +8402,7 @@ class CarbonMaterialAccountingPage(BasePage):
                            or row.enthalpy_mode.currentData() == "MANUAL"
                            or _enum(row.heat_factor_mode.currentData(), HeatFactorMode) is HeatFactorMode.MEASURED)
                 if touched:
-                    raise DomainValidationError("热力明细尚未填写蒸汽量，请补全该条输入后再核算。")
+                    raise DomainValidationError("热力明细尚未填写动力总量，请补全该条输入后再核算。")
                 continue
             factor_mode = _enum(row.heat_factor_mode.currentData(), HeatFactorMode)
             source_note = row.heat_source.text().strip() or None
@@ -8559,6 +8599,7 @@ class CarbonMaterialAccountingPage(BasePage):
         self._input_dirty = True
         self._project_dirty = True
         self._validation_count_override = None
+        self._calculation_write_failed = False
         self._known_source_errors.clear()
         if hasattr(self, "validation_list"):
             self.validation_list.clear()
@@ -8571,10 +8612,11 @@ class CarbonMaterialAccountingPage(BasePage):
         self._calculation_has_result = not calculation_stale
         if hasattr(self, "result_card") and calculation_stale:
             self.result_card.setVisible(False)
+            self.parameter_summary.hide()
             self.result_line_details.setVisible(False)
             self.view_breakdown_button.setText("查看分项结果")
         elif hasattr(self, "result_card"):
-            self.report_changes_status.setText("报告资料已修改，需重新计算生成正式记录才能固化这些变化。")
+            self.report_changes_status.setText("报告资料已修改，请重新核算以保存更新。")
         if calculation_stale and hasattr(self, "report_changes_status"):
             self.report_changes_status.clear()
         self._sync_report_export_gate()
@@ -8673,6 +8715,7 @@ class CarbonMaterialAccountingPage(BasePage):
         self._electricity_resolution_states.clear()
         self._known_source_errors.clear()
         self._validation_count_override = None
+        self._calculation_write_failed = False
         self._calculation_has_result = False
         self._stale_result_notice = False
         self.heat_factor_selection_reason.clear()
@@ -8692,14 +8735,16 @@ class CarbonMaterialAccountingPage(BasePage):
         self.view_record_button.setEnabled(False)
         self.export_report_button.setEnabled(False)
         self.result_total.setText("未计算")
-        self.result_status.setText("核算状态：尚未计算")
-        self.report_qualification_status.setText("年度报告资格：尚未计算")
+        self.result_status.clear()
+        self.report_qualification_status.clear()
         self.report_changes_status.clear()
         self.result_breakdown.clear()
         self.result_line_details.clear()
         self.result_line_details.setVisible(False)
         self.view_breakdown_button.setText("查看分项结果")
-        self.parameter_snapshot_summary.setText("尚未计算，暂无参数快照。")
+        self.parameter_snapshot_summary.clear()
+        self.parameter_summary_toggle.setChecked(False)
+        self.parameter_summary.hide()
         self.scope_exclusion_notice.hide()
         self._input_dirty = False
         self._refresh_live_feedback()
@@ -8733,17 +8778,18 @@ class CarbonMaterialAccountingPage(BasePage):
         if code == "CAR-VAL-STEAM-STATE":
             message = str(getattr(problem,"message",""))
             if "版本" in message or "实现不可用" in message:
-                return "自动蒸汽焓计算组件不可用或版本不匹配，请检查软件安装；也可提供有依据的独立已知焓。"
+                return "蒸汽焓值暂时无法自动计算。可改为填写有依据的已知焓值，如仍失败请联系管理员。"
             return self._sanitize_business_message(message)
         fixed_messages = {
             "CAR-VAL-MATERIAL-BASIS-CONVERSION": "请核对物料的计量基准、换算方法和水分。使用已换算的数值时，请确认换算状态。",
             "CAR-VAL-MATERIAL-BASIS-CONSISTENCY": "质量数据和成分含量的数据口径不一致，当前不能直接计算。请统一两项口径并提供换算依据。",
+            "CAR-VAL-MATERIAL-VERSION": "旧版物料录入仅支持收到基实测值。使用基准换算前，请选择“升级旧版物料录入规则”。",
             "CAR-VAL-MATERIAL-COMPONENT-KIND": "固定碳或挥发分字段性质与标准要求不一致，请检查对应字段。",
             "CAR-VAL-BOUNDARY-UNCONFIRMED": "核算边界尚未确认，请确认本次核算边界。",
             "CAR-VAL-OTHER-STANDARD": "本次炭素核算可继续；其他行业活动或运输应按相应标准另行核算，符合条件的外部CO₂可单独补充。",
             "CAR-VAL-STEAM-STATE": "购入热力的蒸汽状态资料不完整，请补充焓值或压力等必要数据。",
-            "CAR-VAL-PARAMETER-RESOLVER-MISSING": "暂时无法取得适用的标准参数，请检查参数数据后重试。",
-            "GEN-PAR-STANDARD-DEFAULT-MISSING": "当前无法取得适用的标准缺省参数，请检查标准参数目录后重试。",
+            "CAR-VAL-PARAMETER-RESOLVER-MISSING": "暂时无法读取适用的标准参数，请重试或联系管理员。",
+            "GEN-PAR-STANDARD-DEFAULT-MISSING": "当前核算期暂无可用缺省值。请在参数与因子库核对适用期间，或选择有依据的实测值。",
             "CAR-VAL-PARAMETER-NONNEGATIVE": "含碳量、热值或排放因子不能为负数，请核对录入值和参数来源。",
             "CAR-VAL-PARAMETER-RATIO-RANGE": "比例参数须在0到1之间，请核对录入值。",
             "CAR-VAL-CARBONATE-FACTOR-MISSING": "请选择脱硫剂中的碳酸盐种类，或提供可追溯的排放因子。",
@@ -8751,8 +8797,8 @@ class CarbonMaterialAccountingPage(BasePage):
             "GEN-VAL-FACTOR-SOURCE": "参数来源资料不完整，请补充来源说明或资料编号。",
             "GEN-VAL-UNIT-INCOMPATIBLE": "录入数值的单位与所需单位不一致，请核对后重试。",
             "CAR-VAL-PERCENT-RANGE": "比例须在0%到100%之间，请核对录入值。",
-            "CAR-VAL-FUEL-LHV-NOT-APPLICABLE": "热量路径的活动量已经是热量，不需要低位发热量；请清空低位发热量后重试。",
-            "GEN-PAR-NO-APPLICABLE-VALUE": "当前明细没有可用的适用参数，请补充或检查参数资料。",
+            "CAR-VAL-FUEL-LHV-NOT-APPLICABLE": "按热量填写时无需低位发热量。请清空低位发热量后重试。",
+            "GEN-PAR-NO-APPLICABLE-VALUE": "请为该明细选择适用参数，或填写有来源依据的实测值。",
             "GEN-VAL-REQUIRED-MISSING": "必填信息不完整，请补充后再试。",
         }
         if code in fixed_messages:
@@ -8762,13 +8808,6 @@ class CarbonMaterialAccountingPage(BasePage):
     def _process_instance_message_prefix(self, problem: object) -> tuple[str, str | None]:
         field_id = str(getattr(problem, "field_id", "") or "")
         code = str(getattr(problem, "code", ""))
-        process_labels = {
-            "calcination": "煅烧过程",
-            "baking": "焙烧/炭化过程",
-            "graphitization": "石墨化过程",
-            "fume": "烟气焚烧过程",
-            "fgd": "脱硫剂组",
-        }
         field_aliases = {
             "fume": {"Q": "q", "QVAR": "qvar", "HM": "hm", "FCH": "fch", "FOX": "fox", "T": "duration"},
             "fgd": {"CAL": "cal", "I": "i", "EF1": "ef1", "TR": "tr"},
@@ -8778,7 +8817,7 @@ class CarbonMaterialAccountingPage(BasePage):
                 instance_id = str(row.get("instance_id", ""))
                 if not instance_id or instance_id not in field_id:
                     continue
-                context = f"{process_labels[prefix]} {index}："
+                context = f"{_PROCESS_ENTRY_NAMES[prefix]} {index}："
                 missing_label = None
                 if code == "GEN-VAL-REQUIRED-MISSING":
                     field_name = field_id.rsplit("-", 1)[-1]
@@ -8870,11 +8909,11 @@ class CarbonMaterialAccountingPage(BasePage):
                 return None
         labels = {
             "fuelcustomname": "具体燃料名称",
-            "fuelactivity": "活动量",
-            "fuelcarbon": "单位含碳量",
+            "fuelactivity": "活动数据",
+            "fuelcarbon": "单位热值含碳量",
             "fueloxidation": "碳氧化率",
             "fuellhv": "低位发热量",
-            "electricityamount": "用电量（MWh）",
+            "electricityamount": "电量（MWh）",
         }
         return next((label for marker, label in labels.items() if marker in target_name.lower()), None)
 
@@ -9009,12 +9048,13 @@ class CarbonMaterialAccountingPage(BasePage):
         return None
 
     def _run_calculation(self) -> None:
-        if not self._can_write_project("计算排放量"):
+        if not self._can_write_project(CREATE_RECORD):
             return
         self._stale_result_notice = False
         self.validation_list.clear()
         self._known_source_errors.clear()
         self._validation_count_override = None
+        self._calculation_write_failed = False
         self._calculation_has_result = False
         self._latest_record_id = None
         self._latest_record = None
@@ -9022,25 +9062,27 @@ class CarbonMaterialAccountingPage(BasePage):
         self.view_record_button.setEnabled(False)
         self.export_report_button.setEnabled(False)
         self.result_card.setVisible(False)
+        self.parameter_summary.hide()
+        self.parameter_summary_toggle.setChecked(False)
         self.quality_card.setVisible(False)
         self.result_line_details.setVisible(False)
         self.view_breakdown_button.setText("查看分项结果")
         self.result_total.setText("未生成结果")
-        self.result_status.setText("核算状态：尚未生成记录")
+        self.result_status.clear()
         for card in self._source_cards.values():
             card.check_result_label.clear()
         self._refresh_source_cards()
         technical_lines: list[str] = []
         if self.calculation_use_case is None:
             self._show_formal_calculation_error(
-                "正式核算服务尚未配置，无法计算并保存核算记录。"
+                "暂时无法生成核算记录，请联系管理员。"
             )
             return
         try:
             outcome = self.calculation_use_case.calculate(self._input())
         except RecordPersistenceError as exc:
             _LOGGER.exception("Formal carbon-accounting record persistence failed: %s", exc)
-            self._show_formal_calculation_error("无法写入核算记录。请检查记录数据位置是否可写后重试。")
+            self._show_formal_calculation_error("无法写入核算记录。请重试。如仍无法保存，请联系管理员并提供操作时间。")
             return
         except (DomainValidationError, InvalidOperation, ValueError) as exc:
             raw_message = str(exc)
@@ -9071,9 +9113,10 @@ class CarbonMaterialAccountingPage(BasePage):
                 error_count += 1
             elif level in {"WARNING", "INFO"}:
                 reminder_count += 1
-            source_id = self._source_id_for_problem_field(getattr(problem, "field_id", None))
-            if source_id is not None:
-                source_problem_counts[source_id] = source_problem_counts.get(source_id, 0) + 1
+            if level == "ERROR":
+                source_id = self._source_id_for_problem_field(getattr(problem, "field_id", None))
+                if source_id is not None:
+                    source_problem_counts[source_id] = source_problem_counts.get(source_id, 0) + 1
         if technical_lines:
             _LOGGER.warning("Carbon-material calculation validation: %s", " | ".join(technical_lines))
         self.quality_card.setVisible(bool(outcome.problems))
@@ -9081,10 +9124,9 @@ class CarbonMaterialAccountingPage(BasePage):
         self._refresh_source_cards()
         for source_id, card in self._source_cards.items():
             count = source_problem_counts.get(source_id, 0)
-            card.check_result_label.setText(f"{count} 项待处理" if count else "")
+            card.check_result_label.setText(f"{count} 项必须修正" if count else "")
         if outcome.result is None or outcome.blocked:
             self.result_total.setText("未生成结果")
-            self.result_status.setText("核算状态：请按上方问题修正后重新计算")
             self.quality_card.setVisible(True)
             if self.validation_list.topLevelItemCount():
                 self.validation_list.expandAll()
@@ -9094,7 +9136,7 @@ class CarbonMaterialAccountingPage(BasePage):
             return
         if outcome.record is None:
             self._show_formal_calculation_error(
-                "未能保存核算记录：当前正式核算服务未返回已保存的核算记录。"
+                "未能保存核算记录。请重试，如持续发生请联系管理员。"
             )
             return
         self._calculation_has_result = True
@@ -9106,27 +9148,18 @@ class CarbonMaterialAccountingPage(BasePage):
         by_id = {line.line_id: line.amount for line in outcome.result.lines}
         status_label = (
             "已完成（含提醒）"
-            if outcome.record is not None and outcome.record.status is RecordStatus.COMPLETED_WITH_WARNINGS
+            if outcome.record.status is RecordStatus.COMPLETED_WITH_WARNINGS
             else "已完成"
-            if outcome.record is not None
-            else "已计算但存在需要处理的问题"
         )
         self.result_status.setText(f"核算状态：{status_label}")
         qualification = outcome.report_qualification
-        qualification_text = (
-            ("符合年度报告周期要求。" if qualification.eligible else "不符合年度报告周期要求。")
-            + qualification.message
-            if qualification is not None else "历史信息未保存。"
-        )
-        self.report_qualification_status.setText(
-            "年度报告资格：" + qualification_text
-        )
+        annual_period = qualification.eligible if qualification is not None else None
+        self.report_qualification_status.setText(self._annual_period_text(annual_period))
         self.report_changes_status.clear()
         self.result_breakdown.setText(
-            f"直接排放量：{_display_amount(by_id.get('CAR-FLD-DIRECT-RESULT', Decimal('0')), outcome.result.total_unit)}；"
-            f"购入/输出能源对应的净间接排放量：{_display_amount(by_id.get('CAR-FLD-INDIRECT-RESULT', Decimal('0')), outcome.result.total_unit)}；"
-            f"记录：{'已生成不可编辑核算记录' if outcome.record is not None else '未生成记录'}\n"
-            "需要查看标准报告资料时，可打开正式核算记录。"
+            f"直接排放量：{_display_amount(by_id.get('CAR-FLD-DIRECT-RESULT', Decimal('0')), outcome.result.total_unit)}\n"
+            "购入电力、热力扣除输出后的间接排放量："
+            f"{_display_amount(by_id.get('CAR-FLD-INDIRECT-RESULT', Decimal('0')), outcome.result.total_unit)}"
         )
         line_details = []
         for line in outcome.result.lines:
@@ -9167,7 +9200,9 @@ class CarbonMaterialAccountingPage(BasePage):
         self.result_line_details.setText(
             "分项结果：\n" + "\n".join(line_details) if line_details else "分项结果：本次没有单独排放源明细。"
         )
-        self.parameter_snapshot_summary.setText(f"已形成 {len(outcome.parameter_snapshots)} 条参数快照（只读）。")
+        parameter_count = len(outcome.parameter_snapshots)
+        self.parameter_snapshot_summary.setText(self._parameter_count_text(parameter_count))
+        self.parameter_summary.show()
         if outcome.record is not None:
             self._input_dirty = False
             self._latest_record_id = outcome.record.record_id
@@ -9195,7 +9230,7 @@ class CarbonMaterialAccountingPage(BasePage):
                 "trace_details": "\n".join(trace_lines) if trace_lines else "无可展示计算过程。",
                 "parameter_snapshot_summary": self.parameter_snapshot_summary.text(),
                 "record_id": outcome.record.record_id,
-                "report_qualification": qualification_text,
+                "report_qualification": self.report_qualification_status.text(),
                 "calculation_fingerprint": calculation_fingerprint,
                 "reporting_fingerprint": reporting_fingerprint,
             }
@@ -9260,7 +9295,7 @@ class CarbonMaterialAccountingPage(BasePage):
         self.result_status.setText("核算状态：未能保存核算记录")
         self.project_save_status.setText("未建立新的项目关联。")
         self.quality_card.setVisible(True)
-        self._validation_count_override = (1, 0)
+        self._calculation_write_failed = True
         self._refresh_live_feedback()
         self._schedule_layout_refresh()
 

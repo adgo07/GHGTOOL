@@ -317,7 +317,7 @@ class SourceDirectoryTests(unittest.TestCase):
                 if mode == "MANUAL" and value == "2800":
                     self.assertNotIn("待填写", row.status.text())
                 if mode == "AUTO" and value == "0.8":
-                    self.assertIn("IF97焓值", row.status.text())
+                    self.assertIn("蒸汽焓值（自动计算）", row.status.text())
             calculate.assert_not_called()
         self.assertEqual(len(self.records.list_all()), 0)
 

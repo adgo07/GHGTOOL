@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any, Callable, Sequence
 from uuid import uuid4
 
+from packages.product_version import CORE_VERSION
 from packages.core.errors import DomainValidationError, IssueLevel, ValidationProblem
 from packages.core.models import (
     AccountingInput,
@@ -228,7 +229,7 @@ class SQLiteRecordRepository:
         self,
         path: str | Path,
         *,
-        app_version: str = "1.1.0",
+        app_version: str = CORE_VERSION,
         data_version: str = "not_applicable",
     ) -> None:
         self.path = initialize_database(

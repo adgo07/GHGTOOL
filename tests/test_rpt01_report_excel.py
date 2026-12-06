@@ -218,8 +218,7 @@ class RPT01ReportAndExcelTests(unittest.TestCase):
             exact_amount = record.calculation_result.lines[0].amount
             self.assertEqual(b2.rows[0].cells[10].value, "19.72")
             self.assertEqual(repository.get(record.record_id).calculation_result.lines[0].amount, exact_amount)
-            self.assertEqual(b2.rows[0].cells[7].value,"0.02")
-            self.assertIn("0.0153",b2.rows[0].cells[7].source_detail)
+            self.assertEqual(b2.rows[0].cells[7].value,"0.0153")
             self.assertEqual(b2.rows[0].cells[6].value,"实测值")
             self.assertIn("燃料化验单第2页",b2.rows[0].cells[6].source_detail)
             self.assertIn("2025",b2.rows[0].cells[6].source_detail)
@@ -306,8 +305,7 @@ class RPT01ReportAndExcelTests(unittest.TestCase):
         self.assertEqual(fuel_rows[0].cells[6].value,"实测值")
         self.assertIn("燃料检测报告",fuel_rows[0].cells[6].source_detail)
         self.assertIn("2024",fuel_rows[0].cells[6].source_detail)
-        self.assertEqual(fuel_rows[0].cells[7].value, "0.03")
-        self.assertIn("0.028",fuel_rows[0].cells[7].source_detail)
+        self.assertEqual(fuel_rows[0].cells[7].value, "0.0280")
         self.assertEqual(fuel_rows[0].cells[9].value,"附录C.1")
         self.assertIn("附录C.1",fuel_rows[0].cells[9].source_detail)
         self.assertEqual(len(sections["b3"].tables), 3)
@@ -317,7 +315,7 @@ class RPT01ReportAndExcelTests(unittest.TestCase):
         self.assertEqual(len(sections["b8"].tables[0].rows), 3)
         self.assertEqual(len(sections["b9"].tables[0].rows), 2)
         self.assertTrue(any("来源说明未填写" in notice for notice in report.notices))
-        self.assertTrue(any("月度期间" in notice for notice in report.notices))
+        self.assertTrue(any("核算期间不是完整年度" in notice for notice in report.notices))
         report_text = " ".join(cell.value for section in report.sections for table in section.tables for row in table.rows for cell in row.cells)
         self.assertNotIn("CAR-", report_text)
         self.assertNotIn("record.rpt01.multiple", report_text)
@@ -328,8 +326,8 @@ class RPT01ReportAndExcelTests(unittest.TestCase):
         for period in (monthly, custom):
             report = build_report_model(_record(f"record.period.{period.period_type.value.lower()}" , period=period), {}, {}, {}, {}, {"eligible": False, "message": "该期间不满足年度报告资格。"}, snapshot_schema_version=0, today=date(2026, 10, 6))
             self.assertIn("至", report.period_text)
-            self.assertTrue(any("年度报告资格" in item for item in report.notices))
-            self.assertTrue(any("历史记录" in item for item in report.notices))
+            self.assertTrue(any("核算期间不是完整年度" in item for item in report.notices))
+            self.assertTrue(any("当时未记录完整业务输入" in item for item in report.notices))
 
 
 

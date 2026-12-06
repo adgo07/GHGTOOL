@@ -8,7 +8,7 @@ from zipfile import BadZipFile
 from openpyxl import Workbook
 from openpyxl.comments import Comment
 from openpyxl.worksheet.datavalidation import DataValidation
-from openpyxl.styles import Font
+from openpyxl.styles import Alignment, Font
 from openpyxl.utils import get_column_letter
 from openpyxl.utils.exceptions import InvalidFileException
 
@@ -17,6 +17,10 @@ from packages.standards.industry_electricity_scope import PROOF_COLUMN, SCOPE_CO
 from packages.standards.industry_factor_policy import FACTOR_BASIS_HELP, FACTOR_BASIS_SUFFIX, annual_factor_form
 from packages.standards.industry_formula import POLICY
 
+from .annual_input_copy import (
+    ACTIVITY_ROWS_HINT, ENTERPRISE_NAME_HINT, GUIDE_SHEET, POWER_FUEL_BASIS_HINT, ROW_DETAILS_HINT, ROW_SOURCE_HINT,
+    annual_field_label, gwp_guidance, table_guidance,
+)
 from .enterprise_accounting import COMMON_FIELDS, EnterpriseInput, industry_module
 from .industry_review import numeric_formula_fields
 from .industry_workbook import save_workbook
@@ -43,7 +47,7 @@ class WorkbookNumericProblem:
 
 def _value_with_diagnostics(cell, sheet, lexemes, field, numeric_fields, problems, *, table=None, input_row=None):
     def report(message, original, *, blocks_import=False):
-        problems.append(WorkbookNumericProblem(sheet, cell.coordinate, cell.row, field[0], _label(field),
+        problems.append(WorkbookNumericProblem(sheet, cell.coordinate, cell.row, field[0], annual_field_label(field),
                                               original, message, table, input_row, blocks_import))
 
     is_numeric = field in numeric_fields or (table is None and field[0] == "year")
@@ -86,6 +90,36 @@ def _add_choice_validation(sheet, target, field, choices):
     validation.add(target)
 
 
+def _write_guide(book, standard_id, spec):
+    guide = book.create_sheet(GUIDE_SHEET)
+    guide.append([GUIDE_SHEET])
+    guide.append([ENTERPRISE_NAME_HINT])
+    guide.append([ACTIVITY_ROWS_HINT])
+    fields = {key for _, columns in spec["tables"].values() for key, _, _ in columns}
+    if "id" in fields:
+        guide.append([ROW_DETAILS_HINT])
+    if "source_note" in fields:
+        guide.append([ROW_SOURCE_HINT])
+    if gwp_hint := gwp_guidance(spec):
+        guide.append([gwp_hint])
+    header_fields = {key for key, _, _ in spec["headers"]}
+    if any(key.endswith(FACTOR_BASIS_SUFFIX) for key in fields | header_fields):
+        guide.append(["因子取值依据示例"])
+        for example in FACTOR_BASIS_HELP.splitlines():
+            guide.append([example])
+        guide.append(["冒号后填写实际依据，需列多项时用竖线“｜”分隔。试算预览会提示本项可用的格式。"])
+        if standard_id == "gbt_32151_1_2015":
+            guide.append([POWER_FUEL_BASIS_HINT])
+    industry_notes = dict.fromkeys(table_guidance(standard_id, key) for key in spec["tables"])
+    for note in filter(None, industry_notes):
+        guide.append([note])
+    guide.column_dimensions["A"].width = 105
+    for (cell,) in guide.rows:
+        cell.alignment = Alignment(wrap_text=True, vertical="center")
+        guide.row_dimensions[cell.row].height = 36
+    guide["A1"].font = Font(bold=True, color="295E76")
+
+
 def write_enterprise_template(path, standard_id, spec, *, overwrite: bool = True):
     spec = annual_factor_form(standard_id, spec)
     book=Workbook()
@@ -93,10 +127,9 @@ def write_enterprise_template(path, standard_id, spec, *, overwrite: bool = True
         header=book.active
         header.title="企业信息"
         header.append([spec["title"],"年度企业核算"])
+        header["A1"].comment = Comment("因子取值依据的填写示例见“填写说明”工作表。", "青舟温室气体排放核算")
         for field in (*COMMON_FIELDS,*spec["headers"]):
-            header.append([_label(field)])
-            if field[0].endswith(FACTOR_BASIS_SUFFIX):
-                header.cell(header.max_row, 1).comment = Comment(FACTOR_BASIS_HELP, "青舟温室气体排放核算")
+            header.append([annual_field_label(field)])
             choices = spec.get("field_choices", {}).get(field[0])
             if choices:
                 _add_choice_validation(header, f"B{header.max_row}", field, choices)
@@ -105,7 +138,7 @@ def write_enterprise_template(path, standard_id, spec, *, overwrite: bool = True
         for _,title,label,fields in template_tables(spec):
             sheet=book.create_sheet(title)
             sheet.append([label])
-            sheet.append([_label(field) for field in fields])
+            sheet.append([annual_field_label(field) for field in fields])
             sheet.freeze_panes="A3"
             for i,field in enumerate(fields,1):
                 choices = spec.get("field_choices", {}).get(field[0])
@@ -113,12 +146,11 @@ def write_enterprise_template(path, standard_id, spec, *, overwrite: bool = True
                     column = get_column_letter(i)
                     _add_choice_validation(sheet, f"{column}3:{column}1048576", field, choices)
                 sheet.cell(2,i).font=Font(bold=True,color="295E76")
-                if field[0].endswith(FACTOR_BASIS_SUFFIX):
-                    sheet.cell(2, i).comment = Comment(FACTOR_BASIS_HELP, "青舟温室气体排放核算")
-                sheet.column_dimensions[get_column_letter(i)].width=min(62,max(20,len(_label(field))*2))
+                sheet.column_dimensions[get_column_letter(i)].width=min(62,max(20,len(annual_field_label(field))*2))
         meta=book.create_sheet("_template")
         meta.append([SOURCE_AWARE_ENTERPRISE_TEMPLATE, standard_id])
         meta.sheet_state="hidden"
+        _write_guide(book, standard_id, spec)
         save_workbook(book, Path(path), overwrite=overwrite)
     finally:
         book.close()
@@ -168,7 +200,7 @@ def _matching_fields(headings, current, legacy):
     }
     for fields in (current, legacy):
         if fields and len(labels) == len(fields) and all(
-            label == _label(field) or label == previous_labels.get(field[0], _label(field))
+            label in (_label(field), annual_field_label(field), previous_labels.get(field[0], _label(field)))
             for label, field in zip(labels, fields)
         ):
             return fields
@@ -203,7 +235,8 @@ def read_enterprise_template(path,standard_id,spec,*,numeric_problems=None):
             sheets = [sheet for sheet in sheets if sheet[0] not in omitted]
         elif not source_aware and (not omitted or declared != (EXTENDED_ENTERPRISE_TEMPLATE, standard_id)):
             raise ValueError("企业模板的标准、版本或工作表不匹配。")
-        if set(book.sheetnames) != base_sheets | {sheet[1] for sheet in sheets}:
+        actual_sheets = set(book.sheetnames) - {GUIDE_SHEET}
+        if actual_sheets != base_sheets | {sheet[1] for sheet in sheets}:
             raise ValueError("企业模板的标准、版本或工作表不匹配。")
         main = dict(_populated_rows(book["企业信息"], 2))
         first = main.pop(1, ())
@@ -215,7 +248,8 @@ def read_enterprise_template(path,standard_id,spec,*,numeric_problems=None):
             if legacy and not row and field[0] in spec.get("legacy_omitted_headers", ()):
                 header[field[0]] = ""
                 continue
-            if not row or row[0].value!=_label(field) or any(c.value is not None for c in row[2:]):
+            if (not row or row[0].value not in (_label(field), annual_field_label(field))
+                    or any(c.value is not None for c in row[2:])):
                 raise ValueError(f"企业信息表的{field[1]}或单位已变更。")
             value = ""
             if len(row) > 1:

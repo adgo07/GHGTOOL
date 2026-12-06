@@ -13,6 +13,7 @@ import re
 from .industry_output_identity import line_key
 from .industry_energy import CO2, CO2E, FORMULAS, MOLAR_VOLUME
 from .industry_formula import Field, POLICY
+from .industry_input_values import ACTIVITY_PROOF_WARNING, SCOPE_CONFIRMATION_REQUIRED
 from .carbon_material import SteamKind
 from .industry_thermal import steam_heat_with_state, thermal_quantities
 
@@ -115,7 +116,7 @@ def prepare_form(standard, spec, header, tables):
     _keys(header, COMMON_HEADERS | {key for key, _, _ in spec["headers"]}, "年度信息")
     _keys(tables, spec["tables"], "业务明细")
     if header.get("scope_confirmed") is not True:
-        raise ValueError("请确认核算边界，并核对空表中的活动本年确未发生。")
+        raise ValueError(SCOPE_CONFIRMATION_REQUIRED)
     if header.get("other_sector_sources") not in (None,"","无","有"):
         raise ValueError("其他行业排放活动请填有或无。")
     if header.get("other_sector_sources") == "有":
@@ -385,7 +386,7 @@ class AnnualLedger:
         if h["year"] <= int(effective[:4]):
             self.warnings.append(f"该版本自 {effective} 实施，请核对所选年度的适用依据。")
         if self._source_note_missing:
-            self.warnings.append("部分企业录入的参数未附来源说明，已按录入值计算。")
+            self.warnings.append(ACTIVITY_PROOF_WARNING)
         total_unit = CO2 if self.standard == 'gbt_32151_15_2023' else CO2E
         return dict(standard_id=self.standard,standard_version=self.standard.rsplit("_",1)[-1],
                     algorithm_version=self.version,numeric_profile="GHGTOOL_CARBON_DECIMAL40_CURRENT",

@@ -11,7 +11,9 @@ from decimal import Context, Decimal, DecimalException, localcontext
 
 from packages.standards.industry_existing import POWER
 from packages.standards.industry_formula import POLICY
-from .industry_input_values import _check_fields, _number, _rows, _snapshot, _text, _whole_number
+from .industry_input_values import (
+    ACTIVITY_PROOF_WARNING, SCOPE_CONFIRMATION_REQUIRED, _check_fields, _number, _rows, _snapshot, _text, _whole_number,
+)
 
 
 STANDARD_ID = "gbt_32151_1_2015"
@@ -199,7 +201,7 @@ def _calculate(payload):
     _check_fields(payload, {"year", "enterprise_name", "scope_confirmed", *_GROUPS,
                             "sold_power_mwh", "other_activity_note"}, "发电企业年度输入")
     if payload.get("scope_confirmed") is not True:
-        raise ValueError("请确认本年边界内燃料、脱硫和购入电力均已检查。")
+        raise ValueError(SCOPE_CONFIRMATION_REQUIRED)
     year = _whole_number(payload.get("year"), "核算年度", 1, 9999)
     _text(payload.get("enterprise_name"), "企业名称")
     lines, parameters, warnings = [], [], []
@@ -239,7 +241,7 @@ def _calculate(payload):
     if not lines:
         warnings.append("已确认本年三类排放源均无活动。")
     elif any(not p["source"] for p in parameters):
-        warnings.append("部分参数未填来源说明，本次采用录入或据此计算的数值。")
+        warnings.append(ACTIVITY_PROOF_WARNING)
     return {
         "standard_id": STANDARD_ID, "standard_version": "2015", "algorithm_version": ALGORITHM_VERSION,
         "year": year, "input_snapshot": _snapshot(payload), "parameter_snapshots": parameters,

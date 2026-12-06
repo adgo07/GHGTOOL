@@ -59,7 +59,7 @@ class UAT03FormalWorkflowTests(unittest.TestCase):
 
     def _calculate(self):
         before = len(self.records.list_all())
-        self.page.quick_calculate_button.click()
+        self.page.calculate_button.click()
         self.app.processEvents()
         records = self.records.list_all()
         problems = [self.page.validation_list.topLevelItem(i).text(0)
@@ -215,7 +215,7 @@ class UAT03FormalWorkflowTests(unittest.TestCase):
         controls = self.page._material_controls["calcination"]
         controls["conversion_evidence"].setChecked(False)
         before = len(self.records.list_all())
-        self.page.quick_calculate_button.click()
+        self.page.calculate_button.click()
         self.app.processEvents()
         self.assertEqual(len(self.records.list_all()), before)
         self.assertTrue(any(problem.code == "CAR-VAL-MATERIAL-BASIS-CONVERSION" for problem in self.page.calculator.calculate(self.page._input()).problems))

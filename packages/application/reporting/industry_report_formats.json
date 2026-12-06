@@ -17,7 +17,7 @@
       "A.2",
       "A.3"
     ],
-    "signatory": "法人"
+    "signatory": "法定代表人"
   },
   "gbt_32151_2_2015": {
     "appendix": "A",
@@ -37,7 +37,7 @@
       "A.2",
       "A.3"
     ],
-    "signatory": "法人"
+    "signatory": "法定代表人"
   },
   "gbt_32151_3_2015": {
     "appendix": "A",
@@ -57,7 +57,7 @@
       "A.2",
       "A.3"
     ],
-    "signatory": "法人"
+    "signatory": "法定代表人"
   },
   "gbt_32151_4_2026": {
     "appendix": "B",
@@ -103,7 +103,7 @@
       "4",
       "5"
     ],
-    "signatory": "法人"
+    "signatory": "法定代表人"
   },
   "gbt_32151_6_2015": {
     "appendix": "A",
@@ -123,7 +123,7 @@
       "A.2",
       "A.3"
     ],
-    "signatory": "法人",
+    "signatory": "法定代表人",
     "summary_components": [
       [
         "化石燃料燃烧",
@@ -381,7 +381,7 @@
       "17",
       "18"
     ],
-    "signatory": "法人或授权代表",
+    "signatory": "法定代表人或授权代表",
     "transfers": [
       [
         "power",
@@ -413,7 +413,7 @@
       "2",
       "3"
     ],
-    "signatory": "法人",
+    "signatory": "法定代表人",
     "summary_components": [
       [
         "化石燃料燃烧",
@@ -866,7 +866,7 @@
       "B.7",
       "B.8"
     ],
-    "signatory": "法定代表人或授权代表人",
+    "signatory": "法定代表人或授权代表",
     "transfers": [
       [
         "power",
@@ -902,7 +902,7 @@
       "B.5",
       "B.6"
     ],
-    "signatory": "法定代表人或授权代表人",
+    "signatory": "法定代表人或授权代表",
     "transfers": [
       [
         "power",
@@ -937,7 +937,7 @@
       "B.4",
       "B.5"
     ],
-    "signatory": "法定代表人或授权代表人",
+    "signatory": "法定代表人或授权代表",
     "transfers": [
       [
         "power",
@@ -973,7 +973,7 @@
       "B.5",
       "B.6"
     ],
-    "signatory": "法定代表人或授权代表人",
+    "signatory": "法定代表人或授权代表",
     "transfers": [
       [
         "power",
@@ -1012,7 +1012,7 @@
       "A.8",
       "A.9"
     ],
-    "signatory": "法定代表人或授权代表人",
+    "signatory": "法定代表人或授权代表",
     "transfers": [
       [
         "power",
@@ -1048,7 +1048,7 @@
       "B.5",
       "B.6"
     ],
-    "signatory": "法定代表人或授权代表人",
+    "signatory": "法定代表人或授权代表",
     "transfers": [
       [
         "power",
@@ -1122,7 +1122,7 @@
       "B.5",
       "B.6"
     ],
-    "signatory": "法定代表人或授权代表人",
+    "signatory": "法定代表人或授权代表",
     "transfers": [
       [
         "power",
@@ -1920,7 +1920,7 @@
       "2",
       "3"
     ],
-    "signatory": "法人"
+    "signatory": "法定代表人"
   },
   "gbt_32151_50_2025": {
     "appendix": "B",
@@ -2032,7 +2032,7 @@
       "B.1",
       "B.2"
     ],
-    "signatory": "法人或授权代表"
+    "signatory": "法定代表人或授权代表"
   },
   "gbt_32151_54_2025": {
     "appendix": "B",

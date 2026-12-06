@@ -8,6 +8,17 @@ import struct
 DISTRIBUTIONS = ("PySide6", "PySide6-Essentials", "PySide6-Addons", "shiboken6",
                  "PyInstaller", "pyinstaller-hooks-contrib")
 
+RUNTIME_DISTRIBUTIONS = (
+    "PySide6", "PySide6-Essentials", "PySide6-Addons", "shiboken6",
+    "python-docx", "lxml", "typing_extensions", "openpyxl", "et-xmlfile",
+    "CoolProp", "numpy", "PyInstaller",
+)
+
+
+def collect_runtime_components() -> dict[str, str]:
+    return {name: version(name) for name in RUNTIME_DISTRIBUTIONS}
+
+
 def collect_build_environment() -> dict[str, str]:
     from PySide6.QtCore import qVersion
     return {**{name: version(name) for name in DISTRIBUTIONS},

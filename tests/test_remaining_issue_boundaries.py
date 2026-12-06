@@ -280,7 +280,7 @@ class RemainingIssueBoundariesTests(unittest.TestCase):
     def test_wood_legacy_workbook_requires_review_before_calculating_gross_electricity(self):
         path = self.workbook(WOOD_ID, HEADER, {"power_in": [{"amount": "100", "factor": "0.5"}]}, legacy=True)
         old = self.load_workbook(WOOD_ID, path)
-        self.blocked(old, "旧缺省值")
+        self.blocked(old, "取值依据")
         reviewed = self.enter(WOOD_ID, HEADER, {"power_in": [{"amount": "100", "factor": "0.5"}]})
         self.passes(reviewed, "50")
 

@@ -70,17 +70,17 @@ B.2 三个关键参数必须分别表达来源，不能合成一个燃料来源�
 
 ## 表式3.0.0候选增量
 
-记录页与Word共用Application业务表投影。表内使用短来源，完整说明置表下；选择方式、来源版本、因子年度分开，PDF物理页仍在冻结审计证据中。显示修约最多两位小数，极小非零数采用两位小数的科学计数法；必要时表下保留展示前完整值，不写回Record。
+记录页与Word共用Application业务表投影。表内使用短来源，完整说明置表下；选择方式、来源版本、因子年度分开，PDF物理页仍在冻结审计证据中。排放量等业务结果默认显示两位小数，普通因子显示四位小数。极小非零值用科学计数法表示。展示前完整值保留在核算记录及来源依据中。
 
 新核算由正式Calculator在Trace冻结`derived_display_evidence`和`parameter_source_types`；派生FCm/FCV取本次实际采用LHV与FCh，用同一声明Profile计算，仅为展示证据，不改排放公式或顺序。旧Record没有该证据时显示未记录，导出不补算。来源类型来自新冻结证据或原始来源字段，选择动作仍读ParameterSnapshot；不回查注册库。
 
-DOCX属性分别记录业务表式版本、来源母版SHA256、当前输入模板版本与SHA256。原EXCEL_R2来源证据及历史报告事件不迁移。
+DOCX 属性显示文档标题和生成软件。报告表式版本、来源母版和输入模板标识保留在报告模型及核算记录的来源证据中。原 EXCEL_R2 来源证据及历史报告事件继续可读。
 
 
 PR46验收修订：Record界面直接消费同一冻结业务表，使用两个既有页签显示实际只读Qt表格；不得为展示重算历史数据。Word不再无差别把cell.detail生成为“第x行第y列”尾注，表内保留短来源，source_detail保留完整审计；仅输出必要标准注、真实缺项/异常、必要方法说明，B.8扣减说明保留，B.9不重复输出逐条热力排放结果尾注。新下载模板的版本与SHA取现行Excel模板登记；具体Word所采用的输入模板身份取所选Record的冻结输入/导入证据。来源母版SHA独立保留，历史模板身份、记录及报告事件不迁移。
 
 
-PR46退修：ReportModel.input_template_version只消费该Record的raw_input.ingress_provenance.workbook.template_version；母版SHA只有冻结证据独立保存template_master_sha256时才输出。现有历史证据仅有填写工作簿sha256，不能当母版SHA；旧R2如有冻结版本则保留其原值；GUI/无证据显示未记录，不回查当前注册库补齐。Word布局及标准来源母版身份与Record输入模板身份分开，历史Record不迁移。
+PR46退修：ReportModel.input_template_version只消费该Record的raw_input.ingress_provenance.workbook.template_version；报告模型仅在保存的证据独立记录 template_master_sha256 时提供母版 SHA。现有历史证据仅有填写工作簿sha256，不能当母版SHA；旧R2如有冻结版本则保留其原值；GUI/无证据显示未记录，不回查当前注册库补齐。Word布局及标准来源母版身份与Record输入模板身份分开，历史Record不迁移。
 
 ## B-FUME分段冻结增量（Issue020）
 
@@ -101,4 +101,4 @@ PR46退修：ReportModel.input_template_version只消费该Record的raw_input.in
 
 正式记录的创建审计保存本地 Word 分页版本 `word_pagination`。值为 `compact-v1` 时，B.1 从封面后开始，同方向的明细表连续排版，遇到页面方向变化再分节；核算提醒随正文排版。表头、字段、来源注释和冻结数值均保留。
 
-既有记录的创建审计没有该标记时按原版分页导出。核验分两步：旧 PR52 项目重开后对照原 Word 正文 XML 的哈希，新记录对照两种分页下的所有表格内容和非空段落。更改排版时应同时检查两类记录。
+既有记录的创建审计没有该标记时沿用原分页规则。新版 Word 统一标注为编制稿，并精简基本信息与说明。历史 PR52 项目重开后，对照原 Word 附录 B 的表头、列序、行序、状态与保存值。排版回归继续验证新旧两种分页模式。

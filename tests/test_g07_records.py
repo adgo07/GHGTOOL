@@ -416,8 +416,8 @@ class G07UiTests(unittest.TestCase):
             self.records_page.record_list.currentRow(), 6
         ).click()
         detail = _business_basis_text(self.records_page)
-        self.assertIn("该记录生成时未保存完整计算过程快照。", detail)
-        self.assertIn("历史记录未保存该信息。", detail)
+        self.assertIn("当时未记录完整计算过程。", detail)
+        self.assertIn("当时未记录", detail)
         self.assertTrue(self.records_page.input_basis_view.isReadOnly())
 
     def test_historical_snapshot_stays_stable_after_catalog_parameter_change(self) -> None:

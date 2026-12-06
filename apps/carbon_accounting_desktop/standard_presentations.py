@@ -8,6 +8,7 @@ from packages.application.standard_profiles import BUILDING_GYPSUM_IDENTITY, CAR
 
 from packages.ui.standard_presentation import StandardPresentation
 from packages.ui.view_models import AppRoute
+from packages.user_copy import DRAFT_REPORT
 
 
 def _carbon_material_accounting(runtime, standard_id, *, standard_version, route, calculation_use_case=None, **kwargs):
@@ -65,7 +66,7 @@ _CARBON_MATERIAL = StandardPresentation(
     requirements=(
         "化石燃料、煅烧、焙烧／炭化、石墨化、烟气治理、购入／输出电力与热力。",
         "填报活动量及取值依据。缺省排放因子按适用的已核验国家库条目取值。",
-        "使用已实现的行业核算流程，并由冻结记录生成标准专属报告。",
+        f"可根据核算记录生成 {DRAFT_REPORT}。",
     ),
 )
 

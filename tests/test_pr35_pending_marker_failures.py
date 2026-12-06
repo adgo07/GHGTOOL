@@ -110,9 +110,9 @@ class Pr35PendingMarkerFailureTests(unittest.TestCase):
 
         created_record_ids, dialog_text = self._calculate_once()
 
-        self.assertIn("恢复标记未写入", self.page.project_save_status.text())
-        self.assertIn("恢复标记写入失败", dialog_text)
-        self.assertNotIn("恢复标记已经写入", dialog_text)
+        self.assertIn("无法自动恢复", self.page.project_save_status.text())
+        self.assertIn("保存当前关联", dialog_text)
+        self.assertNotIn("重新打开软件继续恢复", dialog_text)
         self.assertEqual(len(self.records.list_all()), 1)
         self.assertEqual(created_record_ids, [self.records.list_all()[0].record_id])
         persisted_workspace = self.projects.get(self.workspace.project_id)
@@ -140,9 +140,9 @@ class Pr35PendingMarkerFailureTests(unittest.TestCase):
         record_id = created_record_ids[0]
 
         self.assertIn("已生成并关联到项目", self.page.project_save_status.text())
-        self.assertIn("恢复标记未能清理", self.page.project_save_status.text())
-        self.assertIn("项目关联已经保存", dialog_text)
-        self.assertIn("标记仍待恢复流程处理", dialog_text)
+        self.assertIn("项目仍显示待恢复", self.page.project_save_status.text())
+        self.assertIn("已生成并关联到项目", dialog_text)
+        self.assertIn("重新打开软件以完成恢复", dialog_text)
         self.assertEqual(len(self.records.list_all()), 1)
         persisted_workspace = self.projects.get(self.workspace.project_id)
         self.assertIsNotNone(persisted_workspace)

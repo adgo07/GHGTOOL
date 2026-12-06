@@ -80,7 +80,7 @@ class RepeatedEntryTests(unittest.TestCase):
         row = page._process_rows['calcination'][0]
         self.assertEqual(row['materials'], [])
         self.assertEqual(row['fields']['gc'].text(), '100')
-        self.assertIn('旧项目汇总值', row['material_summary'].text())
+        self.assertIn('旧版汇总', row['material_summary'].text())
         self.assertIn('100', row['material_summary'].text())
         self.assertFalse(row['fields']['gc'].isReadOnly())
         self.assertTrue(row['legacy_toggle'].isChecked())
@@ -91,7 +91,7 @@ class RepeatedEntryTests(unittest.TestCase):
         row = page._process_rows['calcination'][0]
         self.assertEqual(row['materials'], [])
         self.assertEqual(row['fields']['gc'].text(), '100')
-        self.assertIn('旧项目汇总值', row['material_summary'].text())
+        self.assertIn('旧版汇总', row['material_summary'].text())
         self.assertIn('100', row['material_summary'].text())
         before = page._capture_form_state()
         page._project_dirty = page._input_dirty = False
@@ -103,7 +103,7 @@ class RepeatedEntryTests(unittest.TestCase):
         row['fields']['gc'].clear()
         row['fields']['wfc'].clear()
         self.assertTrue(row['legacy_toggle'].isHidden())
-        self.assertNotIn('旧项目汇总值', row['material_summary'].text())
+        self.assertTrue(row['material_summary'].isHidden())
         self.assertEqual(row['materials'], [])
         self.assertEqual(len(self.records.list_all()), 0)
 

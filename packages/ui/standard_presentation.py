@@ -5,10 +5,9 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
+from packages.user_copy import STANDARD_TESTING_LABEL
+
 from .view_models import AppRoute
-
-
-STANDARD_TESTING_LABEL = "测试"
 
 
 def _new_accounting(_workspace) -> AppRoute:

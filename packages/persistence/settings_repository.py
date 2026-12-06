@@ -6,6 +6,7 @@ import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 
+from packages.product_version import CORE_VERSION
 from packages.core.models import SettingEntry, Settings
 
 from .sqlite import MigrationError, initialize_database
@@ -18,7 +19,7 @@ class SettingsRepositoryError(RuntimeError):
 class SQLiteSettingsRepository:
     """Persist settings in the existing user_settings table."""
 
-    def __init__(self, path: str | Path, *, app_version: str = "1.1.0") -> None:
+    def __init__(self, path: str | Path, *, app_version: str = CORE_VERSION) -> None:
         try:
             self.path = initialize_database(
                 path,

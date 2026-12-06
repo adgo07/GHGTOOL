@@ -10,6 +10,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal
 
+from packages.product_version import CORE_VERSION
+
 
 DatabaseKind = Literal["catalog", "user", "records", "projects"]
 DATABASE_KINDS = frozenset({"catalog", "user", "records", "projects"})
@@ -162,7 +164,7 @@ def initialize_database(
     path: str | Path,
     kind: DatabaseKind,
     *,
-    app_version: str = "1.1.0",
+    app_version: str = CORE_VERSION,
     data_version: str = "not_applicable",
     deterministic: bool = True,
     runner: MigrationRunner | None = None,

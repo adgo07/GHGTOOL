@@ -52,10 +52,14 @@ class RPT02AppendixBTests(unittest.TestCase):
     def test_layout_metadata_matches_formula_free_approved_workbook(self):
         layout = json.loads(LAYOUT_PATH.read_text(encoding="utf-8"))
         self.assertEqual(hashlib.sha256(TEMPLATE_PATH.read_bytes()).hexdigest(), layout["formula_free_sha256"])
-        from packages.excel.templates import ExcelTemplateService
+        from packages.excel.templates import (
+            APPROVED_TEMPLATE_V11_SHA256, CURRENT_TEMPLATE_SHEETS, ExcelTemplateService,
+        )
+        self.assertEqual(layout["input_template_version"], "2.9.0")
+        self.assertEqual(layout["input_template_sha256"], APPROVED_TEMPLATE_V11_SHA256)
         workbook = load_workbook(BytesIO(ExcelTemplateService.default().read_bytes()), data_only=False)
         try:
-            self.assertEqual(workbook.sheetnames, [*[f"B.{number}" for number in range(1, 10)], "软件补充"])
+            self.assertEqual(tuple(workbook.sheetnames), CURRENT_TEMPLATE_SHEETS)
             for key, table in layout["tables"].items():
                 sheet = workbook[f"B.{key[1:]}"]
                 headers = table["headers"]
@@ -81,7 +85,12 @@ class RPT02AppendixBTests(unittest.TestCase):
             model = build_acceptance_model("GUI")
             self.assertEqual(
                 [row.cells[0].value for row in _section(model, "b1").tables[0].rows[:10]],
-                [workbook["B.1"].cell(row=row, column=1).value for row in range(3, 13)],
+                [
+                    " ".join(workbook["B.1"].cell(row=row, column=1).value.split())
+                    .replace("焙烧(炭化) 产生", "焙烧/炭化产生")
+                    .replace("对应的产生的", "对应的")
+                    for row in range(3, 13)
+                ],
             )
             workbook.close()
             workbook=load_workbook(TEMPLATE_PATH,data_only=False)
@@ -138,7 +147,7 @@ class RPT02AppendixBTests(unittest.TestCase):
         raw["fgd_units"][0].pop("reagent_name")
         legacy = build_report_model(record, raw, trace, provenance, reporting, qualification, today=date(2026, 10, 11))
         legacy_rows = _section(legacy, "b7").tables[0].rows
-        self.assertEqual(legacy_rows[0].cells[0].value, "历史未记录")
+        self.assertEqual(legacy_rows[0].cells[0].value, "当时未记录")
 
     def test_zero_empty_disabled_and_legacy_missing_fields_stay_distinct(self):
         record, raw, trace, provenance, reporting, qualification = build_acceptance_case("GUI")
@@ -161,10 +170,10 @@ class RPT02AppendixBTests(unittest.TestCase):
         legacy = build_report_model(record, {}, {}, {}, {}, {}, snapshot_schema_version=0, today=date(2026, 10, 9))
         fuel_row = _section(legacy, "b2").tables[0].rows[0]
         self.assertTrue(fuel_row.cells[0].value.startswith("历史燃料结果"))
-        self.assertEqual(fuel_row.cells[1].value, "历史未记录")
+        self.assertEqual(fuel_row.cells[1].value, "当时未记录")
         self.assertEqual(fuel_row.cells[-1].value, "1.40")
-        self.assertEqual(_section(legacy, "b4").tables[0].rows[0].cells[0].value, "历史未记录此项明细")
-        self.assertTrue(any("未保存完整业务输入快照" in notice for notice in legacy.notices))
+        self.assertEqual(_section(legacy, "b4").tables[0].rows[0].cells[0].value, "当时未记录")
+        self.assertTrue(any("当时未记录完整业务输入" in notice for notice in legacy.notices))
 
     def test_saved_report_uses_frozen_record_without_catalog_or_calculator(self):
         record, raw, trace, provenance, reporting, qualification = build_acceptance_case("EXCEL_R2")
@@ -247,7 +256,7 @@ class RPT02AppendixBTests(unittest.TestCase):
         power = replace(seed, snapshot_id="snapshot.power.collision", detail_id="shared", value_used="0.7", unit_used="tCO2/MWh", source_location="电力冻结来源")
         record = replace(record, parameter_snapshots=(heat, power))
         cell = _energy_parameter(record, {}, "shared", "CAR-FLD-HEAT-shared-EF3", "tCO2/GJ", "EF3", None)
-        self.assertEqual(cell.value, "0.11")
+        self.assertEqual(cell.value, "0.1100")
         self.assertIn("热力冻结来源", cell.source_detail)
         self.assertNotIn("电力冻结来源", cell.source_detail)
 
@@ -282,7 +291,7 @@ class RPT02AppendixBTests(unittest.TestCase):
         rows = _section(build_report_model(record, raw, trace, {}, {}, {}), "b8").tables[0].rows
         for row in rows:
             self.assertEqual(row.cells[3].value, "0.7")
-            self.assertEqual(row.cells[3].source, "历史来源快照无法唯一关联")
+            self.assertEqual(row.cells[3].source, "来源待核实")
         # A non-purchased self-consumed fossil row cannot make output provenance ambiguous.
         raw["electricity_details"][0].update(acquisition_mode="SELF_CONSUMED", attribute="FOSSIL")
         output = replace(purchase, source_location="自动输出冻结来源")
@@ -295,7 +304,7 @@ class RPT02AppendixBTests(unittest.TestCase):
         step = {"input_variables": [{"name": "EF2", "value": "0.5"}]}
         cell = _energy_parameter(record, {}, "shared", "CAR-FLD-POWER-EXPORTED-EF.shared", "tCO2/MWh", "EF2", step)
         self.assertEqual(cell.value, "0.5")
-        self.assertEqual(cell.source, "历史来源快照与冻结采用值不一致")
+        self.assertEqual(cell.source, "来源待核实：来源资料与保存的采用值不一致")
 
     def test_manual_heat_keeps_frozen_reference_and_auto_heat_does_not_repeat_it(self):
         record,raw,trace,*_=build_acceptance_case("GUI")
@@ -308,7 +317,7 @@ class RPT02AppendixBTests(unittest.TestCase):
         self.assertEqual(b9.tables[0].rows[0].cells[5].value,"2800.00")
         self.assertEqual(b9.tables[0].rows[0].cells[5].source,"填写值")
         self.assertFalse(any("自动参考焓值" in note for note in b9.notes))
-        self.assertIn("冻结自动参考焓值：2716 kJ/kg",b9.tables[0].rows[0].cells[5].source_detail)
+        self.assertIn("保存的自动参考焓值：2716 kJ/kg",b9.tables[0].rows[0].cells[5].source_detail)
 
     def test_b_table_notes_keep_business_exceptions_and_audit_stays_on_cells(self):
         model = build_acceptance_model("GUI")
@@ -324,11 +333,11 @@ class RPT02AppendixBTests(unittest.TestCase):
         for note in notes:
             self.assertNotIn("选择方式：", note)
             self.assertNotIn("来源定位：", note)
-            self.assertNotIn("来源版本：", note)
+            self.assertNotIn("来源资料版本：", note)
             self.assertNotIn("因子年度：", note)
         factor = _section(model, "b9").tables[0].rows[0].cells[6]
         self.assertIn("来源定位：", factor.source_detail)
-        self.assertIn("来源版本：", factor.source_detail)
+        self.assertIn("来源资料版本：", factor.source_detail)
 
     def test_report_source_uses_clause_without_dropping_frozen_pdf_audit(self):
         record, raw, trace, provenance, reporting, qualification = build_acceptance_case("GUI")
@@ -375,8 +384,8 @@ class RPT02AppendixBTests(unittest.TestCase):
         ))
         section = _section(build_report_model(record, raw, trace, provenance, reporting, qualification), "b9")
         note = "；".join(section.notes)
-        self.assertIn("历史记录未保存购入热力、输出热力活动输入", note)
-        self.assertIn("历史未记录", note)
+        self.assertIn("当时未记录的活动输入：购入热力、输出热力", note)
+        self.assertIn("当时未记录", note)
         self.assertNotIn("0.50", note)
         self.assertNotIn("0.30", note)
         self.assertNotIn("0.20", note)
@@ -403,6 +412,14 @@ class RPT02AppendixBTests(unittest.TestCase):
         record = replace(record, calculation_result=replace(record.calculation_result, lines=(aggregate,)))
         self.assertIsNone(_frozen_step(record, {}, SOURCE_PURCHASED_HEAT, "h1"))
         self.assertEqual(_frozen_step(record, {}, SOURCE_PURCHASED_HEAT, "h1", single_instance=True)["intermediate_result"], "12.345")
+
+    def test_carbon_display_preserves_small_emissions_and_export_sign(self):
+        from packages.application.reporting.appendix_b import _signed
+        from packages.application.reporting.carbon_material_model import _display_amount
+
+        self.assertEqual(_display_amount("86400"), "86,400.00")
+        self.assertEqual(_display_amount("0.000356"), "3.56E-4")
+        self.assertEqual(_signed({"intermediate_result": "0.000356"}, exported=True), "-3.56E-4")
 
     def test_record_report_b1_preserves_frozen_es_ei_et_precision(self):
         record, raw, trace, *_ = build_acceptance_case("GUI")

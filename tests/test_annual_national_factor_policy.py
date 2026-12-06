@@ -386,7 +386,7 @@ class NationalAnnualFactors(TestCase):
             self.assertEqual(restored, canonical)
             outcome = EnterpriseCalculator(GYPSUM).calculate(restored)
             self.assertTrue(outcome.blocked)
-            self.assertIn("旧缺省值", outcome.problems[0].message)
+            self.assertIn("未填写", outcome.problems[0].message)
 
     def test_eligible_supplier_and_measurement_remain_accepted(self):
         for basis in ("实测：供热方热力检测单 HH-007", "供热方：供热方同源报告 HH-007"):
@@ -478,7 +478,7 @@ class NationalAnnualFactors(TestCase):
             "amount": "10", "factor": "0.11", "factor_factor_basis": "国家库：磷矿",
         })
         self.assertTrue(outcome.blocked)
-        self.assertIn("请填写取值依据（实测）", outcome.problems[0].message)
+        self.assertIn("可用格式：实测：检测报告及批次", outcome.problems[0].message)
         header = HEADER | {"electricity_factor": "0.11", "factor_source": "旧缺省因子"}
         value = EnterpriseInput.make("gbt_32151_2_2015", "test.input", header, {})
         outcome = EnterpriseCalculator(value.standard_id).calculate(value)
@@ -525,7 +525,7 @@ class NationalAnnualFactors(TestCase):
                     "power_in": amount, "power_in_factor_basis": basis,
                 })
                 self.assertTrue(outcome.blocked)
-                self.assertIn("底层因子", outcome.problems[0].message)
+                self.assertIn("所用因子及出处", outcome.problems[0].message)
         reviewed = self.calculate(GYPSUM, "verified_components", {
             "power_in": "6",
             "power_in_factor_basis": "核算报告：合成审核报告 E-01｜第 3 页购入电力｜合成因子附件 F-02",
@@ -541,7 +541,7 @@ class NationalAnnualFactors(TestCase):
         row = {"quantity": "10", "factor": "0.46844"}
         blocked = self.calculate(edition, table, row | {"factor_factor_basis": "计算：分项试算"})
         self.assertTrue(blocked.blocked)
-        self.assertIn("底层取值及出处", blocked.problems[0].message)
+        self.assertIn("所用数值及出处", blocked.problems[0].message)
         reviewed = self.calculate(edition, table, row | {
             "factor_factor_basis": "计算：式（7）｜合成批次检测单 M-01，纯度 98%，纯白云石系数 0.478",
         })
@@ -560,7 +560,7 @@ class NationalAnnualFactors(TestCase):
                 partial = row | {f"{fields[0]}_factor_basis": "核算报告：合成 AS-01｜首项｜检测及取值表 F-01"}
                 blocked = self.calculate(edition, table, partial)
                 self.assertTrue(blocked.blocked)
-                self.assertIn("底层因子", blocked.problems[0].message)
+                self.assertIn("所用因子及出处", blocked.problems[0].message)
                 reviewed = self.calculate(edition, table, partial | {
                     f"{fields[1]}_factor_basis": "核算报告：合成 AS-01｜次项｜检测及取值表 F-02",
                 })

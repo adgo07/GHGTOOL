@@ -205,9 +205,9 @@ class UAT02UsabilityTests(unittest.TestCase):
         row.activity.setText("1")
         self.page._run_calculation()
         self.assertTrue(self.page.result_card.isHidden())
-        self.assertIn("未完成：请修正", self.page.calculation_status_hint.text())
+        self.assertIn("在问题汇总中", self.page.calculation_status_hint.text())
         self.assertFalse(self.page.record_repository.list_all())
-        self.assertIn("单位含碳量", "\n".join(tree_texts(self.page.validation_list)))
+        self.assertIn("单位质量含碳量", "\n".join(tree_texts(self.page.validation_list)))
         row.carbon_direct.setText("0.02")
         row.oxidation.setText("98")
         row.direct_carbon_source.setCurrentIndex(row.direct_carbon_source.findData("MEASURED"))
@@ -231,7 +231,7 @@ class UAT02UsabilityTests(unittest.TestCase):
         row.path.setCurrentIndex(row.path.findData(FuelPath.MASS))
         row.carbon_basis.setCurrentIndex(row.carbon_basis.findData("DIRECT"))
         row.activity.setText("1")
-        self.page.quick_calculate_button.click()
+        self.page.calculate_button.click()
         self.application.processEvents()
         self.application.processEvents()
         # PR59 deliberately waits for layout/range stability before focus.
@@ -246,7 +246,7 @@ class UAT02UsabilityTests(unittest.TestCase):
                 break
             self.application.processEvents(QEventLoop.ProcessEventsFlag.AllEvents, 5)
         self.assertTrue(self.page._source_cards["CAR-SRC-FUEL-001"].is_expanded)
-        self.assertIn("未完成：请修正", self.page.calculation_status_hint.text())
+        self.assertIn("在问题汇总中", self.page.calculation_status_hint.text())
         self.assertIs(self.application.focusWidget(), row.carbon_direct)
         self.assertTrue(viewport.rect().contains(QRect(
             row.carbon_direct.mapTo(viewport, QPoint()), row.carbon_direct.size())))

@@ -8,6 +8,7 @@ REFERENCE = json.loads(files(__package__).joinpath("power_2015_fuel_parameters.j
 FUELS = REFERENCE["fuels"]
 UNLISTED = "表 B.1 未列（名称栏填实际品种）"
 FIELDS = {"carbon_per_gj": "单位热值含碳量", "oxidation_pct": "碳氧化率"}
+UNLISTED_BASIS_EXAMPLE = "资料：检测报告名称｜报告编号及页码"
 SOURCE = REFERENCE["standard"] + " " + REFERENCE["source"]
 
 
@@ -38,6 +39,6 @@ def unlisted_source(field, basis):
     document, location_separator, location = evidence.replace("|", "｜").partition("｜")
     if (not separator or mode not in {"资料", "实测", "检测报告", "计算"} or not location_separator
             or not document.strip() or not location.strip()):
-        raise ValueError(f"未列燃料的{FIELDS[field]}须单独填写可查依据，例如“资料：检测报告名称｜报告编号及页码”。")
+        raise ValueError(f"未列燃料的{FIELDS[field]}须单独填写取值依据，例如“{UNLISTED_BASIS_EXAMPLE}”。")
     return {"source": text, "location": location.strip(), "selection_method":
             "ENTERPRISE_MEASURED" if mode in {"实测", "检测报告"} else "MANUAL_OVERRIDE"}

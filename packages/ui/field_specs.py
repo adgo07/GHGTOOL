@@ -68,9 +68,9 @@ SOURCE_LABELS = {
     "CAR-SRC-FUME-INCINERATION-001": "烟气焚烧治理",
     "CAR-SRC-FGD-001": "烟气脱硫净化",
     "CAR-SRC-PURCHASED-ELECTRICITY-001": "购入电力",
-    "CAR-SRC-PURCHASED-HEAT-001": "购入热力/动力",
+    "CAR-SRC-PURCHASED-HEAT-001": "购入热力",
     "CAR-SRC-EXPORTED-ELECTRICITY-001": "输出电力",
-    "CAR-SRC-EXPORTED-HEAT-001": "输出热力/动力",
+    "CAR-SRC-EXPORTED-HEAT-001": "输出热力",
 }
 
 
@@ -143,7 +143,7 @@ for _item in (
         "核算周期类型",
         FieldDataType.ENUM,
         required=True,
-        help_text="选择年度核算或月度内部周期结果。",
+        help_text="选择完整年度、单月或自定义期间。",
         standard_clause="B.1",
         source_location=_STANDARD,
     ),
@@ -208,7 +208,6 @@ for _source_id, _source_name in SOURCE_LABELS.items():
             f"{_source_name}状态",
             FieldDataType.ENUM,
             required=True,
-            help_text="选择本次核算是否涉及该排放源。",
             standard_clause="5.1；B.1",
             source_location=_STANDARD,
         )
@@ -246,11 +245,11 @@ for _item in (
     ),
     _spec(
         "fuel_activity",
-        "燃料活动量",
+        "燃料活动数据",
         FieldDataType.QUANTITY,
         unit="由计量路径确定",
         minimum=0,
-        help_text="活动量单位由计量方式确定：10⁴Nm³或t。",
+        help_text="单位随计量方式变化。",
         standard_clause="式（1）—式（3）；B.2",
         source_location=_STANDARD,
     ),
@@ -260,7 +259,7 @@ for _item in (
         FieldDataType.QUANTITY,
         unit="由计量路径确定",
         minimum=0,
-        help_text="实测含碳量为FCV（tC/10⁴Nm³）或FCm（tC/t）；计算路径使用FCh（tC/GJ），两者不得混用。",
+        help_text="实测时按所选计量方式填写单位体积含碳量（tC/10⁴Nm³）或单位质量含碳量（tC/t）。按热值计算时填写单位热值含碳量（tC/GJ）。",
         standard_clause="附录 C.1；B.2",
         source_location=_STANDARD,
     ),
@@ -281,7 +280,7 @@ for _item in (
         unit="%",
         minimum=0,
         maximum=100,
-        help_text="按百分数输入，系统传入 Domain 前转换为 0—1 比例。",
+        help_text="按百分数填写，例如 85.5 表示 85.5%。",
         standard_symbol="FOx",
         standard_clause="附录 C.1；B.2",
         source_location=_STANDARD,
@@ -311,9 +310,9 @@ def _register_process_fields(prefix: str, clause: str, fields: Iterable[tuple[st
                 minimum=0,
                 maximum=100 if is_percentage else None,
                 help_text=(
-                    "按百分数输入，系统传入 Domain 前转换为 0—1 比例。"
+                    "按百分数填写，例如 85.5 表示 85.5%。"
                     if is_percentage
-                    else "填写本排放源的活动数据；不得输入文字。"
+                    else ""
                 ),
                 standard_symbol=symbol,
                 standard_clause=clause,

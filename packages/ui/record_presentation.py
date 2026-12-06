@@ -6,7 +6,8 @@ from decimal import Decimal, InvalidOperation, localcontext
 from enum import Enum
 
 from packages.core.decimal_policy import DecimalPolicy
-from packages.core.models import RecordStatus
+from packages.core.models import PeriodType, RecordStatus
+from packages.user_copy import RECORD_MISSING
 
 
 STATUS_LABELS = {
@@ -23,9 +24,9 @@ class SnapshotState(str, Enum):
 
 SNAPSHOT_STATE_LABELS = {
     SnapshotState.PRESENT: "已保存",
-    SnapshotState.EMPTY: "本次未填写 / 未记录。",
-    SnapshotState.LEGACY: "该历史记录生成时尚未保存此信息。",
-    SnapshotState.CORRUPT: "无法读取该历史信息。",
+    SnapshotState.EMPTY: "未填写",
+    SnapshotState.LEGACY: RECORD_MISSING,
+    SnapshotState.CORRUPT: "无法读取这项资料",
 }
 
 
@@ -42,10 +43,21 @@ def status_label(status: RecordStatus) -> str:
     return STATUS_LABELS.get(status, "已完成")
 
 
+def report_period_status(qualification: object, state: SnapshotState, period_type: PeriodType) -> str:
+    if state is not SnapshotState.PRESENT or not isinstance(qualification, Mapping):
+        return SNAPSHOT_STATE_LABELS[state]
+    eligible = qualification.get("eligible", qualification.get("annual"))
+    if eligible is True:
+        return "完整年度"
+    if eligible is False:
+        return "月度（仅作本期核算）" if period_type is PeriodType.MONTHLY else "自定义期间（仅作本期核算）"
+    return RECORD_MISSING
+
+
 def format_amount(value: object, unit: str = "tCO₂") -> str:
     unit = {"tCO2": "tCO₂"}.get(unit, unit)
     if value is None:
-        return "历史记录未保存该分项"
+        return RECORD_MISSING
     try:
         amount = Decimal(str(value))
         policy = DecimalPolicy()

@@ -78,7 +78,6 @@ from packages.ui.record_presentation import (
     build_record_report_model,
     format_amount,
     snapshot_state,
-    status_label,
 )
 
 
@@ -121,7 +120,7 @@ def build_report_view(record: AccountingRecord,raw: object,trace: object,reporti
     try:
         return report_text(build_record_report_model(record,raw,trace,reporting))
     except ValueError:
-        return "此标准尚未提供业务报告表式；可查看已冻结的核算结果。"
+        return "此标准的核算记录可查看已保存的结果。"
 
 
 def _reporting_value(value: object) -> str:
@@ -205,7 +204,7 @@ def build_parameter_view(record: AccountingRecord, evidence_names: Mapping[str, 
         if snapshot.selection_reason:
             lines.append(f"  采用说明：{snapshot.selection_reason}")
         if snapshot.source_id or snapshot.factor_id:
-            lines.append(f"  来源版本：{snapshot.source_version or '当时未记录'}；因子年份：{snapshot.factor_year or '当时未记录'}")
+            lines.append(f"  来源资料版本：{snapshot.source_version or '当时未记录'}；因子年份：{snapshot.factor_year or '当时未记录'}")
         names = [evidence_names[item] for item in snapshot.evidence_ref_ids if item in evidence_names]
         if names:
             lines.append("  关联证据：" + "、".join(dict.fromkeys(names)))
@@ -213,27 +212,13 @@ def build_parameter_view(record: AccountingRecord, evidence_names: Mapping[str, 
     return "\n".join(output)
 
 
-def build_quality_view(record: AccountingRecord, qualification: object, qualification_state: SnapshotState) -> str:
-    output = [f"核算状态：{status_label(record.status)}"]
-    if qualification_state is SnapshotState.PRESENT and isinstance(qualification, Mapping):
-        eligible = qualification.get("eligible")
-        if eligible is True:
-            output.append("年度报告资格：符合年度报告周期要求。")
-        elif eligible is False:
-            output.append("年度报告资格：不符合年度报告周期要求。")
-        else:
-            output.append("年度报告资格：本次未记录判定结果。")
-        if qualification.get("message"):
-            output.append(str(qualification["message"]))
-    else:
-        output.append("年度报告资格：" + SNAPSHOT_STATE_LABELS[qualification_state])
+def build_quality_view(record: AccountingRecord) -> str:
+    output = []
     warnings = tuple(
         problem for problem in (*record.problems, *record.calculation_result.problems)
         if problem.level.value in {"WARNING", "INFO"}
     )
-    output.append("\n重要提醒")
-    output.extend(f"- {_business_warning(problem.message)}" for problem in warnings) if warnings else output.append("- 无需处理的提醒。")
-    output.append("\n报告资格与核算状态分别展示；不符合年度报告周期不代表核算失败。")
+    output.extend(dict.fromkeys(f"• {_business_warning(problem.message)}" for problem in warnings))
     return "\n".join(output)
 
 
@@ -279,7 +264,7 @@ def business_source_text(text: str) -> str:
     parts = re.split(r"(；|\n)", text)
     for index, part in enumerate(parts):
         # A document reference is business evidence, not a choice enum.
-        if re.match(r"\s*(?:来源定位|来源参考|来源说明|来源版本|因子年度|标准依据|依据|展示前完整值|采用说明)：", part):
+        if re.match(r"\s*(?:来源定位|来源参考|来源说明|来源版本|来源资料版本|因子年度|标准依据|依据|展示前完整值|采用说明)：", part):
             continue
         parts[index] = re.sub(r"\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b",
                               lambda match: business_choice_label(match.group()), part)
@@ -339,8 +324,8 @@ def build_calculation_basis_view(
     output = [f"企业：{record.input_snapshot.enterprise_name or '未填写'}",
               f"核算标准：{standard_label(record.standard_id)}",
               f"标准版本：{record.standard_version or '未记录'}"]
-    if states.get("Trace 快照") is SnapshotState.CORRUPT:
-        output.append("无法读取该历史信息。已保存的输入、结果及其他来源仍可查看。")
+    if states.get("trace") is SnapshotState.CORRUPT:
+        output.append("无法读取这项资料。已保存的输入、结果及其他来源仍可查看。")
     for index, step in enumerate(_trace_steps(trace), 1):
         output.append(f"\n计算依据 {index} · {SOURCE_LABELS.get(str(step.get('emission_source_id')), '排放量汇总与换算')}")
         if step.get("calculation_step"):
@@ -380,8 +365,5 @@ def build_calculation_basis_view(
             if description and description not in seen:
                 output.append("标准与业务依据：" + description)
                 seen.add(description)
-    if display_values:
-        output.append("\n以上数值按界面精度显示；悬停本段可查看保存时完整数值。历史记录不会重新核算。")
-    else:
-        output.append("\n以上为保存时的完整业务数值；历史记录不会重新核算。")
+    output.append("\n以上为核算时保存的资料。")
     return "\n".join(output)

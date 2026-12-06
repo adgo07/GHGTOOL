@@ -19,6 +19,7 @@ from PySide6.QtWidgets import QApplication, QLabel, QMessageBox
 
 from apps.carbon_accounting_desktop.app import create_main_window
 from apps.carbon_accounting_desktop.config import AppConfig
+from apps.carbon_accounting_desktop.release_info import CORE_VERSION
 from packages.application import ProjectWorkspaceService
 from packages.persistence import (
     MigrationError,
@@ -44,6 +45,7 @@ from scripts.inspect_release import (
     V6_TEMPLATE_PATH, V7_TEMPLATE_PATH, FGD_RUNTIME_RESOURCE,
     MATERIAL_RUNTIME_RESOURCE,
     V8_TEMPLATE_PATH, V9_TEMPLATE_PATH, V10_TEMPLATE_PATH, HEAT_RUNTIME_RESOURCE,
+    V11_TEMPLATE_PATH, V11_TEMPLATE_SHA256,
     APPROVED_TEMPLATE_PATH,
     APPROVED_TEMPLATE_SHA256,
     COMPATIBILITY_TEMPLATE_PATH,
@@ -82,7 +84,7 @@ def _copy_controlled_templates(root: Path) -> dict[Path, Path]:
     fgd_rules.write_bytes((PROJECT_ROOT / "resources" / FGD_RUNTIME_RESOURCE).read_bytes())
     heat_rules = root / "resources" / HEAT_RUNTIME_RESOURCE
     heat_rules.write_bytes((PROJECT_ROOT / "resources" / HEAT_RUNTIME_RESOURCE).read_bytes())
-    for relative in (APPROVED_TEMPLATE_PATH, V10_TEMPLATE_PATH, V9_TEMPLATE_PATH, V8_TEMPLATE_PATH, V7_TEMPLATE_PATH, V6_TEMPLATE_PATH, V5_TEMPLATE_PATH, PRIOR_TEMPLATE_PATH, PREVIOUS_TEMPLATE_PATH, COMPATIBILITY_TEMPLATE_PATH):
+    for relative in (APPROVED_TEMPLATE_PATH, V11_TEMPLATE_PATH, V10_TEMPLATE_PATH, V9_TEMPLATE_PATH, V8_TEMPLATE_PATH, V7_TEMPLATE_PATH, V6_TEMPLATE_PATH, V5_TEMPLATE_PATH, PRIOR_TEMPLATE_PATH, PREVIOUS_TEMPLATE_PATH, COMPATIBILITY_TEMPLATE_PATH):
         target = root / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes((PROJECT_ROOT / relative).read_bytes())
@@ -249,7 +251,12 @@ class G08DeliveryTests(unittest.TestCase):
                 encoding="utf-8"
             )
         )
-        self.assertEqual(project["project"]["version"], "1.1.0")
+        self.assertEqual(project["project"]["dynamic"], ["version"])
+        self.assertEqual(
+            project["tool"]["setuptools"]["dynamic"]["version"]["attr"],
+            "packages.product_version.CORE_VERSION",
+        )
+        self.assertEqual(AppConfig().app_version, CORE_VERSION)
         self.assertEqual(catalog["manifest"]["schema_version"], "1.1.0")
         self.assertEqual(catalog["manifest"]["data_version"], "2026.11.25-series.1")
         self.assertEqual(catalog["manifest"]["app_compatibility"], "1.x")
@@ -429,9 +436,12 @@ class G08DeliveryTests(unittest.TestCase):
             source_layout = json.loads(source_layout_path.read_text(encoding="utf-8"))
             self.assertEqual(layout, source_layout)
             self.assertEqual(layout["version"], "3.0.6")
+            self.assertEqual(layout["input_template_version"], "2.9.0")
+            self.assertEqual(layout["input_template_sha256"], V11_TEMPLATE_SHA256)
             from packages.excel.templates import ExcelTemplateService
-            self.assertEqual(layout["input_template_version"], ExcelTemplateService.default().get().template_version)
-            self.assertEqual(layout["input_template_sha256"], APPROVED_TEMPLATE_SHA256)
+            current_template = ExcelTemplateService.default().get()
+            self.assertEqual(current_template.template_version, "2.10.0")
+            self.assertEqual(current_template.sha256, APPROVED_TEMPLATE_SHA256)
             self.assertEqual(
                 layout["approved_sha256"],
                 "c805e446994e0863221063109f2b425a545d0c7db88544ba5583102219c1d9e4",
@@ -712,7 +722,8 @@ class G08DeliveryTests(unittest.TestCase):
                 records_page = second_shell.pages[AppRoute.RECORDS]
                 self.assertEqual(records_page.record_list.rowCount(), 1)
                 records_page.record_list.cellWidget(0, 6).click()
-                self.assertIsNone(records_page.input_basis_view.audit_toggle)
+                self.assertFalse(records_page.input_basis_view.audit_toggle.isChecked())
+                self.assertEqual(records_page.input_basis_view.audit_toggle.accessibleName(), "展开来源与依据")
                 detail = "\n".join(label.text() for label in records_page.input_basis_view.findChildren(QLabel)
                                    if label.objectName() == "recordBusinessBasisText")
                 self.assertIn("G08 集成企业", detail)

@@ -17,6 +17,6 @@ pefile==2024.8.26
 pywin32-ctypes==0.2.3
 setuptools==84.0.0
 
-# 固定蒸汽物性Profile；客户商业发布仍按DELIVERY开放项处理。
+# 固定蒸汽物性Profile；商业发布按 Windows 工程发布验收清单处理。
 CoolProp==8.0.0
 numpy==2.3.3

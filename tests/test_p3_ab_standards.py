@@ -210,7 +210,7 @@ class P3ABStandardsTests(unittest.TestCase):
         ]
         self.assertEqual(
             titles,
-            ["基本信息", "适用范围", "标准要求"],
+            ["基本信息", "适用范围", "软件支持概况"],
         )
         detail_text = "\n".join(
             label.text()
@@ -221,7 +221,7 @@ class P3ABStandardsTests(unittest.TestCase):
         self.assertIn("适用业务", detail_text)
         self.assertIn("活动数据", detail_text)
         self.assertIn("核算与报告", detail_text)
-        self.assertIn("冻结记录生成标准专属报告", detail_text)
+        self.assertIn("可根据核算记录生成 Word 报告（编制稿）", detail_text)
         for forbidden in (
             "发布单位",
             "标准关系",
@@ -324,12 +324,10 @@ class P3ABStandardsTests(unittest.TestCase):
         source_buttons = page.findChildren(QPushButton, "viewOfficialSourceButton")
         accounting_buttons = page.findChildren(QPushButton, "startAccountingButton")
         self.assertEqual(len(source_buttons), 1)
-        self.assertEqual(len(accounting_buttons), 1)
+        self.assertFalse(accounting_buttons)
         self.assertTrue(source_buttons[0].isVisible())
         self.assertEqual(source_buttons[0].property("officialSourceUrl"), current_standard.official_source_url)
         self.assertNotEqual(source_buttons[0].property("officialSourceUrl"), primary_url)
-        self.assertEqual(accounting_buttons[0].property("standardId"), "gbt_32150_2025")
-        self.assertFalse(accounting_buttons[0].isEnabled())
         self.assertEqual(spy.count(), 1)
 
     def test_source_action_and_existing_status_gate_use_configured_data(self) -> None:
@@ -353,10 +351,8 @@ class P3ABStandardsTests(unittest.TestCase):
         self._open_by_mouse(page, "gbt_32150_2025", 0)
         self.assertEqual(page.standard_table.item(self._row_for_standard(page, "gbt_32150_2025"), 4).text(), "—")
         accounting_button = page.findChild(QPushButton, "startAccountingButton")
-        self.assertIsNotNone(accounting_button)
-        assert accounting_button is not None
-        self.assertFalse(accounting_button.isEnabled())
-        self.assertEqual(accounting_button.text(), "配套通则，不单独核算")
+        self.assertIsNone(accounting_button)
+        self.assertIn("不单独核算", page.findChild(QLabel, "standardImplementationNote").text())
 
         historical_service = CatalogQueryService(self.repository, as_of=date(2025, 1, 1))
         historical_page = StandardLibraryPage(historical_service, lambda _route: None, **desktop_standard_context())
@@ -369,7 +365,7 @@ class P3ABStandardsTests(unittest.TestCase):
         self.assertIsNotNone(historical_accounting)
         assert historical_accounting is not None
         self.assertFalse(historical_accounting.isEnabled())
-        self.assertEqual(historical_accounting.text(), "当前状态下不可新建核算")
+        self.assertEqual(historical_accounting.text(), "当前标准状态不可新建核算")
         historical_page.close()
         historical_page.deleteLater()
         self._process_events()

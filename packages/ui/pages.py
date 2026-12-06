@@ -67,6 +67,7 @@ from packages.application.formal_accounting import (
 )
 from packages.application.standard_registry import OfflineCapability, StandardRegistry
 from packages.excel.ingress import WorkbookFatalError
+from packages.user_copy import DRAFT_REPORT, EXPORT_REPORT, CREATE_RECORD, PREVIEW_WORKBOOK, RECORD_CREATED_EACH_TIME, SAVE_BEFORE_CALC
 from .report_export import export_saved_record_report, report_supplementary_dialog
 from .export_location import (
     EXPORT_PATH_OCCUPIED_MESSAGE,
@@ -78,6 +79,7 @@ from .export_location import (
 )
 from .record_presentation import (
     SnapshotState,
+    report_period_status,
     build_record_report_model,
     format_amount,
     status_label,
@@ -87,6 +89,7 @@ from .record_presentation import (
 from .standard_presentation import StandardPresentations
 from .branding import BrandLogo
 from .project_feedback import (
+    PROJECT_READ_ERROR, PROJECT_STATUS_ERROR, PROJECT_WRITE_ERROR,
     ProjectRecoveryNotice, assert_project_writable, project_association_notice,
     project_recovery_ids, workspace_revision_merged,
 )
@@ -598,39 +601,28 @@ class HomePage(BasePage):
                 widget.setParent(None)
                 widget.deleteLater()
 
-    def _show_project_empty(self, title: str, description: str) -> None:
-        self._clear_layout(self.project_layout)
+    def _show_recent_state(
+        self, layout: QVBoxLayout, prefix: str, title: str, description: str, *, retry: bool = False,
+    ) -> None:
+        self._clear_layout(layout)
         title_label = QLabel(title)
-        title_label.setObjectName("projectRecentStateTitle")
+        title_label.setObjectName(f"{prefix}RecentStateTitle")
         title_label.setWordWrap(True)
         title_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         title_label.setStyleSheet("color: #213a4f; font-size: 16px; font-weight: 700;")
-        unavailable = "不可用" in title
-        title_label.setText(description if unavailable else title)
-        self.project_layout.addStretch(1)
-        self.project_layout.addWidget(title_label)
-        action = QPushButton("重试" if unavailable else "新建核算", self)
-        action.setObjectName("projectRecentStateAction")
-        action.clicked.connect(lambda _checked=False: self.refresh_recent_records() if unavailable else self._navigate(AppRoute.NEW_ACCOUNTING))
-        self.project_layout.addWidget(action, 0, Qt.AlignmentFlag.AlignCenter)
-        self.project_layout.addStretch(2)
-
-    def _show_record_empty(self, title: str, description: str) -> None:
-        self._clear_layout(self.recent_layout)
-        title_label = QLabel(title)
-        title_label.setObjectName("recordRecentStateTitle")
-        title_label.setWordWrap(True)
-        title_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        title_label.setStyleSheet("color: #213a4f; font-size: 16px; font-weight: 700;")
-        unavailable = "不可用" in title
-        title_label.setText(description if unavailable else title)
-        self.recent_layout.addStretch(1)
-        self.recent_layout.addWidget(title_label)
-        action = QPushButton("重试" if unavailable else "新建核算", self)
-        action.setObjectName("recordRecentStateAction")
-        action.clicked.connect(lambda _checked=False: self.refresh_recent_records() if unavailable else self._navigate(AppRoute.NEW_ACCOUNTING))
-        self.recent_layout.addWidget(action, 0, Qt.AlignmentFlag.AlignCenter)
-        self.recent_layout.addStretch(2)
+        explanation = QLabel(description)
+        explanation.setObjectName(f"{prefix}RecentStateDescription")
+        explanation.setWordWrap(True)
+        explanation.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addStretch(1)
+        layout.addWidget(title_label)
+        layout.addWidget(explanation)
+        if retry:
+            action = QPushButton("重新读取", self)
+            action.setObjectName(f"{prefix}RecentStateAction")
+            action.clicked.connect(self.refresh_recent_records)
+            layout.addWidget(action, 0, Qt.AlignmentFlag.AlignCenter)
+        layout.addStretch(2)
 
     def _build_project_resume_card(
         self,
@@ -723,7 +715,7 @@ class HomePage(BasePage):
         table.setObjectName("homeRecentTable")
         table.setAccessibleName("最近核算记录")
         table.setAccessibleDescription(
-            "显示最近三条正式核算记录；选择打开可查看不可变记录详情。"
+            "显示最近 3 条核算记录。"
         )
         table.setHorizontalHeaderLabels(
             ("企业 / 项目", "周期", "状态", "日期", "操作")
@@ -867,7 +859,7 @@ class HomePage(BasePage):
         if self._project_data_dirty:
             project_refresh_succeeded = False
             if self.project_service is None:
-                self._show_project_empty("项目暂不可用", "当前无法读取已保存项目。")
+                self._show_recent_state(self.project_layout, "project", "项目暂不可用", "当前未连接项目存储。")
                 project_refresh_succeeded = True
             else:
                 try:
@@ -890,11 +882,13 @@ class HomePage(BasePage):
                     projects = None
                     timestamps = {}
                 if projects is None:
-                    self._show_project_empty("项目暂不可用", "本地项目数据当前无法读取。")
+                    self._show_recent_state(
+                        self.project_layout, "project", "项目暂不可用", "本机保存的项目暂时无法读取。", retry=True,
+                    )
                 elif not projects:
-                    self._show_project_empty(
-                        "暂无已保存项目",
-                        "保存后的项目会显示在这里，可从新建核算中继续编辑。",
+                    self._show_recent_state(
+                        self.project_layout, "project", "暂无已保存项目",
+                        "保存核算项目后，可从这里打开并继续编辑。",
                     )
                 else:
                     latest = projects[0]
@@ -913,7 +907,7 @@ class HomePage(BasePage):
         if not self._record_data_dirty:
             return
         if self.record_repository is None:
-            self._show_record_empty("记录暂不可用", "当前无法读取核算记录。")
+            self._show_recent_state(self.recent_layout, "record", "记录暂不可用", "当前未连接核算记录存储。")
             self._record_data_dirty = False
             self._loaded_record_token = None
             return
@@ -931,14 +925,16 @@ class HomePage(BasePage):
             _LOGGER.exception("Unable to read formal record summaries for the home page")
             records = None
         if records is None:
-            self._show_record_empty("记录暂不可用", "本地核算记录当前无法读取。")
+            self._show_recent_state(
+                self.recent_layout, "record", "记录暂不可用", "本机生成的核算记录暂时无法读取。", retry=True,
+            )
             return
         self._record_data_dirty = False
         self._loaded_record_token = _record_repository_change_token(self.record_repository)
         if not records:
-            self._show_record_empty(
-                "暂无核算记录",
-                "完成一次正式核算后，记录会显示在这里。",
+            self._show_recent_state(
+                self.recent_layout, "record", "暂无核算记录",
+                "完成核算并生成记录后，即可在这里查看。",
             )
             return
         self._clear_layout(self.recent_layout)
@@ -946,7 +942,7 @@ class HomePage(BasePage):
 
 
 class SettingsPage(BasePage):
-    """Product-wide export settings."""
+    """Product-wide export settings and version information."""
 
     def __init__(self, view_model: ShellViewModel, parent: QWidget | None = None) -> None:
         from .business_page_style import InfoTip, apply_business_page_style, surface
@@ -973,8 +969,9 @@ class SettingsPage(BasePage):
         self.choose_export_directory_button.clicked.connect(self._choose_export_directory)
         row.addWidget(self.choose_export_directory_button)
         row.addWidget(InfoTip(
-            "导出位置说明",
-            "Word 核算报告与 Excel 填报模板共用此文件夹。首次导出时创建文件夹。单次另存仅用于当前文件。",
+            "导出说明",
+            f"{DRAFT_REPORT}和 Excel 填报模板默认保存在这里。文件夹会在首次导出时创建。"
+            "如需改存其他位置，可在保存对话框中选择，所选位置仅用于本次导出。",
             options,
         ))
         options_layout.addLayout(row)
@@ -983,6 +980,15 @@ class SettingsPage(BasePage):
         self.export_directory_status.setWordWrap(True)
         options_layout.addWidget(self.export_directory_status)
         self.body_layout.addWidget(options)
+        if view_model.core_version:
+            about, about_layout = surface("关于本软件", self, "settingsAboutSurface")
+            about_layout.addWidget(QLabel(view_model.application_name or view_model.product_name, about))
+            for name, version in (("核心版本", view_model.core_version), ("发行版本", view_model.release_version)):
+                if version:
+                    version_label = QLabel(f"{name}  {version}", about)
+                    version_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+                    about_layout.addWidget(version_label)
+            self.body_layout.addWidget(about)
         self.body_layout.addStretch(1)
         apply_business_page_style(self)
         self._refresh_export_directory_display()
@@ -1004,9 +1010,9 @@ class SettingsPage(BasePage):
             can_save = self.export_location_service.settings_repository is not None
             self.choose_export_directory_button.setEnabled(can_save)
             self.export_directory_status.setText(
-                "无法读取导出文件夹设置。请选择新位置后重试。"
+                "无法读取导出文件夹设置。可以选择新的导出位置。"
                 if can_save
-                else "无法读取系统文档目录，且用户设置存储未配置。"
+                else "无法读取默认导出文件夹。"
             )
             self.export_directory_status.show()
             return
@@ -1025,7 +1031,7 @@ class SettingsPage(BasePage):
             QMessageBox.warning(
                 self,
                 "无法保存设置",
-                "用户设置存储未配置，无法保存统一导出文件夹。",
+                "无法将导出文件夹保存到本地设置。",
             )
             return
         selected = QFileDialog.getExistingDirectory(
@@ -1042,7 +1048,7 @@ class SettingsPage(BasePage):
             QMessageBox.critical(
                 self,
                 "导出文件夹未更改",
-                "无法保存统一导出文件夹设置。请检查用户设置数据库和所选路径后重试。",
+                "无法保存这个文件夹。可在导出时选择其他位置。",
             )
             self._refresh_export_directory_display()
             return
@@ -1100,7 +1106,7 @@ class RecordLibraryPage(BasePage):
         self.search_input = QLineEdit(filter_card)
         self.search_input.setObjectName("recordSearchInput")
         self.search_input.setAccessibleName("搜索核算记录")
-        self.search_input.setPlaceholderText("搜索企业、项目、核算单元、期间或记录编号")
+        self.search_input.setPlaceholderText("搜索企业、项目、核算期间、标准或状态")
         self.search_input.setClearButtonEnabled(True)
         self.search_input.textChanged.connect(self._apply_filters)
         filter_row.addWidget(self.search_input, 1)
@@ -1117,7 +1123,7 @@ class RecordLibraryPage(BasePage):
         self.year_filter = QComboBox(filter_card)
         self.year_filter.setAccessibleName("核算期间起始年份")
         self.standard_filter = QComboBox(filter_card)
-        self.standard_filter.setAccessibleName("记录标准版次")
+        self.standard_filter.setAccessibleName("记录标准版本")
         self.standard_filter.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.standard_filter.setMinimumContentsLength(12)
         for combo in (self.year_filter, self.standard_filter):
@@ -1139,7 +1145,7 @@ class RecordLibraryPage(BasePage):
         )
         self.record_list.setColumnCount(7)
         self.record_list.setHorizontalHeaderLabels(
-            ("企业 / 项目", "核算期间", "标准", "排放总量", "状态", "日期", "操作")
+            ("企业 / 项目", "核算期间", "标准", "排放总量", "核算状态", "核算时间", "操作")
         )
         self.record_list.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.record_list.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
@@ -1154,7 +1160,7 @@ class RecordLibraryPage(BasePage):
         self.record_list.verticalHeader().setDefaultSectionSize(48)
         self.record_list.horizontalHeader().setStretchLastSection(True)
         self.record_list.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
-        for column, width in enumerate((220, 88, 170, 110, 140, 104, 80)):
+        for column, width in enumerate((220, 88, 170, 110, 140, 140, 80)):
             self.record_list.setColumnWidth(column, width)
         self.record_list.horizontalHeader().setStretchLastSection(False)
         self.record_list.horizontalHeader().setMinimumSectionSize(64)
@@ -1229,9 +1235,9 @@ class RecordLibraryPage(BasePage):
         from .record_tables import RecordReportTab
 
         self.summary_view = RecordReportTab("recordSummaryView", include_audit=False, parent=self.detail_tabs)
-        self.input_basis_view = RecordReportTab("recordInputBasisView", include_audit=False, searchable=True, parent=self.detail_tabs)
+        self.input_basis_view = RecordReportTab("recordInputBasisView", include_audit=True, searchable=True, parent=self.detail_tabs)
         self.detail_tabs.addTab(self.summary_view, "基本信息与结果")
-        self.detail_tabs.addTab(self.input_basis_view, "输入数据与计算依据")
+        self.detail_tabs.addTab(self.input_basis_view, "附表与来源")
         detail_card_layout.addWidget(self.detail_tabs, 1)
 
         actions = QHBoxLayout()
@@ -1248,7 +1254,7 @@ class RecordLibraryPage(BasePage):
         self.national_reference_button.hide()
         actions.addStretch(1)
         actions.addWidget(self.national_reference_button)
-        self.export_word_button = QPushButton("导出报告（Word）", detail_card)
+        self.export_word_button = QPushButton(EXPORT_REPORT, detail_card)
         self.export_word_button.setObjectName("exportWordReportButton")
         self.export_word_button.clicked.connect(self._export_selected_report)
         detail_header.addWidget(self.export_word_button)
@@ -1329,7 +1335,7 @@ class RecordLibraryPage(BasePage):
         )
         for combo, label, choices in (
             (self.year_filter, "全部起始年份", [(str(year), year) for year in years]),
-            (self.standard_filter, "全部标准版次", standards),
+            (self.standard_filter, "全部标准版本", standards),
         ):
             selected = combo.currentData()
             with QSignalBlocker(combo):
@@ -1413,7 +1419,7 @@ class RecordLibraryPage(BasePage):
                 project_parts = associations.get(summary.record_id, ("未关联项目",))
                 subline = " / ".join(dict.fromkeys(name for name in project_parts if name and name != company))
                 total = format_amount(summary.total_amount, summary.total_unit)
-                created = summary.created_at.astimezone().date().isoformat()
+                created = summary.created_at.astimezone().strftime("%Y-%m-%d %H:%M")
                 period = _summary_period_label(summary)
                 values = (
                     f"{company}\n{subline}" if subline else company,
@@ -1424,12 +1430,10 @@ class RecordLibraryPage(BasePage):
                     created,
                     "",
                 )
-                tooltip_suffix = (
-                    f"核算时间：{summary.created_at.isoformat(timespec='seconds')}"
-                )
                 for column, value in enumerate(values):
                     item = QTableWidgetItem(value)
-                    item.setToolTip(f"{value}\n{tooltip_suffix}" if value else tooltip_suffix)
+                    if value:
+                        item.setToolTip(value)
                     if column == 0:
                         item.setData(Qt.ItemDataRole.UserRole, summary.record_id)
                     item.setData(
@@ -1467,7 +1471,7 @@ class RecordLibraryPage(BasePage):
             self.record_list.resizeRowsToContents()
             for row in range(len(self._records)):
                 self.record_list.setRowHeight(row, max(48, self.record_list.rowHeight(row)))
-            count_text = f"{len(records)} 条记录 / 共 {len(self._all_summaries)} 条 · 历史记录只读"
+            count_text = f"{len(records)} 条核算记录（共 {len(self._all_summaries)} 条）"
             if last_page:
                 count_text = f"第 {self._page_index + 1} / {last_page + 1} 页 · {count_text}"
             self.result_count.setText("记录数量暂不可用" if self._record_read_failed else count_text)
@@ -1481,12 +1485,18 @@ class RecordLibraryPage(BasePage):
                 self.record_list.selectRow(selected_row)
             else:
                 self.record_list.insertRow(0)
-                empty = QTableWidgetItem("记录读取失败" if self._record_read_failed else "没有匹配的记录" if self._all_summaries else "暂无核算记录")
+                if self._record_read_failed:
+                    empty_text = "核算记录读取失败，请重试。"
+                elif self._all_summaries:
+                    empty_text = "没有符合条件的记录。"
+                else:
+                    empty_text = "暂无核算记录。完成核算后，记录会显示在这里。"
+                empty = QTableWidgetItem(empty_text)
                 empty.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
                 self.record_list.setItem(0, 0, empty)
                 self.record_list.setSpan(0, 0, 1, self.record_list.columnCount())
                 self.record_list.setRowHeight(0, 80)
-                self._clear_details("暂无符合条件的核算记录。")
+                self._clear_details("")
         finally:
             self.record_list.setUpdatesEnabled(True)
         if self.view_stack.currentWidget() is self.detail_view:
@@ -1659,7 +1669,6 @@ class RecordLibraryPage(BasePage):
             presentation.total_caption if presentation is not None else "排放总量"
         )
         self.record_total_value.setText(format_amount(summary.total_amount, summary.total_unit))
-        self.record_identity.setText(f"{status_label(summary.status)} · {_summary_period_label(summary)}")
         getters = {
             "raw": "get_raw_input_snapshot",
             "rules": "get_effective_rule_set",
@@ -1683,14 +1692,20 @@ class RecordLibraryPage(BasePage):
         }
         if not schema_available and not errors["raw"]:
             states["raw"] = SnapshotState.LEGACY
-        qualification_state = states["qualification"]
+        period_status = report_period_status(
+            values["qualification"], states["qualification"], record.input_snapshot.period.period_type,
+        )
+        self.record_identity.setText(
+            f"{_summary_period_label(summary)} · 核算状态：{status_label(summary.status)}\n"
+            f"报告周期：{period_status}"
+        )
         trace = values["trace"] if states["trace"] is SnapshotState.PRESENT else None
         reporting = values["reporting"] if states["reporting"] is SnapshotState.PRESENT else None
         raw = values["raw"] if states["raw"] is SnapshotState.PRESENT else None
         if states["raw"] is SnapshotState.LEGACY:
-            report_notice="该历史记录生成时尚未保存完整业务输入；以下仅列出已冻结的信息。"
+            report_notice="这条核算记录当时未记录完整业务输入。"
         elif states["raw"] is SnapshotState.CORRUPT:
-            report_notice="无法读取该历史记录的业务输入快照；以下仅列出其他可取得的冻结信息。"
+            report_notice="无法读取这条核算记录的业务输入。"
         else:
             report_notice=""
         fallback_inputs, sections, professional, full_basis = (
@@ -1706,23 +1721,27 @@ class RecordLibraryPage(BasePage):
                 )
             except ValueError:
                 pass
+        audit_sections = (("采用值与计算依据", full_basis),) if full_basis else ()
         if model is None:
             fallback = (
                 "此历史记录未提供业务报告表式；以下仍可查看保存时的业务结果、输入和依据。"
-                if has_report else "当前配置无法生成此历史记录的报告，仍可查看冻结核算结果。"
+                if has_report else "当前配置无法生成此历史记录的报告，仍可查看已保存的核算结果。"
             )
             self.summary_view.set_sections((), notices=(fallback,), business_sections=((
-                "冻结核算结果",
+                "已保存的核算结果",
                 f"企业：{record.input_snapshot.enterprise_name or '未填写'}\n"
                 f"核算标准：{standard_label(record.standard_id, record.standard_version, self.standard_registry)}\n"
-                f"冻结排放总量：{format_amount(record.calculation_result.total_amount, record.calculation_result.total_unit)}",
+                f"排放总量：{format_amount(record.calculation_result.total_amount, record.calculation_result.total_unit)}",
             ),))
             self.input_basis_view.set_sections((), notices=(report_notice,) if report_notice else (),
-                                               business_sections=(*fallback_inputs, *sections))
+                                               audit_sections=audit_sections, business_sections=(*fallback_inputs, *sections))
         else:
             summary_ids = presentation.summary_sections if presentation is not None else frozenset({"enterprise"})
             summary_sections = tuple(section for section in model.sections if section.section_id in summary_ids)
-            detail_sections = tuple(section for section in model.sections if section.section_id not in summary_ids)
+            report_only_ids = {"conclusion", "signature", "activity-source-notes", "factor-source-notes", "pending-annexes"}
+            detail_sections = tuple(
+                section for section in model.sections if section.section_id not in summary_ids | report_only_ids
+            )
             detail_notices = [report_notice] if report_notice else []
             if presentation is not None:
                 detail_notices.append(presentation.detail_notice(states, detail_sections))
@@ -1733,6 +1752,7 @@ class RecordLibraryPage(BasePage):
             self.input_basis_view.set_sections(
                 detail_sections,
                 notices=detail_notices,
+                audit_sections=audit_sections,
                 source_tooltip=source_tooltip,
                 business_sections=(
                     *(fallback_inputs if states["raw"] is not SnapshotState.PRESENT or states["trace"] is not SnapshotState.PRESENT else ()),
@@ -1783,7 +1803,7 @@ class RecordLibraryPage(BasePage):
             when = timestamp.astimezone().strftime("%Y-%m-%d %H:%M:%S") if isinstance(timestamp, datetime) else "时间未记录"
             actor = fields.get("actor")
             who = {"system": "系统", "current_user": "本机用户"}.get(actor, actor or "操作人未记录")
-            title = {"CREATE": "生成核算记录", "REPORT_EXPORT": "导出报告", "DELETE": "删除记录"}.get(action, "记录操作")
+            title = {"CREATE": "生成核算记录", "REPORT_EXPORT": EXPORT_REPORT, "DELETE": "删除记录"}.get(action, "记录操作")
             details = fields.get("details") or {}
             lines = [f"{when}　{title}", str(who)]
             if action == "REPORT_EXPORT" and details.get("document_filename"):
@@ -1815,7 +1835,7 @@ class RecordLibraryPage(BasePage):
             self,
             "确认删除核算记录",
             f"将删除 {summary.enterprise_name or '未填写企业'} 的 {summary.period_start} 至 {summary.period_end} 核算记录。"
-            "删除后无法在软件中查看该记录，审计信息仍会保留。是否继续？",
+            "\n删除后软件将隐藏这条记录，并保留删除操作的记录。是否继续？",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
             button_texts={QMessageBox.StandardButton.Yes: "删除"},
@@ -1994,7 +2014,7 @@ class ExcelImportPage(BasePage):
         show_export_success(
             self,
             "模板已保存",
-            f"{self.implementation.title} Excel 模板（模板版本 {template.template_version}）已保存到：\n{path}",
+            f"Excel 填报模板已保存。\n{path}",
             path,
         )
 
@@ -2021,7 +2041,6 @@ class ExcelImportPage(BasePage):
     def _run_selected_workbook_preview(self) -> None:
         if self._chosen_workbook_path is None:
             self.status_label.setText("请先选择 Excel 工作簿。")
-            self.preview_panel.set_summary("尚未选择工作簿。", state="warning")
             return
         if self.excel_presentation is not None and self.excel_presentation.choices_ready():
             self._repreview_with_choices()
@@ -2070,8 +2089,10 @@ class ExcelImportPage(BasePage):
         if self._last_preview is not None:
             self._last_preview = None
             self._preview_context_key = None
-            self.preview_panel.set_summary(message, state="warning")
-            self.status_label.setText(message)
+            self._preview_units = ()
+            self._preview_workbook_warnings = ()
+            self.preview_panel.set_empty(message, state="warning")
+            self.status_label.clear()
             self._update_controls()
 
     def _import_context_key(self) -> tuple[object, ...] | None:
@@ -2100,9 +2121,10 @@ class ExcelImportPage(BasePage):
         self.preview_panel.set_summary("导入信息已变化，需要重新检查工作簿。", state="warning")
         self.preview_panel.set_units(())
         self.preview_panel.set_details(
-            "导入所需的核算信息已修改，请重新检查并预览。"
+            f"请重新{PREVIEW_WORKBOOK}。"
         )
-        self.status_label.setText("导入信息已修改；请重新检查并预览后再保存项目。")
+        self.preview_panel.set_technical_details("")
+        self.status_label.clear()
         self._update_controls()
 
     def _detach_active_project_for_import(self) -> None:
@@ -2172,9 +2194,7 @@ class ExcelImportPage(BasePage):
         self.unit_record_selector.clear()
         self._render_import_preview(preview)
         valid_count = sum(1 for unit in preview.units if unit.can_calculate)
-        self.status_label.setText(
-            "" if valid_count else "请修正工作簿后重新预览。"
-        )
+        self.status_label.setText("" if valid_count else f"请修正工作簿后重新{PREVIEW_WORKBOOK}。")
         self._update_controls()
 
     def _show_preview_failure(self, path: Path, message: str) -> None:
@@ -2187,7 +2207,8 @@ class ExcelImportPage(BasePage):
         self.preview_panel.set_summary("工作簿检查未完成。", state="error")
         self.preview_panel.set_units(())
         self.preview_panel.set_details(message)
-        self.status_label.setText(message)
+        self.preview_panel.set_technical_details("")
+        self.status_label.clear()
         self._update_controls()
 
     @staticmethod
@@ -2246,7 +2267,6 @@ class ExcelImportPage(BasePage):
         type_names = {"WHOLE_SITE": "全厂", "PROCESS": "工序", "OTHER": "其他"}
         lines = [
             f"核算单元：{unit.name}（{type_names.get(unit.unit_type.value, '核算单元')}）",
-            f"模板版本：{self._last_preview.provenance.template_version if self._last_preview else '未识别'}",
         ]
         valid = unit.can_calculate and unit.input_value is not None
         if valid and unit.result is not None:
@@ -2269,6 +2289,8 @@ class ExcelImportPage(BasePage):
                 for item in self._preview_workbook_warnings
             )
         self.preview_panel.set_details("\n".join(lines))
+        if self._last_preview is not None:
+            self.preview_panel.set_technical_details(f"模板版本 {self._last_preview.provenance.template_version}")
 
     @staticmethod
     def _plain_json_value(value):
@@ -2412,7 +2434,7 @@ class ExcelImportPage(BasePage):
             workspace = self.project_service.save(workspace) or workspace
         except Exception:
             _LOGGER.exception("Unable to save workbook project")
-            self.status_label.setText("项目保存失败；请检查项目数据位置是否可写后重试。")
+            self.status_label.setText(PROJECT_WRITE_ERROR)
             QMessageBox.warning(self, "项目保存失败", self.status_label.text())
             return
         self._last_preview = None
@@ -2457,7 +2479,7 @@ class ExcelImportPage(BasePage):
                 _LOGGER.exception("Unable to list workbook projects")
                 self._projects_dirty = True
                 placeholder = "无法读取项目"
-                self.status_label.setText("无法读取已保存项目。请检查本地项目数据后重试。")
+                self.status_label.setText(PROJECT_READ_ERROR)
         self.saved_projects.setPlaceholderText(placeholder)
         for workspace in workspaces:
             if self._workspace_matches(workspace) and self._supports_project_units(
@@ -2484,7 +2506,7 @@ class ExcelImportPage(BasePage):
             workspace = self.project_service.get(project_id)
         except Exception:
             _LOGGER.exception("Unable to open workbook project")
-            self.status_label.setText("无法打开所选项目。请检查本地项目数据后重试。")
+            self.status_label.setText(PROJECT_READ_ERROR)
             QMessageBox.warning(self, "项目打开失败", self.status_label.text())
             return False
         if workspace is None:
@@ -2567,6 +2589,7 @@ class ExcelImportPage(BasePage):
         self._record_selection_unit_id = unit.unit_id if unit is not None else None
         del blocker
         self._update_controls()
+        self.preview_panel.set_technical_details("")
         if unit is None or unit.canonical_input is None:
             self.preview_panel.set_summary("请先打开包含核算单元的已保存项目。")
             self.preview_panel.set_units((), selectable=False)
@@ -2601,7 +2624,10 @@ class ExcelImportPage(BasePage):
         workbook = provenance.get("workbook")
         if isinstance(workbook, dict):
             lines.append(f"导入工作簿：{workbook.get('file_name') or '来源名称未记录'}")
-            lines.append(f"已保留数值来源单元格：{len(provenance.get('numeric_cell_evidence', []))}")
+            self.preview_panel.set_technical_details("\n".join((
+                f"模板版本 {workbook.get('template_version') or '当时未记录'}",
+                f"留存的数值来源单元格 {len(provenance.get('numeric_cell_evidence', []))} 个",
+            )))
         self.preview_panel.set_details("\n".join(lines))
 
     def _update_controls(self) -> None:
@@ -2666,7 +2692,6 @@ class ExcelImportPage(BasePage):
                 f"保存期间：{value.period.start.isoformat()} 至 {value.period.end.isoformat()}",
                 *extra_lines,
             )))
-        self.calculate_button.setText("再次核算并新增记录" if unit is not None and unit.record_ids else "核算并生成记录")
         self.unit_selector.setVisible(self._workspace is not None)
         self.calculate_button.setVisible(self._workspace is not None)
         self.unit_record_selector.setVisible(bool(unit is not None and unit.record_ids))
@@ -2683,7 +2708,7 @@ class ExcelImportPage(BasePage):
                 scope += f"另有 {excluded_count} 个需修正单元将被跳过。"
             self.save_scope_label.setText(scope if valid_count else "")
         elif can_calculate:
-            self.save_scope_label.setText("核算成功后将新增一条不可编辑的正式记录。")
+            self.save_scope_label.setText(RECORD_CREATED_EACH_TIME)
         else:
             self.save_scope_label.clear()
         self.save_scope_label.setVisible(bool(self.save_scope_label.text()))
@@ -2726,7 +2751,7 @@ class ExcelImportPage(BasePage):
             return False
         except (ProjectWorkspaceRepositoryError, OSError):
             _LOGGER.exception("Unable to check whether the workbook project is writable")
-            self.status_label.setText("无法检查项目是否可写。请检查本地项目数据后重试。")
+            self.status_label.setText(PROJECT_STATUS_ERROR)
             return False
         return True
 
@@ -2832,14 +2857,14 @@ class ExcelImportPage(BasePage):
         self.templateButton.setObjectName("templateButton")
         self.templateButton.clicked.connect(self._download_template)
         template_row.addWidget(self.templateButton)
-        template_row.addWidget(InfoTip("填报模板说明", self.excel_adapter.template_description, template_section))
+        template_row.addWidget(InfoTip("模板说明", self.excel_adapter.template_description, template_section))
         template_layout.addLayout(template_row)
         self.body_layout.addWidget(template_section)
 
         file_section, file_layout = surface("工作簿", self, "excelImportFileSection")
         file_row = QHBoxLayout()
         file_row.setSpacing(12)
-        self.selectFileButton = QPushButton("选择 Excel 文件", file_section)
+        self.selectFileButton = QPushButton("选择 Excel 工作簿", file_section)
         self.selectFileButton.setObjectName("selectFileButton")
         self.selectFileButton.clicked.connect(self._choose_workbook)
         file_row.addWidget(self.selectFileButton)
@@ -2848,10 +2873,10 @@ class ExcelImportPage(BasePage):
         self.selected_file_label.setAccessibleName("已选择的 Excel 工作簿")
         self.selected_file_label.setWordWrap(True)
         file_row.addWidget(self.selected_file_label, 1)
-        self.preview_button = QPushButton("检查并预览", file_section)
+        self.preview_button = QPushButton(PREVIEW_WORKBOOK, file_section)
         self.preview_button.setObjectName("previewExcelWorkbookButton")
         self.preview_button.setProperty("visualRole", "primary")
-        self.preview_button.setToolTip("预览只检查和试算工作簿。")
+        self.preview_button.setToolTip("预览阶段不会生成记录。")
         self.preview_button.setAccessibleDescription(self.preview_button.toolTip())
         self.preview_button.clicked.connect(self._run_selected_workbook_preview)
         file_layout.addLayout(file_row)
@@ -2944,7 +2969,7 @@ class ExcelImportPage(BasePage):
         self.project_name.setObjectName("excelProjectName")
         self.save_project_button = QPushButton("保存有效核算单元为项目", action_section)
         self.save_project_button.setObjectName("saveExcelProjectButton")
-        self.save_project_button.setToolTip("保存项目后可为所选单元执行正式核算。")
+        self.save_project_button.setToolTip(SAVE_BEFORE_CALC)
         self.save_project_button.setAccessibleDescription(self.save_project_button.toolTip())
         self.save_project_button.clicked.connect(self._save_preview_as_project)
         self.saved_projects = QComboBox(action_section)
@@ -2955,10 +2980,10 @@ class ExcelImportPage(BasePage):
         self.unit_selector = QComboBox(action_section)
         self.unit_selector.setObjectName("canonicalUnitSelector")
         self.unit_selector.currentIndexChanged.connect(self._selected_unit_changed)
-        self.calculate_button = QPushButton("核算并生成记录", action_section)
+        self.calculate_button = QPushButton(CREATE_RECORD, action_section)
         self.calculate_button.setObjectName("formalCalculateButton")
         self.calculate_button.setProperty("visualRole", "primary")
-        self.calculate_button.setAccessibleDescription("核算成功后新增一条不可编辑的正式记录。")
+        self.calculate_button.setAccessibleDescription(RECORD_CREATED_EACH_TIME)
         self.calculate_button.clicked.connect(self._calculate_selected_unit)
         self.unit_record_selector = QComboBox(action_section)
         self.unit_record_selector.setObjectName("unitRecordSelector")

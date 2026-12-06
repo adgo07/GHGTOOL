@@ -109,7 +109,7 @@ class FuelLifecycleTests(unittest.TestCase):
             report = build_saved_record_report(self.records, record)
             document = Document(BytesIO(render_report_docx(report)))
         self.assertIn(
-            format(record.calculation_result.total_amount, ".2f"),
+            format(record.calculation_result.total_amount, ",.2f"),
             "\n".join(cell.text for table in document.tables for row in table.rows for cell in row.cells),
         )
         self.assertEqual(asdict(self.records.get(record.record_id)), before)
@@ -158,7 +158,7 @@ class FuelLifecycleTests(unittest.TestCase):
         model = build_saved_record_report(self.records, record)
         word = Document(BytesIO(render_report_docx(model)))
         fuel_row = next(section for section in model.sections if section.section_id == "b2").tables[0].rows[0]
-        self.assertEqual(fuel_row.cells[7].value, "0.02")
+        self.assertEqual(fuel_row.cells[7].value, "0.0160")
         self.assertIn("天然气", "\n".join(cell.text for table in word.tables for row in table.rows for cell in row.cells))
         # A later input/result cannot rewrite the original Record or its report.
         changed = replace(value, fuel_inputs=(replace(value.fuel_inputs[0], activity="99"),))
@@ -192,7 +192,7 @@ class FuelLifecycleTests(unittest.TestCase):
         self.assertEqual(outcome.result.total_amount, Decimal("1.347500000000000000000000000000000000000"))
         report = build_saved_record_report(self.records, outcome.record)
         fuel_row = next(section for section in report.sections if section.section_id == "b2").tables[0].rows[0]
-        self.assertEqual(fuel_row.cells[3].value, "0.30")
+        self.assertEqual(fuel_row.cells[3].value, "0.3000")
         self.assertEqual(fuel_row.cells[7].value, "不适用")
         self.assertEqual(self.records.get_raw_input_snapshot(outcome.record.record_id)["fuel_inputs"][0]["carbon_content"]["source_kind"], "CALCULATED")
         word = Document(BytesIO(render_report_docx(report)))

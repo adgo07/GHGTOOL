@@ -62,3 +62,11 @@ class ReportModel:
     cover_fields: tuple[tuple[str, str], ...] = field(default=(), repr=False)
 
 
+
+
+def signature_section(signatory: str = "法定代表人或授权代表") -> ReportSection:
+    return ReportSection("signature", "报告签署（由报告主体确认）", (), (
+        "本企业承诺对本报告的真实性负责。",
+        f"{signatory}签字 ________________",
+        "日期 ______ 年 ____ 月 ____ 日",
+    ))

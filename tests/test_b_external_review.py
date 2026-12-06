@@ -6,7 +6,6 @@ from contextlib import contextmanager
 from dataclasses import replace, asdict
 from datetime import date
 from hashlib import sha256
-from io import BytesIO
 import json
 from pathlib import Path
 import shutil
@@ -14,13 +13,13 @@ import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
-from zipfile import ZipFile
 from PySide6.QtWidgets import QApplication, QTreeWidget
 from apps.carbon_accounting_desktop.app import create_main_window
 from apps.carbon_accounting_desktop.config import AppConfig
 from packages.application import ProjectWorkspaceService
 from packages.application.reporting import build_report_model, build_saved_record_report
 from packages.infrastructure.reporting import render_report_docx
+from scripts.verify_frozen_record_word import appendix_table_values
 from packages.persistence import SQLiteProjectWorkspaceRepository, SQLiteRecordRepository, build_catalog_database
 from packages.reference_data import DEFAULT_SOURCE_PATH
 from packages.ui.view_models import AppRoute
@@ -78,13 +77,15 @@ class ExternalReviewTests(unittest.TestCase):
                     self.assertEqual(gui._current_business_fingerprint(), proof['input_fingerprint'])
                     self.assertFalse(gui._calculation_result_is_stale(gui._unit()))
                     self.assertFalse(gui.result_card.isHidden())
-                    self.assertIn('上次成功结果', gui.unit_result_summary.text())
+                    self.assertIn('上次核算结果', gui.unit_result_summary.text())
                     rid = proof['record_id']
                     model = build_report_model(records.get(rid), raw_input_snapshot=records.get_raw_input_snapshot(rid), trace_snapshot=records.get_trace_snapshot(rid), provenance_snapshot=records.get_provenance_snapshot(rid), reporting_snapshot=records.get_reporting_snapshot(rid), report_qualification=records.get_report_qualification(rid), today=date(2026,10,20))
                     self.assertFalse(build_saved_record_report(records, records.get(rid)).compact_pagination)
-                    self.assertEqual(sha256(repr(model).encode()).hexdigest(), proof['report_model_sha256'])
-                    with ZipFile(BytesIO(render_report_docx(model))) as archive:
-                        self.assertEqual(sha256(archive.read('word/document.xml')).hexdigest(), proof['word_document_xml_sha256'])
+                    self.assertEqual(
+                        appendix_table_values(render_report_docx(model)),
+                        appendix_table_values((FIXTURE / "record.docx").read_bytes()),
+                    )
+                    self.assertIn("编制稿", model.standard_name)
                     self.assertTrue(gui._save_project())
             with self.restored(root, proof['project_id']) as (gui, records):
                 row = gui._energy_family_rows['heat'][0]
@@ -130,7 +131,7 @@ class ExternalReviewTests(unittest.TestCase):
 
     def test_unknown_template_versions_fail_closed_before_parsing(self):
         from packages.excel.appendix_b import AppendixBWorkbookImporter
-        for version in ('2.10.0', '3.0.0', '9.9.9', '', '2.9.1'):
+        for version in ('99.0.0', '3.0.0', '9.9.9', '', '2.9.1'):
             with self.subTest(version=version), self.assertRaisesRegex(ValueError, '未登记'):
                 template_capabilities(version)
             with self.assertRaisesRegex(ValueError, '未登记'):

@@ -272,13 +272,14 @@ class SourceHeaderSwitch(QPushButton):
         self.label.setText(state)
         color = ACCOUNTING_COLORS['pending_text'] if state == "待确认" else (ACCOUNTING_COLORS['inactive_text'] if state == "未启用" else ACCOUNTING_COLORS['source_active_text'])
         self.label.setStyleSheet(f"background:transparent;color:{color};font-size:14px;font-weight:600;")
-        self.setToolTip(f"当前{state}；点击切换，停用保留已有输入。")
+        operation = "停用此排放源" if state == "已启用" else "启用此排放源"
+        self.setToolTip(operation)
         if self.property("state") != state:
             self.setProperty("state", state)
             self.style().unpolish(self)
             self.style().polish(self)
         self.updateGeometry()
-        self.setAccessibleDescription(f"当前{state}；点击切换，停用保留数据。")
+        self.setAccessibleDescription(f"{state}。{operation}。")
 
     def paintEvent(self,event):
         option = QStyleOptionButton(); self.initStyleOption(option); option.text=""

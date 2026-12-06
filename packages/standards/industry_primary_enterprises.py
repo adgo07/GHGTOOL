@@ -8,6 +8,7 @@ from decimal import Context, Decimal, localcontext
 import unicodedata
 
 from packages.standards.industry_enterprise_inputs import DISCLOSURES, validate_disclosures, blank, choice_list, evaluate_activity, year_number, yes_no
+from packages.standards.industry_input_values import SCOPE_CONFIRMATION_REQUIRED
 from packages.standards.industry_formula import POLICY, Field, Formula
 from packages.standards.industry_regional import FORMULAS
 
@@ -240,7 +241,7 @@ class AnnualEnterprise:
                 or payload.keys() - required - {"enterprise_name", "disclosures"}):
             raise ValueError("请完整指定报告年度、企业边界、排放源状态和活动明细。")
         if payload["scope_confirmed"] is not True:
-            raise ValueError("请确认报告主体的完整核算边界。")
+            raise ValueError(SCOPE_CONFIRMATION_REQUIRED)
         if payload.get("enterprise_name") is not None and not isinstance(payload["enterprise_name"], str):
             raise ValueError("企业名称应为文本。")
         conditions = payload["conditions"]

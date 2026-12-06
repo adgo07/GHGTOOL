@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from packages.product_version import CORE_VERSION
 from packages.application.canonical_input_codec import (
     decode_canonical_input,
     encode_canonical_input,
@@ -352,7 +353,7 @@ class SQLiteProjectWorkspaceRepository:
         self,
         path: str | Path,
         *,
-        app_version: str = "1.1.0",
+        app_version: str = CORE_VERSION,
         standard_registry: StandardRegistry | None = None,
     ) -> None:
         self.standard_registry = standard_registry if standard_registry is not None else default_standard_registry()

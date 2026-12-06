@@ -93,7 +93,7 @@ class HeatReportUnitTests(unittest.TestCase):
             self.records, self.records.get(rid),
             supplementary_info={"organization_nature": "示例企业单位性质", "industry": "示例所属行业"},
         )
-        self.assertEqual(len(model.cover_fields), 3)
+        self.assertEqual(tuple(label for label, _ in model.cover_fields), ("报告主体（盖章）", "编制日期"))
         with ZipFile(BytesIO(render_report_docx(model))) as document:
             text = document.read("word/document.xml").decode()
         self.assertIn("示例企业单位性质", text)
@@ -125,7 +125,7 @@ class HeatReportUnitTests(unittest.TestCase):
         raw=json.loads(json.dumps(self.records.get_raw_input_snapshot(rid)))
         raw['purchased_heat'][0]['pressure_mpa']['value']='NaN'
         table,_=self.report(rid,raw=raw)
-        self.assertEqual(table.rows[0].cells[3].value,'历史未记录')
+        self.assertEqual(table.rows[0].cells[3].value,'当时未记录')
 
     def test_pre_heat_record_display_path_is_preserved(self):
         rid=self.save(InputValue('3500','Pa'),InputValue('300','K'),known=True)

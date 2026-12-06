@@ -23,10 +23,10 @@ class IndustryReviewDialog(QDialog):
         self.selected = None
         root = QVBoxLayout(self)
         self.methods = QComboBox(self)
-        self.methods.setAccessibleName("选择核算分项")
+        self.methods.setAccessibleName("选择试算活动")
         self.methods.addItems([f.title for f in formulas])
         method_form = QFormLayout()
-        method_form.addRow("核算分项", self.methods)
+        method_form.addRow("试算活动", self.methods)
         root.addLayout(method_form)
         self.clause = QLabel(self)
         self.clause.setWordWrap(True)
@@ -40,7 +40,7 @@ class IndustryReviewDialog(QDialog):
         self.calculate_button.clicked.connect(self.calculate)
         actions.addWidget(self.calculate_button)
         actions.addStretch()
-        for label, callback in (("下载分项模板",self.save_template),("预览已填模板",self.import_template)):
+        for label, callback in (("导出分项模板",self.save_template),("导入分项模板",self.import_template)):
             button = QPushButton(label,self)
             button.clicked.connect(callback)
             actions.addWidget(button)
@@ -88,21 +88,21 @@ class IndustryReviewDialog(QDialog):
 
     def save_template(self):
         filename = self.standard.standard_number.replace("/", "") + " 分项输入.xlsx"
-        selection = choose_excel_template_path(self, "保存输入模板", filename)
+        selection = choose_excel_template_path(self, "导出分项模板", filename)
         if selection:
             path, overwrite = selection
             try:
                 write_industry_template(
                     path, self.standard.standard_id, self.standard.standard_number, self.formulas, overwrite=overwrite
                 )
-                self.result.setText("已保存分项输入模板。")
+                self.result.setText("已导出分项模板。")
             except FileExistsError:
                 self.result.setText(f"{EXPORT_PATH_OCCUPIED_MESSAGE}\n{path}")
             except (OSError,ValueError) as exc:
                 self.result.setText(str(exc))
 
     def import_template(self):
-        name,_ = QFileDialog.getOpenFileName(self,"预览分项输入","","Excel 工作簿 (*.xlsx)")
+        name,_ = QFileDialog.getOpenFileName(self,"导入分项模板","","Excel 工作簿 (*.xlsx)")
         if not name:
             return
         try:

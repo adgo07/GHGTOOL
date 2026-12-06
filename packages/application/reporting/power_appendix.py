@@ -34,8 +34,8 @@ def power_appendix(record, raw, trace, provenance):
             label = line["label"]
             if group == "fuel":
                 unit = "万Nm³" if row["method"] == "annual_gas" else "t"
-                quantity = row.get("quantity", "年度总量原记录未单独保存")
-                heat, carbon, oxygen = (parameters.get((identity, k), "原记录未注明") for k in ("ncv", "carbon_per_gj", "oxidation_pct"))
+                quantity = row.get("quantity", "年度总量当时未记录")
+                heat, carbon, oxygen = (parameters.get((identity, k), "当时未记录") for k in ("ncv", "carbon_per_gj", "oxidation_pct"))
                 activities.append((category, label, quantity, unit, heat, "GJ/" + unit))
                 factors.extend(((category, label, "单位热值含碳量", carbon, "tC/GJ"),
                                 (category, label, "碳氧化率", oxygen, "%")))

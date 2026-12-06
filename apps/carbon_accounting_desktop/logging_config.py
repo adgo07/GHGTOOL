@@ -20,6 +20,8 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Any
 
+from packages.product_version import CORE_VERSION
+
 if os.name == "nt":
     import msvcrt
 else:
@@ -144,7 +146,7 @@ class StructuredLogger:
             handler.close()
 
 
-def configure_logging(log_directory: Path, app_version: str = "1.1.0") -> StructuredLogger:
+def configure_logging(log_directory: Path, app_version: str = CORE_VERSION) -> StructuredLogger:
     """Configure JSON-lines logging and return the safe event facade."""
 
     log_directory.mkdir(parents=True, exist_ok=True)

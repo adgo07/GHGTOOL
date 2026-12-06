@@ -9,7 +9,7 @@ from packages.standards.industry_formula import Field, POLICY
 
 def year_number(value):
     if isinstance(value, bool) or not isinstance(value, (str, int)) or not re.fullmatch(r"[1-9][0-9]{3}", str(value)):
-        raise ValueError("请填写四位自然年。")
+        raise ValueError("请填写四位核算年度，例如 2025。")
     return int(value)
 
 

@@ -11,6 +11,11 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComb
     QHBoxLayout, QLabel, QLineEdit, QMenu, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QStyledItemDelegate,
     QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout, QWidget)
 
+from packages.application.annual_input_copy import (
+    ACTIVITY_ROWS_HINT, ENTERPRISE_NAME_HINT, ROW_DETAILS_HINT, ROW_SOURCE_HINT, SCOPE_CONFIRMATION,
+    annual_field_label, factor_column_examples, factor_column_help, gwp_guidance, optional_id,
+    ordinary_column_help, table_guidance,
+)
 from packages.application.enterprise_accounting import COMMON_FIELDS, EnterpriseInput, industry_module
 from packages.application.factor_library_context import FactorLibraryContext, qualified_market_purchase_condition
 from packages.application.industry_review import formulas_for, numeric_formula_fields
@@ -24,9 +29,11 @@ from packages.standards.industry_enterprise_inputs import year_number
 from packages.standards.industry_enterprise_rows import IndustryEnterprise
 from packages.standards.industry_factor_policy import FACTOR_BASIS_HELP, FACTOR_BASIS_SUFFIX
 from packages.standards.industry_formula import POLICY
+from packages.user_copy import EXPORT_ANNUAL_TEMPLATE, IMPORT_ANNUAL_TEMPLATE, CREATE_RECORD, RECORD_CREATED_EACH_TIME, SAVE_BEFORE_CALC
 from .business_page_style import InfoTip, surface
 from .export_location import EXPORT_PATH_OCCUPIED_MESSAGE, choose_excel_template_path
 from .project_feedback import (
+    PROJECT_READ_ERROR, PROJECT_STATUS_ERROR,
     ProjectRecoveryNotice, assert_project_writable, project_association_notice,
     project_recovery_ids, workspace_revision_merged,
 )
@@ -36,14 +43,24 @@ from .view_models import AppRoute
 
 
 class _ActivityChoiceDelegate(QStyledItemDelegate):
-    """Use the form's choices when editing a categorical activity column."""
+    """Use configured choices or a format example when editing an activity."""
+
+    EXAMPLE_ROLE = int(Qt.ItemDataRole.UserRole) + 1
 
     def createEditor(self, parent, option, index):
-        choices = index.model().headerData(index.column(), Qt.Orientation.Horizontal, Qt.ItemDataRole.UserRole)
+        model = index.model()
+        column = index.column()
+        orientation = Qt.Orientation.Horizontal
+        choices = model.headerData(column, orientation, Qt.ItemDataRole.UserRole)
         if not choices:
-            return super().createEditor(parent, option, index)
+            editor = super().createEditor(parent, option, index)
+            example = model.headerData(column, orientation, self.EXAMPLE_ROLE)
+            if example and isinstance(editor, QLineEdit):
+                editor.setAccessibleName(model.headerData(column, orientation))
+                editor.setPlaceholderText(example)
+            return editor
         editor = QComboBox(parent)
-        editor.setAccessibleName(index.model().headerData(index.column(), Qt.Orientation.Horizontal))
+        editor.setAccessibleName(model.headerData(column, orientation))
         editor.addItems(["", *choices])
         return editor
 
@@ -113,7 +130,12 @@ class EnterpriseAccountingPage(BasePage):
         self.project_recovery_notice = ProjectRecoveryNotice(self)
         self.project_recovery_notice.record_requested.connect(self.record_requested)
         self.body_layout.addWidget(self.project_recovery_notice)
-        self.header_actions.addWidget(InfoTip("因子取值依据填写示例", FACTOR_BASIS_HELP, self))
+        basis_help = InfoTip("因子取值依据", FACTOR_BASIS_HELP, self)
+        basis_help.setText("因子取值依据")
+        basis_help.setFixedWidth(116)
+        basis_help.setToolTip("因子取值依据")
+        basis_help.setAccessibleDescription("")
+        self.header_actions.addWidget(basis_help)
         self.project_factor_library = self._button(self.header_actions,"查看参数与因子",self._open_factor_library)
         self.body_layout.setSpacing(12)
         self._attach_subcalculations(runtime, formulas)
@@ -126,16 +148,19 @@ class EnterpriseAccountingPage(BasePage):
         self.body_layout.addWidget(identity_card)
         for key,label,unit in (*COMMON_FIELDS,*self.spec["headers"]):
             if key=="scope_confirmed":
-                self.confirm=QCheckBox("已核对年度边界和全部活动",self)
-                self.confirm.setToolTip(label)
-                self.confirm.setAccessibleDescription(label)
+                self.confirm=QCheckBox(SCOPE_CONFIRMATION,self)
                 self.confirm.toggled.connect(self._clear_result)
                 continue
             edit,control,caption=self._header_input(key,label,unit,module)
             edit.setAccessibleName(caption)
             if key.endswith(FACTOR_BASIS_SUFFIX):
-                edit.setPlaceholderText("填写来源及可核对的依据")
-                edit.setAccessibleDescription(FACTOR_BASIS_HELP)
+                field = (key, label, unit)
+                help_text = factor_column_help(self.standard_id, "header", field, self.spec["headers"])
+                edit.setPlaceholderText(factor_column_examples(self.standard_id, "header", field, self.spec["headers"])[0])
+                edit.setAccessibleDescription(help_text)
+                edit.setToolTip(help_text)
+            elif key == "enterprise_name":
+                edit.setToolTip(ENTERPRISE_NAME_HINT)
             edit.textChanged.connect(self._clear_result)
             self.fields[key]=edit
             self._project_editors.append(control)
@@ -148,6 +173,16 @@ class EnterpriseAccountingPage(BasePage):
             field_layout.setContentsMargins(0, 0, 0, 0)
             field_layout.addWidget(control)
             self._field_layouts[edit] = field_layout
+            if key in {"other_activity_note", "other_sector_sources", "has_other_standard_emissions"}:
+                other_sector_help = {
+                    "other_activity_note": "如有其他行业活动，可在此说明，并按对应标准另行核算。",
+                    "other_sector_sources": "选择“有”时，请按相应标准另行核算。本页无法生成完整企业记录。",
+                    "has_other_standard_emissions": "选择“是”时，请按相应标准另行核算。本页无法生成完整企业记录。",
+                }
+                hint = QLabel(other_sector_help[key], field_container)
+                hint.setObjectName("secondaryText")
+                hint.setWordWrap(True)
+                field_layout.addWidget(hint)
             form.addRow(field_label, field_container)
         identity_layout.addWidget(self.confirm)
         self.fields["year"].setPlaceholderText("例如 2025")
@@ -158,36 +193,47 @@ class EnterpriseAccountingPage(BasePage):
         self.body_layout.addWidget(activity_card)
         tools=QHBoxLayout()
         self.selector=QComboBox(self)
-        self.selector.setAccessibleName("活动明细类型")
+        self.selector.setAccessibleName("活动明细")
         self.selector.setMinimumContentsLength(8)
         self.selector.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.selector.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Fixed)
         for key,(name,_) in self.spec["tables"].items():
             self.selector.addItem(name,key)
-            self.selector.setItemData(self.selector.count()-1,name,Qt.ItemDataRole.ToolTipRole)
         if self.selector.count() > 7:
             self.selector.setEditable(True)
             self.selector.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
             self.selector.completer().setFilterMode(Qt.MatchFlag.MatchContains)
             self.selector.lineEdit().setPlaceholderText("输入关键词查找活动")
             self.selector.lineEdit().editingFinished.connect(self._restore_activity_caption)
-        table_label = QLabel("活动明细（可搜索）" if self.selector.isEditable() else "活动明细", activity_card)
+        table_label = QLabel("活动明细", activity_card)
         table_label.setBuddy(self.selector)
         tools.addWidget(table_label)
         tools.addWidget(self.selector,1)
         activity_layout.addLayout(tools)
-        activity_hint = QLabel("填写本年度实际发生的活动，未发生的活动可留空。", activity_card)
+        activity_hint = QLabel(ACTIVITY_ROWS_HINT, activity_card)
         activity_hint.setObjectName("secondaryText")
         activity_hint.setWordWrap(True)
         activity_layout.addWidget(activity_hint)
-        self.factor_guidance = QLabel("本表的因子须填写取值依据。选用国家库时请核对适用对象、期间和地域。", self)
-        self.factor_guidance.setWordWrap(True)
-        self.factor_guidance.setObjectName("factorSourceHint")
-        activity_layout.addWidget(self.factor_guidance)
+        activity_fields = {field[0] for _, fields in self.spec["tables"].values() for field in fields}
+        details = []
+        if any(optional_id(field) for _, fields in self.spec["tables"].values() for field in fields):
+            details.append(ROW_DETAILS_HINT)
+        if "source_note" in activity_fields:
+            details.append(ROW_SOURCE_HINT)
+        if gwp_hint := gwp_guidance(self.spec):
+            details.append(gwp_hint)
+        if details:
+            details_hint = QLabel("".join(details), activity_card)
+            details_hint.setObjectName("secondaryText")
+            details_hint.setWordWrap(True)
+            activity_layout.addWidget(details_hint)
+        self.method_guidance = QLabel(activity_card)
+        self.method_guidance.setWordWrap(True)
+        self.method_guidance.setObjectName("secondaryText")
+        activity_layout.addWidget(self.method_guidance)
         self.table=QTableWidget(self)
         self.table.setAccessibleName("活动明细")
-        if self.spec.get("field_choices"):
-            self.table.setItemDelegate(_ActivityChoiceDelegate(self.table))
+        self.table.setItemDelegate(_ActivityChoiceDelegate(self.table))
         self.table.itemChanged.connect(self._clear_result)
         self.table.itemChanged.connect(self._check_cell)
         self.table.currentCellChanged.connect(
@@ -200,7 +246,6 @@ class EnterpriseAccountingPage(BasePage):
         activity_layout.addWidget(self.table)
         table_options = QHBoxLayout()
         self.show_identifiers = QCheckBox("显示自定义明细编号", activity_card)
-        self.show_identifiers.setToolTip("留空时，软件按活动和行次自动编号。已有编号会原样保留。")
         self.show_identifiers.toggled.connect(self._update_identifier_column)
         table_options.addWidget(self.show_identifiers)
         self.wide_table_hint = QLabel("向右滚动查看其余列", activity_card)
@@ -239,21 +284,21 @@ class EnterpriseAccountingPage(BasePage):
         self._import_layout = QVBoxLayout(self._import_group)
         self._import_layout.setContentsMargins(0, 0, 0, 0)
         self._import_actions = QHBoxLayout()
-        self._button(self._import_actions,"下载输入模板",self._template)
-        self.import_button = self._button(self._import_actions,"导入已填模板",self._import)
+        self._button(self._import_actions,EXPORT_ANNUAL_TEMPLATE,self._template)
+        self.import_button = self._button(self._import_actions,IMPORT_ANNUAL_TEMPLATE,self._import)
         self._project_editors.append(self.import_button)
         self._import_layout.addLayout(self._import_actions)
         review_layout.addWidget(self._import_group)
         actions=QHBoxLayout()
-        preview_button = self._button(actions,"预览结果",self.preview)
-        preview_button.setAccessibleDescription("直接核对填报数据和年度排放量，无需先保存项目。")
-        calculate_button = self._button(actions,"计算并保存记录",self.calculate)
+        preview_button = self._button(actions,"试算预览",self.preview)
+        preview_button.setAccessibleDescription("核对填报数据和年度排放量，试算不生成记录。")
+        calculate_button = self._button(actions,CREATE_RECORD,self.calculate)
         calculate_button.setProperty("visualRole", "primary")
         self._project_editors.append(calculate_button)
         self.view_record=self._button(actions,"查看记录",self._view_record)
         self.view_record.hide()
         review_layout.addLayout(actions)
-        calculation_hint = "保存项目后，每次计算成功都会新增一条不可编辑的记录。"
+        calculation_hint = f"{SAVE_BEFORE_CALC}{RECORD_CREATED_EACH_TIME}"
         calculate_button.setAccessibleDescription(calculation_hint)
         hint = QLabel(calculation_hint, self)
         hint.setObjectName("secondaryText")
@@ -283,7 +328,8 @@ class EnterpriseAccountingPage(BasePage):
                 dialog=IndustryReviewDialog(standard,formulas,self)
                 dialog.exec()
                 dialog.deleteLater()
-            self._button(self.header_actions,"分项试算",review)
+            button = self._button(self.header_actions,"分项试算",review)
+            button.setToolTip("试算单项活动。年度填报使用年度模板，分项模板用于单项核对。")
 
     def _header_input(self,key,label,unit,module):
         choices=()
@@ -296,14 +342,14 @@ class EnterpriseAccountingPage(BasePage):
             combo.setEditable(True)
             combo.addItems(("",*choices))
             combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
-            caption=label.split("（")[0] if "（" in label else label
+            caption=annual_field_label((key,label,unit)).split("（")[0]
             if "选填" in label:
                 caption+="（选填）"
             combo.setAccessibleName(caption)
             return combo.lineEdit(),combo,caption
         edit=QLineEdit(self)
         if key not in ("absent_sources","transport_modes"):
-            return edit,edit,label+(f"（{unit}）" if unit else "")
+            return edit,edit,annual_field_label((key,label,unit))
         if key=="transport_modes":
             labels=tuple(module.MODE_LABELS.values())
             caption="运输业务"
@@ -478,15 +524,14 @@ class EnterpriseAccountingPage(BasePage):
                 row_indices = [index for index, row in enumerate(self.rows.get(table_key, ())) if any(row.values())]
             if 1 <= int(reported_row) <= len(row_indices):
                 row = row_indices[int(reported_row) - 1]
-                matches = [column for column, (_, label, _) in enumerate(fields)
-                           if label.split("（")[0] in message]
+                matching_basis = [column for column, (key, label, _) in enumerate(fields)
+                                  if key.endswith(FACTOR_BASIS_SUFFIX)
+                                  and message.startswith((f"的{label}", f"未填写“{label}”"))]
+                matches = matching_basis or [column for column, (_, label, _) in enumerate(fields)
+                                             if label.split("（")[0] in message]
                 if len(matches) == 1:
                     column = matches[0]
-                    key, label, _ = fields[column]
-                    if "请填写取值依据" in message:
-                        column = next((index for index, field in enumerate(fields)
-                                       if field[0] == f"{key}{FACTOR_BASIS_SUFFIX}"), column)
-                        label = fields[column][1]
+                    label = annual_field_label(fields[column])
                     first = f"{title}第 {row + 1} 行 · {label}\n{message[1:]}" if message.startswith("：") else first
                     if "请填写有效的" in message and (item := self.table.item(row, column)):
                         if entered := item.text().strip():
@@ -502,11 +547,14 @@ class EnterpriseAccountingPage(BasePage):
         else:
             if ("四位" in first and "年" in first) or first.startswith("核算年度"):
                 target = self.fields["year"]
-            elif not self.confirm.isChecked() and "确认" in first and "边界" in first:
+            elif not self.confirm.isChecked() and "边界" in first and ("确认" in first or "勾选" in first):
                 target = self.confirm
             else:
-                matches = [edit for edit in self.fields.values()
-                           if edit.accessibleName().split("（")[0] in first]
+                basis = [self.fields[key] for key, label, _ in self.spec["headers"]
+                         if key.endswith(FACTOR_BASIS_SUFFIX)
+                         and (f"的{label}" in first or f"未填写“{label}”" in first)]
+                matches = basis or [edit for edit in self.fields.values()
+                                    if edit.accessibleName().split("（")[0] in first]
                 if len(matches) == 1:
                     target = matches[0]
         self._show_feedback("请核对填报数据\n" + "\n".join((first, *messages[1:])), "error", target=target)
@@ -581,26 +629,35 @@ class EnterpriseAccountingPage(BasePage):
         self._capture()
         self.current_table=self.selector.currentData()
         fields=self.spec["tables"][self.current_table][1]
-        self.factor_guidance.setVisible(any(key.endswith(FACTOR_BASIS_SUFFIX) for key, _, _ in fields))
-        self.selector.setToolTip(self.selector.currentText())
+        guidance = table_guidance(self.standard_id, self.current_table)
+        self.method_guidance.setText(guidance)
+        self.method_guidance.setVisible(bool(guidance))
         self.table.blockSignals(True)
         try:
             self.table.clearContents()
             for column in range(self.table.columnCount()):
                 self.table.showColumn(column)
             self.table.setColumnCount(len(fields))
-            self.table.setHorizontalHeaderLabels([label+(f"（{unit}）" if unit else "") for _,label,unit in fields])
+            self.table.setHorizontalHeaderLabels([annual_field_label(field) for field in fields])
             rows=self.rows.get(self.current_table,[])
             self.table.setRowCount(len(rows))
             for r,row in enumerate(rows):
                 for c,(key,_,_) in enumerate(fields):
                     self.table.setItem(r,c,QTableWidgetItem(str(row.get(key,""))))
             self.table.resizeColumnsToContents()
-            for c in range(len(fields)):
+            for c, field in enumerate(fields):
                 item=self.table.horizontalHeaderItem(c)
-                choices = self.spec.get("field_choices", {}).get(fields[c][0])
+                choices = self.spec.get("field_choices", {}).get(field[0])
                 item.setData(Qt.ItemDataRole.UserRole, choices)
-                item.setToolTip(FACTOR_BASIS_HELP if fields[c][0].endswith(FACTOR_BASIS_SUFFIX) else item.text())
+                if field[0].endswith(FACTOR_BASIS_SUFFIX):
+                    tip = factor_column_help(self.standard_id, self.current_table, field, fields)
+                    example = factor_column_examples(self.standard_id, self.current_table, field, fields)[0]
+                    item.setData(_ActivityChoiceDelegate.EXAMPLE_ROLE, example)
+                else:
+                    tip = ordinary_column_help(field)
+                    item.setData(_ActivityChoiceDelegate.EXAMPLE_ROLE, None)
+                item.setToolTip(tip)
+                item.setData(Qt.ItemDataRole.AccessibleDescriptionRole, tip)
                 self.table.setColumnWidth(c,min(340,max(100,self.table.columnWidth(c))))
         finally:
             self.table.blockSignals(False)
@@ -609,8 +666,7 @@ class EnterpriseAccountingPage(BasePage):
 
     def _update_identifier_column(self, *_args):
         fields = self.spec["tables"][self.current_table][1]
-        id_column = next((index for index, (key, label, _) in enumerate(fields)
-                          if key == "id" and "选填" in label), None)
+        id_column = next((index for index, field in enumerate(fields) if optional_id(field)), None)
         self.show_identifiers.setVisible(id_column is not None)
         if id_column is not None:
             self.table.setColumnHidden(id_column, not self.show_identifiers.isChecked())
@@ -698,7 +754,7 @@ class EnterpriseAccountingPage(BasePage):
             ]
             recovery_ids = project_recovery_ids(self.projects)
         except Exception:
-            self._show_feedback("无法读取已保存项目。请检查本地项目数据后重试。", "error")
+            self._show_feedback(PROJECT_READ_ERROR, "error")
             return
         if not projects:
             self._show_feedback("此行业尚无已保存项目。")
@@ -735,7 +791,7 @@ class EnterpriseAccountingPage(BasePage):
         try:
             project = self.projects.get(project_id) if self.projects else None
         except Exception:
-            self._show_feedback("无法读取所选项目。请检查本地项目数据后重试。", "error")
+            self._show_feedback(PROJECT_READ_ERROR, "error")
             return
         if project is None:
             self._show_feedback("未找到项目。")
@@ -782,7 +838,7 @@ class EnterpriseAccountingPage(BasePage):
             self._show_feedback("项目有待恢复的核算记录关联，仅可查看。")
             return False
         except (ProjectWorkspaceRepositoryError, OSError):
-            self._show_feedback("无法检查项目是否可写。请检查本地项目数据后重试。", "error")
+            self._show_feedback(PROJECT_STATUS_ERROR, "error")
             return False
         return True
 
@@ -815,10 +871,10 @@ class EnterpriseAccountingPage(BasePage):
         self._commit_active_cell()
         value=self.canonical()
         if formal and self.formal is None:
-            self._show_feedback("当前无法保存核算记录。", "error")
+            self._show_feedback("当前无法生成核算记录。", "error")
             return
         if formal and value != self.saved:
-            self._show_feedback("请先保存项目。也可以先预览结果。", "warning", target=self.save_button)
+            self._show_feedback(SAVE_BEFORE_CALC, "warning", target=self.save_button)
             return
         try:
             outcome=(self.formal if formal else self.calculator).calculate(value)
@@ -863,12 +919,12 @@ class EnterpriseAccountingPage(BasePage):
             self.record_requested.emit(self.links[-1])
 
     def _template(self):
-        selection = choose_excel_template_path(self, "保存企业输入模板", f"{self.spec['title']}年度输入.xlsx")
+        selection = choose_excel_template_path(self, EXPORT_ANNUAL_TEMPLATE, f"{self.spec['title']}填报模板.xlsx")
         if selection:
             path, overwrite = selection
             try:
                 self.workbook.write_template(path, overwrite=overwrite)
-                self._show_feedback("企业输入模板已保存。")
+                self._show_feedback(f"已{EXPORT_ANNUAL_TEMPLATE}。")
             except FileExistsError:
                 self._show_feedback(f"{EXPORT_PATH_OCCUPIED_MESSAGE}\n{path}", "error")
             except (OSError,ValueError) as exc:
@@ -914,7 +970,7 @@ class EnterpriseAccountingPage(BasePage):
             column = next(i for i, field in enumerate(fields) if field[0] == first.field_key)
             self._mark_cell(first.input_row, column, self._import_problem_text(first), select=True)
             target = self.table
-        guidance = ("已载入填报页，请修正后重新预览或导入。" if loaded else
+        guidance = ("已载入填报页，请修正后试算预览，或修正工作簿后重新导入。" if loaded else
                     "请在工作簿中修正列出的问题，再重新导入。")
         messages = [f"发现 {len(problems)} 处数值格式问题。{guidance}",
                     *(self._import_problem_text(problem) for problem in problems[:3])]
@@ -931,7 +987,7 @@ class EnterpriseAccountingPage(BasePage):
     def _import(self):
         if not self._can_write_project():
             return
-        path,_=QFileDialog.getOpenFileName(self,"导入企业输入模板","","Excel (*.xlsx)")
+        path,_=QFileDialog.getOpenFileName(self,IMPORT_ANNUAL_TEMPLATE,"","Excel (*.xlsx)")
         if not path:
             return
         try:

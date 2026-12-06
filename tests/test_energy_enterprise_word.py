@@ -65,9 +65,9 @@ class FrozenIndustryBriefTests(unittest.TestCase):
                     )
                 ]
                 rows, missing = parameter_rows(raw, trace, provenance, standard_id=standard)
-                carbon = [row for row in rows if "单位热值含碳量" in row[0]]
+                carbon = [row for row in rows if "单位热值含碳量" in row.label]
                 self.assertEqual(len(carbon), row_count)
-                self.assertTrue(all("合成证据" in row[-1] for row in carbon))
+                self.assertTrue(all("合成证据" in row.source for row in carbon))
                 self.assertFalse(any("单位热值含碳量" in label for label in missing))
                 if standard == "gbt_32151_1_2015":
                     record = SimpleNamespace(
@@ -95,8 +95,8 @@ class FrozenIndustryBriefTests(unittest.TestCase):
                 word = Document(BytesIO(render_report_docx(model)))
                 self.assertTrue(any("9.75" in cell.text for table in word.tables
                                     for row in table.rows for cell in row.cells))
-                self.assertTrue(any("未保存完整的分项核算、参数来源、原始填报证据" in p.text for p in word.paragraphs))
-                self.assertFalse(any("附录" in p.text for p in word.paragraphs))
+                self.assertTrue(any("以下资料当时未完整记录：分项核算、参数来源、原始填报" in p.text for p in word.paragraphs))
+                self.assertFalse(any("待补充的报告附表" in p.text for p in word.paragraphs))
                 if standard == "gbt_32151_2_2015":
                     raw = {"adopted_input": {"sf6_events": [], "on_grid_mwh": "40", "imports_mwh": "10",
                                              "exports_mwh": "15", "sales_mwh": "30"}}
@@ -124,6 +124,29 @@ class FrozenIndustryBriefTests(unittest.TestCase):
                 self.assertIn(f"附录 {profile['appendix']}", missing.notes[0])
                 self.assertIn(", ".join(profile["tables"]), missing.notes[0])
 
+    def test_factor_display_preserves_small_nonzero_value_and_integral_gwp(self):
+        from packages.application.reporting.industry_display import display_parameter
+
+        self.assertEqual(display_parameter("0.1234567", "电力排放因子", "tCO₂/MWh"), "0.1235")
+        self.assertEqual(display_parameter("0.00000356", "热力排放因子", "tCO₂/GJ"), "3.560E-6")
+        self.assertEqual(display_parameter("23500.00", "六氟化硫 GWP", ""), "23500")
+
+    def test_word_groups_emission_amounts_and_keeps_year_gwp_and_original_values(self):
+        from packages.application.reporting.types import ReportCell, ReportModel, ReportRow, ReportTable
+
+        values = ("86400", "2026", "23500", "86400.000")
+        table = ReportTable(
+            "format", "核算结果", ("排放量（tCO₂）", "报告年度", "GWP₁₀₀", "原始填报值"),
+            (ReportRow(tuple(ReportCell(value) for value in values)),),
+        )
+        report = ReportModel("1", "record.format", "核算报告（编制稿）", "2024", "2026 年",
+                             "2026-12-30", (), (ReportSection("annual", "排放结果", (table,)),), ())
+        word = Document(BytesIO(render_report_docx(report)))
+        self.assertEqual(
+            tuple(cell.text for cell in word.tables[0].rows[1].cells),
+            ("86,400", "2026", "23500", "86400.000"),
+        )
+
     def test_frozen_parameter_source_does_not_use_position_or_pick_an_ambiguous_row(self):
         submitted = {"quantity": "3.0", "factor": ".50", "factor_factor_basis": "实测凭证 A-1"}
         raw = {
@@ -133,11 +156,11 @@ class FrozenIndustryBriefTests(unittest.TestCase):
         parameter = {"line_id": "fuel-1", "key": "factor", "label": "采用因子", "unit": "tCO₂/t", "value": "0.5"}
         provenance = {"parameters": [parameter]}
         rows, missing = parameter_rows(raw, {}, provenance)
-        self.assertEqual(rows[0][-1], "实测凭证 A-1")
+        self.assertEqual(rows[0].source, "实测凭证 A-1")
         self.assertEqual(missing, ())
         raw["tables"]["fuel"].append(submitted | {"factor_factor_basis": "另一条凭证"})
         rows, missing = parameter_rows(raw, {}, provenance)
-        self.assertEqual(rows[0][-1], "来源未记录")
+        self.assertEqual(rows[0].source, "")
         self.assertEqual(missing, ("采用因子",))
 
     def test_cement_report_keeps_activity_and_factor_evidence_separate(self):
@@ -169,8 +192,9 @@ class FrozenIndustryBriefTests(unittest.TestCase):
         rows = [[cell.text for cell in row.cells] for table in document.tables for row in table.rows]
         self.assertIn(["排污许可证编号", "示例许可 1"], rows)
         self.assertTrue(any(row[-1] == "燃料台账 A-7" for row in rows))
-        parameter_rows = [row for row in rows if len(row) == 4 and "单位热值含碳量" in row[0]]
+        parameter_rows = [row for row in rows if len(row) == 4 and row[1] == "单位热值含碳量"]
         self.assertEqual(1, len(parameter_rows))
+        self.assertIn("燃料甲", parameter_rows[0][0])
         self.assertIn("合成证据", parameter_rows[0][-1])
         self.assertNotIn("燃料台账 A-7", parameter_rows[0][-1])
         self.assertTrue(any(row[0].startswith("购入 ·") and Decimal(row[-1]) == 3 for row in rows))
@@ -211,7 +235,7 @@ class FrozenIndustryBriefTests(unittest.TestCase):
                 case = EnterpriseInput.make(standard, "old.template", header, tables)
                 old_result = EnterpriseCalculator(standard).calculate(case)
                 self.assertTrue(old_result.blocked)
-                self.assertIn("旧缺省值", old_result.problems[0].message)
+                self.assertIn("取值依据", old_result.problems[0].message)
                 reviewed = checked_result(standard, header, tables)
                 self.assertEqual(reviewed.result.total_amount, Decimal("3"))
 

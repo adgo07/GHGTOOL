@@ -3,7 +3,7 @@ from functools import lru_cache
 from importlib.resources import files
 import json
 
-from .types import ReportCell, ReportRow, ReportSection, ReportTable
+from .types import ReportCell, ReportRow, ReportSection, ReportTable, signature_section
 
 CHECKED_SIGNATURE_EDITIONS = {"gbt_32151_1_2015", "gbt_32151_2_2015", "gbt_32151_8_2023"}
 
@@ -19,8 +19,8 @@ def arrange_annual_report(standard_id, sections, info, supplementary):
     headings = profile["sections"]
     data = {section.section_id: section for section in sections}
     summary = data["enterprise"].tables
-    basic = ReportTable("report-identity", "报告主体信息", ("项目", "内容"),
-                        tuple(ReportRow((ReportCell(name), ReportCell(str(value)))) for name, value in info))
+    basic = ReportTable("report-identity", "", ("项目", "内容"),
+                        tuple(ReportRow((ReportCell(name), ReportCell(str(value)))) for name, value in info if name != "企业名称"))
     ordered = [ReportSection("basic", "一、" + headings[0], (basic,))]
     evidence = tuple(str(supplementary.get("activity_evidence_index") or "").splitlines())
     extra = tuple(str(supplementary.get("supplementary_note") or "").splitlines())
@@ -52,11 +52,7 @@ def arrange_annual_report(standard_id, sections, info, supplementary):
     if external:
         ordered.append(ReportSection("external-calculation", "编制人补充的分项计算底表说明", (), tuple(str(external).splitlines())))
     if standard_id in CHECKED_SIGNATURE_EDITIONS:
-        ordered.append(ReportSection("signature", "报告签署（由报告主体确认）", (), (
-            "本企业承诺对本报告的真实性负责。",
-            f"{profile['signatory']}签字 ________________",
-            "日期 ______ 年 ____ 月 ____ 日",
-        )))
+        ordered.append(signature_section(profile["signatory"]))
     for key in ("power-annex-a", "grid-annex-a", "cement-annex-b", "magnesium-annex", "aluminium-annex",
                 "energy-annex", "forming-annex", "ceramic-annex", "component-summary", "fuel-schedule",
                 "refrigerant-annex", "landfill-annex", "transfer-schedules", "calculation"):
@@ -64,7 +60,7 @@ def arrange_annual_report(standard_id, sections, info, supplementary):
             ordered.append(data[key])
     observed = {
         table.title.split()[1] for section in ordered for table in section.tables
-        if table.title.startswith("表 ") and len(table.title.split()) >= 2
+        if table.rows and table.title.startswith("表 ") and len(table.title.split()) >= 2
     }
     missing = tuple(number for number in profile["tables"] if number not in observed)
     if missing:

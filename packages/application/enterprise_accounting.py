@@ -17,7 +17,7 @@ from packages.core.models import (AccountingInput, AccountingPeriod, AccountingR
 from packages.core.parameter_resolution import accounting_local_date
 from packages.core.xml_text import unsupported_xml_character
 from .canonical_input_errors import CanonicalInputCodecError
-from .reporting.industry_display import display_amount
+from .reporting.industry_display import display_amount, display_parameter
 from .reporting.supplementary import CEMENT_REPORT_FIELDS, SUPPLEMENTARY_FIELDS, export_evidence_sections, supplementary_defaults
 from .reporting.types import ReportCell, ReportModel, ReportRow, ReportSection, ReportTable
 from .standard_profiles import BUILDING_GYPSUM_IDENTITY
@@ -135,7 +135,7 @@ def validate_form(spec, header, tables):
         raise ValueError("企业信息和明细表格式有误。")
     known_headers = {field[0] for field in (*COMMON_FIELDS, *spec["headers"])}
     if header.keys() - known_headers or tables.keys() - spec["tables"].keys():
-        raise ValueError("输入含本版行业模板未定义的项目，请核对标准及版本。")
+        raise ValueError("本版行业模板没有对应的输入项目。请核对标准编号和标准版本。")
     for key, rows in tables.items():
         label, fields = spec["tables"][key]
         allowed = {field[0] for field in fields}
@@ -221,7 +221,7 @@ class EnterpriseCalculator:
         if self.implementation_date and period.start < self.implementation_date:
             warnings += (ValidationProblem(
                 "IND-STANDARD-PERIOD", IssueLevel.WARNING,
-                f"核算年度包含早于本版标准实施日 {self.implementation_date.isoformat()} 的日期，请核对所选版本。",
+                f"核算年度包含早于本版标准实施日 {self.implementation_date.isoformat()} 的日期，请核对所选标准版本。",
             ),)
         lines = tuple(
             CalculationLine(line["line_key"], line["source_key"], line["gas_id"], line["amount"], line["unit"])
@@ -296,11 +296,10 @@ def enterprise_report(record, raw, trace, provenance, reporting, qualification, 
     trace_lines = trace.get("lines", ())
     disclosures = trace.get("separate_information", ())
     info = (
-        ("企业", str(supplementary["enterprise_name"] or "—")),
+        ("企业名称", str(supplementary["enterprise_name"] or "未填写")),
         ("标准", f"GB/T 32151.{std.split('_')[2]}—{record.standard_version}"),
-        ("核算期间", period_text),
         *((label, str(supplementary[key])) for key, label in SUPPLEMENTARY_FIELDS[1:] if supplementary[key]),
-        *((label, str(supplementary.get(key) or "待编制人补充"))
+        *((label, str(supplementary.get(key) or "未填写"))
           for key, label in CEMENT_REPORT_FIELDS
           if std == "gbt_32151_8_2023"),
         *((row["label"], row["value"]) for row in disclosures if row.get("kind") == "disclosure_outsourcing_note"
@@ -414,17 +413,43 @@ def enterprise_report(record, raw, trace, provenance, reporting, qualification, 
             from .reporting.industry_annex import energy_annex
             sections.extend(energy_annex(record, raw, trace, provenance))
     if params:
-        sections.append(ReportSection("parameters","核算依据",(table("adopted","采用的活动数据及参数",("项目","采用值","单位","来源或条款"),params),)))
+        show_source = any(row.source or row.links for row in params)
+        columns = ("适用对象", "参数", "采用值（单位）")
+        if show_source:
+            columns += ("来源与定位",)
+        parameter_rows_for_report = []
+        parameter_links = tuple(dict.fromkeys(link for row in params for link in row.links))
+        link_numbers = {link: index for index, link in enumerate(parameter_links, 1)}
+        for row in params:
+            shown_value = display_parameter(row.value, row.label, row.unit)
+            cells = (
+                ReportCell(row.applies_to),
+                ReportCell(row.label),
+                ReportCell(f"{shown_value} {row.unit}".strip(),
+                           source_detail=f"采用原值：{row.value} {row.unit}".strip() if shown_value != row.value else None),
+            )
+            if show_source:
+                references = "、".join(str(link_numbers[link]) for link in row.links)
+                marker = f"［{references}］" if references else ""
+                cells += (ReportCell((row.source or ("官方来源" if marker else "当时未记录")) + marker,
+                                     source_detail=row.source_detail or None),)
+            parameter_rows_for_report.append(ReportRow(cells))
+        notes = tuple(f"［{index}］{link}" for index, link in enumerate(parameter_links, 1))
+        if missing_parameter_sources and not show_source:
+            notes = ("上述参数的来源当时未记录。", *notes)
+        adopted_table = ReportTable("adopted", "采用的活动数据及参数", columns,
+                                    tuple(parameter_rows_for_report), footnotes=notes)
+        sections.append(ReportSection("parameters", "核算依据", (adopted_table,)))
     if layout:
         contributions = [
-            (line["label"], line.get("clause") or "条款未单独记录", line["amount"], line["unit"])
+            (line["label"], line.get("clause") or "当时未记录", display_amount(line["amount"]), line["unit"])
             for line in trace_lines
         ]
         if contributions:
-            total_text = f"{record.calculation_result.total_amount} {record.calculation_result.total_unit}"
-            note = f"冻结记录中的企业合计为 {total_text}。"
+            total_text = f"{display_amount(record.calculation_result.total_amount)} {record.calculation_result.total_unit}"
+            note = f"本次核算的企业合计为 {total_text}。"
             sections.append(ReportSection("calculation", "核算分项复核", (
-                table("calculation-lines", "冻结记录中的分项结果",
+                table("calculation-lines", "各分项排放或扣减量",
                       ("分项", "计算依据", "计算值（含正负号）", "单位"), contributions),
             ), (note,)))
         inputs = []
@@ -433,7 +458,7 @@ def enterprise_report(record, raw, trace, provenance, reporting, qualification, 
         for group_number, (label, fields, rows) in enumerate(groups):
             entries = []
             for row_number, row in enumerate(rows, 1):
-                source = row.get("source_note") or ("来源未记录" if group_number else "")
+                source = row.get("source_note") or ("当时未记录" if group_number else "")
                 first = True
                 for key, caption, unit in fields:
                     value = row.get(key)
@@ -456,7 +481,7 @@ def enterprise_report(record, raw, trace, provenance, reporting, qualification, 
         )),)
         subject_label = "报告主体（盖章）" if std in CHECKED_SIGNATURE_EDITIONS else "报告主体"
         cover_fields = ((subject_label, str(supplementary["enterprise_name"] or "")),
-                        ("报告年度", str(period.start.year)), ("编制日期", str(supplementary["prepared_on"] or "")))
+                        ("编制日期", str(supplementary["prepared_on"] or "")))
     else:
         sections.extend(export_evidence_sections(supplementary))
     notices = tuple(p.message for p in record.problems)
@@ -465,10 +490,8 @@ def enterprise_report(record, raw, trace, provenance, reporting, qualification, 
         ("原始填报", layout is not None),
     ) if not present]
     if missing_evidence:
-        notices += (f"该记录未保存完整的{'、'.join(missing_evidence)}证据。报告按已保存的核算结果生成。",)
-    if missing_parameter_sources:
-        notices += ("以下采用参数条目未单独保存来源：" + "、".join(missing_parameter_sources),)
-    return ReportModel("1",record.record_id,title+("年度排放核算报告（编制稿）" if layout else "年度核算简表"),record.standard_version,
+        notices += (f"以下资料当时未完整记录：{'、'.join(missing_evidence)}。编制稿列出已保存的核算资料。",)
+    return ReportModel("1",record.record_id,title+"温室气体排放核算报告（编制稿）",record.standard_version,
         period_text,str(supplementary["prepared_on"] or ""),info,
         tuple(sections),notices,
         supplementary_note=None if layout else str(supplementary["supplementary_note"] or "") or None,

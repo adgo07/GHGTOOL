@@ -89,7 +89,7 @@ class MaterialGuiExcelTests(unittest.TestCase):
                 with patch.object(QMessageBox,'question',return_value=QMessageBox.StandardButton.Yes):gui._upgrade_material_rules()
                 self.assertEqual(gui._material_execution_version,'MATERIAL_V2')
                 self.assertEqual(gui._material_upgrade_original_state['material_execution_version'],'MATERIAL_V1')
-                gui.quick_calculate_button.click();self.app.processEvents()
+                gui.calculate_button.click();self.app.processEvents()
                 self.assertEqual(len(records.list_all()),1)
                 gui_record=records.get(gui._latest_record_id)
                 w=load_workbook(BytesIO(ExcelTemplateService.default().read_bytes()));s=w['B.3']
@@ -124,7 +124,7 @@ class MaterialGuiExcelTests(unittest.TestCase):
                 frozen_model=build_report_model(imported_record,records.get_raw_input_snapshot(imported_record.record_id),
                     records.get_trace_snapshot(imported_record.record_id),records.get_provenance_snapshot(imported_record.record_id),
                     records.get_reporting_snapshot(imported_record.record_id),records.get_report_qualification(imported_record.record_id))
-                self.assertEqual(frozen_model.input_template_version,'2.9.0')
+                self.assertEqual(frozen_model.input_template_version,'2.10.0')
                 self.assertEqual(frozen_model.input_template_sha256,ingress['template_master_sha256'])
                 material_table=next(section for section in frozen_model.sections if section.section_id=='b3').tables[0]
                 self.assertEqual(material_table.rows[0].cells[5].value,'计算值')

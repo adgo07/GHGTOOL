@@ -142,7 +142,7 @@ class Rs03ExcelEntrypointTests(unittest.TestCase):
         return page
 
     def _create_record(self):
-        self.page.quick_calculate_button.click()
+        self.page.calculate_button.click()
         self.app.processEvents()
         records = self.repository.list_all()
         self.assertEqual(len(records), 1)
@@ -388,8 +388,8 @@ class Rs03ExcelEntrypointTests(unittest.TestCase):
 
         failure.assert_called_once()
         message = failure.call_args.args[2]
-        self.assertIn("报告补充信息", message)
-        self.assertIn("未生成或保存", message)
+        self.assertIn("无法读取核算记录中的报告资料", message)
+        self.assertIn("请刷新核算记录列表", message)
         self.assertNotIn("private supplementary metadata detail", message)
         file_dialog.assert_not_called()
         audit.assert_not_called()
@@ -423,7 +423,7 @@ class Rs03ExcelEntrypointTests(unittest.TestCase):
         warning.assert_not_called()
         self.assertIn(str(destination), failure.call_args.args[2])
         self.assertNotIn("private renderer detail", failure.call_args.args[2])
-        self.assertIn("文件未保存", failure.call_args.args[2])
+        self.assertEqual("编制稿未保存", failure.call_args.args[1])
         self.assertEqual(destination.read_bytes(), original)
         self.assertEqual(self._frozen_state(record.record_id), before)
         with closing(sqlite3.connect(self.records_path)) as connection:
@@ -467,7 +467,7 @@ class Rs03ExcelEntrypointTests(unittest.TestCase):
         warning.assert_not_called()
         self.assertIn(str(destination), failure.call_args.args[2])
         self.assertNotIn("private filesystem detail", failure.call_args.args[2])
-        self.assertIn("文件未保存", failure.call_args.args[2])
+        self.assertEqual("编制稿未保存", failure.call_args.args[1])
         self.assertEqual(destination.read_bytes(), original)
         self.assertEqual(tuple(self.root.glob(".ghg-report-*.tmp")), ())
         self.assertEqual(self._frozen_state(record.record_id), before)
@@ -511,9 +511,8 @@ class Rs03ExcelEntrypointTests(unittest.TestCase):
         message = warning.call_args.args[2]
         self.assertIn(str(destination), message)
         self.assertIn("已保存", message)
-        self.assertIn("导出审计未完成", message)
-        self.assertIn("正式记录未改", message)
-        self.assertIn("保留该文件", message)
+        self.assertIn("系统未记录本次导出", message)
+        self.assertIn("保留文件", message)
         self.assertNotIn("稍后重试", message)
         self.assertNotIn("private audit detail", message)
         self.assertTrue(destination.is_file())

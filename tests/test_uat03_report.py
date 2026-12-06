@@ -241,7 +241,7 @@ class SharedReportExportFailureTests(unittest.TestCase):
 
         with (
             patch.object(report_export.QMessageBox, "critical") as failure,
-            patch.object(report_export.QFileDialog, "getSaveFileName") as file_dialog,
+            patch.object(report_export, "choose_export_path") as file_dialog,
             patch.object(report_export, "write_report_atomically") as writer,
         ):
             result = report_export.export_saved_record_report(
@@ -253,9 +253,9 @@ class SharedReportExportFailureTests(unittest.TestCase):
 
         self.assertFalse(result)
         failure.assert_called_once()
-        self.assertEqual(failure.call_args.args[1], "报告未导出")
-        self.assertIn("报告补充信息", failure.call_args.args[2])
-        self.assertIn("未生成或保存", failure.call_args.args[2])
+        self.assertEqual(failure.call_args.args[1], "编制稿未保存")
+        self.assertIn("无法读取核算记录中的报告资料", failure.call_args.args[2])
+        self.assertIn("请刷新核算记录列表", failure.call_args.args[2])
         self.assertNotIn("private supplementary metadata detail", failure.call_args.args[2])
         file_dialog.assert_not_called()
         writer.assert_not_called()
