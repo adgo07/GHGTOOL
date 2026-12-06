@@ -1049,6 +1049,15 @@ class SettingsPage(BasePage):
         self._refresh_export_directory_display()
 
 
+def _record_total(summary: RecordSummary) -> str:
+    from packages.application.enterprise_accounting import INDUSTRIES
+    from packages.application.reporting.industry_display import display_amount
+
+    if summary.standard_id in INDUSTRIES and summary.total_amount is not None:
+        return f"{display_amount(summary.total_amount)} {summary.total_unit}"
+    return format_amount(summary.total_amount, summary.total_unit)
+
+
 class RecordLibraryPage(BasePage):
     """Snapshot-backed business views over immutable calculation records."""
 
@@ -1083,7 +1092,7 @@ class RecordLibraryPage(BasePage):
         self._record_read_failed = False
         self._detail_record_id: str | None = None
         self._detail_record: AccountingRecord | None = None
-        self.add_header("核算记录")
+        self.add_header("企业核算结果清单")
         self.page_title = self.findChild(QLabel, "pageTitle")
         self.view_stack = QStackedWidget(self)
         self.view_stack.setObjectName("recordPageStack")
@@ -1160,6 +1169,7 @@ class RecordLibraryPage(BasePage):
         self.record_list.horizontalHeader().setMinimumSectionSize(64)
         self.record_list.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.record_list.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Fixed)
+        self.record_list.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
         self.record_list.setShowGrid(False)
         self.record_list.setMinimumHeight(340)
         self.record_list.cellActivated.connect(
@@ -1402,6 +1412,13 @@ class RecordLibraryPage(BasePage):
         self.next_page.setVisible(last_page > 0)
         self.previous_page.setEnabled(self._page_index > 0)
         self.next_page.setEnabled(self._page_index < last_page)
+        self._repeat_labels = {}
+        related = {}
+        for entry in reversed(self._all_summaries):
+            if entry.enterprise_name:
+                key = (entry.enterprise_name, entry.period_start, entry.period_end, entry.standard_id, entry.standard_version)
+                peers = related.setdefault(key, {})
+                peers[entry.record_id] = len(peers) + 1
         self.record_list.setUpdatesEnabled(False)
         try:
             self.record_list.clearSpans()
@@ -1412,9 +1429,15 @@ class RecordLibraryPage(BasePage):
                 company = summary.enterprise_name or "未填写企业名称"
                 project_parts = associations.get(summary.record_id, ("未关联项目",))
                 subline = " / ".join(dict.fromkeys(name for name in project_parts if name and name != company))
-                total = format_amount(summary.total_amount, summary.total_unit)
-                created = summary.created_at.astimezone().date().isoformat()
+                total = _record_total(summary)
+                local_time = summary.created_at.astimezone()
+                created = local_time.strftime("%Y-%m-%d\n%H:%M:%S")
                 period = _summary_period_label(summary)
+                peer_ids = related.get((company, summary.period_start, summary.period_end, summary.standard_id, summary.standard_version), {})
+                if len(peer_ids) > 1:
+                    revision = f"同期第 {peer_ids[summary.record_id]} 条"
+                    period += "\n" + revision
+                    self._repeat_labels[summary.record_id] = revision
                 values = (
                     f"{company}\n{subline}" if subline else company,
                     period,
@@ -1467,7 +1490,8 @@ class RecordLibraryPage(BasePage):
             self.record_list.resizeRowsToContents()
             for row in range(len(self._records)):
                 self.record_list.setRowHeight(row, max(48, self.record_list.rowHeight(row)))
-            count_text = f"{len(records)} 条记录 / 共 {len(self._all_summaries)} 条 · 历史记录只读"
+            enterprise_count = len({entry.enterprise_name for entry in records if entry.enterprise_name})
+            count_text = f"按名称计 {enterprise_count} 家企业 · {len(records)} 条记录 / 共 {len(self._all_summaries)} 条 · 历史记录只读"
             if last_page:
                 count_text = f"第 {self._page_index + 1} / {last_page + 1} 页 · {count_text}"
             self.result_count.setText("记录数量暂不可用" if self._record_read_failed else count_text)
@@ -1581,7 +1605,7 @@ class RecordLibraryPage(BasePage):
         self.view_stack.setCurrentWidget(self.list_view)
         self.record_list.setFocus()
         if self.page_title is not None:
-            self.page_title.setText("核算记录")
+            self.page_title.setText("企业核算结果清单")
 
     def _open_selected_record(self) -> None:
         row = self.record_list.currentRow()
@@ -1658,8 +1682,15 @@ class RecordLibraryPage(BasePage):
         self.record_total_caption.setText(
             presentation.total_caption if presentation is not None else "排放总量"
         )
-        self.record_total_value.setText(format_amount(summary.total_amount, summary.total_unit))
-        self.record_identity.setText(f"{status_label(summary.status)} · {_summary_period_label(summary)}")
+        self.record_total_value.setText(_record_total(summary))
+        local_time = summary.created_at.astimezone().strftime("%Y-%m-%d %H:%M:%S")
+        detail = self.catalog_service.get_standard_detail(summary.standard_id)
+        edition = detail.standard.standard_number if detail else standard_label(summary.standard_id, summary.standard_version, self.standard_registry)
+        revision = self._repeat_labels.get(summary.record_id)
+        period = _summary_period_label(summary)
+        if revision:
+            period += " · " + revision
+        self.record_identity.setText(f"{period} · {status_label(summary.status)}\n{edition}　·　{local_time}")
         getters = {
             "raw": "get_raw_input_snapshot",
             "rules": "get_effective_rule_set",

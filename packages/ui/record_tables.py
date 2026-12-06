@@ -267,6 +267,8 @@ class ReportTableCard(QFrame):
                 for line in table.item(row, column).text().splitlines()), default=0)
             width = max(width, min(240, header_width + 40))
             table.setColumnWidth(column, width)
+        if column_count <= 3:
+            table.horizontalHeader().setStretchLastSection(True)
         table.setMinimumWidth(0)
         table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         table.resizeRowsToContents()
