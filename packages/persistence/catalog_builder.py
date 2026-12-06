@@ -9,6 +9,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+from packages.product_version import CORE_VERSION
 from packages.reference_data import DEFAULT_SOURCE_PATH, load_validated_catalog
 
 from .sqlite import initialize_database
@@ -208,7 +209,7 @@ def build_catalog_database(
     source_path: str | Path = DEFAULT_SOURCE_PATH,
     output_path: str | Path = "build/databases/catalog.sqlite",
     *,
-    app_version: str = "1.1.0",
+    app_version: str = CORE_VERSION,
 ) -> Path:
     """Validate and atomically rebuild one catalog database."""
 
@@ -249,7 +250,7 @@ def build_all_databases(
     output_dir: str | Path = "build/databases",
     source_path: str | Path = DEFAULT_SOURCE_PATH,
     *,
-    app_version: str = "1.1.0",
+    app_version: str = CORE_VERSION,
 ) -> dict[str, Path]:
     """Build catalog and initialize physically separate user, records and projects databases."""
 

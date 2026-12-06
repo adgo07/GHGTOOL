@@ -37,6 +37,14 @@ jobs:
           python -m pip install -r requirements-build.txt
           python -m pip install --no-build-isolation -c requirements-build.txt -e ".[build]"
 
+      - name: Check user-visible wording
+        run: python scripts/check_user_copy.py
+
+      - name: Verify generated Windows release instructions
+        env:
+          PYTHONUTF8: '1'
+        run: python scripts/release_documents.py --check
+
       - name: Validate canonical source
         run: python scripts/validate_canonical.py
 

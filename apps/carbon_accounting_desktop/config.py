@@ -7,19 +7,20 @@ query service.
 
 from __future__ import annotations
 
-import os
 import sys
 from dataclasses import dataclass
 from importlib.resources import files
 from pathlib import Path
+
+from .release_info import APP_NAME, CORE_VERSION, DATA_SUBDIRECTORY, LOG_SUBDIRECTORY, local_app_data
 
 
 @dataclass(frozen=True, slots=True)
 class AppConfig:
     """Immutable configuration needed by the desktop shell and catalog view."""
 
-    app_name: str = "青舟温室气体排放核算软件"
-    app_version: str = "1.1.0"
+    app_name: str = APP_NAME
+    app_version: str = CORE_VERSION
     log_directory: Path | None = None
     catalog_database: Path | None = None
     records_database: Path | None = None
@@ -34,13 +35,7 @@ class AppConfig:
         if self.log_directory is not None:
             return self.log_directory
 
-        local_app_data = os.environ.get("LOCALAPPDATA")
-        base_directory = (
-            Path(local_app_data)
-            if local_app_data
-            else Path.home() / "AppData" / "Local"
-        )
-        return base_directory / "QingzhouEnergySuite" / "carbon_accounting" / "logs"
+        return local_app_data().joinpath(*LOG_SUBDIRECTORY)
 
     def logo_path(self) -> Path:
         """Resolve the packaged brand image copied during G00."""
@@ -69,13 +64,7 @@ class AppConfig:
         if self.records_database is not None:
             return self.records_database
 
-        local_app_data = os.environ.get("LOCALAPPDATA")
-        base_directory = (
-            Path(local_app_data)
-            if local_app_data
-            else Path.home() / "AppData" / "Local"
-        )
-        return base_directory / "QingzhouEnergySuite" / "carbon_accounting" / "data" / "records.sqlite"
+        return local_app_data().joinpath(*DATA_SUBDIRECTORY, "records.sqlite")
 
     def resolved_projects_database(self) -> Path:
         """Resolve mutable saved projects separately from immutable records."""
@@ -83,13 +72,7 @@ class AppConfig:
         if self.projects_database is not None:
             return self.projects_database
 
-        local_app_data = os.environ.get("LOCALAPPDATA")
-        base_directory = (
-            Path(local_app_data)
-            if local_app_data
-            else Path.home() / "AppData" / "Local"
-        )
-        return base_directory / "QingzhouEnergySuite" / "carbon_accounting" / "data" / "projects.sqlite"
+        return local_app_data().joinpath(*DATA_SUBDIRECTORY, "projects.sqlite")
 
     def resolved_user_database(self) -> Path:
         """Resolve the existing per-user settings store without creating it."""
@@ -97,13 +80,7 @@ class AppConfig:
         if self.user_database is not None:
             return self.user_database
 
-        local_app_data = os.environ.get("LOCALAPPDATA")
-        base_directory = (
-            Path(local_app_data)
-            if local_app_data
-            else Path.home() / "AppData" / "Local"
-        )
-        return base_directory / "QingzhouEnergySuite" / "carbon_accounting" / "data" / "user.sqlite"
+        return local_app_data().joinpath(*DATA_SUBDIRECTORY, "user.sqlite")
 
     def icons_directory(self) -> Path:
         """Resolve the shared SVG navigation icon directory."""

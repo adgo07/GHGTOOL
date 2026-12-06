@@ -26,11 +26,16 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from scripts.build_environment import validate_build_environment
+from packages.excel_template_resources import (
+    APPROVED_TEMPLATE_RESOURCE, APPROVED_TEMPLATE_SHA256,
+    APPROVED_TEMPLATE_V11_RESOURCE, APPROVED_TEMPLATE_V11_SHA256,
+)
+from apps.carbon_accounting_desktop.release_info import CORE_VERSION, EXECUTABLE_NAME, RELEASE_VERSION
 from packages.persistence.sqlite import DATABASE_KINDS, MigrationError, MigrationRunner
 from packages.reference_data import DEFAULT_SOURCE_PATH
 from packages.qt_chinese_resource import TRANSLATION_RELATIVE, TRANSLATION_SHA256
 
-APP_EXECUTABLE = "QingzhouCarbonAccounting.exe"
+APP_EXECUTABLE = f"{EXECUTABLE_NAME}.exe"
 MANIFEST_NAME = "build-manifest.json"
 ALLOWED_SQLITE = Path("databases/catalog.sqlite")
 PYTHON_DOCX_DEFAULT_TEMPLATE = "docx/templates/default.docx"
@@ -48,13 +53,15 @@ V9_TEMPLATE_PATH = Path("resources/excel_templates/gb_t_32151_34_2024_appendix_b
 V9_TEMPLATE_SHA256 = "0fa20cbc126fadd2807fe02bea9b26b4a8855285e6b90fc171985557a895fae9"
 V10_TEMPLATE_PATH = Path("resources/excel_templates/gb_t_32151_34_2024_appendix_b_v10.xlsx")
 V10_TEMPLATE_SHA256 = "705a9326f6910bceaad34ce955975a6150731fa8ed2b50ddfe8c2c5188deb729"
-APPROVED_TEMPLATE_PATH = Path("resources/excel_templates/gb_t_32151_34_2024_appendix_b_v11.xlsx")
-APPROVED_TEMPLATE_SHA256 = "b1e843a1eb8980c5a9bf4ee11d5b2369abcb89ebf4ca5b8659d8cccaefd166c4"
+V11_TEMPLATE_PATH = Path("resources") / APPROVED_TEMPLATE_V11_RESOURCE
+V11_TEMPLATE_SHA256 = APPROVED_TEMPLATE_V11_SHA256
+APPROVED_TEMPLATE_PATH = Path("resources") / APPROVED_TEMPLATE_RESOURCE
 PREVIOUS_TEMPLATE_PATH = Path("resources/excel_templates/gb_t_32151_34_2024_appendix_b_v3.xlsx")
 PREVIOUS_TEMPLATE_SHA256 = "f303ad02ca03e0464f736dafc39967abd06366a902f1b502dd17470656eb1718"
 COMPATIBILITY_TEMPLATE_PATH = Path("resources/excel_templates/gb_t_32151_34_2024_appendix_b_v2.xlsx")
 COMPATIBILITY_TEMPLATE_SHA256 = "58b38c15d487bdc173f573a50e5b8f3446b5bb4df4693dd696a83742da5235b4"
 TEMPLATE_SHA256_BY_PATH = {
+    V11_TEMPLATE_PATH: V11_TEMPLATE_SHA256,
     V10_TEMPLATE_PATH: V10_TEMPLATE_SHA256,
     V8_TEMPLATE_PATH: V8_TEMPLATE_SHA256,
     V9_TEMPLATE_PATH: V9_TEMPLATE_SHA256,
@@ -110,7 +117,7 @@ ALLOWED_RESOURCE_FILES = frozenset({
     V6_TEMPLATE_PATH.as_posix(), V7_TEMPLATE_PATH.as_posix(), V8_TEMPLATE_PATH.as_posix(),
     (Path("resources") / FGD_RUNTIME_RESOURCE).as_posix(),
     (Path("resources") / HEAT_RUNTIME_RESOURCE).as_posix(),
-    V9_TEMPLATE_PATH.as_posix(), V10_TEMPLATE_PATH.as_posix(),
+    V9_TEMPLATE_PATH.as_posix(), V10_TEMPLATE_PATH.as_posix(), V11_TEMPLATE_PATH.as_posix(),
     V5_TEMPLATE_PATH.as_posix(),
     APPROVED_TEMPLATE_PATH.as_posix(),
     PRIOR_TEMPLATE_PATH.as_posix(),
@@ -208,7 +215,7 @@ def _check_catalog(path: Path, issues: list[str], expected_history: dict[int, st
         issues.append(f"unexpected catalog database schema version: {metadata.get('schema_version')!r}")
     if expected_history is not None and history != expected_history:
         issues.append("catalog database migration history does not match release migrations")
-    if metadata.get("app_version") != "1.1.0":
+    if metadata.get("app_version") != CORE_VERSION:
         issues.append(f"unexpected catalog app version: {metadata.get('app_version')!r}")
     if catalog_metadata.get("schema_version") != "1.1.0":
         issues.append(f"unexpected canonical schema version: {catalog_metadata.get('schema_version')!r}")
@@ -277,6 +284,8 @@ def inspect_release(root: str | Path) -> tuple[str, ...]:
     catalog_database_version = _check_catalog(artifact / ALLOWED_SQLITE, issues, migration_histories.get("catalog"), source)
     if not (artifact / APPROVED_TEMPLATE_PATH).is_file():
         issues.append(f"missing approved Excel template: {APPROVED_TEMPLATE_PATH.as_posix()}")
+    if not (artifact / V11_TEMPLATE_PATH).is_file():
+        issues.append(f"missing compatibility v11 Excel template: {V11_TEMPLATE_PATH.as_posix()}")
     if not (artifact / V8_TEMPLATE_PATH).is_file():
         issues.append(f"missing compatibility v8 Excel template: {V8_TEMPLATE_PATH.as_posix()}")
     if not (artifact / V6_TEMPLATE_PATH).is_file():
@@ -383,9 +392,11 @@ def inspect_release(root: str | Path) -> tuple[str, ...]:
     issues.extend(validate_build_environment(manifest.get("build_environment")))
     if manifest.get("manifest_version") != 1:
         issues.append("unsupported release manifest version")
-    if manifest.get("artifact_name") != "QingzhouCarbonAccounting":
+    if manifest.get("artifact_name") != EXECUTABLE_NAME:
         issues.append("unexpected release artifact name")
-    if manifest.get("app_version") != "1.1.0":
+    if "release_version" in manifest and manifest["release_version"] != RELEASE_VERSION:
+        issues.append("manifest release_version differs from the release source")
+    if manifest.get("app_version") != CORE_VERSION:
         issues.append(f"unexpected manifest app version: {manifest.get('app_version')!r}")
     for field in ("schema_version", "data_version"):
         if manifest.get(f"catalog_{field}") != source["manifest"][field]:
