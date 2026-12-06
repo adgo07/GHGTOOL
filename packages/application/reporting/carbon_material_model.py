@@ -22,7 +22,7 @@ from packages.standards.carbon_material import (
     SOURCE_PURCHASED_HEAT,
 )
 
-from .industry_display import group_decimal_text
+from .numeric_display import group_decimal_text
 from .supplementary import export_evidence_sections, supplementary_defaults
 from .types import signature_section, REPORT_SCHEMA_VERSION,ReportCell,ReportRow,ReportTable,ReportSection,ReportModel
 

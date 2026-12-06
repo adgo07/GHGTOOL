@@ -15,7 +15,7 @@ from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
 
 from packages.user_copy import DRAFT_REPORT_NOTICE
-from packages.application.reporting.industry_display import group_decimal_text
+from packages.application.reporting.numeric_display import group_decimal_text
 from packages.application.reporting.model import ReportCell, ReportModel, ReportRow, ReportTable
 from packages.core.xml_text import xml_display_text
 

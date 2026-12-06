@@ -722,7 +722,8 @@ class G08DeliveryTests(unittest.TestCase):
                 records_page = second_shell.pages[AppRoute.RECORDS]
                 self.assertEqual(records_page.record_list.rowCount(), 1)
                 records_page.record_list.cellWidget(0, 6).click()
-                self.assertIsNone(records_page.input_basis_view.audit_toggle)
+                self.assertFalse(records_page.input_basis_view.audit_toggle.isChecked())
+                self.assertEqual(records_page.input_basis_view.audit_toggle.accessibleName(), "展开来源与依据")
                 detail = "\n".join(label.text() for label in records_page.input_basis_view.findChildren(QLabel)
                                    if label.objectName() == "recordBusinessBasisText")
                 self.assertIn("G08 集成企业", detail)

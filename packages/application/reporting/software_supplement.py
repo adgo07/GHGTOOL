@@ -3,7 +3,7 @@ from collections.abc import Mapping
 from decimal import Decimal, localcontext
 
 from packages.core.decimal_policy import DecimalPolicy
-from .industry_display import group_decimal_text
+from .numeric_display import group_decimal_text
 
 
 def _number(value):

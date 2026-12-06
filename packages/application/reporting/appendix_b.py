@@ -20,7 +20,7 @@ from packages.standards.carbon_material import (
     SOURCE_GRAPHITIZATION, SOURCE_FUME, SOURCE_FGD, SOURCE_PURCHASED_ELECTRICITY,
     SOURCE_EXPORTED_ELECTRICITY, SOURCE_PURCHASED_HEAT, SOURCE_EXPORTED_HEAT,
 )
-from .industry_display import display_factor
+from .numeric_display import display_factor
 from .carbon_material_model import (
     ReportCell, ReportRow, ReportTable, ReportSection, _mapping, _entries, _text,
     _enum, _FUEL_NAMES, _SOURCE_NAMES, _parameter_cell, _activity_source,
@@ -49,7 +49,7 @@ def _display_cell(value, *, source=None, detail=None, unit=None, factor=False):
     if not number.is_finite():
         return ReportCell(exact, source=source, source_detail=detail)
 
-    displayed = display_factor(number) if factor else _display_amount(number, group=False)
+    displayed = display_factor(number, policy=DecimalPolicy()) if factor else _display_amount(number, group=False)
     if number and Decimal(displayed) == 0:
         with localcontext(DecimalPolicy().context()):
             displayed = format(number, '.2E')
