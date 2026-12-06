@@ -4,7 +4,7 @@
 
 ## 数据流
 
-不可变Record及其输入、结果、参数、Trace、Provenance、Reporting和资格快照 → Application层只读ReportModel → Infrastructure层Word DOCX renderer。
+不可变Record及其输入、结果、参数、Trace、Provenance、Reporting和资格快照 → Application 层构建只读 ReportModel → Infrastructure 层渲染 Word DOCX。
 
 ReportModel不依赖Qt、SQLite、python-docx或openpyxl，只消费该Record冻结快照；不读取当前表单、不调用Calculator、不查询当前Catalog补参数或重算来源选择。旧快照不足时显示已有历史信息并提示限制，展示修约不回流计算。
 
@@ -32,7 +32,7 @@ projects迁移003保存可选Canonical Input及ingress_provenance；Qt form_stat
 
 ## UAT03复用入口
 
-新建核算结果区与记录页共用Presentation导出流程，仍由Application模型与Infrastructure DOCX renderer完成相同输出。新建页只有本次正式Record已保存且输入指纹未过期时可导出；修改后必须重算，不能读取未保存表单替代该Record。UI helper只编排对话框、文件写入和审计，不改公式或报告排版。
+新建核算结果区与记录页共用Presentation导出流程，仍由Application模型与Infrastructure DOCX renderer完成相同输出。新建页只有本次正式Record已保存且输入指纹未过期时可导出；修改后必须重算，不能读取未保存表单替代该Record。界面负责补充信息对话框、保存位置选择和操作反馈。Application 用例负责读取冻结记录、调用渲染器、发布文件和追加审计。
 
 ## GHG-RPT02标准专属布局边界
 

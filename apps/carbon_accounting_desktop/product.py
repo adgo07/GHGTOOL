@@ -11,12 +11,11 @@ from packages.application.formal_accounting import FormalCalculation
 from packages.application.standard_profiles import (
     BUILDING_GYPSUM_IDENTITY,
     CARBON_MATERIAL_IDENTITY,
-    standard_registry_for_profile,
 )
 from packages.application.standard_registry import StandardRuntime
-from packages.persistence.catalog_queries_factory import create_catalog_query_service
 from packages.core.repositories import RecordRepository
 
+from .composition import desktop_runtime
 from .config import AppConfig
 from packages.ui.shell import AppShell
 from .standard_presentations import desktop_standard_presentations
@@ -69,14 +68,11 @@ def create_shell(
     """Build the product shell from services composed by the desktop entry point."""
 
     record_repository = resolve_formal_record_repository(calculation_use_case, record_repository)
-    registry = (
-        standard_runtime.registry if standard_runtime is not None
-        else standard_registry_for_profile(config.standard_profile)
+    runtime = standard_runtime if standard_runtime is not None else desktop_runtime(
+        config, record_repository, calculation_use_case, catalog_service=catalog_service,
     )
-    catalog = catalog_service or create_catalog_query_service(
-        config.resolved_catalog_database(), standard_registry=registry,
-    )
-    runtime = standard_runtime or StandardRuntime(catalog, record_repository, calculation_use_case, registry=registry)
+    registry = runtime.registry
+    catalog = catalog_service if catalog_service is not None else runtime.catalog
     if standard_presentations is None:
         standard_presentations = desktop_standard_presentations(registry)
     if default_standard_identity is None:

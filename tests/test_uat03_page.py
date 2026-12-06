@@ -116,9 +116,8 @@ class UAT03AccountingPageV2Tests(unittest.TestCase):
         output.manual_factor.setText("0.522")
         output.electricity_source.setText("企业台账 2025-01")
         self._set_source("CAR-SRC-EXPORTED-ELECTRICITY-001", EmissionSourceStatus.INVOLVED)
-        with patch.object(
-            self.page,
-            "_energy_electricity_parameter_unit",
+        with patch(
+            "packages.application.carbon_material_energy_inputs.electricity_parameter_unit",
             return_value=("electricity_emission_factor", "tCO₂/MWh"),
         ):
             result = self.page._input(increment=False, render_electricity=False)

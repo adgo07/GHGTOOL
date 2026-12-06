@@ -83,11 +83,6 @@ def snapshot_state(value: object, schema_available: bool, *, read_error: bool = 
     return SnapshotState.PRESENT
 
 
-def snapshot_state_text(value: object, schema_available: bool, *, read_error: bool = False) -> str:
-    state = snapshot_state(value, schema_available, read_error=read_error)
-    return SNAPSHOT_STATE_LABELS[state]
-
-
 def build_record_report_model(
     record, raw, trace, reporting, *, provenance=None, qualification=None, standard_registry=None
 ):

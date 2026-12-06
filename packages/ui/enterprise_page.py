@@ -31,7 +31,7 @@ from .project_feedback import (
     project_recovery_ids, workspace_revision_merged,
 )
 from .dialogs import InputDialog, MessageBox
-from .pages import BasePage
+from .page_base import BasePage
 from .view_models import AppRoute
 
 

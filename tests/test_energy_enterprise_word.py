@@ -10,7 +10,8 @@ import unittest
 
 from docx import Document
 from openpyxl import load_workbook
-from packages.application.enterprise_accounting import COMMON_FIELDS, INDUSTRIES, EnterpriseCalculator, EnterpriseInput, enterprise_report, industry_module
+from packages.application.enterprise_accounting import COMMON_FIELDS, EnterpriseCalculator, EnterpriseInput, enterprise_report, industry_module
+from packages.application.enterprise_registry import INDUSTRIES
 from packages.application.enterprise_workbook import (
     LEGACY_ENTERPRISE_TEMPLATE, read_enterprise_template, template_tables, write_enterprise_template,
 )

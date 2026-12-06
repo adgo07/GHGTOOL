@@ -4,12 +4,11 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from packages.core.models import Factor, Parameter, ParameterType, ReviewStatus, ValueType
+from packages.core.models import Factor, Parameter, ParameterType, ValueType
 from packages.core.parameter_resolution import (
     FactorApplicability,
     ReferenceBindingEvidence,
     ParameterResolver,
-    default_g05_rules,
 )
 from packages.core.rules import (
     ParameterSelectionPolicy,
@@ -20,8 +19,10 @@ from packages.core.rules import (
     RuleRelation,
 )
 from packages.core.repositories import ParameterRepository
+from packages.standards.g05_rule_catalog import default_g05_rules
 from packages.standards.catalog import CatalogRepository
 
+from .catalog_binding import VERIFIED_CATALOG_REVIEWS, binding_matches_catalog
 from .formal_accounting import (
     FormalAccountingUseCase,
     PreviewAccountingUseCase,
@@ -119,7 +120,6 @@ def _catalog_parameter_rules(repository: CatalogRepository) -> tuple[RuleDefinit
     parameters = {item.parameter_id: item for item in repository.list_parameters()}
     factors = {item.factor_id: item for item in repository.list_factors()}
     sources = {item.source_id: item for item in repository.list_sources()}
-    accepted_reviews = {ReviewStatus.VERIFIED, ReviewStatus.VERIFIED_WITH_INTERPRETATION}
     common, industry = default_g05_rules()
     policy_covered = {
         parameter_id
@@ -136,22 +136,8 @@ def _catalog_parameter_rules(repository: CatalogRepository) -> tuple[RuleDefinit
         factor = factors.get(binding.factor_id) if binding.factor_id else None
         source = sources.get(factor.source_id) if factor else None
         if (
-            table is None
-            or binding.binding_type != "FACTOR_SOURCE"
-            or binding.review_status not in {ReviewStatus.VERIFIED, ReviewStatus.VERIFIED_WITH_INTERPRETATION}
-            or asset is None
-            or factor is None
-            or factor.review_status not in accepted_reviews
-            or source is None
-            or source.review_status not in accepted_reviews
-            or table.source_id != factor.source_id
-            or binding.factor_year != factor.factor_year
-            or factor.normalized_value != asset.normalized_value
-            or factor.normalized_unit != asset.normalized_unit
-            or binding.applicable_standard_ids and STANDARD_ID not in binding.applicable_standard_ids
-            or factor.applicable_standard_ids and STANDARD_ID not in factor.applicable_standard_ids
-            or asset.parameter_id != factor.parameter_id
-            or asset.subject_id != factor.subject_id
+            binding.binding_type != "FACTOR_SOURCE"
+            or not binding_matches_catalog(binding, factor, asset, table, source, standard_id=STANDARD_ID)
             or factor.value_type not in {ValueType.STANDARD_DEFAULT, ValueType.STANDARD_SPECIFIED}
         ):
             continue
@@ -232,7 +218,6 @@ def _verified_fuel_power_bindings(repository: CatalogRepository, *, include_fgd:
     assets = {item.asset_id: item for item in repository.list_reference_data_assets()}
     tables = {item.source_table_id: item for item in repository.list_source_tables()}
     sources = {item.source_id: item for item in repository.list_sources()}
-    reviews = {ReviewStatus.VERIFIED, ReviewStatus.VERIFIED_WITH_INTERPRETATION}
     standard = next((item for item in repository.list_standards() if item.standard_id == STANDARD_ID), None)
     evidence = []
     for binding in repository.list_reference_data_bindings():
@@ -248,17 +233,16 @@ def _verified_fuel_power_bindings(repository: CatalogRepository, *, include_fgd:
                          and table.source_table_id == "tab-32151-34-c3"
                          and factor.source_id == standard.official_source_id)
         if (
-            standard is None or factor is None or asset is None or table is None or parameter is None or source is None
+            standard is None
+            or parameter is None
             or binding.binding_type != "FACTOR_SOURCE"
-            or binding.review_status not in reviews or factor.review_status not in reviews
-            or parameter.review_status not in reviews or source.review_status not in reviews
+            or not binding_matches_catalog(binding, factor, asset, table, source, standard_id=STANDARD_ID)
+            or parameter.review_status not in VERIFIED_CATALOG_REVIEWS
             or parameter.parameter_id != asset.parameter_id or parameter.parameter_id != factor.parameter_id
             or parameter.subject_id != asset.subject_id or parameter.subject_id != factor.subject_id
-            or (parameter.source_id != factor.source_id and not heat_c3_source) or table.source_id != factor.source_id
+            or (parameter.source_id != factor.source_id and not heat_c3_source)
             or asset.value_type != factor.value_type
-            or asset.normalized_value != factor.normalized_value or asset.normalized_unit != factor.normalized_unit
-            or binding.factor_year != factor.factor_year
-            or any(ids and STANDARD_ID not in ids for ids in (binding.applicable_standard_ids, factor.applicable_standard_ids, parameter.applicable_standard_ids))
+            or parameter.applicable_standard_ids and STANDARD_ID not in parameter.applicable_standard_ids
         ):
             continue
         matching = []
@@ -333,7 +317,6 @@ def create_g06_parameter_resolver(repository: CatalogRepository) -> ParameterRes
     catalog_factors = {item.factor_id: item for item in repository.list_factors()}
     tables = {item.source_table_id: item for item in repository.list_source_tables()}
     sources = {item.source_id: item for item in repository.list_sources()}
-    accepted_reviews = {ReviewStatus.VERIFIED, ReviewStatus.VERIFIED_WITH_INTERPRETATION}
     seen_applicability: dict[str, FactorApplicability] = {}
     for binding in repository.list_reference_data_bindings():
         asset = assets.get(binding.asset_id)
@@ -345,29 +328,12 @@ def create_g06_parameter_resolver(repository: CatalogRepository) -> ParameterRes
             binding.binding_type != "FACTOR_SOURCE"
             or binding.region is None
             or not binding.region.strip()
-            or binding.review_status not in accepted_reviews
-            or asset is None
-            or asset.parameter_id not in {
-                REGIONAL_ELECTRICITY_PARAMETER_ID,
-                PROVINCIAL_ELECTRICITY_PARAMETER_ID,
-            }
-            or factor_record is None
-            or factor_record.parameter_id != asset.parameter_id
-            or factor_record.subject_id != asset.subject_id
+            or not binding_matches_catalog(binding, factor_record, asset, table, source, standard_id=STANDARD_ID)
+            or asset.parameter_id not in {REGIONAL_ELECTRICITY_PARAMETER_ID, PROVINCIAL_ELECTRICITY_PARAMETER_ID}
             or factor_record.value_type is not asset.value_type
-            or binding.factor_year != factor_record.factor_year
-            or factor_record.normalized_value != asset.normalized_value
-            or factor_record.normalized_unit != asset.normalized_unit
-            or factor_record.review_status not in accepted_reviews
-            or source is None
-            or source.review_status not in accepted_reviews
-            or table is None
-            or table.source_id != factor_record.source_id
             or parameter is None
             or parameter.subject_id != factor_record.subject_id
             or parameter.parameter_type is not ParameterType.ELECTRICITY_EMISSION_FACTOR
-            or binding.applicable_standard_ids and STANDARD_ID not in binding.applicable_standard_ids
-            or factor_record.applicable_standard_ids and STANDARD_ID not in factor_record.applicable_standard_ids
         ):
             continue
         candidate = FactorApplicability(

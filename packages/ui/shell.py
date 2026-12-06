@@ -53,7 +53,7 @@ from .branding import BrandLogo
 from .project_feedback import project_recovery_ids
 from .wheel_guard import protect_wheel_inputs
 from .dialogs import InputDialog, MessageBox
-from .pages import create_page
+from .page_factory import create_page
 from .export_location import ExportLocationService
 from .routing import PageRouter
 from .standard_presentation import StandardPresentations
@@ -298,11 +298,6 @@ class AppShell(QWidget):
     @property
     def current_route(self) -> AppRoute | None:
         return self.router.current_route
-
-    def confirm_discard_if_needed(self) -> bool:
-        """Compatibility hook; in-memory input remains while the application runs."""
-
-        return True
 
     def confirm_before_close(self) -> bool:
         """Offer explicit save, discard or cancel for unsaved project changes."""
@@ -662,8 +657,6 @@ class AppShell(QWidget):
                 color: {_SIDEBAR_ACTIVE}; font-weight: 700; padding-left: 10px;
             }}
             QPushButton#navButton:focus {{ border: 1px solid {_SIDEBAR_ACTIVE}; }}
-            QPushButton#navButton[reserved="true"] {{ color: #98A2B3; }}
-            QPushButton#navButton[reserved="true"]:hover {{ background: rgba(255, 255, 255, 0.45); color: #91A3B2; }}
             """
         )
         sidebar_layout = QVBoxLayout(sidebar)
@@ -693,12 +686,11 @@ class AppShell(QWidget):
         navigation_layout.setContentsMargins(12, 0, 12, 0)
         navigation_layout.setSpacing(4)
         for item in self.view_model.navigation:
-            label = f"{item.label}（暂未开放）" if item.reserved else item.label
+            label = item.label
             button = QPushButton(label, navigation)
             button.setObjectName("navButton")
             button.setAccessibleName(label)
             button.setProperty("route", item.route.value)
-            button.setProperty("reserved", item.reserved)
             button.setCheckable(True)
             button.setAutoDefault(False)
             button.setFixedHeight(NAV_ITEM_HEIGHT)
@@ -710,13 +702,7 @@ class AppShell(QWidget):
             self._navigation_icon_cache[(item.route, False)] = muted_icon
             button.setIcon(muted_icon)
             button.setIconSize(QSize(18, 18))
-            button.setCursor(
-                Qt.CursorShape.ArrowCursor
-                if item.reserved
-                else Qt.CursorShape.PointingHandCursor
-            )
-            if item.reserved:
-                button.setEnabled(False)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
             button.clicked.connect(lambda _checked=False, route=item.route: self._navigation_clicked(route))
             navigation_layout.addWidget(button)
             self._navigation_buttons[item.route] = button

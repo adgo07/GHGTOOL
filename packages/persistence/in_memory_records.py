@@ -10,7 +10,7 @@ from typing import Sequence
 
 from packages.core.errors import DomainValidationError
 from packages.core.models import AccountingRecord
-from packages.core.repositories import DetailedRecordRepository
+from packages.core.repositories import DetailedRecordRepository, ReportRecordEvidence, ReportRecordUnavailableError
 
 
 def _snapshot_value(value: object) -> object:
@@ -106,6 +106,21 @@ class InMemoryRecordRepository(DetailedRecordRepository):
             if entry["record_id"] == record_id and entry["action"] == "CREATE":
                 return dict(entry["details"])
         return {}
+
+    def get_report_evidence(self, record_id: str) -> ReportRecordEvidence:
+        record = self.get(record_id)
+        if record is None:
+            raise ReportRecordUnavailableError(record_id)
+        return ReportRecordEvidence(
+            record,
+            self.get_raw_input_snapshot(record_id) or {},
+            self.get_trace_snapshot(record_id) or {},
+            self.get_provenance_snapshot(record_id) or {},
+            self.get_reporting_snapshot(record_id) or {},
+            self.get_report_qualification(record_id) or {},
+            self.get_creation_details(record_id),
+            self.get_snapshot_schema_version(record_id),
+        )
 
     def get_snapshot_schema_version(self, record_id: str) -> int:
         return int(record_id in self._detail_schema_records)

@@ -17,16 +17,17 @@ from pathlib import Path
 
 class IndependentImports(MetaPathFinder):
     shared_application = {
-        "standard_registry", "standard_profiles", "catalog_queries", "canonical_input_codec",
-        "canonical_input_errors", "enterprise_history", "formal_accounting",
-        "project_workspaces", "reporting", "reporting.model", "reporting.service",
-        "reporting.supplementary", "reporting.types",
+        "standard_registry", "standard_profiles", "catalog_queries", "catalog_binding", "canonical_input_codec",
+        "canonical_input_errors", "canonical_input_json", "enterprise_history", "formal_accounting",
+        "project_workspaces", "project_payload_codec", "reporting", "reporting.model", "reporting.service",
+        "reporting.supplementary", "reporting.types", "reporting.tables",
     }
     shared_domain = {"catalog", "steam_if97", "national_default_factors"}
     selected_application = {
         "carbon-material": {
             "carbon_accounting", "carbon_material_implementation", "carbon_material_input_codec", "source_display",
             "reporting.carbon_material_model", "reporting.appendix_b", "reporting.software_supplement",
+            "reporting.carbon_source_labels", "reporting.numeric_display",
         },
         "building-gypsum": {"building_gypsum_implementation", "enterprise_accounting",
                             "industry_review", "reporting.industry_display", "reporting.annual_sources",
@@ -45,7 +46,7 @@ class IndependentImports(MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
         if fullname.split(".")[0] in {"PySide6", "openpyxl", "docx", "requests", "httpx"}:
             raise AssertionError(f"GUI, Office or network adapter loaded: {fullname}")
-        if fullname.startswith(("packages.ui", "packages.excel", "apps.")):
+        if fullname in {"packages.ui", "packages.excel"} or fullname.startswith(("packages.ui.", "packages.excel.", "apps.")):
             raise AssertionError(f"Desktop or Office adapter loaded: {fullname}")
         if fullname.startswith("packages.application."):
             name = fullname.removeprefix("packages.application.")
@@ -55,7 +56,7 @@ class IndependentImports(MetaPathFinder):
             name = fullname.removeprefix("packages.standards.")
             if name not in self.shared_domain:
                 if self.profile == "carbon-material":
-                    allowed = name.startswith("carbon_material") or name == "_numeric_authority"
+                    allowed = name.startswith("carbon_material") or name in {"_numeric_authority", "g05_rule_catalog"}
                 else:
                     allowed = name in self.gypsum_domain
                 if not allowed:

@@ -8,25 +8,31 @@ import json
 import re
 from importlib.resources import files
 from dataclasses import replace
-from decimal import Decimal, InvalidOperation, ROUND_HALF_UP, localcontext
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from typing import Mapping
 
 from packages.core.decimal_policy import DecimalPolicy
 from packages.core.units import UnitService
+from packages.excel_template_resources import APPROVED_SOURCE_TEMPLATE_SHA256
 from packages.application.source_display import format_source_reference
 from packages.standards.carbon_material import (
     STANDARD_ID, SOURCE_FUEL, SOURCE_CALCINATION, SOURCE_BAKING,
     SOURCE_GRAPHITIZATION, SOURCE_FUME, SOURCE_FGD, SOURCE_PURCHASED_ELECTRICITY,
     SOURCE_EXPORTED_ELECTRICITY, SOURCE_PURCHASED_HEAT, SOURCE_EXPORTED_HEAT,
 )
+from .carbon_source_labels import COMPACT_SOURCE_NAMES, DETAILED_SOURCE_NAMES
+from .numeric_display import preserve_displayed_nonzero
+from .tables import report_rows
+from .types import ReportCell, ReportRow, ReportTable, ReportSection
 from .carbon_material_model import (
-    ReportCell, ReportRow, ReportTable, ReportSection, _mapping, _entries, _text,
-    _enum, _FUEL_NAMES, _SOURCE_NAMES, _parameter_cell, _activity_source,
+    _mapping, _entries, _text,
+    _enum, _FUEL_NAMES, _parameter_cell, _activity_source,
     _step_for_instance, _step_result, _trace_steps, _display_amount, frozen_totals, _snapshot_mapping, _snapshot_audit_detail,
 )
 
 _LAYOUT = json.loads(files(__package__).joinpath('appendix_b_layout.json').read_text(encoding='utf-8'))
-APPROVED_TEMPLATE_SHA256 = _LAYOUT['approved_sha256']
+if _LAYOUT['approved_sha256'] != APPROVED_SOURCE_TEMPLATE_SHA256:
+    raise ValueError("报告布局的原始模板身份与受控模板登记不一致。")
 LAYOUT_ID = _LAYOUT['layout_id']
 # Display conversions only; the declared precision exceeds every frozen value's digits.
 
@@ -47,10 +53,7 @@ def _display_cell(value, *, source=None, detail=None, unit=None):
     if not number.is_finite():
         return ReportCell(exact, source=source, source_detail=detail)
 
-    displayed = _display_amount(number)
-    if number and Decimal(displayed) == 0:
-        with localcontext(DecimalPolicy().context()):
-            displayed = format(number, '.2E')
+    displayed = preserve_displayed_nonzero(number, _display_amount(number))
     if Decimal(displayed) != number:
         full_value = f"展示前完整值：{exact} {unit or ''}".strip()
         detail = f"{detail}；{full_value}" if detail else full_value
@@ -117,19 +120,6 @@ def _heat_state_cell(record, item, provenance, field):
     return _value(dict(raw, value=str(number), unit=target), unit=target)
 
 
-_SHORT_SOURCE_NAMES = {
-    "STANDARD_DEFAULT":"缺省值","STANDARD_SPECIFIED":"标准规定值","STANDARD_REQUIRED":"标准规定值",
-    "MEASURED":"实测值","ENTERPRISE_MEASURED":"实测值","USER_DEFINED":"填写值","USER_PROVIDED":"填写值","MANUAL_OVERRIDE":"填写值",
-    "CALCULATED":"计算值","DERIVED":"计算值","INTERPOLATED":"插值计算",
-    "GOVERNMENT_PUBLISHED":"官方发布值","OFFICIAL_PUBLISHED":"官方发布值","SCIENTIFIC_REFERENCE":"文献值",
-    "SYSTEM_CONSTANT":"系统常数","HISTORICAL":"历史值",
-    "USER_SELECTED_LIBRARY_VALUE":"库选值","SYSTEM_RECOMMENDED":"系统推荐值",
-    "CHEMICAL_CALCULATION":"化学计算","METER":"计量器具","PRODUCTION_LEDGER":"生产台账",
-    "ENERGY_BILL":"能源账单","TEST_REPORT":"检测报告","STATEMENT":"结算单",
-    "MANUAL":"手工录入","OTHER":"其他来源",
-}
-
-
 def _short_source(raw,snapshot,detail):
     snapshot_data = _mapping(snapshot)
     raw_data = _mapping(raw)
@@ -139,7 +129,7 @@ def _short_source(raw,snapshot,detail):
         or raw_data.get("source_type")
         or snapshot_data.get("selection_method")
     )
-    source_name = _SHORT_SOURCE_NAMES.get(source_type) or "来源未记录"
+    source_name = COMPACT_SOURCE_NAMES.get(source_type) or "来源未记录"
     source_location = snapshot_data.get("source_location") or raw_data.get("source_location")
     if not source_location and raw_data.get("source_reference"):
         source_location = raw_data.get("source_reference")
@@ -178,14 +168,14 @@ def _status(raw, source):
 
 def _table(key, rows, *, source=None, raw=None, suffix='', merges=()):
     layout = _LAYOUT['tables'][key]
-    values = tuple(ReportRow(tuple(c if isinstance(c, ReportCell) else ReportCell(str(c)) for c in row)) for row in rows)
+    values = report_rows(rows)
     if not values:
         values = (ReportRow(tuple(ReportCell(_status(raw, source) if i == 0 else '—') for i in range(len(layout['headers'][0])))),)
         merges = ((0, 0, 0, len(layout['headers'][0]) - 1),)
     return ReportTable(
         table_id=key + suffix, title=layout['title'], columns=tuple(layout['headers'][0]),
         rows=values, landscape=key in ('b2', 'b6', 'b7', 'b9'),
-        header_rows=tuple(ReportRow(tuple(ReportCell(c) for c in row)) for row in layout['headers']),
+        header_rows=report_rows(layout['headers']),
         header_merges=tuple(tuple(m) for m in layout['header_merges']),
         body_merges=tuple(merges), footnotes=tuple(layout['footnotes']),
         column_weights=tuple(layout['column_weights']),
@@ -317,7 +307,7 @@ def _process_table(key, process, step, ordinal, source, raw):
                 prefix = f"material.{material.get('line_id')}.adopted."
                 mass = adopted.get(prefix + "mass_t", material.get("mass_t"))
                 composition = adopted.get(prefix + component, material.get(component))
-                source_name = '计算值' if material.get(source_key) == 'CHEMICAL_CALCULATION' else (_enum(material.get(source_key), _SOURCE_NAMES) or '来源未记录')
+                source_name = '计算值' if material.get(source_key) == 'CHEMICAL_CALCULATION' else (_enum(material.get(source_key), DETAILED_SOURCE_NAMES) or '来源未记录')
                 if material.get("conversion_method") == "DRY_TO_RECEIVED_MOISTURE":
                     note = f"{material.get('name') or _ROLE_NAMES[role]}：原质量{material.get('mass_t')} t，质量基准{ {'DRY':'干基','RECEIVED':'收到基'}.get(material.get('mass_basis'),'未记录')}；原含量{material.get(component)} {material.get('fixed_carbon_unit' if component == 'fixed_carbon_percent' else 'volatile_matter_unit', '%')}，含量基准{ {'DRY':'干基','RECEIVED':'收到基'}.get(material.get('composition_basis'),'未记录')}；收到基水分{material.get('moisture_received_percent')}%，按水分质量守恒归一。"
                     if note not in method_notes: method_notes.append(note)
@@ -332,7 +322,7 @@ def _process_table(key, process, step, ordinal, source, raw):
                 mass = variables.get(mass_key)
             if ratio is None:
                 ratio = variables.get(ratio_key)
-            rows.append((group, _ROLE_NAMES[role], '历史未记录实际名称', _value(mass) if mass is not None else '历史未记录', _number_cell(_value(ratio, percent=True)) if ratio is not None else '历史未记录', _activity_source(ratio) or _enum(_mapping(ratio).get('source_kind'), _SOURCE_NAMES) or '来源未记录'))
+            rows.append((group, _ROLE_NAMES[role], '历史未记录实际名称', _value(mass) if mass is not None else '历史未记录', _number_cell(_value(ratio, percent=True)) if ratio is not None else '历史未记录', _activity_source(ratio) or _enum(_mapping(ratio).get('source_kind'), DETAILED_SOURCE_NAMES) or '来源未记录'))
     # Merge adjacent group labels without discarding distinct material names.
     start = 0
     for i in range(1, len(rows) + 1):
@@ -507,7 +497,7 @@ def build_appendix_b_sections(record, raw, trace, snapshots, *, enterprise_name=
             cell = _parameter(value, snapshots, key, percent=percent)
             if unit.get("execution_version") == "FGD_V2":
                 kind = _mapping(snapshots.get(key)).get("source_type") or _mapping(value).get("source_kind")
-                label = "缺省值" if kind == "STANDARD_SPECIFIED" else _SHORT_SOURCE_NAMES.get(kind)
+                label = "缺省值" if kind == "STANDARD_SPECIFIED" else COMPACT_SOURCE_NAMES.get(kind)
                 if label:
                     cell = replace(cell, source=label)
             return cell

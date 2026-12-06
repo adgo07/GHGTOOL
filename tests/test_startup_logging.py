@@ -12,6 +12,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from apps.carbon_accounting_desktop import app as desktop
+from apps.carbon_accounting_desktop import composition
 from apps.carbon_accounting_desktop.config import AppConfig
 
 
@@ -39,8 +40,10 @@ class StartupLoggingTests(unittest.TestCase):
     def _assert_safe_logging_failure(self, *, injected=False, standalone=False):
         with ExitStack() as stack:
             application = self._common(stack)
-            stores = [stack.enter_context(patch.object(desktop, name)) for name in (
-                "SQLiteRecordRepository", "SQLiteProjectWorkspaceRepository", "SQLiteSettingsRepository",
+            stores = [stack.enter_context(patch.object(module, name)) for module, name in (
+                (desktop, "SQLiteRecordRepository"),
+                (composition, "SQLiteProjectWorkspaceRepository"),
+                (desktop, "SQLiteSettingsRepository"),
             )]
             window = stack.enter_context(patch.object(desktop, "create_main_window"))
             critical = stack.enter_context(patch.object(desktop.QMessageBox, "critical"))

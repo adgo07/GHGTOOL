@@ -2,7 +2,7 @@
 from decimal import Decimal, localcontext
 
 from packages.standards.industry_formula import POLICY
-from .industry_annex import _table
+from .tables import report_table
 from .types import ReportSection
 
 
@@ -34,6 +34,6 @@ def landfill_summary(record, raw, trace):
     fuel = [(line["label"], line["amount"], "tCO₂") for line in lines if line.get("component") == "fuel"]
     rows.extend(fuel or [("燃料燃烧产生的排放", 0, "tCO₂")])
     rows.append(("企业温室气体排放总量", record.calculation_result.total_amount, record.calculation_result.total_unit))
-    result = _table("landfill-summary", "表 1　报告主体年度温室气体排放量汇总表",
+    result = report_table("landfill-summary", "表 1　报告主体年度温室气体排放量汇总表",
                     ("排放项目", "数量", "单位"), rows, tuple(notes))
     return (ReportSection("landfill-annex", "填埋处理企业排放附表", (result,)),)

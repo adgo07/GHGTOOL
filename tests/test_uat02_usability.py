@@ -3,12 +3,10 @@
 from __future__ import annotations
 
 import os
-import tempfile
 import time
 from unittest.mock import patch
 import unittest
 from decimal import Decimal
-from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -17,51 +15,15 @@ from PySide6.QtGui import QWheelEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QAbstractButton, QApplication, QComboBox, QLineEdit, QPushButton, QWidget
 
-from apps.carbon_accounting_desktop.app import create_main_window
-from apps.carbon_accounting_desktop.config import AppConfig
-from packages.application import CatalogQueryService
-from packages.persistence import SQLiteCatalogRepository, build_catalog_database
-from packages.reference_data import DEFAULT_SOURCE_PATH
-from packages.persistence.in_memory_records import InMemoryRecordRepository
 from packages.standards.carbon_material import EmissionSourceStatus, FuelPath, FuelType
 from packages.ui.carbon_material_page import _display_amount, _display_compact_decimal
 from packages.ui.record_experience import format_amount
 from packages.ui.view_models import AppRoute
-from tests.ui_tree_helpers import dispose_test_widget, tree_texts
+from tests.ui_tree_helpers import tree_texts
+from tests.carbon_material_window_fixture import CarbonMaterialWindowFixture
 
 
-class UAT02UsabilityTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls) -> None:
-        cls.application = QApplication.instance() or QApplication([])
-        cls.temp_directory = tempfile.TemporaryDirectory()
-        cls.catalog_path = Path(cls.temp_directory.name) / "catalog.sqlite"
-        build_catalog_database(DEFAULT_SOURCE_PATH, cls.catalog_path)
-        cls.catalog_service = CatalogQueryService(
-            SQLiteCatalogRepository(cls.catalog_path),
-        )
-
-    @classmethod
-    def tearDownClass(cls) -> None:
-        cls.temp_directory.cleanup()
-
-    def setUp(self) -> None:
-        self.window = create_main_window(
-            AppConfig(catalog_database=self.catalog_path),
-            catalog_service=self.catalog_service,
-            record_repository=InMemoryRecordRepository(),
-        )
-        self.window.show()
-        self.shell = self.window.centralWidget()
-        self.shell.navigate(AppRoute.NEW_ACCOUNTING)
-        self.application.processEvents()
-        self.page = self.shell.pages[AppRoute.NEW_ACCOUNTING]
-
-    def tearDown(self) -> None:
-        self.window.close()
-        dispose_test_widget(self.window)
-        self.application.processEvents()
-
+class UAT02UsabilityTests(CarbonMaterialWindowFixture, unittest.TestCase):
     def test_closed_selectors_and_year_do_not_consume_page_wheel(self) -> None:
         row = self.page._fuel_rows[0]
         natural_gas = row.fuel_type.findData(FuelType.NATURAL_GAS)

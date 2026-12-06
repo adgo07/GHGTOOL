@@ -14,7 +14,6 @@ from typing import Iterator, NamedTuple
 from packages.core.models import OfficialStatus, ParameterType, ReviewStatus, SourceType, ValueType
 from packages.standards.catalog import (
     CatalogRepository,
-    EmptyCatalogRepository,
     CatalogStandardType,
     ConversionRuleCatalogRecord,
     FactorCatalogRecord,
@@ -213,18 +212,29 @@ class SQLiteCatalogRepository(CatalogRepository):
             for row in rows
         )
 
+    def _reference_rows(self, table: str, query: str) -> list[sqlite3.Row]:
+        with self._connection() as connection:
+            try:
+                return connection.execute(query).fetchall()
+            except sqlite3.OperationalError as exc:
+                # All three registry tables were introduced by migration 002.
+                if str(exc) != f"no such table: {table}":
+                    raise
+                history = connection.execute("SELECT version, name FROM schema_migrations").fetchall()
+                version = connection.execute(
+                    "SELECT value FROM database_metadata WHERE key = 'schema_version'"
+                ).fetchone()
+                if version is not None and version[0] == "001" and [tuple(row) for row in history] == [(1, "initial")]:
+                    return []
+                raise
+
     def list_source_tables(self) -> tuple[SourceTableCatalogRecord, ...]:
-        try:
-            with self._connection() as connection:
-                rows = connection.execute(
-                    "SELECT source_table_id, source_id, display_number, title, source_location, layout, "
-                    "columns_json, provider_id, notes, sort_order FROM reference_source_tables "
-                    "ORDER BY sort_order, source_table_id"
-                ).fetchall()
-        except CatalogRepositoryError as exc:
-            if "no such table" in str(exc).lower():
-                return ()
-            raise
+        rows = self._reference_rows(
+            "reference_source_tables",
+            "SELECT source_table_id, source_id, display_number, title, source_location, layout, "
+            "columns_json, provider_id, notes, sort_order FROM reference_source_tables "
+            "ORDER BY sort_order, source_table_id",
+        )
         output = []
         try:
             for row in rows:
@@ -251,18 +261,14 @@ class SQLiteCatalogRepository(CatalogRepository):
         except (KeyError, TypeError, ValueError) as exc:
             raise CatalogRepositoryError("invalid source table definition") from exc
         return tuple(output)
+
     def list_reference_data_assets(self) -> tuple[ReferenceDataAssetCatalogRecord, ...]:
-        try:
-            with self._connection() as connection:
-                rows = connection.execute(
-                    "SELECT asset_id, asset_version, parameter_id, subject_id, value, unit, source_value, "
-                    "source_unit, normalized_value, normalized_unit, value_type, notes "
-                    "FROM reference_data_assets ORDER BY parameter_id, subject_id, asset_id"
-                ).fetchall()
-        except CatalogRepositoryError as exc:
-            if "no such table" in str(exc).lower():
-                return ()
-            raise
+        rows = self._reference_rows(
+            "reference_data_assets",
+            "SELECT asset_id, asset_version, parameter_id, subject_id, value, unit, source_value, "
+            "source_unit, normalized_value, normalized_unit, value_type, notes "
+            "FROM reference_data_assets ORDER BY parameter_id, subject_id, asset_id",
+        )
         try:
             return tuple(ReferenceDataAssetCatalogRecord(
                 asset_id=row["asset_id"], asset_version=row["asset_version"],
@@ -274,16 +280,12 @@ class SQLiteCatalogRepository(CatalogRepository):
             ) for row in rows)
         except (ArithmeticError, TypeError, ValueError) as exc:
             raise CatalogRepositoryError("invalid reference data asset") from exc
+
     def list_reference_data_bindings(self) -> tuple[ReferenceDataBindingCatalogRecord, ...]:
-        try:
-            with self._connection() as connection:
-                rows = connection.execute(
-                    "SELECT * FROM reference_data_bindings ORDER BY asset_id, source_table_id, binding_id"
-                ).fetchall()
-        except CatalogRepositoryError as exc:
-            if "no such table" in str(exc).lower():
-                return ()
-            raise
+        rows = self._reference_rows(
+            "reference_data_bindings",
+            "SELECT * FROM reference_data_bindings ORDER BY asset_id, source_table_id, binding_id",
+        )
         try:
             return tuple(ReferenceDataBindingCatalogRecord(
                 binding_id=row["binding_id"], asset_id=row["asset_id"],
@@ -296,6 +298,7 @@ class SQLiteCatalogRepository(CatalogRepository):
             ) for row in rows)
         except (ArithmeticError, TypeError, ValueError) as exc:
             raise CatalogRepositoryError("invalid reference data binding") from exc
+
     def list_conversion_rules(self) -> tuple[ConversionRuleCatalogRecord, ...]:
         with self._connection() as connection:
             rows = connection.execute(

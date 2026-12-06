@@ -99,7 +99,7 @@ class G08DeliveryTests(unittest.TestCase):
             proof = Path(directory) / "chinese.json"
             with patch.object(sys, "argv", ["app.exe", "--probe-chinese", str(proof)]), \
                  patch.object(sys, "stderr", None), \
-                 patch("scripts.standalone_entry.verify_chinese_resources", side_effect=RuntimeError("中文资源验证失败")):
+                 patch("scripts.standalone_probes.verify_chinese_resources", side_effect=RuntimeError("中文资源验证失败")):
                 status = entry(built_standard_profile="building-gypsum")
             self.assertEqual(status, 1)
             self.assertFalse(proof.exists())
@@ -161,7 +161,7 @@ class G08DeliveryTests(unittest.TestCase):
                 self.assertFalse(any("GPL-only Qt PDF" in issue for issue in issues))
 
     def test_actual_png_and_svg_resources_decode(self):
-        from scripts.standalone_entry import verify_image_resources
+        from scripts.standalone_probes import verify_image_resources
         application = QApplication.instance() or QApplication([])
         result = verify_image_resources()
         self.assertEqual(set(result), {"branding/qingzhou_logo.png", "icons/home.svg"})
@@ -229,7 +229,7 @@ class G08DeliveryTests(unittest.TestCase):
                 patch("apps.carbon_accounting_desktop.app.QApplication", return_value=QApplication.instance() or QApplication([])),
                 patch("apps.carbon_accounting_desktop.app.configure_logging", return_value=logger),
                 patch(
-                    "apps.carbon_accounting_desktop.app.SQLiteProjectWorkspaceRepository",
+                    "apps.carbon_accounting_desktop.composition.SQLiteProjectWorkspaceRepository",
                     side_effect=MigrationError("projects database is incompatible"),
                 ),
                 patch("apps.carbon_accounting_desktop.app.QMessageBox.critical") as critical,

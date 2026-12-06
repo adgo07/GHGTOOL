@@ -2,20 +2,16 @@
 
 from __future__ import annotations
 
-import json
 import os
 import sqlite3
 import tempfile
 from pathlib import Path
 from typing import Any
 
+from packages.core.json_io import dumps_sorted as _json
 from packages.reference_data import DEFAULT_SOURCE_PATH, load_validated_catalog
 
 from .sqlite import initialize_database
-
-
-def _json(value: Any) -> str:
-    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 
 
 def _insert_catalog(connection: sqlite3.Connection, catalog: dict[str, Any]) -> None:

@@ -36,6 +36,7 @@ from packages.persistence import (
 from packages.reference_data import DEFAULT_SOURCE_PATH
 from tests.ui_tree_helpers import desktop_excel_page
 from packages.ui.view_models import AppRoute
+from tests.appendix_b_import_fixture import set_annual_import_context, write_natural_gas_workbook
 
 
 class _FailingRecordRepository(InMemoryRecordRepository):
@@ -81,23 +82,10 @@ class Rs03ExcelProjectWorkflowTests(unittest.TestCase):
         self.directory.cleanup()
 
     def _set_import_context(self, *, enterprise_name: str = "RS03 项目工作流企业") -> None:
-        self.page.import_enterprise_name.setText(enterprise_name)
-        self.page.import_period_type.setCurrentIndex(self.page.import_period_type.findData("ANNUAL"))
-        self.page.import_period_start.setText("2025-01-01")
-        self.page.import_period_end.setText("2025-12-31")
-        self.page.import_boundary_confirmed.setChecked(True)
+        set_annual_import_context(self.page, 2025, enterprise_name)
 
     def _appendix_b_workbook(self) -> Path:
-        workbook = load_workbook(BytesIO(ExcelTemplateService.default().read_bytes()))
-        fuel = workbook["B.2"]
-        fuel["C14"] = "10⁴Nm³"
-        fuel["A14"], fuel["B14"] = "天然气", 1.25
-        fuel['E14'], fuel['G14'], fuel['J14'] = "计算值", "缺省值", "缺省值"
-        fuel['N14'] = "缺省值"
-        destination = self.root / "导入源.xlsx"
-        workbook.save(destination)
-        workbook.close()
-        return destination
+        return write_natural_gas_workbook(self.root / "导入源.xlsx")
 
     def test_single_unit_keeps_its_original_cell_lexical_after_source_changes(self) -> None:
         original_bytes = self.workbook_path.read_bytes()

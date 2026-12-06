@@ -4,6 +4,8 @@ from decimal import Decimal, localcontext
 
 from packages.core.decimal_policy import DecimalPolicy
 
+from .numeric_display import preserve_displayed_nonzero
+
 
 def _number(value):
     if value is None:return '历史未记录'
@@ -15,7 +17,7 @@ def _number(value):
             if number.adjusted() >= 15:
                 return format(number,'.2E')
             display = policy.format_for_display(number)
-            return format(number,'.2E') if number and Decimal(display)==0 else display
+            return preserve_displayed_nonzero(number, display)
     except (ValueError,ArithmeticError):return '历史未记录'
 
 

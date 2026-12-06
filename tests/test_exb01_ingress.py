@@ -5,6 +5,7 @@ from decimal import Decimal, ROUND_HALF_UP, localcontext
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from openpyxl import load_workbook
 
@@ -759,8 +760,8 @@ class AppendixBIngressIntegrationTests(unittest.TestCase):
         path = self._workbook("electricity-ambiguous-basis.xlsx")
         self._set_cells(path, {"B.8": {"A3": "购入", "B3": "电网电力", "C3": 2, "D3": national[0].factor.value}})
         ambiguous = (national[0], national[0])
-        self.importer._electricity_catalog_matches = lambda _region, _period, _value, **_scope: ambiguous
-        unit = self.importer.import_preview(path, context=self._context()).units[0]
+        with patch.object(self.importer.queries, "electricity_catalog_options", return_value=ambiguous):
+            unit = self.importer.import_preview(path, context=self._context()).units[0]
 
         self.assertFalse(unit.can_calculate, tuple((item.code, item.message) for item in unit.errors))
         self.assertIn("EXB01_ELECTRICITY_SOURCE_RECONFIRM", {item.code for item in unit.errors})

@@ -25,9 +25,10 @@ qingzhou-carbon-accounting = "apps.carbon_accounting_desktop.app:main"
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["apps*", "packages*", "resources*"]
+include = ["apps*", "packages*", "resources*", "migrations"]
 
 [tool.setuptools.package-data]
+migrations = ["*/*.sql"]
 resources = [
     "licenses/steam_if97/*",
     "business_rules/fuel_power.json", "business_rules/material.json", "business_rules/fgd.json", "business_rules/heat.json",

@@ -12,6 +12,7 @@ from packages.standards.carbon_material_business_policy import (
 )
 
 from packages.standards.carbon_material_input_policy import (
+    FUEL_QUANTITIES,
     InputOrigin,
     carbonate_c2_identity,
     infer_fuel_origin,
@@ -35,7 +36,7 @@ import json
 from typing import TYPE_CHECKING, Callable, Mapping, Sequence
 
 if TYPE_CHECKING:
-    from .carbon_material_fume_segments import FumeMonitoringSegment
+    from .carbon_material_fume_segments import FumeMonitoringSegment, FumeSegmentsResult
 
 from packages.core.decimal_policy import DecimalPolicy
 from packages.core.errors import DomainValidationError, IssueLevel, ValidationProblem, contains_errors
@@ -75,980 +76,56 @@ from packages.standards.carbon_material_normalization import (
     normalize_material_inputs,
 )
 from packages.core.units import UnitError, UnitService, UnitDefinition
-
-
-STANDARD_ID = "gbt_32151_34_2024"
-STANDARD_VERSION = "2024"
-ALGORITHM_VERSION = "CAR-SM01-2026-12-02-NCSC.2"
-CO2_ID = "GEN-GAS-CO2"
-SOURCE_FUEL = "CAR-SRC-FUEL-001"
-SOURCE_CALCINATION = "CAR-SRC-CALCINATION-001"
-SOURCE_BAKING = "CAR-SRC-BAKING-001"
-SOURCE_GRAPHITIZATION = "CAR-SRC-GRAPHITIZATION-001"
-SOURCE_FUME = "CAR-SRC-FUME-INCINERATION-001"
-SOURCE_FGD = "CAR-SRC-FGD-001"
-SOURCE_PURCHASED_ELECTRICITY = "CAR-SRC-PURCHASED-ELECTRICITY-001"
-SOURCE_PURCHASED_HEAT = "CAR-SRC-PURCHASED-HEAT-001"
-SOURCE_EXPORTED_ELECTRICITY = "CAR-SRC-EXPORTED-ELECTRICITY-001"
-SOURCE_EXPORTED_HEAT = "CAR-SRC-EXPORTED-HEAT-001"
-
-EVIDENCE_SOURCE_ID = "EVID-CAR-PDF-2024-LOCAL"
-MAPPING_VERSION = "SM01-2026-09-13-R6"
-
-
-class EmissionSourceStatus(str, Enum):
-    INVOLVED = "INVOLVED"
-    NOT_INVOLVED = "NOT_INVOLVED"
-    UNCONFIRMED = "UNCONFIRMED"
-
-
-class FuelPath(str, Enum):
-    VOLUME = "VOLUME"
-    MASS = "MASS"
-    HEAT = "HEAT"
-
-
-class FuelType(str, Enum):
-    DIESEL = "DIESEL"
-    NATURAL_GAS = "NATURAL_GAS"
-    COKE_OVEN_GAS = "COKE_OVEN_GAS"
-    COAL = "COAL"
-    OTHER = "OTHER"
-    ANTHRACITE = "ANTHRACITE"
-    BITUMINOUS_COAL = "BITUMINOUS_COAL"
-    LIGNITE = "LIGNITE"
-    CLEANED_COAL = "CLEANED_COAL"
-    OTHER_CLEANED_COAL = "OTHER_CLEANED_COAL"
-    BRIQUETTE = "BRIQUETTE"
-    OTHER_COAL_PRODUCTS = "OTHER_COAL_PRODUCTS"
-    COKE = "COKE"
-    PETROLEUM_COKE = "PETROLEUM_COKE"
-    CRUDE_OIL = "CRUDE_OIL"
-    FUEL_OIL = "FUEL_OIL"
-    GASOLINE = "GASOLINE"
-    KEROSENE = "KEROSENE"
-    LIQUEFIED_NATURAL_GAS = "LIQUEFIED_NATURAL_GAS"
-    LIQUEFIED_PETROLEUM_GAS = "LIQUEFIED_PETROLEUM_GAS"
-    NAPHTHA = "NAPHTHA"
-    TAR = "TAR"
-    CRUDE_BENZENE = "CRUDE_BENZENE"
-    OTHER_PETROLEUM_PRODUCTS = "OTHER_PETROLEUM_PRODUCTS"
-    BLAST_FURNACE_GAS = "BLAST_FURNACE_GAS"
-    CONVERTER_GAS = "CONVERTER_GAS"
-    REFINERY_DRY_GAS = "REFINERY_DRY_GAS"
-    OTHER_GAS = "OTHER_GAS"
-
-
-class MaterialBasis(str, Enum):
-    RECEIVED = "RECEIVED"
-    DRY = "DRY"
-    OTHER_DOCUMENTED = "OTHER_DOCUMENTED"
-    UNKNOWN = "UNKNOWN"
-
-
-class MaterialComponentKind(str, Enum):
-    FIXED_CARBON = "FIXED_CARBON"
-    VOLATILE_MATTER = "VOLATILE_MATTER"
-    TOTAL_CARBON = "TOTAL_CARBON"
-    UNKNOWN = "UNKNOWN"
-
-
-class HeatFactorMode(str, Enum):
-    STANDARD_DEFAULT = "STANDARD_DEFAULT"
-    MEASURED = "MEASURED"
-
-
-class ParameterSourceKind(str, Enum):
-    STANDARD_DEFAULT = "STANDARD_DEFAULT"
-    STANDARD_SPECIFIED = "STANDARD_SPECIFIED"
-    MEASURED = "MEASURED"
-    CALCULATED = "CALCULATED"
-    OFFICIAL_PUBLISHED = "OFFICIAL_PUBLISHED"
-    USER_DEFINED = "USER_DEFINED"
-    PROJECT_SPECIFIED = "PROJECT_SPECIFIED"
-
-
-STANDARD_PARAMETER_SOURCE_KINDS = {
-    ParameterSourceKind.STANDARD_DEFAULT,
-    ParameterSourceKind.STANDARD_SPECIFIED,
-}
-
-
-@dataclass(frozen=True, slots=True)
-class EmissionSourceState:
-    source_id: str
-    status: EmissionSourceStatus
-
-    def __post_init__(self) -> None:
-        if not isinstance(self.source_id, str) or not self.source_id.strip():
-            raise DomainValidationError("source_id is required")
-        if not isinstance(self.status, EmissionSourceStatus):
-            raise DomainValidationError("status must be an EmissionSourceStatus")
-
-
-@dataclass(frozen=True, slots=True)
-class InputValue:
-    value: str | Decimal | int
-    unit: str
-    source_type: ActivityDataSource = ActivityDataSource.MANUAL
-    source_level: ActivitySourceLevel = ActivitySourceLevel.PRIMARY
-    source_reference: str | None = None
-    evidence_ref_ids: tuple[str, ...] = ()
-
-    def __post_init__(self) -> None:
-        policy = DecimalPolicy()
-        object.__setattr__(self, "value", policy.parse(self.value))
-        if not isinstance(self.unit, str) or not self.unit.strip():
-            raise DomainValidationError("input unit is required")
-        if not isinstance(self.source_type, ActivityDataSource):
-            raise DomainValidationError("source_type must be an ActivityDataSource")
-        if not isinstance(self.source_level, ActivitySourceLevel):
-            raise DomainValidationError("source_level must be an ActivitySourceLevel")
-        if self.source_reference is not None and not self.source_reference.strip():
-            raise DomainValidationError("source_reference cannot be blank")
-        evidence_ids = tuple(self.evidence_ref_ids)
-        if any(not isinstance(item, str) or not item.strip() for item in evidence_ids):
-            raise DomainValidationError("evidence_ref_ids must contain nonblank identifiers")
-        object.__setattr__(self, "evidence_ref_ids", evidence_ids)
-        object.__setattr__(self, "unit", self.unit.strip())
-
-
-@dataclass(frozen=True, slots=True)
-class ParameterValue:
-    parameter_id: str
-    value: str | Decimal | int
-    unit: str
-    source_kind: ParameterSourceKind = ParameterSourceKind.STANDARD_DEFAULT
-    source_id: str | None = EVIDENCE_SOURCE_ID
-    source_version: str | None = MAPPING_VERSION
-    source_location: str | None = None
-    selection_reason: str = "按 GB/T 32151.34-2024 映射采用。"
-    factor_id: str | None = None
-    factor_year: int | None = None
-    evidence_ref_ids: tuple[str, ...] = ()
-
-    def __post_init__(self) -> None:
-        if not isinstance(self.parameter_id, str) or not self.parameter_id.strip():
-            raise DomainValidationError("parameter_id is required")
-        object.__setattr__(self, "value", DecimalPolicy().parse(self.value))
-        if not isinstance(self.unit, str) or not self.unit.strip():
-            raise DomainValidationError("parameter unit is required")
-        if not isinstance(self.source_kind, ParameterSourceKind):
-            raise DomainValidationError("source_kind must be a ParameterSourceKind")
-        if self.source_id is not None and not self.source_id.strip():
-            raise DomainValidationError("source_id cannot be blank")
-        if self.source_version is not None and not self.source_version.strip():
-            raise DomainValidationError("source_version cannot be blank")
-        if not self.selection_reason.strip():
-            raise DomainValidationError("selection_reason is required")
-        if self.factor_year is not None and self.factor_year < 1:
-            raise DomainValidationError("factor_year must be positive")
-        evidence_ids = tuple(self.evidence_ref_ids)
-        if any(not isinstance(item, str) or not item.strip() for item in evidence_ids):
-            raise DomainValidationError("evidence_ref_ids must contain nonblank identifiers")
-        object.__setattr__(self, "evidence_ref_ids", evidence_ids)
-        object.__setattr__(self, "unit", self.unit.strip())
-
-
-@dataclass(frozen=True, slots=True)
-class ActivityDataEvidence:
-    """Reusable, standard-specific evidence for activity-data provenance."""
-
-    evidence_id: str
-    applies_to: str
-    source_ids: tuple[str, ...] = ()
-    source_reference: str | None = None
-    monitoring_location: str | None = None
-    monitoring_method: str | None = None
-    instrument: str | None = None
-    accuracy: str | None = None
-    recording_frequency: str | None = None
-    acquisition_time: str | None = None
-    note: str | None = None
-
-    def __post_init__(self) -> None:
-        _validate_instance_id(self.evidence_id)
-        if not self.applies_to.strip():
-            raise DomainValidationError("activity evidence scope is required")
-        source_ids = tuple(self.source_ids)
-        for source_id in source_ids:
-            _validate_instance_id(source_id)
-        if len(source_ids) != len(set(source_ids)):
-            raise DomainValidationError("activity evidence source IDs must be unique")
-        object.__setattr__(self, "source_ids", source_ids)
-
-
-@dataclass(frozen=True, slots=True)
-class MeasuredFactorEvidence:
-    """Reusable sampling/testing evidence for measured or user-defined factors."""
-
-    evidence_id: str
-    applies_to: str
-    source_ids: tuple[str, ...] = ()
-    source_reference: str | None = None
-    sampling_method: str | None = None
-    sampling_frequency: str | None = None
-    testing_method: str | None = None
-    testing_frequency: str | None = None
-    referenced_standard: str | None = None
-    reason: str | None = None
-
-    def __post_init__(self) -> None:
-        _validate_instance_id(self.evidence_id)
-        if not self.applies_to.strip():
-            raise DomainValidationError("measured factor evidence scope is required")
-        source_ids = tuple(self.source_ids)
-        for source_id in source_ids:
-            _validate_instance_id(source_id)
-        if len(source_ids) != len(set(source_ids)):
-            raise DomainValidationError("measured factor evidence source IDs must be unique")
-        object.__setattr__(self, "source_ids", source_ids)
-
-
-PURCHASED_GREEN_REPORT_FIELDS = frozenset({"purchased_green_usage", "purchased_green_mwh"})
-
-
-@dataclass(frozen=True, slots=True)
-class CarbonReportingData:
-    """Optional report-oriented information fixed in each new record snapshot."""
-
-    organization_nature: str | None = None
-    industry: str | None = None
-    social_credit_code: str | None = None
-    legal_representative: str | None = None
-    preparer_name: str | None = None
-    preparer_contact: str | None = None
-    boundary_description: str | None = None
-    products_and_process: str | None = None
-    emission_source_identification: str | None = None
-    other_report_information: str | None = None
-    activity_evidence: tuple[ActivityDataEvidence, ...] = ()
-    measured_factor_evidence: tuple[MeasuredFactorEvidence, ...] = ()
-    purchased_green_usage: str | None = None
-    purchased_green_mwh: Decimal | str | None = None
-
-    def __post_init__(self) -> None:
-        for name in (
-            "organization_nature", "industry", "social_credit_code", "legal_representative",
-            "preparer_name", "preparer_contact", "boundary_description", "products_and_process",
-            "emission_source_identification", "other_report_information", "purchased_green_usage",
-        ):
-            value = getattr(self, name)
-            if value is not None and not isinstance(value, str):
-                raise DomainValidationError(f"{name} must be text")
-        if self.purchased_green_usage is not None:
-            object.__setattr__(self, "purchased_green_usage", self.purchased_green_usage.strip() or None)
-        if self.purchased_green_mwh is not None:
-            try:
-                quantity = DecimalPolicy().parse(self.purchased_green_mwh)
-            except ValueError as exc:
-                raise DomainValidationError("外购绿电使用量应填写非负十进制数值（MWh）。") from exc
-            if quantity < 0:
-                raise DomainValidationError("外购绿电使用量应填写非负十进制数值（MWh）。")
-            object.__setattr__(self, "purchased_green_mwh", quantity)
-        activity = tuple(self.activity_evidence)
-        factors = tuple(self.measured_factor_evidence)
-        if any(not isinstance(item, ActivityDataEvidence) for item in activity):
-            raise DomainValidationError("activity_evidence must contain ActivityDataEvidence values")
-        if any(not isinstance(item, MeasuredFactorEvidence) for item in factors):
-            raise DomainValidationError("measured_factor_evidence must contain MeasuredFactorEvidence values")
-        ids = tuple(item.evidence_id for item in (*activity, *factors))
-        if len(ids) != len(set(ids)):
-            raise DomainValidationError("evidence IDs must be unique within reporting data")
-        object.__setattr__(self, "activity_evidence", activity)
-        object.__setattr__(self, "measured_factor_evidence", factors)
-
-    def _factor_evidence_ids_for(self, source_id: str) -> tuple[str, ...]:
-        return tuple(
-            item.evidence_id for item in self.measured_factor_evidence
-            if source_id in item.source_ids and any((
-                item.source_reference, item.sampling_method, item.sampling_frequency,
-                item.testing_method, item.testing_frequency, item.referenced_standard, item.reason,
-            ))
-        )
-
-
-def _attach_evidence_references(
-    value: object,
-    activity_ids: tuple[str, ...],
-    factor_ids: tuple[str, ...],
-    specific_factor_ids: tuple[str, ...] = (),
-) -> object:
-    """Copy shared evidence unless a parameter already has specific evidence."""
-    if isinstance(value, InputValue) and activity_ids:
-        return replace(value, evidence_ref_ids=tuple(dict.fromkeys((*value.evidence_ref_ids, *activity_ids))))
-    if isinstance(value, ParameterValue) and value.source_kind in {
-        ParameterSourceKind.MEASURED, ParameterSourceKind.USER_DEFINED,
-    } and factor_ids:
-        if any(evidence_id in specific_factor_ids for evidence_id in value.evidence_ref_ids):
-            return value
-        return replace(value, evidence_ref_ids=tuple(dict.fromkeys((*value.evidence_ref_ids, *factor_ids))))
-    if isinstance(value, tuple):
-        return tuple(_attach_evidence_references(item, activity_ids, factor_ids, specific_factor_ids) for item in value)
-    if isinstance(value, list):
-        return [_attach_evidence_references(item, activity_ids, factor_ids, specific_factor_ids) for item in value]
-    if isinstance(value, dict):
-        return {key: _attach_evidence_references(item, activity_ids, factor_ids, specific_factor_ids) for key, item in value.items()}
-    if is_dataclass(value) and not isinstance(value, type):
-        updates = {
-            item.name: _attach_evidence_references(getattr(value, item.name), activity_ids, factor_ids, specific_factor_ids)
-            for item in dataclass_fields(value)
-        }
-        if any(updates[item.name] is not getattr(value, item.name) for item in dataclass_fields(value)):
-            return replace(value, **updates)
-    return value
-
-
-def _coerce_input(value: object, default_unit: str) -> InputValue | None:
-    if value is None:
-        return None
-    if isinstance(value, InputValue):
-        return value
-    if isinstance(value, ParameterValue):
-        return InputValue(value.value, value.unit, evidence_ref_ids=value.evidence_ref_ids)
-    return InputValue(value, default_unit)  # type: ignore[arg-type]
-
-
-def _validate_instance_id(value: str) -> None:
-    if (
-        not isinstance(value, str)
-        or not value
-        or len(value) > 128
-        or not value.isascii()
-        or not all(char.isalnum() or char in "_.:-" for char in value)
-    ):
-        raise DomainValidationError("instance_id must be a stable ASCII token")
-
-
-def _coerce_parameter(
-    value: object,
-    parameter_id: str,
-    default_unit: str,
-    *,
-    source_location: str | None = None,
-) -> ParameterValue | None:
-    if value is None:
-        return None
-    if isinstance(value, ParameterValue):
-        return value
-    if isinstance(value, InputValue):
-        return ParameterValue(
-            parameter_id,
-            value.value,
-            value.unit,
-            ParameterSourceKind.MEASURED,
-            source_id=value.source_reference,
-            source_version=MAPPING_VERSION,
-            source_location=source_location,
-            selection_reason="采用企业输入的实测/活动数据参数。",
-            evidence_ref_ids=value.evidence_ref_ids,
-        )
-    return ParameterValue(parameter_id, value, default_unit, source_location=source_location)  # type: ignore[arg-type]
-
-
-@dataclass(frozen=True, slots=True)
-class FuelInput:
-    fuel_id: str
-    path: FuelPath
-    activity: object | None = None
-    carbon_content: object | None = None
-    oxidation_rate: object | None = None
-    lower_heating_value: object | None = None
-    electricity_detail_id: str | None = None
-    fuel_type: FuelType | None = None
-    fuel_label: str | None = None
-    origin: InputOrigin | None = None
-    catalog_subject_id: str | None = None
-
-    def __post_init__(self) -> None:
-        if not isinstance(self.fuel_id, str) or not self.fuel_id.strip():
-            raise DomainValidationError("fuel_id is required")
-        if not isinstance(self.path, FuelPath):
-            raise DomainValidationError("path must be a FuelPath")
-        if self.fuel_type is not None and not isinstance(self.fuel_type, FuelType):
-            raise DomainValidationError("fuel_type must be a FuelType")
-        if self.fuel_label is not None and (
-            not isinstance(self.fuel_label, str) or not self.fuel_label.strip()
-        ):
-            raise DomainValidationError("fuel_label must be a non-blank string when supplied")
-        if self.origin is not None and not isinstance(self.origin, InputOrigin):
-            raise DomainValidationError("origin must be a InputOrigin")
-        if self.catalog_subject_id is not None and not self.catalog_subject_id.strip():
-            raise DomainValidationError("catalog_subject_id cannot be blank")
-        activity_unit = {
-            FuelPath.VOLUME: "ten_thousand_Nm3",
-            FuelPath.MASS: "t",
-            FuelPath.HEAT: "GJ",
-        }[self.path]
-        carbon_unit = {
-            FuelPath.VOLUME: "tC/10^4Nm3",
-            FuelPath.MASS: "tC/t",
-            FuelPath.HEAT: "tC/GJ",
-        }[self.path]
-        object.__setattr__(self, "activity", _coerce_input(self.activity, activity_unit))
-        object.__setattr__(self, "carbon_content", _coerce_parameter(self.carbon_content, f"CAR-PAR-{self.fuel_id}-CARBON", carbon_unit, source_location="附录C.1；第5.2.1条"))
-        object.__setattr__(self, "oxidation_rate", _coerce_parameter(self.oxidation_rate, f"CAR-PAR-{self.fuel_id}-OXIDATION", "ratio", source_location="附录C.1；第5.2.1条"))
-        lhv_unit = {
-            FuelPath.VOLUME: "GJ/10⁴Nm³",
-            FuelPath.MASS: "GJ/t",
-            FuelPath.HEAT: "GJ/GJ",
-        }[self.path]
-        object.__setattr__(self, "lower_heating_value", _coerce_parameter(self.lower_heating_value, f"CAR-PAR-{self.fuel_id}-LHV", lhv_unit, source_location="附录C.1；第5.2.1条"))
-        if self.electricity_detail_id is not None and not self.electricity_detail_id.strip():
-            raise DomainValidationError("electricity_detail_id cannot be blank")
-
-    @classmethod
-    def volume(cls, fuel_id: str, afv: object, fcv: object, fox: object) -> "FuelInput":
-        return cls(fuel_id, FuelPath.VOLUME, afv, fcv, fox)
-
-    @classmethod
-    def mass(cls, fuel_id: str, afm: object, fcm: object, fox: object) -> "FuelInput":
-        return cls(fuel_id, FuelPath.MASS, afm, fcm, fox)
-
-    @classmethod
-    def heat(cls, fuel_id: str, afh: object, fch: object, fox: object) -> "FuelInput":
-        return cls(fuel_id, FuelPath.HEAT, afh, fch, fox)
-
-
-@dataclass(frozen=True, slots=True)
-class CalcinationInput:
-    gc: object | None = None
-    wfc: object | None = None
-    cc: object | None = None
-    ucc: object | None = None
-    du: object | None = None
-    wfc_c: object | None = None
-    wvar: object | None = None
-    wvar_c: object | None = None
-    k1: object | None = None
-    mass_basis: MaterialBasis = MaterialBasis.RECEIVED
-    composition_basis: MaterialBasis = MaterialBasis.RECEIVED
-    normalized_basis: MaterialBasis | None = MaterialBasis.RECEIVED
-    component_kind: MaterialComponentKind = MaterialComponentKind.FIXED_CARBON
-    moisture_evidence: bool = False
-    conversion_evidence: bool = False
-    carbon_output_included_in_input: bool = False
-    fixed_carbon_component_kind: MaterialComponentKind | None = None
-    volatile_matter_component_kind: MaterialComponentKind | None = None
-    instance_id: str = "calcination-1"
-    material_rows: tuple[MaterialInputLine, ...] | None = None
-    instance_name: str | None = None
-
-    def __post_init__(self) -> None:
-        _validate_instance_id(self.instance_id)
-        if self.instance_name is not None and (not isinstance(self.instance_name,str) or not self.instance_name.strip()):
-            raise DomainValidationError("instance_name must be nonblank text")
-        for field in ("mass_basis", "composition_basis"):
-            if not isinstance(getattr(self, field), MaterialBasis):
-                raise DomainValidationError(f"{field} must be a MaterialBasis")
-        if self.normalized_basis is not None and not isinstance(self.normalized_basis, MaterialBasis):
-            raise DomainValidationError("normalized_basis must be a MaterialBasis")
-        if not isinstance(self.component_kind, MaterialComponentKind):
-            raise DomainValidationError("component_kind must be a MaterialComponentKind")
-        fixed_kind = self.fixed_carbon_component_kind if self.fixed_carbon_component_kind is not None else self.component_kind
-        volatile_kind = self.volatile_matter_component_kind if self.volatile_matter_component_kind is not None else MaterialComponentKind.VOLATILE_MATTER
-        if not isinstance(fixed_kind, MaterialComponentKind):
-            raise DomainValidationError("fixed_carbon_component_kind must be a MaterialComponentKind")
-        if not isinstance(volatile_kind, MaterialComponentKind):
-            raise DomainValidationError("volatile_matter_component_kind must be a MaterialComponentKind")
-        object.__setattr__(self, "fixed_carbon_component_kind", fixed_kind)
-        object.__setattr__(self, "volatile_matter_component_kind", volatile_kind)
-        for name in ("gc", "cc", "ucc", "du"):
-            object.__setattr__(self, name, _coerce_input(getattr(self, name), "t"))
-        for name in ("wfc", "wfc_c", "wvar", "wvar_c"):
-            object.__setattr__(self, name, _coerce_input(getattr(self, name), "ratio"))
-        object.__setattr__(self, "k1", _coerce_parameter(self.k1, "CAR-PAR-K1", "ratio", source_location="第5.2.2条；一般取0.35"))
-        if self.material_rows is not None:
-            rows = tuple(self.material_rows)
-            if any(not isinstance(item, MaterialInputLine) for item in rows):
-                raise DomainValidationError("material_rows must contain MaterialInputLine values")
-            object.__setattr__(self, "material_rows", rows)
-
-
-@dataclass(frozen=True, slots=True)
-class BakingInput:
-    bpm: object | None = None
-    bpmfc: object | None = None
-    bg: object | None = None
-    bgfc: object | None = None
-    bwt: object | None = None
-    bp: object | None = None
-    bpfc: object | None = None
-    bpmvar: object | None = None
-    bgvar: object | None = None
-    k2: object | None = None
-    mass_basis: MaterialBasis = MaterialBasis.RECEIVED
-    composition_basis: MaterialBasis = MaterialBasis.RECEIVED
-    normalized_basis: MaterialBasis | None = MaterialBasis.RECEIVED
-    component_kind: MaterialComponentKind = MaterialComponentKind.FIXED_CARBON
-    moisture_evidence: bool = False
-    conversion_evidence: bool = False
-    carbon_output_included_in_input: bool = False
-    fixed_carbon_component_kind: MaterialComponentKind | None = None
-    volatile_matter_component_kind: MaterialComponentKind | None = None
-    instance_id: str = "baking-1"
-    material_rows: tuple[MaterialInputLine, ...] | None = None
-    instance_name: str | None = None
-
-    def __post_init__(self) -> None:
-        _validate_instance_id(self.instance_id)
-        if self.instance_name is not None and (not isinstance(self.instance_name,str) or not self.instance_name.strip()):
-            raise DomainValidationError("instance_name must be nonblank text")
-        for field in ("mass_basis", "composition_basis"):
-            if not isinstance(getattr(self, field), MaterialBasis):
-                raise DomainValidationError(f"{field} must be a MaterialBasis")
-        if self.normalized_basis is not None and not isinstance(self.normalized_basis, MaterialBasis):
-            raise DomainValidationError("normalized_basis must be a MaterialBasis")
-        if not isinstance(self.component_kind, MaterialComponentKind):
-            raise DomainValidationError("component_kind must be a MaterialComponentKind")
-        fixed_kind = self.fixed_carbon_component_kind if self.fixed_carbon_component_kind is not None else self.component_kind
-        volatile_kind = self.volatile_matter_component_kind if self.volatile_matter_component_kind is not None else MaterialComponentKind.VOLATILE_MATTER
-        if not isinstance(fixed_kind, MaterialComponentKind):
-            raise DomainValidationError("fixed_carbon_component_kind must be a MaterialComponentKind")
-        if not isinstance(volatile_kind, MaterialComponentKind):
-            raise DomainValidationError("volatile_matter_component_kind must be a MaterialComponentKind")
-        object.__setattr__(self, "fixed_carbon_component_kind", fixed_kind)
-        object.__setattr__(self, "volatile_matter_component_kind", volatile_kind)
-        for name in ("bpm", "bg", "bp"):
-            object.__setattr__(self, name, _coerce_input(getattr(self, name), "t"))
-        object.__setattr__(self, "bwt", _coerce_input(self.bwt, "tC"))
-        for name in ("bpmfc", "bgfc", "bpfc", "bpmvar", "bgvar"):
-            object.__setattr__(self, name, _coerce_input(getattr(self, name), "ratio"))
-        object.__setattr__(self, "k2", _coerce_parameter(self.k2, "CAR-PAR-K2", "ratio", source_location="第5.2.3条；一般取0.35"))
-        if self.material_rows is not None:
-            rows = tuple(self.material_rows)
-            if any(not isinstance(item, MaterialInputLine) for item in rows):
-                raise DomainValidationError("material_rows must contain MaterialInputLine values")
-            object.__setattr__(self, "material_rows", rows)
-
-
-@dataclass(frozen=True, slots=True)
-class GraphitizationInput:
-    gpm: object | None = None
-    gpmfc: object | None = None
-    gta: object | None = None
-    gtafc: object | None = None
-    gwt: object | None = None
-    gp: object | None = None
-    gpfc: object | None = None
-    gpmvar: object | None = None
-    k3: object | None = None
-    mass_basis: MaterialBasis = MaterialBasis.RECEIVED
-    composition_basis: MaterialBasis = MaterialBasis.RECEIVED
-    normalized_basis: MaterialBasis | None = MaterialBasis.RECEIVED
-    component_kind: MaterialComponentKind = MaterialComponentKind.FIXED_CARBON
-    moisture_evidence: bool = False
-    conversion_evidence: bool = False
-    furnace_loss_included: bool = False
-    fixed_carbon_component_kind: MaterialComponentKind | None = None
-    volatile_matter_component_kind: MaterialComponentKind | None = None
-    instance_id: str = "graphitization-1"
-    material_rows: tuple[MaterialInputLine, ...] | None = None
-    instance_name: str | None = None
-
-    def __post_init__(self) -> None:
-        _validate_instance_id(self.instance_id)
-        if self.instance_name is not None and (not isinstance(self.instance_name,str) or not self.instance_name.strip()):
-            raise DomainValidationError("instance_name must be nonblank text")
-        for field in ("mass_basis", "composition_basis"):
-            if not isinstance(getattr(self, field), MaterialBasis):
-                raise DomainValidationError(f"{field} must be a MaterialBasis")
-        if self.normalized_basis is not None and not isinstance(self.normalized_basis, MaterialBasis):
-            raise DomainValidationError("normalized_basis must be a MaterialBasis")
-        if not isinstance(self.component_kind, MaterialComponentKind):
-            raise DomainValidationError("component_kind must be a MaterialComponentKind")
-        fixed_kind = self.fixed_carbon_component_kind if self.fixed_carbon_component_kind is not None else self.component_kind
-        volatile_kind = self.volatile_matter_component_kind if self.volatile_matter_component_kind is not None else MaterialComponentKind.VOLATILE_MATTER
-        if not isinstance(fixed_kind, MaterialComponentKind):
-            raise DomainValidationError("fixed_carbon_component_kind must be a MaterialComponentKind")
-        if not isinstance(volatile_kind, MaterialComponentKind):
-            raise DomainValidationError("volatile_matter_component_kind must be a MaterialComponentKind")
-        object.__setattr__(self, "fixed_carbon_component_kind", fixed_kind)
-        object.__setattr__(self, "volatile_matter_component_kind", volatile_kind)
-        for name in ("gpm", "gta", "gp"):
-            object.__setattr__(self, name, _coerce_input(getattr(self, name), "t"))
-        object.__setattr__(self, "gwt", _coerce_input(self.gwt, "tC"))
-        for name in ("gpmfc", "gtafc", "gpfc", "gpmvar"):
-            object.__setattr__(self, name, _coerce_input(getattr(self, name), "ratio"))
-        object.__setattr__(self, "k3", _coerce_parameter(self.k3, "CAR-PAR-K3", "ratio", source_location="第5.2.4条；一般取0.35"))
-        if self.material_rows is not None:
-            rows = tuple(self.material_rows)
-            if any(not isinstance(item, MaterialInputLine) for item in rows):
-                raise DomainValidationError("material_rows must contain MaterialInputLine values")
-            object.__setattr__(self, "material_rows", rows)
-
-
-@dataclass(frozen=True, slots=True)
-class FumeIncinerationInput:
-    q: object | None = None
-    qvar: object | None = None
-    hm: object | None = None
-    fch: object | None = None
-    fox: object | None = None
-    duration: object | None = None
-    instance_id: str = "fume-1"
-    source_name: str | None = None
-    boundary_name: str | None = None
-
-    def __post_init__(self) -> None:
-        _validate_instance_id(self.instance_id)
-        object.__setattr__(self, "q", _coerce_input(self.q, "Nm3/h"))
-        object.__setattr__(self, "qvar", _coerce_input(self.qvar, "mg/Nm3"))
-        object.__setattr__(self, "hm", _coerce_input(self.hm, "GJ/t"))
-        object.__setattr__(self, "fch", _coerce_parameter(self.fch, "CAR-PAR-P04A-FCH", "tC/GJ", source_location="第5.2.5.1条"))
-        object.__setattr__(self, "fox", _coerce_input(self.fox, "ratio"))
-        object.__setattr__(self, "duration", _coerce_input(self.duration, "d"))
-
-
-@dataclass(frozen=True, slots=True)
-class CarbonateComponent:
-    amount: object
-    carbonate_fraction: object
-    emission_factor: object | None
-    conversion_rate: object = 1
-    carbonate_type: str | None = None
-    origin: InputOrigin | None = None
-    component_id: str | None = None
-
-    def __post_init__(self) -> None:
-        if self.component_id is not None:
-            _validate_instance_id(self.component_id)
-        object.__setattr__(self, "amount", _coerce_input(self.amount, "t"))
-        if not isinstance(self.carbonate_fraction, ParameterValue):
-            object.__setattr__(self, "carbonate_fraction", _coerce_input(self.carbonate_fraction, "ratio"))
-        object.__setattr__(self, "emission_factor", _coerce_parameter(self.emission_factor, "CAR-PAR-P04B-EF1", "tCO2/t", source_location="第5.2.5.2条、附录C.2"))
-        if not isinstance(self.conversion_rate, ParameterValue):
-            object.__setattr__(self, "conversion_rate", _coerce_input(self.conversion_rate, "ratio"))
-        if self.origin is not None and not isinstance(self.origin, InputOrigin):
-            raise DomainValidationError("origin must be an InputOrigin")
-        if self.carbonate_type is not None and not self.carbonate_type.strip():
-            raise DomainValidationError("carbonate_type cannot be blank")
-
-
-@dataclass(frozen=True, slots=True)
-class FGDInput:
-    components: tuple[CarbonateComponent, ...] = ()
-    cal: object | None = None
-    i: object | None = None
-    ef1: object | None = None
-    tr: object | None = None
-    carbonate_type: str | None = None
-    instance_id: str = "fgd-1"
-    reagent_name: str | None = None
-    facility_id: str | None = None
-    facility_name: str | None = None
-    batch_id: str | None = None
-    execution_version: str = "FGD_V1"
-
-    def __post_init__(self) -> None:
-        _validate_instance_id(self.instance_id)
-        for identifier in (self.facility_id, self.batch_id):
-            if identifier is not None:
-                _validate_instance_id(identifier)
-        if self.facility_name is not None and not isinstance(self.facility_name, str):
-            raise DomainValidationError("facility_name must be text")
-        object.__setattr__(self, "facility_name", self.facility_name.strip() or None if self.facility_name is not None else None)
-        components = tuple(self.components)
-        if any(not isinstance(item, CarbonateComponent) for item in components):
-            raise DomainValidationError("components must contain CarbonateComponent values")
-        if not components and self.cal is not None:
-            components = (
-                CarbonateComponent(
-                    self.cal,
-                    self.i,
-                    self.ef1,
-                    self.tr,
-                    self.carbonate_type,
-                ),
-            )
-        object.__setattr__(self, "components", components)
-        if self.reagent_name is not None and not isinstance(self.reagent_name, str):
-            raise DomainValidationError("reagent_name must be text")
-        reagent_name = self.reagent_name.strip() if self.reagent_name is not None else None
-        object.__setattr__(self, "reagent_name", reagent_name or None)
-
-
-@dataclass(frozen=True, slots=True)
-class ElectricityOutputLine:
-    line_id: str
-    amount: object
-    factor: ParameterValue | None = None
-    unit: str = "MWh"
-    region: str | None = None
-
-    def __post_init__(self) -> None:
-        if not self.line_id.strip():
-            raise DomainValidationError("line_id is required")
-        object.__setattr__(self, "amount", _coerce_input(self.amount, self.unit))
-        if self.region is not None:
-            if not isinstance(self.region, str):
-                raise DomainValidationError("region must be text")
-            normalized_region = self.region.strip()
-            object.__setattr__(self, "region", normalized_region or None)
-
-
-@dataclass(frozen=True, slots=True)
-class HeatInput:
-    line_id: str
-    amount: object
-    enthalpy: object | None = None
-    factor: ParameterValue | None = None
-    unit: str = "kg"
-    steam_kind: SteamKind = SteamKind.SATURATED
-    pressure_mpa: object | None = None
-    temperature_c: object | None = None
-    manual_enthalpy: bool | None = None
-    factor_mode: HeatFactorMode | None = None
-    factor_source_note: str | None = None
-    steam_amount_t: object | None = None
-    source_boundary: str = "UNCONFIRMED"
-    fuel_emissions_accounted: bool | None = None
-
-    def __post_init__(self) -> None:
-        if not self.line_id.strip():
-            raise DomainValidationError("line_id is required")
-        if not isinstance(self.steam_kind, SteamKind):
-            raise DomainValidationError("steam_kind must be a SteamKind")
-        manual = self.enthalpy is not None if self.manual_enthalpy is None else self.manual_enthalpy
-        if not isinstance(manual, bool):
-            raise DomainValidationError("manual_enthalpy must be a boolean")
-        if not manual and self.enthalpy is not None:
-            raise DomainValidationError("automatic enthalpy mode cannot include a manual enthalpy value")
-        if self.factor_mode is not None and not isinstance(self.factor_mode, HeatFactorMode):
-            raise DomainValidationError("factor_mode must be a HeatFactorMode")
-        if self.factor_source_note is not None and not isinstance(self.factor_source_note, str):
-            raise DomainValidationError("factor_source_note must be text")
-        if self.factor_source_note is not None and not self.factor_source_note.strip():
-            object.__setattr__(self, "factor_source_note", None)
-        if not isinstance(self.source_boundary, str) or self.source_boundary not in {"OUTSIDE_ENTERPRISE", "INSIDE_ENTERPRISE", "UNCONFIRMED"}:
-            raise DomainValidationError("热源边界必须明确或保留待核实")
-        if self.fuel_emissions_accounted is not None and type(self.fuel_emissions_accounted) is not bool:
-            raise DomainValidationError("供热燃料是否已计必须为布尔值或待核实")
-        object.__setattr__(self, "manual_enthalpy", manual)
-        object.__setattr__(self, "amount", _coerce_input(self.amount, self.unit))
-        object.__setattr__(self, "enthalpy", _coerce_input(self.enthalpy, "kJ/kg"))
-        object.__setattr__(self, "pressure_mpa", _coerce_input(self.pressure_mpa, "MPa"))
-        object.__setattr__(self, "temperature_c", _coerce_input(self.temperature_c, "C"))
-        object.__setattr__(self, "steam_amount_t", _coerce_input(self.steam_amount_t, "t"))
-
-
-@dataclass(frozen=True, slots=True)
-class CarbonMaterialInput:
-    input_id: str
-    enterprise_id: str
-    enterprise_name: str | None
-    period: AccountingPeriod
-    boundary_confirmed: bool = False
-    boundary_component_ids: tuple[str, ...] = ()
-    source_states: tuple[EmissionSourceState, ...] = ()
-    fuel_inputs: tuple[FuelInput, ...] = ()
-    calcination: CalcinationInput | None = None
-    baking: BakingInput | None = None
-    graphitization: GraphitizationInput | None = None
-    fume_incineration: FumeIncinerationInput | None = None
-    fgd: FGDInput | None = None
-    electricity_details: tuple[ElectricityConsumptionDetail, ...] = ()
-    exported_electricity: tuple[ElectricityOutputLine, ...] = ()
-    purchased_heat: tuple[HeatInput, ...] = ()
-    exported_heat: tuple[HeatInput, ...] = ()
-    other_activity_present: bool = False
-    transport_present: bool = False
-    calcinations: tuple[CalcinationInput, ...] = ()
-    bakings: tuple[BakingInput, ...] = ()
-    graphitizations: tuple[GraphitizationInput, ...] = ()
-    fume_incinerations: tuple[FumeIncinerationInput, ...] = ()
-    fgd_units: tuple[FGDInput, ...] = ()
-    reporting_data: CarbonReportingData = CarbonReportingData()
-    material_execution_version: str = "MATERIAL_V2"
-    fume_segments: tuple[FumeMonitoringSegment, ...] = ()
-    fume_execution_version: str = "FUME_V1"
-    external_co2: ExternalCO2Input | None = field(default_factory=ExternalCO2Input)
-
-    def __post_init__(self) -> None:
-        for field in ("input_id", "enterprise_id"):
-            value = getattr(self, field)
-            if not isinstance(value, str) or not value.strip():
-                raise DomainValidationError(f"{field} is required")
-        if self.enterprise_name is not None and (
-            not isinstance(self.enterprise_name, str) or not self.enterprise_name.strip()
-        ):
-            raise DomainValidationError("enterprise_name must be a non-blank string when supplied")
-        if not isinstance(self.period, AccountingPeriod):
-            raise DomainValidationError("period must be an AccountingPeriod")
-        if not isinstance(self.reporting_data, CarbonReportingData):
-            raise DomainValidationError("reporting_data must be CarbonReportingData")
-        if self.external_co2 is not None and not isinstance(self.external_co2, ExternalCO2Input):
-            raise DomainValidationError("external_co2 must be registered input or historical None")
-        if not isinstance(self.boundary_confirmed, bool):
-            raise DomainValidationError("boundary_confirmed must be bool")
-        object.__setattr__(self, "boundary_component_ids", tuple(self.boundary_component_ids))
-        states = tuple(self.source_states)
-        if any(not isinstance(item, EmissionSourceState) for item in states):
-            raise DomainValidationError("source_states must contain EmissionSourceState values")
-        if len({item.source_id for item in states}) != len(states):
-            raise DomainValidationError("source state IDs must be unique")
-        object.__setattr__(self, "source_states", states)
-        for name in ("fuel_inputs", "electricity_details", "exported_electricity", "purchased_heat", "exported_heat"):
-            object.__setattr__(self, name, tuple(getattr(self, name)))
-        for plural_name, legacy_name, expected_type in (
-            ("calcinations", "calcination", CalcinationInput),
-            ("bakings", "baking", BakingInput),
-            ("graphitizations", "graphitization", GraphitizationInput),
-            ("fume_incinerations", "fume_incineration", FumeIncinerationInput),
-            ("fgd_units", "fgd", FGDInput),
-        ):
-            items = tuple(getattr(self, plural_name))
-            legacy_item = getattr(self, legacy_name)
-            if legacy_item is not None:
-                if not isinstance(legacy_item, expected_type):
-                    raise DomainValidationError(f"{legacy_name} must be a {expected_type.__name__}")
-                if items and legacy_item not in items:
-                    raise DomainValidationError(f"supply {plural_name} or {legacy_name}, not conflicting values")
-                if not items:
-                    items = (legacy_item,)
-            if any(not isinstance(item, expected_type) for item in items):
-                raise DomainValidationError(f"{plural_name} must contain {expected_type.__name__} values")
-            instance_ids = tuple(item.instance_id for item in items)
-            if len(set(instance_ids)) != len(instance_ids):
-                raise DomainValidationError(f"{plural_name} instance IDs must be unique")
-            object.__setattr__(self, plural_name, items)
-            object.__setattr__(self, legacy_name, items[0] if items else None)
-        if len({item.fuel_id for item in self.fuel_inputs}) != len(self.fuel_inputs):
-            raise DomainValidationError("fuel IDs must be unique")
-        if len({item.detail_id for item in self.electricity_details}) != len(self.electricity_details):
-            raise DomainValidationError("electricity detail IDs must be unique")
-        if len({item.line_id for item in (*self.exported_electricity, *self.purchased_heat, *self.exported_heat)}) != len((*self.exported_electricity, *self.purchased_heat, *self.exported_heat)):
-            raise DomainValidationError("energy line IDs must be unique")
-        from .carbon_material_fume_segments import FumeMonitoringSegment
-        segments = tuple(self.fume_segments)
-        if any(not isinstance(item, FumeMonitoringSegment) for item in segments):
-            raise DomainValidationError("fume_segments must contain FumeMonitoringSegment")
-        object.__setattr__(self, "fume_segments", segments)
-        if self.fume_execution_version not in {"FUME_V1", "FUME_V2"}:
-            raise DomainValidationError("unsupported fume execution version")
-        input_sources = {
-            "fuel_inputs": SOURCE_FUEL,
-            "calcinations": SOURCE_CALCINATION,
-            "bakings": SOURCE_BAKING,
-            "graphitizations": SOURCE_GRAPHITIZATION,
-            "fume_incinerations": SOURCE_FUME,
-            "fume_segments": SOURCE_FUME,
-            "fgd_units": SOURCE_FGD,
-            "electricity_details": SOURCE_PURCHASED_ELECTRICITY,
-            "exported_electricity": SOURCE_EXPORTED_ELECTRICITY,
-            "purchased_heat": SOURCE_PURCHASED_HEAT,
-            "exported_heat": SOURCE_EXPORTED_HEAT,
-        }
-        specific_factor_ids = tuple(
-            item.evidence_id for item in self.reporting_data.measured_factor_evidence
-            if not item.source_ids
-        )
-        for name, source_id in input_sources.items():
-            activity_ids = tuple(
-                item.evidence_id for item in self.reporting_data.activity_evidence
-                if source_id in item.source_ids and any((item.source_reference, item.monitoring_location,
-                    item.monitoring_method, item.instrument, item.accuracy, item.recording_frequency,
-                    item.acquisition_time, item.note))
-            )
-            factor_ids = self.reporting_data._factor_evidence_ids_for(source_id)
-            object.__setattr__(
-                self,
-                name,
-                _attach_evidence_references(
-                    getattr(self, name), activity_ids, factor_ids, specific_factor_ids,
-                ),
-            )
-        for plural_name, legacy_name in (
-            ("calcinations", "calcination"), ("bakings", "baking"),
-            ("graphitizations", "graphitization"), ("fume_incinerations", "fume_incineration"),
-            ("fgd_units", "fgd"),
-        ):
-            items = getattr(self, plural_name)
-            object.__setattr__(self, legacy_name, items[0] if items else None)
-
-    def status_for(self, source_id: str, payload_present: bool) -> EmissionSourceStatus:
-        explicit = next((item.status for item in self.source_states if item.source_id == source_id), None)
-        if explicit is not None:
-            return explicit
-        return EmissionSourceStatus.INVOLVED if payload_present else EmissionSourceStatus.NOT_INVOLVED
-
-
-@dataclass(frozen=True, slots=True)
-class CalculationTrace:
-    trace_id: str
-    formula_id: str
-    source_id: str
-    variables: tuple[tuple[str, Decimal, str], ...]
-    substitution: str
-    amount: Decimal
-    unit: str = "tCO2"
-    instance_id: str | None = None
-    standard_location: str | None = None
-    mapping_location: str | None = None
-    provenance: tuple[tuple[str, str], ...] = ()
-
-
-@dataclass(frozen=True, slots=True)
-class SteamEnthalpyEvaluation:
-    value: Decimal
-    reference_value: Decimal | None
-    source: str
-    table_id: str | None
-    interpolated: bool
-    pressure_bounds: tuple[Decimal, Decimal] | None = None
-    temperature_bounds: tuple[Decimal, Decimal] | None = None
-    method_provenance: tuple[tuple[str, str], ...] = ()
-
-
-@dataclass(frozen=True, slots=True)
-class ReportQualification:
-    rule_id: str
-    eligible: bool
-    level: str
-    code: str | None
-    message: str
-    scope: str = "annual_period_only"
-
-
-@dataclass(frozen=True, slots=True)
-class CarbonMaterialCalculationEvidence:
-    """Frozen calculation facts consumed by Application, without a Record ID.
-
-    JSON text freezes nested evidence before the calculator is reused. Decimal
-    values remain lexical text, matching the existing persisted snapshots.
-    This is a module-internal value object, not a public platform contract.
-    """
-
-    input_snapshot: AccountingInput
-    standard_version: str
-    effective_rule_ids: tuple[str, ...]
-    raw_input_snapshot_json: str
-    trace_snapshot_json: str
-    provenance_snapshot_json: str
-    reporting_snapshot_json: str
-    report_qualification_json: str
-
-
-@dataclass(frozen=True, slots=True)
-class CarbonMaterialCalculationOutcome:
-    input: CarbonMaterialInput
-    result: CalculationResult | None
-    problems: tuple[ValidationProblem, ...]
-    parameter_snapshots: tuple[ParameterSnapshot, ...]
-    traces: tuple[CalculationTrace, ...]
-    algorithm_version: str = ALGORITHM_VERSION
-    record: AccountingRecord | None = None
-    report_qualification: ReportQualification | None = None
-    evidence: CarbonMaterialCalculationEvidence | None = None
-
-    @property
-    def blocked(self) -> bool:
-        return contains_errors(self.problems)
-
-    @property
-    def successful(self) -> bool:
-        return not self.blocked and self.result is not None
-
+from .carbon_material_models import (
+    ALGORITHM_VERSION,
+    ActivityDataEvidence,
+    BakingInput,
+    CO2_ID,
+    CalcinationInput,
+    CalculationTrace,
+    CarbonMaterialCalculationEvidence,
+    CarbonMaterialCalculationOutcome,
+    CarbonMaterialInput,
+    CarbonReportingData,
+    CarbonateComponent,
+    EVIDENCE_SOURCE_ID,
+    ElectricityOutputLine,
+    EmissionSourceState,
+    EmissionSourceStatus,
+    FGDInput,
+    FuelInput,
+    FuelPath,
+    FuelType,
+    FumeIncinerationInput,
+    GraphitizationInput,
+    HeatFactorMode,
+    HeatInput,
+    InputValue,
+    MAPPING_VERSION,
+    MaterialBasis,
+    MaterialComponentKind,
+    MeasuredFactorEvidence,
+    PURCHASED_GREEN_REPORT_FIELDS,
+    ParameterSourceKind,
+    ParameterValue,
+    ReportQualification,
+    SOURCE_BAKING,
+    SOURCE_CALCINATION,
+    SOURCE_EXPORTED_ELECTRICITY,
+    SOURCE_EXPORTED_HEAT,
+    SOURCE_FGD,
+    SOURCE_FUEL,
+    SOURCE_FUME,
+    SOURCE_GRAPHITIZATION,
+    SOURCE_PURCHASED_ELECTRICITY,
+    SOURCE_PURCHASED_HEAT,
+    STANDARD_ID,
+    STANDARD_PARAMETER_SOURCE_KINDS,
+    STANDARD_VERSION,
+    SteamEnthalpyEvaluation,
+    _MaterialProcessInput,
+    _PROCESS_FIELDS,
+)
 
 
 def _trace_variable(name: str, value: object) -> tuple[str, Decimal, str] | None:
@@ -1272,152 +349,16 @@ def total_emission(direct: object, indirect: object) -> Decimal:
     return _d(direct) + _d(indirect)
 
 
-_SATURATED_STEAM = (
-    (Decimal("0.001"), Decimal("2513.8")), (Decimal("0.002"), Decimal("2533.2")),
-    (Decimal("0.003"), Decimal("2545.2")), (Decimal("0.004"), Decimal("2554.1")),
-    (Decimal("0.005"), Decimal("2561.2")), (Decimal("0.007"), Decimal("2572.2")),
-    (Decimal("0.008"), Decimal("2576.7")), (Decimal("0.009"), Decimal("2580.8")),
-    (Decimal("0.010"), Decimal("2584.4")), (Decimal("0.015"), Decimal("2598.9")),
-    (Decimal("0.020"), Decimal("2609.6")), (Decimal("0.025"), Decimal("2618.1")),
-    (Decimal("0.030"), Decimal("2625.3")), (Decimal("0.040"), Decimal("2636.8")),
-    (Decimal("0.050"), Decimal("2645.0")), (Decimal("0.060"), Decimal("2653.6")),
-    (Decimal("0.070"), Decimal("2660.2")), (Decimal("0.080"), Decimal("2666.0")),
-    (Decimal("0.090"), Decimal("2671.1")), (Decimal("0.10"), Decimal("2675.7")),
-    (Decimal("0.12"), Decimal("2683.8")), (Decimal("0.14"), Decimal("2690.8")),
-    (Decimal("0.16"), Decimal("2696.8")), (Decimal("0.18"), Decimal("2702.1")),
-    (Decimal("0.20"), Decimal("2706.9")), (Decimal("0.25"), Decimal("2717.2")),
-    (Decimal("0.30"), Decimal("2725.5")), (Decimal("0.35"), Decimal("2732.5")),
-    (Decimal("0.40"), Decimal("2738.5")), (Decimal("0.45"), Decimal("2743.8")),
-    (Decimal("0.50"), Decimal("2748.5")), (Decimal("0.60"), Decimal("2756.4")),
-    (Decimal("0.70"), Decimal("2762.9")), (Decimal("0.80"), Decimal("2768.4")),
-    (Decimal("0.90"), Decimal("2773.0")), (Decimal("1.00"), Decimal("2777.0")),
-    (Decimal("1.10"), Decimal("2780.4")), (Decimal("1.20"), Decimal("2783.4")),
-    (Decimal("1.30"), Decimal("2786.0")), (Decimal("1.40"), Decimal("2788.4")),
-    (Decimal("1.60"), Decimal("2792.2")), (Decimal("1.70"), Decimal("2793.8")),
-    (Decimal("1.80"), Decimal("2795.1")), (Decimal("1.90"), Decimal("2796.4")),
-    (Decimal("2.00"), Decimal("2797.4")), (Decimal("2.20"), Decimal("2799.1")),
-    (Decimal("2.40"), Decimal("2800.4")), (Decimal("2.60"), Decimal("2801.2")),
-    (Decimal("2.80"), Decimal("2801.7")), (Decimal("3.00"), Decimal("2801.9")),
-    (Decimal("3.50"), Decimal("2801.3")), (Decimal("4.00"), Decimal("2799.4")),
-    (Decimal("5.00"), Decimal("2792.8")), (Decimal("6.00"), Decimal("2783.3")),
-    (Decimal("7.00"), Decimal("2771.4")), (Decimal("8.00"), Decimal("2757.5")),
-    (Decimal("9.00"), Decimal("2741.8")), (Decimal("10.0"), Decimal("2724.4")),
-    (Decimal("11.0"), Decimal("2705.4")), (Decimal("12.0"), Decimal("2684.8")),
-    (Decimal("13.0"), Decimal("2662.4")), (Decimal("14.0"), Decimal("2638.3")),
-    (Decimal("15.0"), Decimal("2611.6")), (Decimal("16.0"), Decimal("2582.7")),
-    (Decimal("17.0"), Decimal("2550.8")), (Decimal("18.0"), Decimal("2514.4")),
-    (Decimal("19.0"), Decimal("2470.1")), (Decimal("20.0"), Decimal("2413.9")),
-    (Decimal("21.0"), Decimal("2340.2")), (Decimal("22.0"), Decimal("2192.5")),
-)
-
-_SUPERHEATED_PRESSURES = tuple(
-    Decimal(value) for value in ("0.01", "0.1", "0.5", "1", "3", "5", "7", "10", "14", "20", "25", "30")
-)
-_SUPERHEATED_STEAM = tuple(
-    (Decimal(temperature), tuple(Decimal(value) for value in values.split()))
-    for temperature, values in (
-        ("0", "0 0.1 0.5 1 3 5 7.1 10.1 14.1 20.1 25.1 30"),
-        ("10", "42 42.1 42.5 43 44.9 46.9 48.8 51.7 55.6 61.3 66.1 70.8"),
-        ("20", "83.9 84 84.3 84.8 86.7 88.6 90.4 93.2 97 102.5 107.1 111.7"),
-        ("40", "167.4 167.5 167.9 168.3 170.1 171.9 173.6 176.3 179.8 185.1 189.4 193.8"),
-        ("60", "2611.3 251.2 251.2 251.9 253.6 255.3 256.9 259.4 262.8 267.8 272 276.1"),
-        ("80", "2649.3 335 335.3 335.7 337.3 338.8 340.4 342.8 346 350.8 354.8 358.7"),
-        ("100", "2687.3 2676.5 419.4 419.7 421.2 422.7 424.2 426.5 429.5 434 437.8 441.6"),
-        ("120", "2725.4 2716.8 503.9 504.3 505.7 507.1 508.5 510.6 513.5 517.7 521.3 524.9"),
-        ("140", "2763.6 2756.6 589.2 589.5 590.8 592.1 593.4 595.4 598 602 605.4 603.1"),
-        ("160", "2802 2796.2 2767.3 675.7 676.9 678 679.2 681 683.4 687.1 690.2 693.3"),
-        ("180", "2840.6 2835.7 2812.1 2777.3 764.1 765.2 766.2 767.8 769.9 773.1 775.9 778.7"),
-        ("200", "2879.3 2875.2 2855.5 2827.5 853 853.8 854.6 855.9 857.7 860.4 862.8 856.2"),
-        ("220", "2918.3 2914.7 2898 2874.9 943.9 944.4 945.0 946 947.2 949.3 951.2 953.1"),
-        ("240", "2957.4 2954.3 2939.9 2920.5 2823 1037.8 1038.0 1038.4 1039.1 1040.3 1041.5 1024.8"),
-        ("260", "2996.8 2994.1 2981.5 2964.8 2885.5 1135 1134.7 1134.3 1134.1 1134 1134.3 1134.8"),
-        ("280", "3036.5 3034 3022.9 3008.3 2941.8 2857 1236.7 1235.2 1233.5 1231.6 1230.5 1229.9"),
-        ("300", "3076.3 3074.1 3064.2 3051.3 2994.2 2925.4 2839.2 1343.7 1339.5 1334.6 1331.5 1329"),
-        ("350", "3177 3175.3 3167.6 3157.7 3115.7 3069.2 3017.0 2924.2 2753.5 1648.4 1626.4 1611.3"),
-        ("400", "3279.4 3278 3217.8 3264 3231.6 3196.9 3159.7 3098.5 3004 2820.1 2583.2 2159.1"),
-        ("420", "3320.96 3319.68 3313.8 3306.6 3276.9 3245.4 3211.0 3155.98 3072.72 2917.02 2730.76 2424.7"),
-        ("440", "3362.52 3361.36 3355.9 3349.3 3321.9 3293.2 3262.3 3213.46 3141.44 3013.94 2878.32 2690.3"),
-        ("450", "3383.3 3382.2 3377.1 3370.7 3344.4 3316.8 3288.0 3242.2 3175.8 3062.4 2952.1 2823.1"),
-        ("460", "3404.42 3403.34 3398.3 3392.1 3366.8 3340.4 3312.4 3268.58 3205.24 3097.96 2994.68 2875.26"),
-        ("480", "3446.66 3445.62 3440.9 3435.1 3411.6 3387.2 3361.3 3321.34 3264.12 3169.08 3079.84 2979.58"),
-        ("500", "3488.9 3487.9 3483.7 3478.3 3456.4 3433.8 3410.2 3374.1 3323 3240.2 3165 3083.9"),
-        ("520", "3531.82 3530.9 3526.9 3521.86 3501.28 3480.12 3458.6 3425.1 3378.4 3303.7 3237 3166.1"),
-        ("540", "3574.74 3573.9 3570.1 3565.42 3546.16 3526.44 3506.4 3475.4 3432.5 3364.6 3304.7 3241.7"),
-        ("550", "3593.2 3595.4 3591.7 3587.2 3568.6 3549.6 3530.2 3500.4 3459.2 3394.3 3337.3 3277.7"),
-        ("560", "3618 3617.22 3613.64 3609.24 3591.18 3572.76 3554.1 3525.4 3485.8 3423.6 3369.2 3312.6"),
-        ("580", "3661.6 3660.86 3657.52 3653.32 3636.34 3619.08 3601.6 3574.9 3538.2 3480.9 3431.2 3379.8"),
-        ("600", "3705.2 3704.5 3701.4 3697.4 3681.5 3665.4 3649.0 3624 3589.8 3536.9 3491.2 3444.2"),
-    )
-)
-
-
-def _bracket(value: Decimal, keys: Sequence[Decimal]) -> tuple[int, int, bool]:
-    if value < keys[0] or value > keys[-1]:
-        raise ValueError("steam state is outside the C.5 table")
-    for index, key in enumerate(keys):
-        if value == key:
-            return index, index, True
-        if value < key:
-            return index - 1, index, False
-    raise ValueError("steam state is outside the C.5 table")
-
-
-def _linear_interpolate(
-    value: Decimal,
-    low_key: Decimal,
-    high_key: Decimal,
-    low_value: Decimal,
-    high_value: Decimal,
-    *,
-    policy: DecimalPolicy,
-) -> Decimal:
-    if low_key == high_key:
-        return low_value
-    position = policy.divide(policy.subtract(value, low_key), policy.subtract(high_key, low_key))
-    delta = policy.subtract(high_value, low_value)
-    return policy.add(low_value, policy.multiply(position, delta))
-
-
 def superheated_steam_enthalpy(
     pressure_mpa: object,
     temperature_c: object,
     *,
     policy: DecimalPolicy | None = None,
 ) -> tuple[Decimal, bool, tuple[Decimal, Decimal]]:
-    profile = policy or DecimalPolicy()
-    pressure = _d(pressure_mpa)
-    temperature = _d(temperature_c)
-    pressure_low, pressure_high, pressure_exact = _bracket(pressure, _SUPERHEATED_PRESSURES)
-    temperatures = tuple(row[0] for row in _SUPERHEATED_STEAM)
-    temperature_low, temperature_high, temperature_exact = _bracket(temperature, temperatures)
-    if pressure_exact and temperature_exact:
-        return _SUPERHEATED_STEAM[temperature_low][1][pressure_low], False, (pressure, pressure)
-    low_row = _linear_interpolate(
-        pressure,
-        _SUPERHEATED_PRESSURES[pressure_low],
-        _SUPERHEATED_PRESSURES[pressure_high],
-        _SUPERHEATED_STEAM[temperature_low][1][pressure_low],
-        _SUPERHEATED_STEAM[temperature_low][1][pressure_high],
-        policy=profile,
-    )
-    if temperature_exact:
-        return low_row, True, (_SUPERHEATED_PRESSURES[pressure_low], _SUPERHEATED_PRESSURES[pressure_high])
-    high_row = _linear_interpolate(
-        pressure,
-        _SUPERHEATED_PRESSURES[pressure_low],
-        _SUPERHEATED_PRESSURES[pressure_high],
-        _SUPERHEATED_STEAM[temperature_high][1][pressure_low],
-        _SUPERHEATED_STEAM[temperature_high][1][pressure_high],
-        policy=profile,
-    )
-    return _linear_interpolate(
-        temperature,
-        temperatures[temperature_low],
-        temperatures[temperature_high],
-        low_row,
-        high_row,
-        policy=profile,
-    ), True, (_SUPERHEATED_PRESSURES[pressure_low], _SUPERHEATED_PRESSURES[pressure_high])
+    """Reproduce historical C.5 lookup results for existing callers."""
+    from .carbon_material_legacy_steam import superheated_steam_enthalpy as lookup
+
+    return lookup(pressure_mpa, temperature_c, policy=policy)
 
 
 def saturated_steam_enthalpy(
@@ -1425,33 +366,17 @@ def saturated_steam_enthalpy(
     *,
     policy: DecimalPolicy | None = None,
 ) -> tuple[Decimal, bool, tuple[Decimal, Decimal]]:
-    profile = policy or DecimalPolicy()
-    pressure = _d(pressure_mpa)
-    for key, enthalpy in _SATURATED_STEAM:
-        if pressure == key:
-            return enthalpy, False, (key, key)
-    for (low_pressure, low_enthalpy), (high_pressure, high_enthalpy) in zip(_SATURATED_STEAM, _SATURATED_STEAM[1:]):
-        if low_pressure <= pressure <= high_pressure:
-            pressure_delta = profile.subtract(pressure, low_pressure)
-            span = profile.subtract(high_pressure, low_pressure)
-            ratio = profile.divide(pressure_delta, span)
-            enthalpy_delta = profile.subtract(high_enthalpy, low_enthalpy)
-            return profile.add(low_enthalpy, profile.multiply(ratio, enthalpy_delta)), True, (low_pressure, high_pressure)
-    raise ValueError("steam pressure is outside the C.4 table")
+    """Reproduce historical C.4 lookup results for existing callers."""
+    from .carbon_material_legacy_steam import saturated_steam_enthalpy as lookup
+
+    return lookup(pressure_mpa, policy=policy)
 
 
 def steam_reference_table_rows(table_id: str) -> tuple[tuple[Decimal, ...], ...]:
-    """Return read-only projections of the Calculator's versioned C.4/C.5 tables."""
+    """Return a read-only projection of a historical C.4/C.5 reference table."""
+    from .carbon_material_legacy_steam import steam_reference_table_rows as project_rows
 
-    if table_id == "C.4":
-        return tuple((pressure, enthalpy) for pressure, enthalpy in _SATURATED_STEAM)
-    if table_id == "C.5":
-        return tuple(
-            (temperature, pressure, enthalpy)
-            for temperature, enthalpies in _SUPERHEATED_STEAM
-            for pressure, enthalpy in zip(_SUPERHEATED_PRESSURES, enthalpies)
-        )
-    raise ValueError("table_id must be C.4 or C.5")
+    return project_rows(table_id)
 
 
 def _problem(code: str, level: IssueLevel, message: str, field_id: str | None = None, details: tuple[tuple[str, str], ...] = ()) -> ValidationProblem:
@@ -1495,6 +420,15 @@ def _unconfirmed_legacy_workbook_power(selection_reason: str | None) -> bool:
         "附录B提供未核验来源",
         "附录B数值匹配多个目录因子口径",
     )))
+
+
+@dataclass(frozen=True)
+class _CalculationState:
+    snapshot_at: datetime
+    problems: list[ValidationProblem] = field(default_factory=list)
+    snapshots: list[ParameterSnapshot] = field(default_factory=list)
+    traces: list[CalculationTrace] = field(default_factory=list)
+    lines: list[CalculationLine] = field(default_factory=list)
 
 
 class CarbonMaterialCalculator:
@@ -1847,12 +781,12 @@ class CarbonMaterialCalculator:
             problems.append(_problem("GEN-VAL-FACTOR-SOURCE", IssueLevel.ERROR, f"参数 {field_id} 无法形成快照：{exc}", field_id))
             return None
 
-    def _basis(self, item: object, field_id: str, problems: list[ValidationProblem]) -> None:
-        mass_basis = getattr(item, "mass_basis")
-        composition_basis = getattr(item, "composition_basis")
-        normalized = getattr(item, "normalized_basis")
-        fixed_kind = getattr(item, "fixed_carbon_component_kind", getattr(item, "component_kind"))
-        volatile_kind = getattr(item, "volatile_matter_component_kind", MaterialComponentKind.VOLATILE_MATTER)
+    def _basis(self, item: _MaterialProcessInput, field_id: str, problems: list[ValidationProblem]) -> None:
+        mass_basis = item.mass_basis
+        composition_basis = item.composition_basis
+        normalized = item.normalized_basis
+        fixed_kind = item.fixed_carbon_component_kind
+        volatile_kind = item.volatile_matter_component_kind
         if fixed_kind is not MaterialComponentKind.FIXED_CARBON:
             problems.append(_problem("CAR-VAL-MATERIAL-COMPONENT-KIND", IssueLevel.ERROR, f"{field_id} 的固定碳字段性质必须为 FIXED_CARBON。", f"{field_id}.fixed-carbon"))
         if volatile_kind is not MaterialComponentKind.VOLATILE_MATTER:
@@ -1860,7 +794,7 @@ class CarbonMaterialCalculator:
         if mass_basis is MaterialBasis.UNKNOWN or composition_basis is MaterialBasis.UNKNOWN or mass_basis is not composition_basis:
             problems.append(_problem("CAR-VAL-MATERIAL-BASIS-CONSISTENCY", IssueLevel.ERROR, f"{field_id} 的物料和成分基准未知或不一致。", field_id))
         elif mass_basis is not MaterialBasis.RECEIVED:
-            if not getattr(item, "conversion_evidence") or normalized is not MaterialBasis.RECEIVED:
+            if not item.conversion_evidence or normalized is not MaterialBasis.RECEIVED:
                 problems.append(_problem("CAR-VAL-MATERIAL-BASIS-CONVERSION", IssueLevel.ERROR, f"{field_id} 非收到基数据尚未确认已换算为收到基。", field_id))
 
     def _process_default(self, value: ParameterValue | None, parameter_id: str, field_id: str,
@@ -2127,15 +1061,13 @@ class CarbonMaterialCalculator:
                     f"CAR-FLD-F01-{item.fuel_id}-{suffix}",
                 ))
                 return None
-        activity = self._quantity(item.activity, {FuelPath.VOLUME: "ten_thousand_Nm3", FuelPath.MASS: "t", FuelPath.HEAT: "GJ"}[item.path], f"CAR-FLD-F01-{item.fuel_id}-ACTIVITY", problems)
+        units = FUEL_QUANTITIES[item.path.value]
+        activity = self._quantity(item.activity, units.activity_unit, f"CAR-FLD-F01-{item.fuel_id}-ACTIVITY", problems)
         if item.lower_heating_value is not None:
-            lhv_unit = {FuelPath.VOLUME: "GJ/10⁴Nm³", FuelPath.MASS: "GJ/t", FuelPath.HEAT: "GJ/GJ"}[item.path]
-            lhv = self._parameter(item.lower_heating_value, lhv_unit, f"CAR-FLD-F01-{item.fuel_id}-LHV", snapshots, problems, snapshot_at)
+            lhv = self._parameter(item.lower_heating_value, units.lhv_unit, f"CAR-FLD-F01-{item.fuel_id}-LHV", snapshots, problems, snapshot_at)
         else:
             lhv = None
-        carbon_unit = "tC/GJ" if lhv is not None or item.path is FuelPath.HEAT else {
-            FuelPath.VOLUME: "tC/10^4Nm3", FuelPath.MASS: "tC/t", FuelPath.HEAT: "tC/GJ"
-        }[item.path]
+        carbon_unit = "tC/GJ" if lhv is not None else units.direct_carbon_unit
         def adopted(meaning, value, unit, suffix):
             field_id = f"CAR-FLD-F01-{item.fuel_id}-{suffix}"
             resolution = binding_by_field.get(meaning)
@@ -2343,19 +1275,59 @@ class CarbonMaterialCalculator:
             return CarbonMaterialCalculationOutcome(input_value, None, (problem,), (), ())
         if scope_problems := _purchased_electricity_scope_problems(input_value):
             return CarbonMaterialCalculationOutcome(input_value, None, scope_problems, (), ())
-        problems: list[ValidationProblem] = []
+        calculation = _CalculationState(snapshot_at)
+        problems = calculation.problems
         implementation_period_warning = self._standard_implementation_period_warning(input_value.period)
         if implementation_period_warning is not None:
             problems.append(implementation_period_warning)
         report_qualification = self._report_qualification(input_value.period)
-        snapshots: list[ParameterSnapshot] = []
-        traces: list[CalculationTrace] = []
-        lines: list[CalculationLine] = []
         if not input_value.boundary_confirmed:
             problems.append(_problem("CAR-VAL-BOUNDARY-UNCONFIRMED", IssueLevel.ERROR, "必须确认本次核算边界。", "CAR-RULE-BOUNDARY-001"))
         if input_value.other_activity_present or input_value.transport_present:
             problems.append(_problem("CAR-VAL-OTHER-STANDARD", IssueLevel.WARNING, "其他行业活动或运输应按适用标准另行核算；声明不阻断炭素部分，范围外运输不混入，软件不自动求外部量。", "CAR-RULE-OTHER-ACTIVITY-001"))
 
+        fuel_total = self._fuel_emissions(input_value, calculation)
+        calc_total = self._process_emissions(
+            input_value, calculation, SOURCE_CALCINATION, input_value.calcinations,
+            calcination_emission, "CAR-FML-CALCINATION-001", "CAR-FLD-P01-RESULT",
+        )
+        bake_total = self._process_emissions(
+            input_value, calculation, SOURCE_BAKING, input_value.bakings,
+            baking_emission, "CAR-FML-BAKING-001", "CAR-FLD-P02-RESULT",
+        )
+        for item in input_value.graphitizations:
+            if item.furnace_loss_included:
+                problems.append(_problem("CAR-VAL-GRAPHITIZATION-FURNACE-LOSS", IssueLevel.ERROR, "石墨化炉本身炭质材料氧化烧损不得计入石墨化排放。", f"{SOURCE_GRAPHITIZATION}.{item.instance_id}"))
+        graph_total = self._process_emissions(
+            input_value, calculation, SOURCE_GRAPHITIZATION, input_value.graphitizations,
+            graphitization_emission, "CAR-FML-GRAPHITIZATION-001", "CAR-FLD-P03-RESULT",
+        )
+        gas_total, fume_coverage = self._gas_control_emissions(input_value, calculation)
+        purchased_power_total = self._purchased_electricity(input_value, calculation)
+        exported_power_total = self._exported_electricity(input_value, calculation)
+        purchased_heat_total = self._heat_emissions(input_value, calculation, purchased=True)
+        exported_heat_total = self._heat_emissions(input_value, calculation, purchased=False)
+        source_subtotals = {
+            "fuel": fuel_total,
+            "calcination": calc_total,
+            "baking": bake_total,
+            "graphitization": graph_total,
+            "gas_control": gas_total,
+            "purchased_electricity": purchased_power_total,
+            "purchased_heat": purchased_heat_total,
+            "exported_electricity": exported_power_total,
+            "exported_heat": exported_heat_total,
+        }
+        return self._finalize_outcome(
+            input_value, calculation, source_subtotals, report_qualification, fume_coverage,
+        )
+
+    def _fuel_emissions(self, input_value: CarbonMaterialInput, calculation: _CalculationState) -> Decimal:
+        problems = calculation.problems
+        snapshots = calculation.snapshots
+        traces = calculation.traces
+        lines = calculation.lines
+        snapshot_at = calculation.snapshot_at
         fuel_status = self._source_check(input_value, SOURCE_FUEL, bool(input_value.fuel_inputs), problems)
         fuel_total = Decimal("0")
         if fuel_status is EmissionSourceStatus.INVOLVED:
@@ -2388,134 +1360,149 @@ class CarbonMaterialCalculator:
                     ))
             if input_value.fuel_inputs:
                 traces.append(CalculationTrace("CAR-F01", "CAR-FML-FUEL-001", SOURCE_FUEL, (("fuel_total", fuel_total, "tCO2"),), "EFu = sum(EFu(f))", fuel_total))
+        return fuel_total
 
-        def process_values(source_id: str, payloads: tuple[object, ...], fn, formula_id: str, line_id: str) -> Decimal:
-            status = self._source_check(input_value, source_id, bool(payloads), problems)
-            if status is not EmissionSourceStatus.INVOLVED:
-                return Decimal("0")
-            total = Decimal("0")
-            field_defs = {
-                CalcinationInput: (("gc", "t"), ("wfc", "ratio"), ("cc", "t"), ("ucc", "t"), ("du", "t"), ("wfc_c", "ratio"), ("wvar", "ratio"), ("wvar_c", "ratio")),
-                BakingInput: (("bpm", "t"), ("bpmfc", "ratio"), ("bg", "t"), ("bgfc", "ratio"), ("bwt", "tC"), ("bp", "t"), ("bpfc", "ratio"), ("bpmvar", "ratio"), ("bgvar", "ratio")),
-                GraphitizationInput: (("gpm", "t"), ("gpmfc", "ratio"), ("gta", "t"), ("gtafc", "ratio"), ("gwt", "tC"), ("gp", "t"), ("gpfc", "ratio"), ("gpmvar", "ratio")),
-            }
-            for payload in payloads:
-                instance_id = payload.instance_id
-                field_line_prefix = f"{line_id}-{instance_id}"
-                instance_line_id = line_id if len(payloads) == 1 else f"{line_id}.{instance_id}"
-                problem_count = len(problems)
-                material_provenance: tuple[tuple[str, str], ...] = ()
-                role_output_carbon = None
-                if input_value.material_execution_version not in {"MATERIAL_V1", "MATERIAL_V2"}:
-                    problems.append(_problem("CAR-VAL-MATERIAL-VERSION", IssueLevel.ERROR,
-                        "此项目的材料执行版本尚不支持，可查看原输入；请明确升级后核算。", field_line_prefix))
-                    continue
-                if payload.material_rows is not None:
-                    normalization = normalize_material_inputs(
-                        "calcination" if isinstance(payload, CalcinationInput)
-                        else "baking" if isinstance(payload, BakingInput)
-                        else "graphitization",
-                        payload.material_rows,
-                        policy=self.policy,
-                    )
-                    if input_value.material_execution_version == "MATERIAL_V1" and any(
-                        getattr(row, "mass_basis", "RECEIVED") != "RECEIVED" or
-                        getattr(row, "composition_basis", "RECEIVED") != "RECEIVED" or
-                        row.fixed_carbon_source.value != "MEASURED" or row.volatile_matter_source.value != "MEASURED"
-                        for row in payload.material_rows):
-                        problems.append(_problem("CAR-VAL-MATERIAL-VERSION", IssueLevel.ERROR,
-                            "旧材料执行组合仅支持原收到基实测输入；请明确升级以使用基准换算。", field_line_prefix))
-                    if isinstance(payload, CalcinationInput) and input_value.material_execution_version == "MATERIAL_V2":
-                        role_output_carbon = normalization.value("output_carbon_total")
-                    for issue in normalization.problems:
-                        suffix = issue.field_id
-                        field_id = f"{field_line_prefix}-material-{suffix}"
-                        problems.append(_problem(issue.code, IssueLevel.ERROR, issue.message, field_id))
-                    material_provenance = (("material.normalization_version", MATERIAL_NORMALIZATION_VERSION),) + tuple(
-                        entry
-                        for material in normalization.included_lines
-                        for entry in (
-                            (f"material.{material.line_id}.role", material.role.value),
-                            (f"material.{material.line_id}.name", material.name),
-                            (f"material.{material.line_id}.mass_t", "" if material.mass_t is None else str(material.mass_t)),
-                            (f"material.{material.line_id}.fixed_carbon_percent", "" if material.fixed_carbon_percent is None else str(material.fixed_carbon_percent)),
-                            (f"material.{material.line_id}.fixed_carbon_source", material.fixed_carbon_source.value),
-                            (f"material.{material.line_id}.volatile_matter_percent", "" if material.volatile_matter_percent is None else str(material.volatile_matter_percent)),
-                            (f"material.{material.line_id}.volatile_matter_source", material.volatile_matter_source.value),
-                        )
-                    )
-                    if any(problem.level is IssueLevel.ERROR for problem in problems[problem_count:]):
-                        continue
-                    material_provenance += (("material.execution_version", input_value.material_execution_version),) + tuple(
-                        (f"material.{row.line_id}.adopted.{name}", "" if getattr(row, name) is None else str(getattr(row, name)))
-                        for row in normalization.normalized_lines
-                        for name in ("mass_t", "fixed_carbon_percent", "volatile_matter_percent")
-                    ) + tuple(
-                        (f"material.{row.line_id}.original.{name}", str(getattr(row, name)))
-                        for row in normalization.included_lines
-                        for name in ("mass_basis", "composition_basis", "moisture_received_percent",
-                                     "conversion_method", "fixed_carbon_unit", "volatile_matter_unit")
-                    )
-                    normalized_units = {
-                        CalcinationInput: {"gc": "t", "wfc": "ratio", "cc": "t", "ucc": "t", "du": "t", "wfc_c": "ratio", "wvar": "ratio", "wvar_c": "ratio"},
-                        BakingInput: {"bpm": "t", "bpmfc": "ratio", "bg": "t", "bgfc": "ratio", "bwt": "tC", "bp": "t", "bpfc": "ratio", "bpmvar": "ratio", "bgvar": "ratio"},
-                        GraphitizationInput: {"gpm": "t", "gpmfc": "ratio", "gta": "t", "gtafc": "ratio", "gwt": "tC", "gp": "t", "gpfc": "ratio", "gpmvar": "ratio"},
-                    }[type(payload)]
-                    payload = replace(
-                        payload,
-                        **{
-                            name: InputValue(value, normalized_units[name])
-                            for name, value in normalization.values if name in normalized_units
-                        },
-                    )
-                self._basis(payload, f"{source_id}.{instance_id}", problems)
-                values: dict[str, Decimal] = {}
-                for attr, unit in field_defs[type(payload)]:
-                    raw = getattr(payload, attr)
-                    field_id = f"{field_line_prefix}-{attr}"
-                    if unit == "ratio":
-                        value = self._ratio(raw, field_id, problems)
-                    else:
-                        value = self._quantity(raw, unit, field_id, problems)
-                    if value is not None:
-                        values[attr] = value
-                parameter_name = {CalcinationInput: "k1", BakingInput: "k2", GraphitizationInput: "k3"}[type(payload)]
-                coefficient = self._process_default(
-                    getattr(payload, parameter_name), f"car-par-{parameter_name}",
-                    f"{field_line_prefix}-{parameter_name}", snapshots, problems, snapshot_at, input_value.period,
+    def _process_emissions(
+        self, input_value: CarbonMaterialInput, calculation: _CalculationState,
+        source_id: str, payloads: Sequence[_MaterialProcessInput],
+        fn: Callable[..., Decimal], formula_id: str, line_id: str,
+    ) -> Decimal:
+        problems = calculation.problems
+        snapshots = calculation.snapshots
+        traces = calculation.traces
+        lines = calculation.lines
+        snapshot_at = calculation.snapshot_at
+        status = self._source_check(input_value, source_id, bool(payloads), problems)
+        if status is not EmissionSourceStatus.INVOLVED:
+            return Decimal("0")
+        total = Decimal("0")
+        for payload in payloads:
+            fields, parameter_name = _PROCESS_FIELDS[type(payload)]
+            instance_id = payload.instance_id
+            field_line_prefix = f"{line_id}-{instance_id}"
+            instance_line_id = line_id if len(payloads) == 1 else f"{line_id}.{instance_id}"
+            problem_count = len(problems)
+            material_provenance: tuple[tuple[str, str], ...] = ()
+            role_output_carbon = None
+            if input_value.material_execution_version not in {"MATERIAL_V1", "MATERIAL_V2"}:
+                problems.append(_problem("CAR-VAL-MATERIAL-VERSION", IssueLevel.ERROR,
+                    "此项目的材料执行版本尚不支持，可查看原输入；请明确升级后核算。", field_line_prefix))
+                continue
+            if payload.material_rows is not None:
+                normalization = normalize_material_inputs(
+                    "calcination" if isinstance(payload, CalcinationInput)
+                    else "baking" if isinstance(payload, BakingInput)
+                    else "graphitization",
+                    payload.material_rows,
+                    policy=self.policy,
                 )
-                if coefficient is not None:
-                    values[parameter_name] = coefficient
-                if len(values) < len(field_defs[type(payload)]) + 1 or any(problem.level is IssueLevel.ERROR for problem in problems[problem_count:]):
+                if input_value.material_execution_version == "MATERIAL_V1" and any(
+                    getattr(row, "mass_basis", "RECEIVED") != "RECEIVED" or
+                    getattr(row, "composition_basis", "RECEIVED") != "RECEIVED" or
+                    row.fixed_carbon_source.value != "MEASURED" or row.volatile_matter_source.value != "MEASURED"
+                    for row in payload.material_rows):
+                    problems.append(_problem("CAR-VAL-MATERIAL-VERSION", IssueLevel.ERROR,
+                        "旧材料执行组合仅支持原收到基实测输入；请明确升级以使用基准换算。", field_line_prefix))
+                if isinstance(payload, CalcinationInput) and input_value.material_execution_version == "MATERIAL_V2":
+                    role_output_carbon = normalization.value("output_carbon_total")
+                for issue in normalization.problems:
+                    suffix = issue.field_id
+                    field_id = f"{field_line_prefix}-material-{suffix}"
+                    problems.append(_problem(issue.code, IssueLevel.ERROR, issue.message, field_id))
+                material_provenance = (("material.normalization_version", MATERIAL_NORMALIZATION_VERSION),) + tuple(
+                    entry
+                    for material in normalization.included_lines
+                    for entry in (
+                        (f"material.{material.line_id}.role", material.role.value),
+                        (f"material.{material.line_id}.name", material.name),
+                        (f"material.{material.line_id}.mass_t", "" if material.mass_t is None else str(material.mass_t)),
+                        (f"material.{material.line_id}.fixed_carbon_percent", "" if material.fixed_carbon_percent is None else str(material.fixed_carbon_percent)),
+                        (f"material.{material.line_id}.fixed_carbon_source", material.fixed_carbon_source.value),
+                        (f"material.{material.line_id}.volatile_matter_percent", "" if material.volatile_matter_percent is None else str(material.volatile_matter_percent)),
+                        (f"material.{material.line_id}.volatile_matter_source", material.volatile_matter_source.value),
+                    )
+                )
+                if any(problem.level is IssueLevel.ERROR for problem in problems[problem_count:]):
                     continue
-                if role_output_carbon is not None:
-                    # Issue018: direct role carbon sum; no cross-role average roundtrip.
-                    fixed_term = self.policy.divide(self.policy.multiply(self.policy.subtract(
-                        self.policy.multiply(values["gc"], values["wfc"]), role_output_carbon), "44"), "12")
-                    volatile_term = self.policy.divide(self.policy.multiply(self.policy.multiply(self.policy.subtract(
-                        self.policy.multiply(values["gc"], values["wvar"]),
-                        self.policy.multiply(values["cc"], values["wvar_c"])), values["k1"]), "44"), "16")
-                    amount = self.policy.add(fixed_term, volatile_term)
-                    values.update({name: value for name, value in normalization.values
-                                   if name.startswith("output_carbon") or name.startswith("wfc_c_")})
+                material_provenance += (("material.execution_version", input_value.material_execution_version),) + tuple(
+                    (f"material.{row.line_id}.adopted.{name}", "" if getattr(row, name) is None else str(getattr(row, name)))
+                    for row in normalization.normalized_lines
+                    for name in ("mass_t", "fixed_carbon_percent", "volatile_matter_percent")
+                ) + tuple(
+                    (f"material.{row.line_id}.original.{name}", str(getattr(row, name)))
+                    for row in normalization.included_lines
+                    for name in ("mass_basis", "composition_basis", "moisture_received_percent",
+                                 "conversion_method", "fixed_carbon_unit", "volatile_matter_unit")
+                )
+                normalized_units = dict(fields)
+                payload = replace(
+                    payload,
+                    **{
+                        name: InputValue(value, normalized_units[name])
+                        for name, value in normalization.values if name in normalized_units
+                    },
+                )
+            self._basis(payload, f"{source_id}.{instance_id}", problems)
+            values: dict[str, Decimal] = {}
+            for attr, unit in fields:
+                raw = getattr(payload, attr)
+                field_id = f"{field_line_prefix}-{attr}"
+                if unit == "ratio":
+                    value = self._ratio(raw, field_id, problems)
                 else:
-                    amount = fn(**values)
-                if amount < 0:
-                    problems.append(_problem("CAR-VAL-MATERIAL-BALANCE-NEGATIVE", IssueLevel.ERROR, f"{source_id} 物料平衡结果为负。", f"{source_id}.{instance_id}"))
-                if getattr(payload, "carbon_output_included_in_input", False):
-                    problems.append(_problem("CAR-VAL-CARBON-OUTPUT-DUPLICATE", IssueLevel.ERROR, f"{source_id} 的碳输出已在输入/产量中重复使用。", f"{source_id}.{instance_id}"))
-                lines.append(CalculationLine(instance_line_id, source_id, CO2_ID, amount, "tCO2"))
-                traces.append(CalculationTrace(instance_line_id, formula_id, source_id, tuple((key, value, "tC" if key.startswith("output_carbon") else "ratio" if key.startswith("w") or key.startswith("b") and key.endswith(("fc", "var")) else "") for key, value in values.items()), f"{formula_id} 按映射变量代入；实例 {instance_id}", amount, instance_id=instance_id, provenance=material_provenance))
-                total += amount
-            return total
+                    value = self._quantity(raw, unit, field_id, problems)
+                if value is not None:
+                    values[attr] = value
+            coefficient = self._process_default(
+                getattr(payload, parameter_name), f"car-par-{parameter_name}",
+                f"{field_line_prefix}-{parameter_name}", snapshots, problems, snapshot_at, input_value.period,
+            )
+            if coefficient is not None:
+                values[parameter_name] = coefficient
+            if len(values) < len(fields) + 1 or any(problem.level is IssueLevel.ERROR for problem in problems[problem_count:]):
+                continue
+            if role_output_carbon is not None:
+                # Issue018: direct role carbon sum; no cross-role average roundtrip.
+                fixed_term = self.policy.divide(self.policy.multiply(self.policy.subtract(
+                    self.policy.multiply(values["gc"], values["wfc"]), role_output_carbon), "44"), "12")
+                volatile_term = self.policy.divide(self.policy.multiply(self.policy.multiply(self.policy.subtract(
+                    self.policy.multiply(values["gc"], values["wvar"]),
+                    self.policy.multiply(values["cc"], values["wvar_c"])), values["k1"]), "44"), "16")
+                amount = self.policy.add(fixed_term, volatile_term)
+                values.update({name: value for name, value in normalization.values
+                               if name.startswith("output_carbon") or name.startswith("wfc_c_")})
+            else:
+                amount = fn(**values)
+            if amount < 0:
+                problems.append(_problem("CAR-VAL-MATERIAL-BALANCE-NEGATIVE", IssueLevel.ERROR, f"{source_id} 物料平衡结果为负。", f"{source_id}.{instance_id}"))
+            if getattr(payload, "carbon_output_included_in_input", False):
+                problems.append(_problem("CAR-VAL-CARBON-OUTPUT-DUPLICATE", IssueLevel.ERROR, f"{source_id} 的碳输出已在输入/产量中重复使用。", f"{source_id}.{instance_id}"))
+            lines.append(CalculationLine(instance_line_id, source_id, CO2_ID, amount, "tCO2"))
+            traces.append(CalculationTrace(instance_line_id, formula_id, source_id, tuple((key, value, "tC" if key.startswith("output_carbon") else "ratio" if key.startswith("w") or key.startswith("b") and key.endswith(("fc", "var")) else "") for key, value in values.items()), f"{formula_id} 按映射变量代入；实例 {instance_id}", amount, instance_id=instance_id, provenance=material_provenance))
+            total += amount
+        return total
 
-        calc_total = process_values(SOURCE_CALCINATION, input_value.calcinations, calcination_emission, "CAR-FML-CALCINATION-001", "CAR-FLD-P01-RESULT")
-        bake_total = process_values(SOURCE_BAKING, input_value.bakings, baking_emission, "CAR-FML-BAKING-001", "CAR-FLD-P02-RESULT")
-        for item in input_value.graphitizations:
-            if item.furnace_loss_included:
-                problems.append(_problem("CAR-VAL-GRAPHITIZATION-FURNACE-LOSS", IssueLevel.ERROR, "石墨化炉本身炭质材料氧化烧损不得计入石墨化排放。", f"{SOURCE_GRAPHITIZATION}.{item.instance_id}"))
-        graph_total = process_values(SOURCE_GRAPHITIZATION, input_value.graphitizations, graphitization_emission, "CAR-FML-GRAPHITIZATION-001", "CAR-FLD-P03-RESULT")
+    def _gas_control_emissions(
+        self, input_value: CarbonMaterialInput, calculation: _CalculationState,
+    ) -> tuple[Decimal, FumeSegmentsResult | None]:
+        traces = calculation.traces
+        lines = calculation.lines
+        fume_total, fume_status, fume_coverage = self._fume_emissions(input_value, calculation)
+        fgd_total, fgd_status = self._fgd_emissions(input_value, calculation)
+        gas_total = fume_total + fgd_total
+        if fume_status is EmissionSourceStatus.INVOLVED or fgd_status is EmissionSourceStatus.INVOLVED:
+            lines.append(CalculationLine("CAR-FLD-GAS-CONTROL-RESULT", "CAR-SRC-GAS-CONTROL-001", CO2_ID, gas_total, "tCO2"))
+            traces.append(CalculationTrace("CAR-P04", "CAR-FML-GAS-CONTROL-TOTAL-001", "CAR-SRC-GAS-CONTROL-001", (("ER subtotal", fume_total, "tCO2"), ("ED subtotal", fgd_total, "tCO2")), "EP = sum(ER) + sum(ED)", gas_total))
+        return gas_total, fume_coverage
 
+    def _fume_emissions(
+        self, input_value: CarbonMaterialInput, calculation: _CalculationState,
+    ) -> tuple[Decimal, EmissionSourceStatus, FumeSegmentsResult | None]:
+        problems = calculation.problems
+        snapshots = calculation.snapshots
+        traces = calculation.traces
+        lines = calculation.lines
+        snapshot_at = calculation.snapshot_at
         fume_status = self._source_check(input_value, SOURCE_FUME, bool(input_value.fume_incinerations or input_value.fume_segments), problems)
         fume_total = Decimal("0")
         fume_coverage = None
@@ -2590,7 +1577,16 @@ class CarbonMaterialCalculator:
                 )
                 traces.append(CalculationTrace(line_id, "CAR-FML-FUME-INCINERATION-001", SOURCE_FUME, fume_variables, f"ER = Q×QVar×HM×FCh×FOx×T×24×44/12×10⁻⁹；实例 {item.instance_id}", amount, instance_id=item.instance_id))
                 fume_total += amount
+        return fume_total, fume_status, fume_coverage
 
+    def _fgd_emissions(
+        self, input_value: CarbonMaterialInput, calculation: _CalculationState,
+    ) -> tuple[Decimal, EmissionSourceStatus]:
+        problems = calculation.problems
+        snapshots = calculation.snapshots
+        traces = calculation.traces
+        lines = calculation.lines
+        snapshot_at = calculation.snapshot_at
         fgd_status = self._source_check(input_value, SOURCE_FGD, bool(input_value.fgd_units), problems)
         fgd_total = Decimal("0")
         batch_keys = [(unit.facility_id, unit.batch_id) for unit in input_value.fgd_units if unit.execution_version == "FGD_V2"]
@@ -2706,12 +1702,14 @@ class CarbonMaterialCalculator:
                 )
                 traces.append(CalculationTrace(line_id, "CAR-FML-FGD-001", SOURCE_FGD, component_variables, "ED = sum(CAL×I×EF1×TR)；同批整剂净耗量与各组分含量分别采用，批次独立汇总", amount, instance_id=unit.instance_id))
                 fgd_total += amount
+        return fgd_total, fgd_status
 
-        gas_total = fume_total + fgd_total
-        if fume_status is EmissionSourceStatus.INVOLVED or fgd_status is EmissionSourceStatus.INVOLVED:
-            lines.append(CalculationLine("CAR-FLD-GAS-CONTROL-RESULT", "CAR-SRC-GAS-CONTROL-001", CO2_ID, gas_total, "tCO2"))
-            traces.append(CalculationTrace("CAR-P04", "CAR-FML-GAS-CONTROL-TOTAL-001", "CAR-SRC-GAS-CONTROL-001", (("ER subtotal", fume_total, "tCO2"), ("ED subtotal", fgd_total, "tCO2")), "EP = sum(ER) + sum(ED)", gas_total))
-
+    def _purchased_electricity(self, input_value: CarbonMaterialInput, calculation: _CalculationState) -> Decimal:
+        problems = calculation.problems
+        snapshots = calculation.snapshots
+        traces = calculation.traces
+        lines = calculation.lines
+        snapshot_at = calculation.snapshot_at
         linked_fossil_details = {
             fuel.electricity_detail_id
             for fuel in input_value.fuel_inputs
@@ -2812,7 +1810,14 @@ class CarbonMaterialCalculator:
                 "外购绿电使用量超过本期对应的外购非化石电量，请核对购电明细及报告用量。",
                 "purchased_green_mwh",
             ))
+        return purchased_power_total
 
+    def _exported_electricity(self, input_value: CarbonMaterialInput, calculation: _CalculationState) -> Decimal:
+        problems = calculation.problems
+        snapshots = calculation.snapshots
+        traces = calculation.traces
+        lines = calculation.lines
+        snapshot_at = calculation.snapshot_at
         exported_power_status = self._source_check(input_value, SOURCE_EXPORTED_ELECTRICITY, bool(input_value.exported_electricity), problems)
         exported_power_total = Decimal("0")
         if exported_power_status is EmissionSourceStatus.INVOLVED:
@@ -2930,72 +1935,94 @@ class CarbonMaterialCalculator:
                     exported_power_total += amount
                     lines.append(CalculationLine(f"CAR-FLD-POWER-EXPORTED-RESULT.{line.line_id}", SOURCE_EXPORTED_ELECTRICITY, CO2_ID, amount, "tCO2"))
                     traces.append(CalculationTrace(line.line_id, "CAR-FML-EXPORTED-ELECTRICITY-001", SOURCE_EXPORTED_ELECTRICITY, (("QSe", quantity, "MWh"), ("EF2", factor_value, "tCO2/MWh")), "ESe = QSe × EF2", amount, instance_id=line.line_id))
+        return exported_power_total
 
-        heat_payload = bool(input_value.purchased_heat)
-        heat_status = self._source_check(input_value, SOURCE_PURCHASED_HEAT, heat_payload, problems)
-        purchased_heat_total = Decimal("0")
+    def _heat_emissions(
+        self, input_value: CarbonMaterialInput, calculation: _CalculationState, *, purchased: bool,
+    ) -> Decimal:
+        problems = calculation.problems
+        snapshots = calculation.snapshots
+        traces = calculation.traces
+        lines = calculation.lines
+        snapshot_at = calculation.snapshot_at
+        if purchased:
+            heat_lines = input_value.purchased_heat
+            source_id = SOURCE_PURCHASED_HEAT
+            direction = "purchased_heat"
+            result_id = "CAR-FLD-HEAT-PURCHASED-RESULT"
+            formula_id = "CAR-FML-PURCHASED-HEAT-001"
+            symbol = "BGd"
+            formula = "EGd = BGd × HM × EF3 / 10⁶"
+        else:
+            heat_lines = input_value.exported_heat
+            source_id = SOURCE_EXPORTED_HEAT
+            direction = "exported_heat"
+            result_id = "CAR-FLD-HEAT-EXPORTED-RESULT"
+            formula_id = "CAR-FML-EXPORTED-HEAT-001"
+            symbol = "BSd"
+            formula = "ESd = BSd × HM × EF3 / 10⁶"
+        heat_status = self._source_check(input_value, source_id, bool(heat_lines), problems)
+        heat_total = Decimal("0")
         if heat_status is EmissionSourceStatus.INVOLVED:
-            for line in input_value.purchased_heat:
-                from .carbon_material_heat import classify_heat_boundary
-                try:
-                    boundary_route = classify_heat_boundary(energy_direction="purchased_heat",
-                        source_boundary=line.source_boundary, fuel_emissions_accounted=line.fuel_emissions_accounted)
-                except DomainValidationError as exc:
-                    problems.append(_problem("CAR-VAL-HEAT-BOUNDARY", IssueLevel.ERROR, str(exc), line.line_id))
-                    continue
-                if boundary_route == "INTERNAL_ALREADY_ACCOUNTED":
-                    problems.append(_problem("CAR-VAL-HEAT-INTERNAL-ACCOUNTED", IssueLevel.INFO,
-                        "同一企业边界内供热燃料已计入燃料排放，本条不重复计购入热力；原燃料排放保持。", line.line_id))
-                    continue
+            for line in heat_lines:
+                if purchased:
+                    from .carbon_material_heat import classify_heat_boundary
+                    try:
+                        boundary_route = classify_heat_boundary(energy_direction="purchased_heat",
+                            source_boundary=line.source_boundary, fuel_emissions_accounted=line.fuel_emissions_accounted)
+                    except DomainValidationError as exc:
+                        problems.append(_problem("CAR-VAL-HEAT-BOUNDARY", IssueLevel.ERROR, str(exc), line.line_id))
+                        continue
+                    if boundary_route == "INTERNAL_ALREADY_ACCOUNTED":
+                        problems.append(_problem("CAR-VAL-HEAT-INTERNAL-ACCOUNTED", IssueLevel.INFO,
+                            "同一企业边界内供热燃料已计入燃料排放，本条不重复计购入热力；原燃料排放保持。", line.line_id))
+                        continue
                 quantity = self._quantity(line.amount, "kg", line.line_id, problems)
                 enthalpy = self._enthalpy(line, problems)
-                factor = self._heat_factor(line, snapshots, problems, snapshot_at, energy_direction="purchased_heat", accounting_period=input_value.period)
+                factor = self._heat_factor(
+                    line, snapshots, problems, snapshot_at, energy_direction=direction,
+                    accounting_period=input_value.period,
+                )
                 if None not in (quantity, enthalpy, factor):
                     amount = purchased_heat_emission(quantity, enthalpy.value, factor)
-                    purchased_heat_total += amount
-                    lines.append(CalculationLine(f"CAR-FLD-HEAT-PURCHASED-RESULT.{line.line_id}", SOURCE_PURCHASED_HEAT, CO2_ID, amount, "tCO2"))
-                    variables = [("BGd", quantity, "kg"), ("HM", enthalpy.value, "kJ/kg"), ("EF3", factor, "tCO2/GJ")]
+                    heat_total += amount
+                    lines.append(CalculationLine(f"{result_id}.{line.line_id}", source_id, CO2_ID, amount, "tCO2"))
+                    variables = [(symbol, quantity, "kg"), ("HM", enthalpy.value, "kJ/kg"), ("EF3", factor, "tCO2/GJ")]
                     if line.steam_amount_t is not None:
                         variables.append(("steam_quantity_input", line.steam_amount_t.value, "t"))
                     if enthalpy.reference_value is not None and enthalpy.source == "USER_MANUAL":
                         variables.append(("HM_reference", enthalpy.reference_value, "kJ/kg"))
+                    enthalpy_source = "用户手动填写" if enthalpy.source == "USER_MANUAL" else "IAPWS-IF97自动物性"
                     traces.append(CalculationTrace(
-                        line.line_id, "CAR-FML-PURCHASED-HEAT-001", SOURCE_PURCHASED_HEAT,
-                        tuple(variables),
-                        "EGd = BGd × HM × EF3 / 10⁶；焓值来源：" + ("用户手动填写" if enthalpy.source == "USER_MANUAL" else "IAPWS-IF97自动物性"),
-                        amount,
+                        line.line_id, formula_id, source_id, tuple(variables),
+                        f"{formula}；焓值来源：{enthalpy_source}", amount,
                         instance_id=line.line_id,
                         provenance=self._steam_trace_provenance(line, enthalpy),
                     ))
+        return heat_total
 
-        exported_heat_status = self._source_check(input_value, SOURCE_EXPORTED_HEAT, bool(input_value.exported_heat), problems)
-        exported_heat_total = Decimal("0")
-        if exported_heat_status is EmissionSourceStatus.INVOLVED:
-            for line in input_value.exported_heat:
-                quantity = self._quantity(line.amount, "kg", line.line_id, problems)
-                enthalpy = self._enthalpy(line, problems)
-                factor = self._heat_factor(line, snapshots, problems, snapshot_at, energy_direction="exported_heat", accounting_period=input_value.period)
-                if None not in (quantity, enthalpy, factor):
-                    amount = purchased_heat_emission(quantity, enthalpy.value, factor)
-                    exported_heat_total += amount
-                    lines.append(CalculationLine(f"CAR-FLD-HEAT-EXPORTED-RESULT.{line.line_id}", SOURCE_EXPORTED_HEAT, CO2_ID, amount, "tCO2"))
-                    variables = [("BSd", quantity, "kg"), ("HM", enthalpy.value, "kJ/kg"), ("EF3", factor, "tCO2/GJ")]
-                    if line.steam_amount_t is not None:
-                        variables.append(("steam_quantity_input", line.steam_amount_t.value, "t"))
-                    if enthalpy.reference_value is not None and enthalpy.source == "USER_MANUAL":
-                        variables.append(("HM_reference", enthalpy.reference_value, "kJ/kg"))
-                    traces.append(CalculationTrace(
-                        line.line_id, "CAR-FML-EXPORTED-HEAT-001", SOURCE_EXPORTED_HEAT,
-                        tuple(variables),
-                        "ESd = BSd × HM × EF3 / 10⁶；焓值来源：" + ("用户手动填写" if enthalpy.source == "USER_MANUAL" else "IAPWS-IF97自动物性"),
-                        amount,
-                        instance_id=line.line_id,
-                        provenance=self._steam_trace_provenance(line, enthalpy),
-                    ))
-
+    def _finalize_outcome(
+        self, input_value: CarbonMaterialInput, calculation: _CalculationState,
+        source_subtotals: dict[str, Decimal], report_qualification: ReportQualification,
+        fume_coverage: FumeSegmentsResult | None,
+    ) -> CarbonMaterialCalculationOutcome:
+        problems = calculation.problems
+        snapshots = calculation.snapshots
+        traces = calculation.traces
+        lines = calculation.lines
+        snapshot_at = calculation.snapshot_at
         calculation_result: CalculationResult | None = None
         evidence: CarbonMaterialCalculationEvidence | None = None
         if not contains_errors(problems):
+            fuel_total = source_subtotals["fuel"]
+            calc_total = source_subtotals["calcination"]
+            bake_total = source_subtotals["baking"]
+            graph_total = source_subtotals["graphitization"]
+            gas_total = source_subtotals["gas_control"]
+            purchased_power_total = source_subtotals["purchased_electricity"]
+            purchased_heat_total = source_subtotals["purchased_heat"]
+            exported_power_total = source_subtotals["exported_electricity"]
+            exported_heat_total = source_subtotals["exported_heat"]
             direct_total = direct_emission(fuel_total, calc_total, bake_total, graph_total, gas_total)
             indirect_total = indirect_emission(purchased_power_total, purchased_heat_total, exported_power_total, exported_heat_total)
             grand_total = total_emission(direct_total, indirect_total)
@@ -3029,17 +2056,6 @@ class CarbonMaterialCalculator:
                 emission_sources=tuple(EmissionSourceSelection(item.source_id, item.status is EmissionSourceStatus.INVOLVED) for item in input_value.source_states),
             )
             rule_snapshot = self._effective_rule_snapshot()
-            source_subtotals = {
-                "fuel": fuel_total,
-                "calcination": calc_total,
-                "baking": bake_total,
-                "graphitization": graph_total,
-                "gas_control": gas_total,
-                "purchased_electricity": purchased_power_total,
-                "purchased_heat": purchased_heat_total,
-                "exported_electricity": exported_power_total,
-                "exported_heat": exported_heat_total,
-            }
             trace_snapshot = self._trace_snapshot(calculation_result, traces, snapshots, source_subtotals)
             provenance_snapshot = self._provenance_snapshot(rule_snapshot, snapshots)
             trace_snapshot["software_supplement"] = software_supplement

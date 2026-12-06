@@ -21,7 +21,6 @@ _FUEL_DEFAULTS = {
     ParameterType.OXIDATION_RATE: ("fuel.oxidation", "ratio"),
 }
 LIBRARY_TABLE = "国家温室气体排放因子库"
-NATIONAL_BINDING_RULE_ID = "NCSC-VERIFIED-DEFAULT"
 
 
 def _binding_key(context):

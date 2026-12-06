@@ -2,7 +2,7 @@
 from decimal import Decimal, localcontext
 
 from packages.standards.industry_formula import POLICY
-from .industry_annex import _table
+from .tables import report_table
 from .types import ReportSection
 
 
@@ -66,6 +66,6 @@ def fuel_schedule(record, raw, trace, provenance):
             return ()
         values.append(("本期无化石燃料燃烧", "0", *(["—"] * (len(columns) - 2))))
         notes.append("依据本期企业核算边界确认、空燃料活动台账及正式核算分项。本期未采用燃料参数。")
-    result = _table("fuel-activity", f"表 {number}　化石燃料燃烧活动数据和排放因子",
+    result = report_table("fuel-activity", f"表 {number}　化石燃料燃烧活动数据和排放因子",
                     tuple(columns), values, tuple(notes))
     return (ReportSection("fuel-schedule", "燃料燃烧附表", (result,)),)

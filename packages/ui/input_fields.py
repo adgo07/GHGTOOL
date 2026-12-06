@@ -50,10 +50,3 @@ def labeled_field(
     layout.addWidget(heading)
     layout.addWidget(control)
     return field
-
-
-def set_labeled_field_visible(field: QWidget, visible: bool) -> None:
-    """Show or hide a labeled field, its title, unit hint, and control together."""
-    if not isinstance(field, QWidget):
-        raise TypeError("field must be a QWidget")
-    field.setVisible(bool(visible))

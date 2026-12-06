@@ -39,6 +39,7 @@ from packages.persistence import (
 from packages.reference_data import DEFAULT_SOURCE_PATH
 from packages.ui.view_models import AppRoute
 from tests.carbon_national_fixture import GAS_SCOPES, patch_carbon_factors
+from tests.appendix_b_import_fixture import set_annual_import_context, write_natural_gas_workbook
 
 
 FIXED_CALCULATED_AT = datetime(2024, 12, 31, 12, 34, 56, tzinfo=timezone.utc)
@@ -101,11 +102,7 @@ class Rs03ExcelEntrypointTests(unittest.TestCase):
 
     @staticmethod
     def _set_import_context(page, year: int, enterprise_name: str = "RS03 集成验收企业") -> None:
-        page.import_enterprise_name.setText(enterprise_name)
-        page.import_period_type.setCurrentIndex(page.import_period_type.findData("ANNUAL"))
-        page.import_period_start.setText(f"{year}-01-01")
-        page.import_period_end.setText(f"{year}-12-31")
-        page.import_boundary_confirmed.setChecked(True)
+        set_annual_import_context(page, year, enterprise_name)
 
     @staticmethod
     def _context(year: int, enterprise_name: str = "RS03 集成验收企业") -> AppendixBImportContext:
@@ -120,19 +117,7 @@ class Rs03ExcelEntrypointTests(unittest.TestCase):
         )
 
     def _workbook(self, year: int = 2025) -> Path:
-        workbook = load_workbook(BytesIO(ExcelTemplateService.default().read_bytes()))
-        fuel = workbook["B.2"]
-        fuel["C14"] = "10⁴Nm³"
-        fuel["A14"] = "天然气"
-        fuel["B14"] = 1.25
-        fuel['E14'] = "计算值"
-        fuel['G14'] = "缺省值"
-        fuel['J14'] = "缺省值"
-        fuel['N14'] = "缺省值"
-        destination = self.root / f"输入-{year}.xlsx"
-        workbook.save(destination)
-        workbook.close()
-        return destination
+        return write_natural_gas_workbook(self.root / f"输入-{year}.xlsx")
 
     def _record_page(self, record_id: str):
         self.shell.navigate(AppRoute.RECORDS)
@@ -395,6 +380,20 @@ class Rs03ExcelEntrypointTests(unittest.TestCase):
         audit.assert_not_called()
         self.assertEqual(self._frozen_state(record.record_id), before)
 
+    def _assert_no_report_export_audit(self, record_id: str) -> None:
+        with closing(sqlite3.connect(self.records_path)) as connection:
+            self.assertEqual(
+                connection.execute("SELECT COUNT(*) FROM report_export_history WHERE record_id = ?", (record_id,)).fetchone()[0],
+                0,
+            )
+            self.assertEqual(
+                connection.execute(
+                    "SELECT COUNT(*) FROM audit_log WHERE record_id = ? AND action = 'REPORT_EXPORT'",
+                    (record_id,),
+                ).fetchone()[0],
+                0,
+            )
+
     def test_word_generation_failure_preserves_existing_file_and_record(self) -> None:
         record = self._create_record()
         before = self._frozen_state(record.record_id)
@@ -426,18 +425,8 @@ class Rs03ExcelEntrypointTests(unittest.TestCase):
         self.assertIn("文件未保存", failure.call_args.args[2])
         self.assertEqual(destination.read_bytes(), original)
         self.assertEqual(self._frozen_state(record.record_id), before)
-        with closing(sqlite3.connect(self.records_path)) as connection:
-            self.assertEqual(
-                connection.execute("SELECT COUNT(*) FROM report_export_history WHERE record_id = ?", (record.record_id,)).fetchone()[0],
-                0,
-            )
-            self.assertEqual(
-                connection.execute(
-                    "SELECT COUNT(*) FROM audit_log WHERE record_id = ? AND action = 'REPORT_EXPORT'",
-                    (record.record_id,),
-                ).fetchone()[0],
-                0,
-            )
+        self._assert_no_report_export_audit(record.record_id)
+
 
     def test_word_write_failure_preserves_existing_file_and_record(self) -> None:
         record = self._create_record()
@@ -471,18 +460,8 @@ class Rs03ExcelEntrypointTests(unittest.TestCase):
         self.assertEqual(destination.read_bytes(), original)
         self.assertEqual(tuple(self.root.glob(".ghg-report-*.tmp")), ())
         self.assertEqual(self._frozen_state(record.record_id), before)
-        with closing(sqlite3.connect(self.records_path)) as connection:
-            self.assertEqual(
-                connection.execute("SELECT COUNT(*) FROM report_export_history WHERE record_id = ?", (record.record_id,)).fetchone()[0],
-                0,
-            )
-            self.assertEqual(
-                connection.execute(
-                    "SELECT COUNT(*) FROM audit_log WHERE record_id = ? AND action = 'REPORT_EXPORT'",
-                    (record.record_id,),
-                ).fetchone()[0],
-                0,
-            )
+        self._assert_no_report_export_audit(record.record_id)
+
 
     def test_word_audit_failure_reports_saved_path_without_claiming_completion(self) -> None:
         record = self._create_record()
@@ -520,18 +499,8 @@ class Rs03ExcelEntrypointTests(unittest.TestCase):
         parsed = Document(BytesIO(destination.read_bytes()))
         self.assertTrue(parsed.paragraphs)
         self.assertEqual(self._frozen_state(record.record_id), before)
-        with closing(sqlite3.connect(self.records_path)) as connection:
-            self.assertEqual(
-                connection.execute("SELECT COUNT(*) FROM report_export_history WHERE record_id = ?", (record.record_id,)).fetchone()[0],
-                0,
-            )
-            self.assertEqual(
-                connection.execute(
-                    "SELECT COUNT(*) FROM audit_log WHERE record_id = ? AND action = 'REPORT_EXPORT'",
-                    (record.record_id,),
-                ).fetchone()[0],
-                0,
-            )
+        self._assert_no_report_export_audit(record.record_id)
+
 
     def test_adjusted_word_suffix_collision_requires_confirmation(self) -> None:
         record = self._create_record()
@@ -570,8 +539,8 @@ class Rs03ExcelEntrypointTests(unittest.TestCase):
         page = self.shell.pages[AppRoute.EXCEL_IMPORT]
         destination = self.root / "exported-Appendix-B-template.xlsx"
         with (
-            patch("packages.ui.pages.choose_export_path", return_value=(str(destination), "")),
-            patch("packages.ui.pages.show_export_success") as success,
+            patch("packages.ui.excel_import_page.choose_export_path", return_value=(str(destination), "")),
+            patch("packages.ui.excel_import_page.show_export_success") as success,
         ):
             page.templateButton.click()
             self.app.processEvents()

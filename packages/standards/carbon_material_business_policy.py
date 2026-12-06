@@ -6,6 +6,7 @@ Production callers must use the Resolver-produced context, not synthesize VERIFI
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
 from functools import lru_cache
 from hashlib import sha256
 from importlib.resources import files
@@ -23,33 +24,50 @@ class BusinessPolicyConfigurationError(ValueError):
     """The approved runtime expression is missing or inconsistent; no fallback."""
 
 
-def _decode_resource(content: bytes) -> dict[str, Any]:
-    if sha256(content).hexdigest() != RUNTIME_SHA256:
-        raise BusinessPolicyConfigurationError("燃料与电力业务规则资源校验失败，请重新安装完整软件。")
-    document = json.loads(content)
-    if document["format_version"] != 1 or document["adoption_id"] != ADOPTION_ID:
-        raise BusinessPolicyConfigurationError("燃料与电力业务规则版本不兼容。")
-    return document
+@dataclass(frozen=True)
+class _RuntimePolicyResource:
+    path: str
+    sha256: str
+    adoption_id: str
+    label: str
+
+    def decode(self, content: bytes) -> dict[str, Any]:
+        if sha256(content).hexdigest() != self.sha256:
+            raise BusinessPolicyConfigurationError(
+                f"{self.label}业务规则资源校验失败，请重新安装完整软件。"
+            )
+        document = json.loads(content)
+        if document["format_version"] != 1 or document["adoption_id"] != self.adoption_id:
+            raise BusinessPolicyConfigurationError(f"{self.label}业务规则版本不兼容。")
+        return document
+
+    def load(self) -> dict[str, Any]:
+        try:
+            return self.decode(files("resources").joinpath(self.path).read_bytes())
+        except (OSError, KeyError, json.JSONDecodeError) as exc:
+            raise BusinessPolicyConfigurationError(f"{self.label}业务规则资源缺失或损坏。") from exc
+
+    def identity(self, document: Mapping[str, Any]) -> dict[str, Any]:
+        return {
+            "adoption_id": self.adoption_id,
+            "resource_sha256": self.sha256,
+            "adopted_fields": sorted(document["fields"]),
+            "sources": [{key: source[key] for key in ("rule_set_id", "revision", "sha256")}
+                        for source in document["sources"]],
+        }
+
+
+_FUEL_POWER_RESOURCE = _RuntimePolicyResource(RUNTIME_RESOURCE, RUNTIME_SHA256, ADOPTION_ID, "燃料与电力")
 
 
 @lru_cache(maxsize=1)
 def _document() -> dict[str, Any]:
-    try:
-        return _decode_resource(files("resources").joinpath(RUNTIME_RESOURCE).read_bytes())
-    except (OSError, KeyError, json.JSONDecodeError) as exc:
-        raise BusinessPolicyConfigurationError("燃料与电力业务规则资源缺失或损坏。") from exc
+    return _FUEL_POWER_RESOURCE.load()
 
 
 def fuel_power_policy_identity() -> dict[str, Any]:
     """Freeze only the adopted field subset and exact execution resource identity."""
-    document = _document()
-    return {
-        "adoption_id": ADOPTION_ID,
-        "resource_sha256": RUNTIME_SHA256,
-        "adopted_fields": sorted(document["fields"]),
-        "sources": [{key: source[key] for key in ("rule_set_id", "revision", "sha256")}
-                    for source in document["sources"]],
-    }
+    return _FUEL_POWER_RESOURCE.identity(_document())
 
 
 def evaluate_fuel_power_field(field_id: str, context: Mapping[str, Any]) -> dict[str, Any]:
@@ -186,26 +204,18 @@ MATERIAL_ADOPTION_ID = "GHGTOOL_MATERIAL_R11_V1"
 MATERIAL_RUNTIME_SHA256 = "1737efec0f3b27bc14b373d4e70f8870f162a3bef6a702931207f4dc6cd93c02"
 
 
+_MATERIAL_RESOURCE = _RuntimePolicyResource(
+    MATERIAL_RUNTIME_RESOURCE, MATERIAL_RUNTIME_SHA256, MATERIAL_ADOPTION_ID, "材料"
+)
+
+
 @lru_cache(maxsize=1)
-def _material_document():
-    try:
-        content = files("resources").joinpath(MATERIAL_RUNTIME_RESOURCE).read_bytes()
-        if sha256(content).hexdigest() != MATERIAL_RUNTIME_SHA256:
-            raise BusinessPolicyConfigurationError("材料业务规则资源校验失败，请重新安装完整软件。")
-        document = json.loads(content)
-        if document["format_version"] != 1 or document["adoption_id"] != MATERIAL_ADOPTION_ID:
-            raise BusinessPolicyConfigurationError("材料业务规则版本不兼容。")
-        return document
-    except (OSError, KeyError, json.JSONDecodeError) as exc:
-        raise BusinessPolicyConfigurationError("材料业务规则资源缺失或损坏。") from exc
+def _material_document() -> dict[str, Any]:
+    return _MATERIAL_RESOURCE.load()
 
 
-def material_policy_identity():
-    document = _material_document()
-    return {"adoption_id": MATERIAL_ADOPTION_ID, "resource_sha256": MATERIAL_RUNTIME_SHA256,
-            "adopted_fields": sorted(document["fields"]),
-            "sources": [{key: source[key] for key in ("rule_set_id", "revision", "sha256")}
-                        for source in document["sources"]]}
+def material_policy_identity() -> dict[str, Any]:
+    return _MATERIAL_RESOURCE.identity(_material_document())
 
 
 def evaluate_material_field(field_id: str, context: Mapping[str, Any]):
@@ -221,26 +231,18 @@ FGD_ADOPTION_ID = "GHGTOOL_FGD_R11_V1"
 FGD_RUNTIME_SHA256 = "560c7151e797c47aeb0da698440ed773d1335d8498fbda35aac9e2781fa7bce7"
 
 
+_FGD_RESOURCE = _RuntimePolicyResource(
+    FGD_RUNTIME_RESOURCE, FGD_RUNTIME_SHA256, FGD_ADOPTION_ID, "脱硫"
+)
+
+
 @lru_cache(maxsize=1)
-def _fgd_document():
-    try:
-        content = files("resources").joinpath(FGD_RUNTIME_RESOURCE).read_bytes()
-        if sha256(content).hexdigest() != FGD_RUNTIME_SHA256:
-            raise BusinessPolicyConfigurationError("脱硫业务规则资源校验失败，请重新安装完整软件。")
-        document = json.loads(content)
-        if document["format_version"] != 1 or document["adoption_id"] != FGD_ADOPTION_ID:
-            raise BusinessPolicyConfigurationError("脱硫业务规则版本不兼容。")
-        return document
-    except (OSError, KeyError, json.JSONDecodeError) as exc:
-        raise BusinessPolicyConfigurationError("脱硫业务规则资源缺失或损坏。") from exc
+def _fgd_document() -> dict[str, Any]:
+    return _FGD_RESOURCE.load()
 
 
-def fgd_policy_identity():
-    document = _fgd_document()
-    return {"adoption_id": FGD_ADOPTION_ID, "resource_sha256": FGD_RUNTIME_SHA256,
-            "adopted_fields": sorted(document["fields"]),
-            "sources": [{key: source[key] for key in ("rule_set_id", "revision", "sha256")}
-                        for source in document["sources"]]}
+def fgd_policy_identity() -> dict[str, Any]:
+    return _FGD_RESOURCE.identity(_fgd_document())
 
 
 def fgd_binding_conditions(field_id):
@@ -329,49 +331,22 @@ HEAT_ADOPTION_ID = "GHGTOOL_HEAT_R11_C3_V2"
 HEAT_RUNTIME_SHA256 = "37844a5b09fce7350ebc172457b768b86b665a4be8398408c4e2727be1216ca3"
 
 
+_HEAT_RESOURCE = _RuntimePolicyResource(
+    HEAT_RUNTIME_RESOURCE, HEAT_RUNTIME_SHA256, HEAT_ADOPTION_ID, "热力"
+)
+
+
 @lru_cache(maxsize=1)
-def _heat_document():
-    try:
-        content = files("resources").joinpath(HEAT_RUNTIME_RESOURCE).read_bytes()
-        if sha256(content).hexdigest() != HEAT_RUNTIME_SHA256:
-            raise BusinessPolicyConfigurationError("热力业务规则资源校验失败，请重新安装完整软件。")
-        document = json.loads(content)
-        if document["format_version"] != 1 or document["adoption_id"] != HEAT_ADOPTION_ID:
-            raise BusinessPolicyConfigurationError("热力业务规则版本不兼容。")
-        return document
-    except (OSError, KeyError, json.JSONDecodeError) as exc:
-        raise BusinessPolicyConfigurationError("热力业务规则资源缺失或损坏。") from exc
+def _heat_document() -> dict[str, Any]:
+    return _HEAT_RESOURCE.load()
 
 
-def heat_policy_identity():
-    document = _heat_document()
-    return {"adoption_id": HEAT_ADOPTION_ID, "resource_sha256": HEAT_RUNTIME_SHA256,
-            "adopted_fields": sorted(document["fields"]),
-            "sources": [{key: source[key] for key in ("rule_set_id", "revision", "sha256")}
-                        for source in document["sources"]]}
+def heat_policy_identity() -> dict[str, Any]:
+    return _HEAT_RESOURCE.identity(_heat_document())
 
 
 def evaluate_heat_factor(context):
     return _evaluate_entry(_heat_document()["fields"]["heat.factor"], context)
-
-
-def heat_source_context(resolver, resolution, *, business_source):
-    """仅核验同次实际选择的目录绑定，不另行解析或以数值猜测身份。"""
-    current = {"origin": "CATALOG", "binding_status": "ABSENT", "business_source": business_source}
-    if resolver is None or resolution is None:
-        return current
-    association = resolver.reference_binding_for(resolution)
-    binding = association.binding
-    entry = _heat_document()["fields"]["heat.factor"]
-    source = entry["field"]["source_qualification"]
-    conditions = [branch["when"]["tags"]
-                  for branch in entry["policies"][source["policy_id"]]["branches"]
-                  if branch["when"]["tags"].get("binding_status") == "VERIFIED"]
-    if binding is not None and any(tags["binding_id"] == binding.binding_id
-                                   and tags["parameter_id"] == binding.parameter_id for tags in conditions):
-        return {**current, "binding_status": "VERIFIED", "binding_id": binding.binding_id,
-                "parameter_id": binding.parameter_id}
-    return current
 
 
 def heat_binding_conditions():

@@ -6,26 +6,20 @@ from PySide6.QtGui import QFontDatabase
 from PySide6.QtCore import QPoint,QCoreApplication,QEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication,QLabel,QLineEdit,QPushButton,QWidget
-from tests import test_accounting_projects_ui as fixture
+from tests.accounting_project_ui_fixture import AccountingProjectUiFixture
 from apps.carbon_accounting_desktop.app import create_main_window
 from apps.carbon_accounting_desktop.config import AppConfig
 from packages.ui.view_models import AppRoute
 
 
-class AccountingEntryLayoutTests(unittest.TestCase):
+class AccountingEntryLayoutTests(AccountingProjectUiFixture, unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        fixture.AccountingProjectUiTests.setUpClass.__func__(cls)
+        super().setUpClass()
         if not QFontDatabase.families():
             for name in ('msyh.ttc', 'msyhbd.ttc', 'seguisym.ttf'):
                 QFontDatabase.addApplicationFont(str(Path(os.environ.get('WINDIR', 'C:/Windows')) / 'Fonts' / name))
 
-    @classmethod
-    def tearDownClass(cls):
-        fixture.AccountingProjectUiTests.tearDownClass.__func__(cls)
-    setUp=fixture.AccountingProjectUiTests.setUp
-    tearDown=fixture.AccountingProjectUiTests.tearDown
-    _new_page=fixture.AccountingProjectUiTests._new_page
     def pump(self):
         for _ in range(16):self.application.processEvents();QCoreApplication.sendPostedEvents(None,QEvent.Type.DeferredDelete)
         QTest.qWait(80)

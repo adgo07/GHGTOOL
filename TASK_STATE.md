@@ -1,3 +1,10 @@
+# 全量代码审查实施
+
+工作分支 `fix/full-code-audit`，基线为本次确认的 `origin/main`。已完成实施和本地专项复验，等待独立验收。分层、领域、桌面、Excel、Word、目录与打包改动及本地实测见[实施报告](IMPLEMENTATION_REPORT.md)。
+
+全配置 Windows 目录成品和本地冒烟已通过。22 项独立本地回归通过。最终提交的 GitHub Actions 以相应 PR 检查为准。独立配置成品、Windows 安装器及逐标准正式验收待验证。
+
+
 ## 全目录行业可用性复核
 
 年度 Excel 导入改为按非空行读取。51 个年度版次新增逐活动表的桌面及模板回读验证，发电和冷库的用户说明已更新。范围与定量结果见[实施报告](IMPLEMENTATION_REPORT.md)。

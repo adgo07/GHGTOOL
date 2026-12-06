@@ -1,21 +1,10 @@
 """Energy presentation preserves source choices and saved heat boundaries."""
 import unittest
 from PySide6.QtWidgets import QApplication
-from tests import test_accounting_projects_ui as project_fixture
+from tests.accounting_project_ui_fixture import AccountingProjectUiFixture
 
 
-class EnergyPresentationTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        project_fixture.AccountingProjectUiTests.setUpClass.__func__(cls)
-
-    @classmethod
-    def tearDownClass(cls):
-        project_fixture.AccountingProjectUiTests.tearDownClass.__func__(cls)
-    setUp = project_fixture.AccountingProjectUiTests.setUp
-    tearDown = project_fixture.AccountingProjectUiTests.tearDown
-    _new_page = project_fixture.AccountingProjectUiTests._new_page
-
+class EnergyPresentationTests(AccountingProjectUiFixture, unittest.TestCase):
     def test_new_external_heat_is_compact_and_disclosure_does_not_write(self):
         page = self.page
         row = page._energy_family_rows['heat'][0]

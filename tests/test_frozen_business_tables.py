@@ -10,7 +10,7 @@ from unittest.mock import patch
 from packages.application.carbon_accounting import CarbonAccountingUseCase,create_g06_parameter_resolver
 from packages.application.catalog_queries import CatalogQueryService
 from packages.application.reporting import build_saved_record_report,build_report_model
-from packages.application.reporting.presentation import report_html,report_text
+from packages.application.reporting.presentation import report_text
 from packages.core.models import AccountingPeriod,ParameterType,PeriodType
 from packages.core.parameter_resolution import ParameterResolutionContext
 from packages.persistence.in_memory_records import InMemoryRecordRepository
@@ -127,6 +127,5 @@ class FrozenBusinessTableTests(unittest.TestCase):
         self.assertEqual(b2.rows[0].cells[7].source,"官方发布值")
         self.assertIn("选择方式",b2.rows[0].cells[7].source_detail)
         self.assertIn("测试设定条目 1",b2.rows[0].cells[7].source_detail)
-        self.assertIn("<table",report_html(view))
         self.assertIn("冻结燃料名称",report_text(view))
         self.assertEqual(len(repository.list_all()),1)

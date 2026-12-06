@@ -414,13 +414,13 @@ class FactorLibraryQuery:
                      and CARBON in item.factor.applicable_standard_ids)
 
     def _carbon_fuel(self, row, year, conditions):
-        from .uat03_parameter_queries import UAT03ParameterQueries
+        from .catalog_parameter_queries import CatalogParameterQueries
 
         if year is None and not (conditions.get("period_start") and conditions.get("period_end")):
             return row
         if conditions.get("fuel_path") == "HEAT":
             return replace(row, status="本工况无需取值")
-        queries = UAT03ParameterQueries(self.catalog, self._carbon_resolver)
+        queries = CatalogParameterQueries(self.catalog, self._carbon_resolver)
         try:
             period = _period(year, conditions)
         except ValueError:
@@ -577,13 +577,13 @@ def _carbon_energy_row(catalog, resolver, row, year, conditions):
         if attribute_name in ("ORDINARY", "SELF_CONSUMED_EXCLUDED", "FOSSIL"):
             return replace(row, status="本工况无需取值")
         if attribute_name == "NONFOSSIL" and has_period:
-            from .uat03_parameter_queries import UAT03ParameterQueries
+            from .catalog_parameter_queries import CatalogParameterQueries
 
             try:
                 period = _period(year, conditions)
             except ValueError:
                 return replace(row, status=NEEDS_CONTEXT, evidence="请核对实际核算期间。")
-            resolved = UAT03ParameterQueries(catalog, resolver).nonfossil_electricity_factor(period)
+            resolved = CatalogParameterQueries(catalog, resolver).nonfossil_electricity_factor(period)
             if resolved is not None:
                 return replace(row, value=format(resolved.factor.value, "f"), source="本版标准附录 D",
                                evidence="按实际取得方式和标准条件保存相应证明。")

@@ -4,30 +4,26 @@ import os
 import json
 import subprocess
 import sys
-import tempfile
 import unittest
-from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication, QPushButton, QWidget
+from PySide6.QtWidgets import QPushButton, QWidget
 
 from apps.carbon_accounting_desktop.app import create_main_window
 from apps.carbon_accounting_desktop.config import AppConfig
-from packages.application import CatalogQueryService
 from packages.core import EmissionSourceSelection
-from packages.persistence import SQLiteCatalogRepository, build_catalog_database
-from packages.reference_data import DEFAULT_SOURCE_PATH
 from packages.standards.carbon_material import CarbonMaterialCalculator, EmissionSourceStatus, FuelPath
 from packages.persistence.in_memory_records import InMemoryRecordRepository
-from packages.standards.carbon_material_normalization import MaterialRole
 from packages.ui.carbon_material_page import CarbonMaterialAccountingPage
 from packages.ui.source_cards import SourceCard, SourceCardPresentationState
 from packages.ui.view_models import AppRoute
 from tests.ui_tree_helpers import dispose_test_widget, tree_items, tree_texts
+from scripts.calcination_acceptance_fixture import fill_calcination_fixture
+from tests.carbon_material_window_fixture import CarbonMaterialCatalogUiFixture
 
 
 I01 = "CAR-SRC-PURCHASED-ELECTRICITY-001"
@@ -37,22 +33,7 @@ F01 = "CAR-SRC-FUEL-001"
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
-class UIR04FinalizationTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls) -> None:
-        cls.application = QApplication.instance() or QApplication([])
-        cls.temp_directory = tempfile.TemporaryDirectory()
-        cls.catalog_path = Path(cls.temp_directory.name) / "catalog.sqlite"
-        build_catalog_database(DEFAULT_SOURCE_PATH, cls.catalog_path)
-        cls.catalog_service = CatalogQueryService(
-            SQLiteCatalogRepository(cls.catalog_path),
-            as_of=date(2026, 9, 12),
-        )
-
-    @classmethod
-    def tearDownClass(cls) -> None:
-        cls.temp_directory.cleanup()
-
+class UIR04FinalizationTests(CarbonMaterialCatalogUiFixture, unittest.TestCase):
     def setUp(self) -> None:
         from tests.carbon_national_fixture import POWER_SCOPES, patch_carbon_factors
 
@@ -103,22 +84,7 @@ class UIR04FinalizationTests(unittest.TestCase):
 
     def _set_received_calcination(self) -> None:
         self._involve(P01)
-        process = self.page._process_rows["calcination"][0]
-        feed = next(
-            item for item in process["materials"]
-            if item["role"].currentData() == MaterialRole.CALCINATION_FEED
-        )
-        feed["role"].setCurrentIndex(feed["role"].findData(MaterialRole.CALCINATION_FEED))
-        feed["name"].setText("煅烧原料")
-        feed["mass"].setText("100")
-        feed["fixed_carbon"].setText("50")
-        feed["volatile_matter"].setText("10")
-        product = self.page._add_material_line(process)
-        product["role"].setCurrentIndex(product["role"].findData(MaterialRole.CALCINED_PRODUCT))
-        product["name"].setText("煅后料")
-        product["mass"].setText("70")
-        product["fixed_carbon"].setText("25")
-        product["volatile_matter"].setText("2")
+        fill_calcination_fixture(self.page)
 
     def test_uncomputed_page_uses_compact_status_and_hides_empty_sections(self) -> None:
         self.assertFalse(self.page.result_card.isVisible())
@@ -219,6 +185,7 @@ class UIR04FinalizationTests(unittest.TestCase):
         messages = tree_texts(self.page.validation_list)
         self.assertTrue(any("跨越所选标准的实施日期" in message for message in messages), messages)
         self.assertTrue(any("此提醒不阻断核算" in message for message in messages), messages)
+        self.assertEqual(self.page.validation_list.topLevelItemCount(), 1)
         self.assertEqual(records[0].status.value, "COMPLETED_WITH_WARNINGS")
 
     def test_domain_error_keeps_result_hidden_even_when_result_object_exists(self) -> None:

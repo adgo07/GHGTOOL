@@ -13,7 +13,7 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
 
-from packages.application.reporting.model import ReportCell, ReportModel, ReportRow, ReportTable
+from packages.core.reporting_model import ReportCell, ReportModel, ReportRow, ReportTable
 from packages.core.xml_text import xml_display_text
 
 

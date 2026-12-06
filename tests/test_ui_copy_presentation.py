@@ -70,7 +70,7 @@ class CopyPresentationTests(unittest.TestCase):
         repo = InMemoryRecordRepository()
         repo.create(_record('copy.record'))
         with patch.object(repo, 'list_all', side_effect=OSError('isolated read failure')):
-            with self.assertLogs('packages.ui.pages', level='ERROR'):
+            with self.assertLogs('packages.ui.record_library_page', level='ERROR'):
                 page = RecordLibraryPage(repo, **desktop_standard_context())
         self.assertEqual(page.record_list.item(0, 0).text(), '记录读取失败')
         self.assertEqual(page.empty_action.text(), '重试')
@@ -91,7 +91,7 @@ class CopyPresentationTests(unittest.TestCase):
         home.findChild(QPushButton, 'recordRecentStateAction').click()
         self.assertEqual(routes, [AppRoute.NEW_ACCOUNTING])
         with patch.object(repo, 'list_all', side_effect=OSError('isolated home read failure')):
-            with self.assertLogs('packages.ui.pages', level='ERROR'):
+            with self.assertLogs('packages.ui.home_page', level='ERROR'):
                 home.refresh_recent_records()
         self.assertIn('无法读取', home.findChild(QLabel, 'recordRecentStateTitle').text())
         retry = home.findChild(QPushButton, 'recordRecentStateAction')

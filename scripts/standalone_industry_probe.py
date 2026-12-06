@@ -6,7 +6,8 @@ from importlib.resources import files
 import json
 from pathlib import Path
 
-from packages.application.enterprise_accounting import EnterpriseCalculator, EnterpriseInput, INDUSTRIES, industry_module
+from packages.application.enterprise_accounting import EnterpriseCalculator, EnterpriseInput, industry_module
+from packages.application.enterprise_registry import INDUSTRIES
 from packages.application.formal_accounting import FormalAccountingUseCase
 from packages.persistence import InMemoryRecordRepository
 

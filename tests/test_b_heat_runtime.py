@@ -19,10 +19,25 @@ from packages.standards.carbon_material import (
     STANDARD_ID, CarbonMaterialCalculator, HeatInput, HeatFactorMode, InputValue, ParameterSourceKind,
     SOURCE_PURCHASED_HEAT, EmissionSourceState, EmissionSourceStatus,
 )
-from packages.standards.carbon_material_business_policy import evaluate_heat_factor, heat_source_context
+from packages.standards.carbon_material_business_policy import evaluate_heat_factor, heat_binding_conditions
 from scripts.project_heat_rules import verify_heat_projection
 from tests.carbon_national_fixture import retired_catalog_resolver
 from tests.test_b1_fuel_lifecycle import fuel_input, parameter
+
+
+def historical_heat_context(resolver, resolution, *, business_source):
+    """仅核验同次实际选择的目录绑定，不另行解析或以数值猜测身份。"""
+    current = {"origin": "CATALOG", "binding_status": "ABSENT", "business_source": business_source}
+    if resolver is None or resolution is None:
+        return current
+    association = resolver.reference_binding_for(resolution)
+    binding = association.binding
+    conditions = heat_binding_conditions()
+    if binding is not None and any(tags["binding_id"] == binding.binding_id
+                                   and tags["parameter_id"] == binding.parameter_id for tags in conditions):
+        return {**current, "binding_status": "VERIFIED", "binding_id": binding.binding_id,
+                "parameter_id": binding.parameter_id}
+    return current
 
 
 @contextmanager
@@ -237,7 +252,7 @@ class HeatRuntimeTests(unittest.TestCase):
         control = resolver.resolve(context)
         self.assertEqual(control.recommended.factor_id, factor_id)
         self.assertEqual(control.recommended.factor.value, Decimal("0.11"))
-        qualified = heat_source_context(resolver, control, business_source="STANDARD_DEFAULT")
+        qualified = historical_heat_context(resolver, control, business_source="STANDARD_DEFAULT")
         self.assertEqual(qualified["binding_id"], binding_id)
         self.assertEqual(qualified["binding_status"], "VERIFIED")
         self.assertEqual(evaluate_heat_factor(qualified)["status"], "READY")
@@ -255,7 +270,7 @@ class HeatRuntimeTests(unittest.TestCase):
                     resolver = retired_catalog_resolver(catalog)
                     selected = resolver.resolve(context)
                     self.assertEqual(selected.recommended.factor_id, factor_id)
-                    rejected = heat_source_context(resolver, selected, business_source="STANDARD_DEFAULT")
+                    rejected = historical_heat_context(resolver, selected, business_source="STANDARD_DEFAULT")
                 self.assertEqual(rejected["binding_status"], "ABSENT")
                 self.assertEqual(evaluate_heat_factor(rejected)["status"], "BLOCKED")
 

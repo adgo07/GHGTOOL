@@ -6,7 +6,7 @@ from unittest.mock import patch
 from packages.application.carbon_accounting import create_g06_parameter_resolver
 from packages.core.parameter_resolution import ParameterResolver
 from packages.standards.carbon_material import STANDARD_ID
-from packages.standards.national_default_factors import _load_asset
+from tests.national_factor_fixture import load_test_asset
 
 
 def patch_carbon_factors(*scopes, valid_from="2020-01-01", valid_to="2040-12-31"):
@@ -28,7 +28,7 @@ def patch_carbon_factors(*scopes, valid_from="2020-01-01", valid_to="2040-12-31"
             "valid_from": valid_from, "valid_to": valid_to, "value": value, "unit": unit,
             "applicability_evidence": "由测试设定适用范围",
         })
-    source = _load_asset(json.dumps({"asset_version": "test.v1", "entries": entries, "bindings": bindings}))
+    source = load_test_asset(json.dumps({"asset_version": "test.v1", "entries": entries, "bindings": bindings}))
     return patch("packages.standards.national_default_factors._bindings", return_value=source)
 
 

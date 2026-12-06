@@ -47,21 +47,105 @@ def _imports(path: Path) -> tuple[tuple[str, ast.AST], ...]:
     return tuple(found)
 
 
-def _is_forbidden_desktop_or_storage(module: str) -> bool:
-    normalized = module.casefold()
-    return (
-        normalized == "pyside6"
-        or normalized.startswith("pyside6.")
-        or normalized == "sqlite3"
-        or normalized.startswith("sqlite3.")
-        or normalized == "ui"
-        or normalized.startswith("ui.")
-        or normalized == "packages.ui"
-        or normalized.startswith("packages.ui.")
-        or normalized == "packages.persistence"
-        or normalized.startswith("packages.persistence.")
-        or normalized.startswith("packages.infrastructure.sqlite")
-    )
+_LAYER_DEPENDENCIES = {
+    "core": {"core"},
+    "standards": {"core", "standards"},
+    "application": {"application", "core", "standards", "excel_template_resources"},
+    "excel": {"excel", "application", "core", "infrastructure", "standards", "user_copy", "excel_template_resources"},
+    "infrastructure": {"infrastructure", "core", "user_copy"},
+    "persistence": {"persistence", "core", "standards", "reference_data", "product_version"},
+    "reference_data": {"reference_data", "core", "standards", "excel_template_resources"},
+    "ui": {"ui", "application", "core", "user_copy", "qt_chinese_resource", "product_version"},
+}
+
+# Historical entry points for callers outside the current composition root.
+_COMPATIBILITY_IMPORTS = {
+    ('application/enterprise_workbook.py', 'packages.excel.enterprise_workbook'),
+    ('application/industry_workbook.py', 'packages.excel.industry_workbook'),
+    ('application/legacy_excel_factories.py', 'packages.excel.carbon_material_adapter'),
+    ('application/legacy_excel_factories.py', 'packages.excel.enterprise_workbook'),
+    ('core/parameter_resolution.py', 'packages.standards.g05_rule_catalog'),
+    ('persistence/_legacy_factories.py', 'packages.application.catalog_queries'),
+    ('persistence/_legacy_factories.py', 'packages.application.project_payload_codec'),
+}
+
+# Existing desktop file operations and default renderer wiring.
+_UI_ADAPTER_IMPORTS = {
+    ('ui/export_location.py', 'packages.infrastructure.export_files'),
+    ('ui/industry_review.py', 'packages.excel.industry_workbook'),
+    ('ui/report_export.py', 'packages.infrastructure.export_files'),
+    ('ui/report_export.py', 'packages.infrastructure.reporting'),
+}
+
+# Types, errors, labels, and field metadata read by the desktop.
+_UI_TYPE_AND_METADATA_IMPORTS = {
+    ('ui/carbon_material_energy.py', 'packages.standards.carbon_material'),
+    ('ui/carbon_material_excel.py', 'packages.standards.carbon_material'),
+    ('ui/carbon_material_feedback.py', 'packages.standards.carbon_material'),
+    ('ui/carbon_material_feedback.py', 'packages.standards.carbon_material_process_inputs'),
+    ('ui/carbon_material_form_fields.py', 'packages.standards.carbon_material'),
+    ('ui/carbon_material_fuel.py', 'packages.standards.carbon_material'),
+    ('ui/carbon_material_fuel_controls.py', 'packages.standards.carbon_material'),
+    ('ui/carbon_material_input.py', 'packages.standards.carbon_material'),
+    ('ui/carbon_material_input.py', 'packages.standards.carbon_material_external_co2'),
+    ('ui/carbon_material_input.py', 'packages.standards.carbon_material_input_policy'),
+    ('ui/carbon_material_input.py', 'packages.standards.carbon_material_process_inputs'),
+    ('ui/carbon_material_legacy_state.py', 'packages.standards.carbon_material'),
+    ('ui/carbon_material_process_controls.py', 'packages.standards.carbon_material'),
+    ('ui/carbon_material_process_controls.py', 'packages.standards.carbon_material_process_inputs'),
+    ('ui/carbon_material_projects.py', 'packages.standards.carbon_material'),
+    ('ui/carbon_material_row_widgets.py', 'packages.standards.carbon_material'),
+    ('ui/carbon_material_row_widgets.py', 'packages.standards.carbon_material_input_policy'),
+    ('ui/carbon_material_sections.py', 'packages.standards.carbon_material'),
+    ('ui/carbon_material_state.py', 'packages.standards.carbon_material'),
+    ('ui/carbon_material_state.py', 'packages.standards.carbon_material_input_policy'),
+    ('ui/carbon_material_state.py', 'packages.standards.carbon_material_process_inputs'),
+    ('ui/enterprise_page.py', 'packages.standards.industry_enterprise_rows'),
+    ('ui/enterprise_page.py', 'packages.standards.industry_factor_policy'),
+    ('ui/excel_import_page.py', 'packages.excel.ingress'),
+    ('ui/factor_library_page.py', 'packages.standards.national_default_factors'),
+    ('ui/record_experience.py', 'packages.standards.carbon_material'),
+    ('ui/standard_library_page.py', 'packages.standards.catalog'),
+}
+
+# Current UI paths that invoke domain behavior, including mixed imports.
+_UI_POLICY_IMPORTS = {
+    ('ui/carbon_material_feedback.py', 'packages.standards.carbon_material_normalization'),
+    ('ui/carbon_material_fuel.py', 'packages.standards.carbon_material_input_policy'),
+    ('ui/carbon_material_fuel_controls.py', 'packages.standards.carbon_material_business_policy'),
+    ('ui/carbon_material_fuel_controls.py', 'packages.standards.carbon_material_input_policy'),
+    ('ui/carbon_material_input.py', 'packages.standards.carbon_material_normalization'),
+    ('ui/carbon_material_page.py', 'packages.standards.carbon_material'),
+    ('ui/carbon_material_process_controls.py', 'packages.standards.carbon_material_business_policy'),
+    ('ui/carbon_material_process_controls.py', 'packages.standards.carbon_material_fume_segments'),
+    ('ui/carbon_material_process_controls.py', 'packages.standards.carbon_material_input_policy'),
+    ('ui/carbon_material_process_controls.py', 'packages.standards.carbon_material_normalization'),
+    ('ui/enterprise_page.py', 'packages.standards.industry_enterprise_inputs'),
+    ('ui/enterprise_page.py', 'packages.standards.industry_formula'),
+}
+
+_KNOWN_LAYER_IMPORTS = (
+    _COMPATIBILITY_IMPORTS | _UI_ADAPTER_IMPORTS | _UI_TYPE_AND_METADATA_IMPORTS | _UI_POLICY_IMPORTS
+)
+
+
+def _layer_imports(path: Path) -> tuple[tuple[str, int], ...]:
+    imports = []
+    for module, node in _imports(path):
+        if isinstance(node, ast.ImportFrom) and (module == "packages" or not node.module):
+            imports.extend((f"{module}.{alias.name}", node.lineno) for alias in node.names)
+        else:
+            imports.append((module, node.lineno))
+    return tuple(imports)
+
+
+def _violates_layer(layer: str, module: str) -> bool:
+    root, _, local_name = module.partition(".")
+    if root == "packages":
+        return local_name.split(".", 1)[0] not in _LAYER_DEPENDENCIES[layer]
+    if root.casefold() in {"pyside6", "tkinter", "ui"}:
+        return layer != "ui"
+    return layer in {"core", "standards", "application"} and root in {"sqlite3", "openpyxl", "docx", "win32com"}
 
 
 def _call_name(node: ast.Call) -> str | None:
@@ -74,17 +158,6 @@ def _call_name(node: ast.Call) -> str | None:
 
 
 class ArchitectureBoundaryTests(unittest.TestCase):
-    def _assert_no_forbidden_imports(self, root: Path, *, include_persistence: bool) -> None:
-        violations: list[str] = []
-        for path in _python_files(root):
-            for module, node in _imports(path):
-                forbidden = _is_forbidden_desktop_or_storage(module)
-                if not include_persistence and module.startswith("packages.persistence"):
-                    forbidden = False
-                if forbidden:
-                    violations.append(f"{path.relative_to(PACKAGES_ROOT.parent)}:{node.lineno}: {module}")
-        self.assertEqual(violations, [], "forbidden architectural imports:\n" + "\n".join(violations))
-
     def test_neutral_offline_components_load_without_desktop_or_industry_packages(self) -> None:
         # -S runs without site-packages, including Qt, Office adapters and CoolProp.
         program = """
@@ -93,7 +166,10 @@ from packages.application.project_workspaces import ProjectWorkspaceService
 from packages.application.standard_registry import StandardRegistry
 from packages.standards.catalog import EmptyCatalogRepository
 
-assert not any(name.startswith('packages.standards.carbon_material') for name in sys.modules)
+assert not any(name.startswith((
+    'packages.standards.carbon_material', 'packages.excel', 'packages.infrastructure',
+    'packages.ui', 'sqlite3', 'openpyxl', 'docx', 'PySide6',
+)) for name in sys.modules)
 """
         run = subprocess.run(
             [sys.executable, "-S", "-c", program],
@@ -103,37 +179,27 @@ assert not any(name.startswith('packages.standards.carbon_material') for name in
         )
         self.assertEqual(run.returncode, 0, run.stderr)
 
-    def test_core_and_standards_do_not_depend_on_desktop_or_persistence(self) -> None:
-        for package in ("core", "standards"):
-            with self.subTest(package=package):
-                self._assert_no_forbidden_imports(PACKAGES_ROOT / package, include_persistence=True)
-
-    def test_application_does_not_depend_on_ui_or_concrete_storage(self) -> None:
-        self._assert_no_forbidden_imports(PACKAGES_ROOT / "application", include_persistence=True)
-
-    def test_excel_and_report_adapters_do_not_depend_on_ui(self) -> None:
-        roots = (
-            PACKAGES_ROOT / "excel",
-            PACKAGES_ROOT / "reporting",
-            PACKAGES_ROOT / "infrastructure" / "reporting",
-        )
-        violations: list[str] = []
-        for root in roots:
-            if not root.exists():
-                continue
+    def test_layer_dependencies_follow_the_application_boundary(self) -> None:
+        imports_outside_boundary: dict[tuple[str, str], list[int]] = {}
+        for layer in _LAYER_DEPENDENCIES:
+            root = PACKAGES_ROOT / layer
+            self.assertTrue(root.is_dir(), f"Configured layer is missing: {root}")
             for path in _python_files(root):
-                for module, node in _imports(path):
-                    normalized = module.casefold()
-                    if (
-                        normalized == "pyside6"
-                        or normalized.startswith("pyside6.")
-                        or normalized == "ui"
-                        or normalized.startswith("ui.")
-                        or normalized == "packages.ui"
-                        or normalized.startswith("packages.ui.")
-                    ):
-                        violations.append(f"{path.relative_to(PACKAGES_ROOT.parent)}:{node.lineno}: {module}")
-        self.assertEqual(violations, [], "adapter imports UI:\n" + "\n".join(violations))
+                filename = path.relative_to(PACKAGES_ROOT).as_posix()
+                for module, line in _layer_imports(path):
+                    if _violates_layer(layer, module):
+                        imports_outside_boundary.setdefault((filename, module), []).append(line)
+
+        discovered = set(imports_outside_boundary)
+        added = sorted(discovered - _KNOWN_LAYER_IMPORTS)
+        stale = sorted(_KNOWN_LAYER_IMPORTS - discovered)
+        details = [
+            f"{filename}:{line}: prohibited import {module}"
+            for filename, module in added
+            for line in imports_outside_boundary[filename, module]
+        ]
+        details.extend(f"{filename}: remove unused exception for {module}" for filename, module in stale)
+        self.assertSetEqual(discovered, _KNOWN_LAYER_IMPORTS, "\n".join(details))
 
     def test_ui_does_not_construct_sqlite_record_repository(self) -> None:
         violations: list[str] = []
@@ -166,7 +232,6 @@ assert not any(name.startswith('packages.standards.carbon_material') for name in
                     prohibited_ports = {
                         "RecordRepository",
                         "DetailedRecordRepository",
-                        "RecordLifecycleRepository",
                     }
                     for alias in node.names:
                         if alias.name in prohibited_ports:

@@ -1,6 +1,8 @@
 """Persistence adapters for the canonical catalog and isolated databases."""
 
-from .catalog_repository import CatalogRepositoryError, EmptyCatalogRepository, SQLiteCatalogRepository
+from packages.standards.catalog import EmptyCatalogRepository
+
+from .catalog_repository import CatalogRepositoryError, SQLiteCatalogRepository
 from .records_repository import AuditEntry, RecordRepositoryError, SQLiteRecordRepository
 from .projects_repository import ProjectWorkspaceRepositoryError, SQLiteProjectWorkspaceRepository
 from .settings_repository import SQLiteSettingsRepository, SettingsRepositoryError

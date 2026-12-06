@@ -1,13 +1,8 @@
 """Project the electric-grid report appendix from the saved calculation evidence."""
 from itertools import zip_longest
 
-from .types import ReportCell, ReportRow, ReportSection, ReportTable
-
-
-def _table(key, title, columns, rows):
-    return ReportTable(key, title, columns, tuple(
-        ReportRow(tuple(ReportCell(str(value)) for value in row)) for row in rows
-    ))
+from .tables import report_rows, report_table
+from .types import ReportSection, ReportTable
 
 
 def grid_appendix(record, raw, trace, provenance):
@@ -22,7 +17,7 @@ def grid_appendix(record, raw, trace, provenance):
         return ()
     sf6, loss = lines["sf6"]["amount"], lines["grid_loss"]["amount"]
     total = str(record.calculation_result.total_amount)
-    results = _table("grid-a1", "表 A.1　年度温室气体排放量", ("排放项目", "排放量（tCO₂e）"),
+    results = report_table("grid-a1", "表 A.1　年度温室气体排放量", ("排放项目", "排放量（tCO₂e）"),
                      (("企业总量", total), ("六氟化硫设备检修与退役", sf6), ("输配电损失", loss)))
     event_columns = ("检修设备", "设备总容量（kg）", "实际回收量（kg）", "退役设备", "设备总容量（kg）", "实际回收量（kg）")
     def events(kind):
@@ -39,12 +34,12 @@ def grid_appendix(record, raw, trace, provenance):
         activity_rows.append((label + "（MWh）", "", "", amount, "", ""))
         merges.extend(((index, 0, index, 2), (index, 3, index, 5)))
     activity = ReportTable("grid-a2", "表 A.2　报告主体活动数据", event_columns,
-                           tuple(ReportRow(tuple(ReportCell(str(v)) for v in row)) for row in activity_rows),
+                           report_rows(activity_rows),
                            body_merges=tuple(merges))
     factor = params["electricity_factor"]
     source = "；".join(dict.fromkeys(str(factor[k]) for k in
                                   ("source_note", "source", "location", "publication_source_url") if factor.get(k)))
-    factors = _table("grid-a3", "表 A.3　排放因子", ("参数", "采用值", "单位", "来源"),
+    factors = report_table("grid-a3", "表 A.3　排放因子", ("参数", "采用值", "单位", "来源"),
                      (("输配电损失电力排放因子", factor["value"], factor["unit"], source or "原记录未注明"),))
     steps = (
         f"六氟化硫：各检修和退役事件的设备容量减实际回收量，合计 {detail['released_sf6_kg']} kg。"

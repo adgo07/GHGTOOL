@@ -15,7 +15,7 @@ from xml.etree import ElementTree
 from zipfile import BadZipFile, ZipFile
 from io import BytesIO
 
-from packages.application.project_workspaces import AccountingUnitType
+from packages.core.workspace_contracts import AccountingUnitType
 
 if TYPE_CHECKING:
     from openpyxl import Workbook

@@ -14,7 +14,7 @@ from packages.standards.industry_factor_policy import (
     ELECTRIC_UNITS, GRID, GRID_LOSS_SUBJECT, _applies, _direction, _is_heat_table,
     _modes, factor_columns,
 )
-from packages.standards.national_default_factors import _load_asset
+from tests.national_factor_fixture import load_test_asset
 
 
 def reviewed_test_input(sid, original, spec):
@@ -105,7 +105,7 @@ def reviewed_test_input(sid, original, spec):
                     "valid_from": f"{year}-01-01", "valid_to": f"{year}-12-31",
                     "value": value, "unit": unit, "applicability_evidence": reference,
                 }
-    return case, _load_asset(json.dumps({
+    return case, load_test_asset(json.dumps({
         "asset_version": "test.synthetic", "entries": entries, "bindings": list(bindings.values()),
     }, ensure_ascii=False))
 

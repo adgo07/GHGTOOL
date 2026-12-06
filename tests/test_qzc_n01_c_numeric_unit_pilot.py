@@ -16,8 +16,7 @@ from packages.application.carbon_accounting import CarbonAccountingUseCase, crea
 from packages.persistence import InMemoryRecordRepository, SQLiteCatalogRepository, build_catalog_database
 import packages.standards.carbon_material as carbon_material
 from packages.standards._numeric_authority import (
-    ORIGINAL_CALCULATE,
-    current_declared_numeric_profile,
+    _ACTIVE_POLICY,
     declared_numeric_profile,
 )
 from packages.standards.carbon_material import (
@@ -252,7 +251,7 @@ class N01CNumericPolicyCoverageTests(unittest.TestCase):
                 context.prec = precision
                 context.rounding = rounding
                 calculator = CarbonMaterialCalculator()
-                outcome = ORIGINAL_CALCULATE(calculator, _fuel_only_input(), calculated_at=SNAPSHOT_AT)
+                outcome = CarbonMaterialCalculator.calculate.__wrapped__(calculator, _fuel_only_input(), calculated_at=SNAPSHOT_AT)
                 self.assertTrue(outcome.successful)
                 results.append(outcome.result.total_amount)
         self.assertNotEqual(results[0], results[1])
@@ -313,7 +312,7 @@ class N01CNumericPolicyCoverageTests(unittest.TestCase):
                 original = originals[name]
 
                 def probe(*args, **kwargs):
-                    active = current_declared_numeric_profile()
+                    active = _ACTIVE_POLICY.get()
                     if name == "evaluate_if97_steam":
                         self.assertEqual(kwargs["policy"].precision, active.precision)
                         self.assertEqual(kwargs["policy"].rounding, active.rounding)
@@ -502,7 +501,11 @@ class N01CUnitQuantitySemanticsTests(unittest.TestCase):
         self.assertNotIn("is_close(", source)
         self.assertIn('if amount < 0:', source)
         self.assertIn('if fractions > Decimal("1"):', source)
-        self.assertIn('if value == key:', source)
+        exact = superheated_steam_enthalpy("1", "300")
+        adjacent = superheated_steam_enthalpy("1.00000000000000000001", "300")
+        self.assertEqual(exact, (Decimal("3051.3"), False, (Decimal("1"), Decimal("1"))))
+        self.assertTrue(adjacent[1])
+        self.assertNotEqual(exact[0], adjacent[0])
 
     def test_tolerance_taxonomy_is_test_only_for_confirmed_is_close_call(self) -> None:
         production_hits = []
@@ -534,7 +537,7 @@ class N01CUnitQuantitySemanticsTests(unittest.TestCase):
                 production_hits.append(rel)
         self.assertEqual(production_hits, [])
         self.assertIn("tests/test_g01_decimal_units.py", test_hits)
-        self.assertIn("packages/standards/carbon_material.py", audit["interpol"])
+        self.assertIn("packages/standards/carbon_material_legacy_steam.py", audit["interpol"])
         printable = {key: sorted(value) for key, value in audit.items()}
         print("N01C_TOLERANCE_SCAN", json.dumps(printable, ensure_ascii=False, sort_keys=True))
 

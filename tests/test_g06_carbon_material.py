@@ -73,6 +73,7 @@ from packages.standards.carbon_material import (
     saturated_steam_enthalpy,
     superheated_steam_enthalpy,
 )
+from tests.parameter_repository_fixture import MemoryParameterRepository, make_electricity_parameters
 
 
 STANDARD_ID = "gbt_32151_34_2024"
@@ -80,41 +81,6 @@ ENTERPRISE_ID = "enterprise.g06"
 PERIOD = AccountingPeriod(PeriodType.ANNUAL, date(2025, 1, 1), date(2025, 12, 31))
 SNAPSHOT_AT = datetime(2026, 9, 13, 12, 0, tzinfo=timezone.utc)
 
-
-class MemoryParameterRepository:
-    def __init__(self, parameters: tuple[Parameter, ...], factors: tuple[Factor, ...]) -> None:
-        self.parameters = parameters
-        self.factors = factors
-
-    def get_parameter(self, parameter_id: str) -> Parameter | None:
-        return next((item for item in self.parameters if item.parameter_id == parameter_id), None)
-
-    def get_factor(self, factor_id: str) -> Factor | None:
-        return next((item for item in self.factors if item.factor_id == factor_id), None)
-
-    def list_factors(self, parameter_id: str) -> tuple[Factor, ...]:
-        return tuple(item for item in self.factors if item.parameter_id == parameter_id)
-
-
-def _parameters() -> tuple[Parameter, Parameter]:
-    return (
-        Parameter(
-            "electricity_emission_factor_national",
-            "purchased_electricity",
-            ParameterType.ELECTRICITY_EMISSION_FACTOR,
-            "全国电力因子",
-            "tCO₂/MWh",
-            "2025",
-        ),
-        Parameter(
-            "electricity_emission_factor_nonfossil",
-            "purchased_electricity",
-            ParameterType.ELECTRICITY_EMISSION_FACTOR,
-            "非化石能源电力排放因子",
-            "tCO₂/MWh",
-            "2024",
-        ),
-    )
 
 
 def _factors(*, include_zero: bool = True) -> tuple[Factor, ...]:
@@ -912,7 +878,9 @@ class G06CalculatorTests(unittest.TestCase):
         heat_factor = Factor(factor_id="heat_default_2025",parameter_id="heat_emission_factor_default",subject_id="purchased_heat",
             parameter_type=ParameterType.HEAT_EMISSION_FACTOR,value="0.11",unit="tCO₂/GJ",version="2025",value_type=ValueType.STANDARD_DEFAULT,
             review_status=ReviewStatus.VERIFIED,source_id="SRC-32150-2025",source_location="未证明真实目录关联",applicable_standard_ids=(STANDARD_ID,))
-        resolver = ParameterResolver.with_default_g05_rules(MemoryParameterRepository((*_parameters(),heat_parameter),(*_factors(),heat_factor)))
+        resolver = ParameterResolver.with_default_g05_rules(
+            MemoryParameterRepository((*make_electricity_parameters(), heat_parameter), (*_factors(), heat_factor))
+        )
         records = InMemoryRecordRepository()
         outcome = CarbonAccountingUseCase(CarbonMaterialCalculator(parameter_resolver=resolver),records).calculate(
             _input(purchased_heat=(_external_heat("unverified", "1000", "2800",factor_mode=HeatFactorMode.STANDARD_DEFAULT),)))

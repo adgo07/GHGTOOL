@@ -8,6 +8,10 @@ def _implementation():
     return ENTERPRISE
 
 
-BUILDING_GYPSUM_IMPLEMENTATION = create_enterprise_implementation(
-    BUILDING_GYPSUM_ID, BUILDING_GYPSUM_TITLE, _implementation,
-)
+def building_gypsum_implementation(*, excel_factory=None):
+    return create_enterprise_implementation(
+        BUILDING_GYPSUM_ID, BUILDING_GYPSUM_TITLE, _implementation, excel_factory=excel_factory,
+    )
+
+
+BUILDING_GYPSUM_IMPLEMENTATION = building_gypsum_implementation()

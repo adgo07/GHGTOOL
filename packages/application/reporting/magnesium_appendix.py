@@ -1,5 +1,5 @@
 """GB/T 32151.3—2015 A.1–A.3, projected from the frozen enterprise boundary."""
-from .industry_annex import _table
+from .tables import frozen_component_subtotal, report_table
 from .types import ReportSection
 
 
@@ -14,11 +14,12 @@ def magnesium_appendix(record, raw, trace):
     activity, factors, steps = [], [], []
     result_lines = {(line.get("source_key"), line.get("source_id")): line for line in trace["lines"]}
     for key, caption in categories.items():
-        groups = {line["group"] for line in trace["lines"] if line.get("component") == key}
-        if len(groups) > 1 or not groups.issubset(trace["subtotals"]):
+        subtotal = frozen_component_subtotal(trace, key)
+        if subtotal is None:
             return ()
-        totals.append((caption, trace["subtotals"][next(iter(groups))] if groups else "0"))
-        if not groups:
+        amount, has_activity = subtotal
+        totals.append((caption, amount))
+        if not has_activity:
             activity.append((caption, "本期无该项活动", "—", "—", "—"))
             factors.append((caption, "本期无该项活动", "—", "—"))
     for key, rows in tables.items():
@@ -55,7 +56,7 @@ def magnesium_appendix(record, raw, trace):
                     expr = f"{sign}{quantity} × {row['factor']}"
             steps.append(f"{label}（{line['clause']}）：{expr} = {line['amount']} {line['unit']}。")
     return (ReportSection("magnesium-annex", "附录 A　镁冶炼企业年度报告数据", (
-        _table("magnesium-a1", "表 A.1　年度二氧化碳排放量汇总表", ("排放源类别", "合计（tCO₂）"), totals),
-        _table("magnesium-a2", "表 A.2　报告主体活动数据一览表", ("排放源类别", "燃料品种或参数", "数量", "计量单位", "低位发热量（GJ/计量单位）"), activity),
-        _table("magnesium-a3", "表 A.3　报告主体排放因子相关数据一览表", ("排放源或活动", "参数", "量值", "单位"), factors),
+        report_table("magnesium-a1", "表 A.1　年度二氧化碳排放量汇总表", ("排放源类别", "合计（tCO₂）"), totals),
+        report_table("magnesium-a2", "表 A.2　报告主体活动数据一览表", ("排放源类别", "燃料品种或参数", "数量", "计量单位", "低位发热量（GJ/计量单位）"), activity),
+        report_table("magnesium-a3", "表 A.3　报告主体排放因子相关数据一览表", ("排放源或活动", "参数", "量值", "单位"), factors),
     ), tuple(steps)),)

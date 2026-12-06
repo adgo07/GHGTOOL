@@ -2,13 +2,8 @@
 from decimal import Decimal, localcontext
 
 from packages.standards.industry_formula import POLICY
-from .types import ReportCell, ReportRow, ReportSection, ReportTable
-
-
-def _table(key, title, columns, values, footnotes=()):
-    return ReportTable(key, title, columns, tuple(
-        ReportRow(tuple(ReportCell(str(value)) for value in row)) for row in values
-    ), footnotes=footnotes)
+from .tables import frozen_component_subtotal, report_table
+from .types import ReportSection
 
 
 def refrigerant_appendix(raw, trace, provenance):
@@ -35,7 +30,7 @@ def refrigerant_appendix(raw, trace, provenance):
     for row in adopted.get("verified_components", ()):
         if row.get("refrigerant") not in (None, ""):
             rows.append((row.get("label") or "外部已核冷媒分项", "见外部底表", "见外部底表", "见外部底表", row["refrigerant"]))
-    table = _table("refrigerant-b3", "表 B.3　冷媒活动数据和排放数据一览表",
+    table = report_table("refrigerant-b3", "表 B.3　冷媒活动数据和排放数据一览表",
                    ("冷媒类型", "补充量（t）", "GWP₁₀₀", "回收转移量（t）", "二氧化碳排放当量（tCO₂e）"),
                    rows or [("经边界确认，本期无冷媒逸散活动", "—", "—", "—", "—")], notes)
     return (ReportSection("refrigerant-annex", "冷媒逸散附表", (table,)),)
@@ -71,7 +66,7 @@ def aluminium_summary(record, trace):
             rows.append((line["group"], line["label"], line["amount"] if line["gas_id"] == "CO2" else "—",
                          "—" if line["gas_id"] == "CO2" else line["amount"]))
     rows.append(("企业合计", f"{record.calculation_result.total_amount} {record.calculation_result.total_unit}", "—", "—"))
-    return _table("aluminium-b1", "表 B.1　报告主体年度温室气体排放量",
+    return report_table("aluminium-b1", "表 B.1　报告主体年度温室气体排放量",
                   ("排放类别", "项目", "二氧化碳（tCO₂）", "全氟化碳（tCO₂e）"), rows,
                   ("按企业边界列示。软件补充行参与企业总量，输出分项以负号列示。",))
 
@@ -92,18 +87,17 @@ def energy_annex(record, raw, trace, provenance):
     breakdown = []
     totals = {}
     for key, caption in components:
-        lines = [line for line in trace["lines"] if line.get("component") == key]
-        groups = {line["group"] for line in lines}
-        if len(groups) > 1 or not groups.issubset(trace["subtotals"]):
+        subtotal = frozen_component_subtotal(trace, key)
+        if subtotal is None:
             return ()
-        amount = trace["subtotals"][next(iter(groups))] if groups else "0"
+        amount, _ = subtotal
         totals[key] = amount
         breakdown.append((caption, amount))
     with localcontext(POLICY.context()):
         direct = sum(Decimal(totals.get(k, "0")) for k in ("fuel", "process", "gangue"))
     breakdown.extend((("不含购入及输出电热的总量", str(direct)),
                       ("含购入及输出电热的总量", str(record.calculation_result.total_amount))))
-    result = _table("energy-b1", "表 B.1　报告主体年度排放量", ("排放源类型", "排放量（tCO₂）"), breakdown)
+    result = report_table("energy-b1", "表 B.1　报告主体年度排放量", ("排放源类型", "排放量（tCO₂）"), breakdown)
     sources = {(p["role"], p["row_number"]): p.get("source") or p.get("location")
                for p in provenance.get("parameters", ()) if p.get("role") and p.get("row_number")}
     verified = adopted.get("verified_components", ())
@@ -123,7 +117,7 @@ def energy_annex(record, raw, trace, provenance):
             if line := lines.get((key, row.get("id"))):
                 steps.append(f"{label}：{row['amount']} × {row['ncv']} × {row['carbon']} × {row['oxidation']}/100 × 44/12 = {line['amount']} {line['unit']}。")
     rows.extend(external_rows({"fuel"}, 8))
-    fuel = _table("energy-b2", "表 B.2　化石燃料燃烧活动数据和排放因子",
+    fuel = report_table("energy-b2", "表 B.2　化石燃料燃烧活动数据和排放因子",
                   ("燃料品种", "消耗量", "计量单位", "低位发热量（GJ/计量单位）", "热值来源", "单位热值含碳量（tC/GJ）",
                    "碳氧化率（%）", "氧化率来源"),
                   rows or [("本期无该项活动", *("—",) * 7)], footnotes=tuple(steps))
@@ -134,7 +128,7 @@ def energy_annex(record, raw, trace, provenance):
                             row["carbon"], row["oxidation"], sources.get(("gangue.oxidation", index)) or "见因子来源")
                            for index, row in enumerate(adopted.get("gangue", ()), 1)]
             gangue_rows.extend(external_rows({"gangue"}, 7))
-            tables.append(_table("energy-b3", "表 B.3　煤矸石燃烧活动数据和排放因子",
+            tables.append(report_table("energy-b3", "表 B.3　煤矸石燃烧活动数据和排放因子",
                                  ("品种", "消费量（t）", "低位发热量（GJ/t）", "热值来源", "单位热值含碳量（tC/GJ）", "碳氧化率（%）", "氧化率来源"),
                                  gangue_rows or [("本期无该项活动", *("—",) * 6)]))
         process_number = 4 if part == 37 else 3
@@ -171,7 +165,7 @@ def energy_annex(record, raw, trace, provenance):
                     if key == "carbon_oxidation":
                         equations.append(f"{label}：{row['mass']} × {row['carbon']}/100 × 44/12 = {line['amount']} tCO₂。")
         values.extend(external_rows({"process"}, len(columns)))
-        tables.append(_table(f"energy-b{process_number}", f"表 B.{process_number}　过程排放活动数据及排放因子",
+        tables.append(report_table(f"energy-b{process_number}", f"表 B.{process_number}　过程排放活动数据及排放因子",
                              columns, values or [("本期无该项活动", *("—",) * (len(columns) - 1))], footnotes=tuple(equations)))
     first_energy = len(tables) + 1
     for kind, number, title, unit in (("power", first_energy, "电力", "MWh"), ("heat", first_energy + 1, "热力", "GJ")):
@@ -194,7 +188,7 @@ def energy_annex(record, raw, trace, provenance):
         values.extend(external_rows({f"{kind}_in", f"{kind}_out"}, 4))
         if gypsum and kind == "heat":
             notes.append("原表 B.4 将数量列标为电量（MW·h）。本表按正文购入热力口径列热量（GJ）及同基准因子（tCO₂/GJ）。")
-        tables.append(_table(f"energy-b{number}", f"表 B.{number}　{title}活动数据及排放因子",
+        tables.append(report_table(f"energy-b{number}", f"表 B.{number}　{title}活动数据及排放因子",
                              ("方向", "明细", f"{'电量' if kind == 'power' else '热量'}（{unit}）", f"排放因子（tCO₂/{unit}）"),
                              values or [("本期无该项活动", "—", "—", "—")], footnotes=tuple(notes)))
     return (ReportSection("energy-annex", "附录 B　排放汇总及活动明细", tuple(tables)),)
@@ -208,10 +202,11 @@ def ceramic_annex(record, raw, trace):
     categories = {"fuel": "化石燃料燃烧", "process": "过程排放", "power_in": "购入电力", "heat_in": "购入热力"}
     totals = [("企业合计", str(record.calculation_result.total_amount))]
     for key, label in categories.items():
-        groups = {line["group"] for line in trace["lines"] if line.get("component") == key}
-        if len(groups) > 1 or not groups.issubset(trace["subtotals"]):
+        subtotal = frozen_component_subtotal(trace, key)
+        if subtotal is None:
             return ()
-        totals.append((label, trace["subtotals"][next(iter(groups))] if groups else "0"))
+        amount, _ = subtotal
+        totals.append((label, amount))
     activities, steps = [], []
     amounts = {(line.get("source_key"), line.get("source_id")): line for line in trace["lines"]}
     for key, category, unit in (("fuel_heat", "fuel", "GJ"), ("kiln_carbonate", "process", "t"),
@@ -234,8 +229,8 @@ def ceramic_annex(record, raw, trace):
         if not external and not tables.get(key):
             activities.append((categories[category], "本期无该项活动", "—", "—"))
     return (ReportSection("ceramic-annex", "附录 B　日用陶瓷企业报告数据", (
-        _table("ceramic-b1", "表 B.1　报告主体年度温室气体排放量汇总表", ("排放源类别", "总计（tCO₂）"), totals),
-        _table("ceramic-b2", "表 B.2　报告主体活动水平数据一览表", ("排放源", "参数名称", "数据值", "计量单位"), activities),
+        report_table("ceramic-b1", "表 B.1　报告主体年度温室气体排放量汇总表", ("排放源类别", "总计（tCO₂）"), totals),
+        report_table("ceramic-b2", "表 B.2　报告主体活动水平数据一览表", ("排放源", "参数名称", "数据值", "计量单位"), activities),
     ), tuple(steps)),)
 
 def aluminium_annex(record, raw, trace, layout):
@@ -279,10 +274,10 @@ def aluminium_annex(record, raw, trace, layout):
         return rows or [("本期无该项活动", *("—",) * (width - 1))]
     process_columns = ("工序或排放过程", "活动", "参数名称", "量值", "单位")
     tables = (aluminium_summary(record, trace),
-              _table("aluminium-b2", "表 B.2　化石燃料燃烧活动数据和排放因子", ("燃料品种", "消费量", "低位发热量（GJ/计量单位）",
+              report_table("aluminium-b2", "表 B.2　化石燃料燃烧活动数据和排放因子", ("燃料品种", "消费量", "低位发热量（GJ/计量单位）",
                      "热值来源", "单位热值含碳量（tC/GJ）", "碳氧化率（%）", "氧化率来源"), rows_or_absent(fuel, 7)),
-              _table("aluminium-b3", "表 B.3　过程排放活动数据", process_columns, rows_or_absent(activities, 5)),
-              _table("aluminium-b4", "表 B.4　过程排放因子相关数据", process_columns, rows_or_absent(factors, 5)),
-              _table("aluminium-b5", "表 B.5　购入和输出电力活动数据及排放因子", ("项目", "电力类别或来源", "电量（MWh）", "排放因子（tCO₂/MWh）", "排放量（tCO₂）"), rows_or_absent(electricity, 5)),
-              _table("aluminium-b6", "表 B.6　购入和输出热力活动数据及排放因子", ("项目", "热力来源", "热量（GJ）", "排放因子（tCO₂/GJ）", "排放量（tCO₂）"), rows_or_absent(heat, 5)))
+              report_table("aluminium-b3", "表 B.3　过程排放活动数据", process_columns, rows_or_absent(activities, 5)),
+              report_table("aluminium-b4", "表 B.4　过程排放因子相关数据", process_columns, rows_or_absent(factors, 5)),
+              report_table("aluminium-b5", "表 B.5　购入和输出电力活动数据及排放因子", ("项目", "电力类别或来源", "电量（MWh）", "排放因子（tCO₂/MWh）", "排放量（tCO₂）"), rows_or_absent(electricity, 5)),
+              report_table("aluminium-b6", "表 B.6　购入和输出热力活动数据及排放因子", ("项目", "热力来源", "热量（GJ）", "排放因子（tCO₂/GJ）", "排放量（tCO₂）"), rows_or_absent(heat, 5)))
     return ReportSection("aluminium-annex", "附录 B　铝冶炼企业报告数据", tables)

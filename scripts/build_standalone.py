@@ -26,16 +26,7 @@ from packages.persistence.sqlite import DATABASE_KINDS, MigrationRunner
 from packages.reference_data import DEFAULT_SOURCE_PATH
 from scripts.inspect_release import (
     ALLOWED_RESOURCE_FILES,
-    APPROVED_TEMPLATE_PATH,
-    APPROVED_TEMPLATE_SHA256,
-    COMPATIBILITY_TEMPLATE_PATH,
-    COMPATIBILITY_TEMPLATE_SHA256,
-    V5_TEMPLATE_PATH, V5_TEMPLATE_SHA256, V10_TEMPLATE_PATH, V10_TEMPLATE_SHA256,
-    V6_TEMPLATE_PATH, V6_TEMPLATE_SHA256, V7_TEMPLATE_PATH, V7_TEMPLATE_SHA256, V8_TEMPLATE_PATH, V8_TEMPLATE_SHA256, V9_TEMPLATE_PATH, V9_TEMPLATE_SHA256,
-    PRIOR_TEMPLATE_PATH,
-    PRIOR_TEMPLATE_SHA256,
-    PREVIOUS_TEMPLATE_PATH,
-    PREVIOUS_TEMPLATE_SHA256,
+    TEMPLATE_SHA256_BY_PATH,
     EXCEL_SUFFIXES,
     inspect_release,
 )
@@ -50,6 +41,9 @@ from scripts.project_fgd_rules import verify_fgd_projection
 APP_NAME = "QingzhouCarbonAccounting"
 ENTRY_POINT = PROJECT_ROOT / "scripts" / "standalone_entry.py"
 STANDARD_PROFILES = ("full", "carbon-material", "building-gypsum")
+ENTERPRISE_STANDARD_MODULES = frozenset(
+    f"packages.standards.{module}" for _, module, _ in INDUSTRIES.values()
+)
 
 
 def _module_names(package: str, pattern: str) -> set[str]:
@@ -61,10 +55,7 @@ def _excluded_standard_modules(profile: str) -> set[str]:
     gypsum_probe = {"scripts.standalone_gypsum_probe"}
     if profile == "full":
         return gypsum_probe
-    enterprise_modules = {
-        f"packages.standards.{module}" for _, module, _ in INDUSTRIES.values()
-        if module != "building_gypsum"
-    }
+    enterprise_modules = set(ENTERPRISE_STANDARD_MODULES - {"packages.standards.building_gypsum"})
     enterprise_modules.update(
         _module_names("packages.standards", "industry_remaining_*")
         | _module_names("packages.standards", "remaining_postings_*")
@@ -98,7 +89,7 @@ def _check_packaged_profile(executable: Path, profile: str, exclusions: set[str]
     if unexpected:
         raise RuntimeError(f"{profile} archive includes excluded modules: {unexpected}")
     expected = {
-        "full": {"packages.standards.carbon_material", "packages.standards.building_gypsum"},
+        "full": {"packages.standards.carbon_material"} | ENTERPRISE_STANDARD_MODULES,
         "carbon-material": {"packages.standards.carbon_material", "packages.ui.carbon_material_page"},
         "building-gypsum": {
             "packages.standards.building_gypsum", "packages.ui.enterprise_page", "scripts.standalone_gypsum_probe",
@@ -291,18 +282,7 @@ def _keep_chinese_translation_only(artifact: Path) -> None:
 
 def _validate_approved_template_inputs(project_root: Path = PROJECT_ROOT) -> None:
     resource_root = project_root / "resources"
-    expected_hashes = {
-        APPROVED_TEMPLATE_PATH: APPROVED_TEMPLATE_SHA256,
-        V6_TEMPLATE_PATH: V6_TEMPLATE_SHA256,
-        V7_TEMPLATE_PATH: V7_TEMPLATE_SHA256,
-        V8_TEMPLATE_PATH: V8_TEMPLATE_SHA256,
-        V9_TEMPLATE_PATH: V9_TEMPLATE_SHA256,
-        V10_TEMPLATE_PATH: V10_TEMPLATE_SHA256,
-        V5_TEMPLATE_PATH: V5_TEMPLATE_SHA256,
-        PRIOR_TEMPLATE_PATH: PRIOR_TEMPLATE_SHA256,
-        PREVIOUS_TEMPLATE_PATH: PREVIOUS_TEMPLATE_SHA256,
-        COMPATIBILITY_TEMPLATE_PATH: COMPATIBILITY_TEMPLATE_SHA256,
-    }
+    expected_hashes = TEMPLATE_SHA256_BY_PATH
     expected_paths = tuple(sorted(path.relative_to("resources").as_posix() for path in expected_hashes))
     workbook_files = tuple(
         sorted(
@@ -441,15 +421,15 @@ def build_standalone(
             f"{PROJECT_ROOT / 'packages/standards/regional_gwp_parameters.json'}{os.pathsep}packages/standards",
             "--add-data",
             f"{PROJECT_ROOT / 'packages/standards/industry_fluorinated_gwp.json'}{os.pathsep}packages/standards",
-            "--add-data",
-            f"{PROJECT_ROOT / 'migrations'}{os.pathsep}migrations",
+            "--collect-data",
+            "migrations",
             "--add-data",
             f"{catalog_path}{os.pathsep}databases",
             "--add-data",
             f"{translation_path()}{os.pathsep}PySide6/translations",
             # The enterprise registry resolves these modules through import_module.
-            *(argument for module in sorted({item[1] for item in INDUSTRIES.values()} if standard_profile == "full" else ())
-              for argument in ("--hidden-import", "packages.standards." + module)),
+            *(argument for module in sorted(ENTERPRISE_STANDARD_MODULES if standard_profile == "full" else ())
+              for argument in ("--hidden-import", module)),
             *(argument for module in sorted(exclusions) for argument in ("--exclude-module", module)),
             "--hidden-import",
             "CoolProp.CoolProp",
@@ -459,6 +439,8 @@ def build_standalone(
             "PySide6.QtSvg",
             "--hidden-import",
             "resources",
+            "--hidden-import",
+            "migrations",
             str(entry_point),
         ]
         subprocess.run(pyinstaller_args, cwd=PROJECT_ROOT, check=True)

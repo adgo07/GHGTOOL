@@ -4,13 +4,10 @@ from __future__ import annotations
 
 from packages.ui.dialogs import MessageBox as QMessageBox
 
-from contextlib import contextmanager
 from datetime import date
-import hashlib
 import logging
 from pathlib import Path
 from typing import Protocol
-from uuid import uuid4
 
 from PySide6.QtCore import QDate
 from PySide6.QtWidgets import (
@@ -30,19 +27,23 @@ from PySide6.QtWidgets import (
 )
 
 from packages.application.standard_registry import StandardRegistry
-from packages.application.reporting import ReportModel, build_saved_record_report
+from packages.application.reporting.export import (
+    ReportAuditError,
+    ReportExportUseCase,
+    ReportGenerationError,
+)
+from packages.core.reporting_model import ReportModel
 from packages.application.reporting.supplementary import EXPORT_EVIDENCE_FIELDS, identity_fields, report_supplementary_fields, supplementary_defaults
 from packages.core.models import AccountingRecord
 from packages.core.repositories import RecordRepository, ReportRecordUnavailableError
 from packages.core.xml_text import unsupported_xml_character, xml_display_text
-from packages.infrastructure.export_files import publish_export_file
+from packages.infrastructure.export_files import stage_report, write_report_atomically
 from packages.infrastructure.reporting import render_report_docx
 from .export_location import (
     EXPORT_PATH_OCCUPIED_MESSAGE,
     ExportLocationService,
     choose_export_path,
     confirm_export_overwrite,
-    open_exclusive_export_temporary_file,
     report_export_filename,
     service_for_parent,
     show_export_success,
@@ -61,29 +62,6 @@ class FileDialog(Protocol):
 
 class Renderer(Protocol):
     def __call__(self, model: ReportModel) -> bytes: ...
-
-
-def write_report_atomically(path: Path, content: bytes, *, overwrite: bool = True) -> None:
-    """Publish a target only after the complete report has been written."""
-    with _staged_report(path, content) as temporary_path:
-        publish_export_file(temporary_path, path, overwrite=overwrite)
-
-
-@contextmanager
-def _staged_report(path: Path, content: bytes):
-    temporary_path: Path | None = None
-    try:
-        temporary_path, temporary_file = open_exclusive_export_temporary_file(path.parent, ".ghg-report-")
-        with temporary_file:
-            temporary_file.write(content)
-            temporary_file.flush()
-        yield temporary_path
-    finally:
-        if temporary_path is not None:
-            try:
-                temporary_path.unlink(missing_ok=True)
-            except OSError:
-                _LOGGER.exception("Unable to remove temporary report file %s", temporary_path)
 
 
 def report_supplementary_dialog(
@@ -234,16 +212,16 @@ def export_saved_record_report(
     if overwrite is None:
         return False
 
+    exporter = ReportExportUseCase(record_repository, renderer or render_report_docx, stage_report)
     try:
-        report = build_saved_record_report(
-            record_repository, record,
-            supplementary_info=supplementary, standard_registry=standard_registry,
+        exporter.export(
+            record, path, overwrite=overwrite, supplementary_info=supplementary,
+            standard_registry=standard_registry,
         )
-        document_bytes = (renderer or render_report_docx)(report)
     except ReportRecordUnavailableError:
         _show_record_deleted(parent)
         return False
-    except Exception:
+    except ReportGenerationError:
         _LOGGER.exception("Unable to generate Word report for record %s", record.record_id)
         QMessageBox.critical(
             parent,
@@ -251,45 +229,17 @@ def export_saved_record_report(
             f"无法生成 Word 核算报告，文件未保存。\n目标位置：\n{path}\n请检查后重试。",
         )
         return False
-    event = dict(
-        export_id=f"report-export.{uuid4().hex}",
-        format="DOCX",
-        template_version=report.schema_version,
-        document_filename=path.name,
-        document_sha256=hashlib.sha256(document_bytes).hexdigest(),
-        supplementary_info=supplementary,
-        actor="current_user",
-    )
-    publisher = getattr(record_repository, "publish_report_export", None)
-    history_writer = getattr(record_repository, "record_report_export", None)
-    published = False
-    try:
-        if callable(publisher):
-            with _staged_report(path, document_bytes) as temporary_path:
-                def publish() -> None:
-                    nonlocal published
-                    publish_export_file(temporary_path, path, overwrite=overwrite)
-                    published = True
-
-                publisher(record.record_id, publish, **event)
-        else:
-            write_report_atomically(path, document_bytes, overwrite=overwrite)
-            published = True
-            if not callable(history_writer):
-                raise RuntimeError("report export audit writer is unavailable")
-            history_writer(record.record_id, **event)
-    except ReportRecordUnavailableError:
-        _show_record_deleted(parent)
+    except ReportAuditError:
+        _LOGGER.exception("Unable to audit Word report for record %s at %s", record.record_id, path)
+        QMessageBox.warning(
+            parent,
+            "报告已保存，审计未完成",
+            f"Word 核算报告已保存到：\n{path}\n该文件可使用；导出审计未完成，正式记录未改。请保留该文件，并保存诊断信息以便排查。",
+        )
         return False
     except Exception as error:
         _LOGGER.exception("Unable to complete Word report export for record %s at %s", record.record_id, path)
-        if published:
-            QMessageBox.warning(
-                parent,
-                "报告已保存，审计未完成",
-                f"Word 核算报告已保存到：\n{path}\n该文件可使用；导出审计未完成，正式记录未改。请保留该文件，并保存诊断信息以便排查。",
-            )
-        elif isinstance(error, FileExistsError):
+        if isinstance(error, FileExistsError):
             QMessageBox.critical(parent, "报告文件未保存", f"{EXPORT_PATH_OCCUPIED_MESSAGE}\n{path}")
         else:
             QMessageBox.critical(

@@ -2,22 +2,10 @@
 import unittest
 from PySide6.QtCore import Qt, QCoreApplication, QEvent
 from PySide6.QtTest import QTest
-from tests import test_accounting_projects_ui as fixture
+from tests.accounting_project_ui_fixture import AccountingProjectUiFixture
 
 
-class CompactActivationTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        fixture.AccountingProjectUiTests.setUpClass.__func__(cls)
-
-    @classmethod
-    def tearDownClass(cls):
-        fixture.AccountingProjectUiTests.tearDownClass.__func__(cls)
-
-    setUp = fixture.AccountingProjectUiTests.setUp
-    tearDown = fixture.AccountingProjectUiTests.tearDown
-    _new_page = fixture.AccountingProjectUiTests._new_page
-
+class CompactActivationTests(AccountingProjectUiFixture, unittest.TestCase):
     def test_compact_user_selection_enables_but_navigation_and_supplement_do_not(self):
         page = self.page
         page.resize(570, 800)

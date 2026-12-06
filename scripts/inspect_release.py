@@ -28,44 +28,37 @@ if str(PROJECT_ROOT) not in sys.path:
 from scripts.build_environment import validate_build_environment
 from packages.persistence.sqlite import DATABASE_KINDS, MigrationError, MigrationRunner
 from packages.reference_data import DEFAULT_SOURCE_PATH
+from packages.excel_template_resources import TEMPLATE_IDENTITIES
 from packages.qt_chinese_resource import TRANSLATION_RELATIVE, TRANSLATION_SHA256
 
 APP_EXECUTABLE = "QingzhouCarbonAccounting.exe"
 MANIFEST_NAME = "build-manifest.json"
 ALLOWED_SQLITE = Path("databases/catalog.sqlite")
 PYTHON_DOCX_DEFAULT_TEMPLATE = "docx/templates/default.docx"
-PRIOR_TEMPLATE_PATH = Path("resources/excel_templates/gb_t_32151_34_2024_appendix_b_v4.xlsx")
-PRIOR_TEMPLATE_SHA256 = "e9b83462eabd97d5c7bd9aae1b4fa97a27d80006a205907c6671e626e8e57f6f"
-V5_TEMPLATE_PATH = Path("resources/excel_templates/gb_t_32151_34_2024_appendix_b_v5.xlsx")
-V5_TEMPLATE_SHA256 = "7438082b59e6ba294bb953ccc44db0c7a3a16eacbf4f8ddd83f063ce492bb890"
-V6_TEMPLATE_PATH = Path("resources/excel_templates/gb_t_32151_34_2024_appendix_b_v6.xlsx")
-V6_TEMPLATE_SHA256 = "ca61cf3133c2663c78ca7409d23f7dd20726e43a8c79adca2aa78faecb3c031a"
-V7_TEMPLATE_PATH = Path("resources/excel_templates/gb_t_32151_34_2024_appendix_b_v7.xlsx")
-V7_TEMPLATE_SHA256 = "e4203f0d5bf9133df5b6abde3bfede8b82905d11d795cd29ba590ea60f7ebb5a"
-V8_TEMPLATE_PATH = Path("resources/excel_templates/gb_t_32151_34_2024_appendix_b_v8.xlsx")
-V8_TEMPLATE_SHA256 = "a8ee7272ee4ac3665997f7ce93f78e8fd78c58cb4215ee477c01b76b6f87dff4"
-V9_TEMPLATE_PATH = Path("resources/excel_templates/gb_t_32151_34_2024_appendix_b_v9.xlsx")
-V9_TEMPLATE_SHA256 = "0fa20cbc126fadd2807fe02bea9b26b4a8855285e6b90fc171985557a895fae9"
-V10_TEMPLATE_PATH = Path("resources/excel_templates/gb_t_32151_34_2024_appendix_b_v10.xlsx")
-V10_TEMPLATE_SHA256 = "705a9326f6910bceaad34ce955975a6150731fa8ed2b50ddfe8c2c5188deb729"
-APPROVED_TEMPLATE_PATH = Path("resources/excel_templates/gb_t_32151_34_2024_appendix_b_v11.xlsx")
-APPROVED_TEMPLATE_SHA256 = "b1e843a1eb8980c5a9bf4ee11d5b2369abcb89ebf4ca5b8659d8cccaefd166c4"
-PREVIOUS_TEMPLATE_PATH = Path("resources/excel_templates/gb_t_32151_34_2024_appendix_b_v3.xlsx")
-PREVIOUS_TEMPLATE_SHA256 = "f303ad02ca03e0464f736dafc39967abd06366a902f1b502dd17470656eb1718"
-COMPATIBILITY_TEMPLATE_PATH = Path("resources/excel_templates/gb_t_32151_34_2024_appendix_b_v2.xlsx")
-COMPATIBILITY_TEMPLATE_SHA256 = "58b38c15d487bdc173f573a50e5b8f3446b5bb4df4693dd696a83742da5235b4"
 TEMPLATE_SHA256_BY_PATH = {
-    V10_TEMPLATE_PATH: V10_TEMPLATE_SHA256,
-    V8_TEMPLATE_PATH: V8_TEMPLATE_SHA256,
-    V9_TEMPLATE_PATH: V9_TEMPLATE_SHA256,
-    V6_TEMPLATE_PATH: V6_TEMPLATE_SHA256,
-    V7_TEMPLATE_PATH: V7_TEMPLATE_SHA256,
-    V5_TEMPLATE_PATH: V5_TEMPLATE_SHA256,
-    PRIOR_TEMPLATE_PATH: PRIOR_TEMPLATE_SHA256,
-    APPROVED_TEMPLATE_PATH: APPROVED_TEMPLATE_SHA256,
-    PREVIOUS_TEMPLATE_PATH: PREVIOUS_TEMPLATE_SHA256,
-    COMPATIBILITY_TEMPLATE_PATH: COMPATIBILITY_TEMPLATE_SHA256,
+    Path("resources") / entry.resource_path: entry.sha256 for entry in TEMPLATE_IDENTITIES.values()
 }
+
+COMPATIBILITY_TEMPLATE_PATH = Path("resources") / TEMPLATE_IDENTITIES["2.0.0"].resource_path
+COMPATIBILITY_TEMPLATE_SHA256 = TEMPLATE_SHA256_BY_PATH[COMPATIBILITY_TEMPLATE_PATH]
+PREVIOUS_TEMPLATE_PATH = Path("resources") / TEMPLATE_IDENTITIES["2.1.0"].resource_path
+PREVIOUS_TEMPLATE_SHA256 = TEMPLATE_SHA256_BY_PATH[PREVIOUS_TEMPLATE_PATH]
+PRIOR_TEMPLATE_PATH = Path("resources") / TEMPLATE_IDENTITIES["2.2.0"].resource_path
+PRIOR_TEMPLATE_SHA256 = TEMPLATE_SHA256_BY_PATH[PRIOR_TEMPLATE_PATH]
+V5_TEMPLATE_PATH = Path("resources") / TEMPLATE_IDENTITIES["2.3.0"].resource_path
+V5_TEMPLATE_SHA256 = TEMPLATE_SHA256_BY_PATH[V5_TEMPLATE_PATH]
+V6_TEMPLATE_PATH = Path("resources") / TEMPLATE_IDENTITIES["2.4.0"].resource_path
+V6_TEMPLATE_SHA256 = TEMPLATE_SHA256_BY_PATH[V6_TEMPLATE_PATH]
+V7_TEMPLATE_PATH = Path("resources") / TEMPLATE_IDENTITIES["2.5.0"].resource_path
+V7_TEMPLATE_SHA256 = TEMPLATE_SHA256_BY_PATH[V7_TEMPLATE_PATH]
+V8_TEMPLATE_PATH = Path("resources") / TEMPLATE_IDENTITIES["2.6.0"].resource_path
+V8_TEMPLATE_SHA256 = TEMPLATE_SHA256_BY_PATH[V8_TEMPLATE_PATH]
+V9_TEMPLATE_PATH = Path("resources") / TEMPLATE_IDENTITIES["2.7.0"].resource_path
+V9_TEMPLATE_SHA256 = TEMPLATE_SHA256_BY_PATH[V9_TEMPLATE_PATH]
+V10_TEMPLATE_PATH = Path("resources") / TEMPLATE_IDENTITIES["2.8.0"].resource_path
+V10_TEMPLATE_SHA256 = TEMPLATE_SHA256_BY_PATH[V10_TEMPLATE_PATH]
+APPROVED_TEMPLATE_PATH = Path("resources") / TEMPLATE_IDENTITIES["2.9.0"].resource_path
+APPROVED_TEMPLATE_SHA256 = TEMPLATE_SHA256_BY_PATH[APPROVED_TEMPLATE_PATH]
 from packages.standards.carbon_material_business_policy import RUNTIME_RESOURCE, RUNTIME_SHA256, MATERIAL_RUNTIME_RESOURCE, MATERIAL_RUNTIME_SHA256, FGD_RUNTIME_RESOURCE, FGD_RUNTIME_SHA256, HEAT_RUNTIME_RESOURCE, HEAT_RUNTIME_SHA256
 
 BUSINESS_RULES_PATH = Path("resources") / RUNTIME_RESOURCE
@@ -104,18 +97,12 @@ ALLOWED_RESOURCE_FILES = frozenset({
     'resources/icons/tinted/standards-197cc2.svg',
     'resources/icons/tinted/standards-516f86.svg',
     'resources/icons/tinted/standards-ffffff.svg',
+    *(path.as_posix() for path in TEMPLATE_SHA256_BY_PATH),
     *STEAM_LICENSE_HASHES,
     BUSINESS_RULES_PATH.as_posix(),
     (Path("resources") / MATERIAL_RUNTIME_RESOURCE).as_posix(),
-    V6_TEMPLATE_PATH.as_posix(), V7_TEMPLATE_PATH.as_posix(), V8_TEMPLATE_PATH.as_posix(),
     (Path("resources") / FGD_RUNTIME_RESOURCE).as_posix(),
     (Path("resources") / HEAT_RUNTIME_RESOURCE).as_posix(),
-    V9_TEMPLATE_PATH.as_posix(), V10_TEMPLATE_PATH.as_posix(),
-    V5_TEMPLATE_PATH.as_posix(),
-    APPROVED_TEMPLATE_PATH.as_posix(),
-    PRIOR_TEMPLATE_PATH.as_posix(),
-    PREVIOUS_TEMPLATE_PATH.as_posix(),
-    COMPATIBILITY_TEMPLATE_PATH.as_posix(),
     "resources/branding/qingzhou_logo.png",
     *(f"resources/icons/{name}.svg" for name in
       ("factors", "excel", "home", "records", "new", "settings", "standards", "chevron-down")),
@@ -275,20 +262,9 @@ def inspect_release(root: str | Path) -> tuple[str, ...]:
     migration_histories = _check_migrations(artifact, issues)
     source = json.loads(DEFAULT_SOURCE_PATH.read_text(encoding="utf-8"))
     catalog_database_version = _check_catalog(artifact / ALLOWED_SQLITE, issues, migration_histories.get("catalog"), source)
-    if not (artifact / APPROVED_TEMPLATE_PATH).is_file():
-        issues.append(f"missing approved Excel template: {APPROVED_TEMPLATE_PATH.as_posix()}")
-    if not (artifact / V8_TEMPLATE_PATH).is_file():
-        issues.append(f"missing compatibility v8 Excel template: {V8_TEMPLATE_PATH.as_posix()}")
-    if not (artifact / V6_TEMPLATE_PATH).is_file():
-        issues.append(f"missing prior v6 Excel template: {V6_TEMPLATE_PATH.as_posix()}")
-    if not (artifact / V5_TEMPLATE_PATH).is_file():
-        issues.append(f"missing prior v5 Excel template: {V5_TEMPLATE_PATH.as_posix()}")
-    if not (artifact / PRIOR_TEMPLATE_PATH).is_file():
-        issues.append(f"missing prior Excel template: {PRIOR_TEMPLATE_PATH.as_posix()}")
-    if not (artifact / PREVIOUS_TEMPLATE_PATH).is_file():
-        issues.append(f"missing previous Excel template: {PREVIOUS_TEMPLATE_PATH.as_posix()}")
-    if not (artifact / COMPATIBILITY_TEMPLATE_PATH).is_file():
-        issues.append(f"missing compatibility Excel template: {COMPATIBILITY_TEMPLATE_PATH.as_posix()}")
+    for template_path in TEMPLATE_SHA256_BY_PATH:
+        if not (artifact / template_path).is_file():
+            issues.append(f"missing approved Excel template: {template_path.as_posix()}")
     if not (artifact / REPORT_LAYOUT_PATH).is_file():
         issues.append(f"missing packaged Word report layout: {REPORT_LAYOUT_PATH.as_posix()}")
     national_factors = artifact / NATIONAL_DEFAULT_FACTORS_PATH

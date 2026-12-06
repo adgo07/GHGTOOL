@@ -259,7 +259,9 @@ class EnergyEnterpriseTests(unittest.TestCase):
 
     def test_grid_unknown_fields_do_not_hide_a_selected_alternative(self):
         from packages.standards import grid_enterprise as grid
-        raw=grid.example_payload()
+        from tests.grid_enterprise_fixture import example_payload
+
+        raw=example_payload()
         with self.assertRaises(ValueError):
             grid.calculate_grid_enterprise(dict(raw,sf6_gwp="1000"))
         with self.assertRaises(ValueError):

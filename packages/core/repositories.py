@@ -7,7 +7,6 @@ from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
 
 from .models import AccountingRecord, Factor, Parameter, Settings, Standard
-from .record_summaries import RecordSummary
 from .rules import RuleDefinition
 
 
@@ -44,24 +43,6 @@ class RecordRepository(Protocol):
         """Return records in repository-defined order."""
 
 
-@runtime_checkable
-class RecordSummaryRepository(Protocol):
-    """Optional lightweight read path for list projections."""
-
-    def list_summaries(self, limit: int | None = None) -> Sequence[RecordSummary]:
-        """Return newest active record summaries without loading full snapshots."""
-
-
-class RecordLifecycleRepository(Protocol):
-    """Optional record-store lifecycle operations owned by the application edge."""
-
-    def delete(self, record_id: str, *, actor: str, reason: str) -> bool:
-        """Soft-delete one record and append an audit entry."""
-
-    def list_audit(self, record_id: str | None = None) -> Sequence[object]:
-        """Return audit entries for one record or the whole record store."""
-
-
 class ReportRecordUnavailableError(LookupError):
     """The selected record is no longer available for report export."""
 
@@ -76,28 +57,6 @@ class ReportRecordEvidence:
     qualification: object
     creation: object
     schema_version: int
-
-
-@runtime_checkable
-class ReportExportHistoryRepository(Protocol):
-    """Append-only supplementary information for Word exports of saved records."""
-
-    def get_latest_report_export_supplementary(self, record_id: str) -> dict[str, object]:
-        """Return supplementary fields used by the most recent successful export."""
-
-    def record_report_export(
-        self,
-        record_id: str,
-        *,
-        export_id: str,
-        format: str,
-        template_version: str,
-        document_filename: str,
-        document_sha256: str,
-        supplementary_info: dict[str, object],
-        actor: str = "current_user",
-    ) -> None:
-        """Append one successful report export event without changing its record."""
 
 
 @runtime_checkable

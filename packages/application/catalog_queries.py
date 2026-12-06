@@ -9,12 +9,12 @@ from datetime import date
 from decimal import Decimal
 from enum import Enum
 import hashlib
-import json
 import re
 import unicodedata
 
 from .standard_registry import StandardRegistry
-from packages.core.models import NationalFactorSnapshot, OfficialStatus, ParameterType, ReviewStatus, SourceType, ValueType
+from packages.core.json_io import dumps_sorted
+from packages.core.models import NationalFactorSnapshot, OfficialStatus, ParameterType, ReviewStatus, ValueType
 from packages.core.parameter_resolution import OFFICIAL_ELECTRICITY_PARAMETER_IDS
 from packages.standards.national_default_factors import (
     CARBON_MATERIAL_PROCESS_DEFAULTS, national_factor_binding_history, national_factor_reference_view,
@@ -44,44 +44,11 @@ STANDARD_STATUS_LABELS = {
     CatalogStatus.UNKNOWN: "待核对",
 }
 
-SOURCE_TYPE_LABELS = {
-    SourceType.OFFICIAL_STANDARD: "国家标准",
-    SourceType.GOVERNMENT_PUBLICATION: "部门公告",
-    SourceType.SCIENTIFIC_REFERENCE: "科学参考",
-    SourceType.OTHER: "其他权威来源",
-}
-
 REVIEW_STATUS_LABELS = {
     ReviewStatus.VERIFIED: "已核对",
     ReviewStatus.VERIFIED_WITH_INTERPRETATION: "已核对（含规则解释）",
     ReviewStatus.PENDING_SOURCE: "待核对来源",
     ReviewStatus.DEPRECATED: "已弃用",
-}
-
-PARAMETER_TYPE_LABELS = {
-    ParameterType.EMISSION_FACTOR: "排放因子",
-    ParameterType.GWP: "全球变暖潜势",
-    ParameterType.LOWER_HEATING_VALUE: "低位发热量",
-    ParameterType.CARBON_CONTENT_PER_HEAT: "单位热值含碳量",
-    ParameterType.OXIDATION_RATE: "碳氧化率",
-    ParameterType.COMPOSITION: "组分/含量",
-    ParameterType.PROCESS_CO2_FACTOR: "过程 CO₂ 因子",
-    ParameterType.ELECTRICITY_EMISSION_FACTOR: "电力排放因子",
-    ParameterType.HEAT_EMISSION_FACTOR: "热力排放因子",
-    ParameterType.PROCESS_DEFAULT_PARAMETER: "行业过程缺省参数",
-    ParameterType.STEAM_ENTHALPY: "蒸汽焓值",
-    ParameterType.SYSTEM_CONVERSION: "系统换算",
-}
-
-VALUE_TYPE_LABELS = {
-    ValueType.STANDARD_SPECIFIED: "标准直接规定",
-    ValueType.STANDARD_DEFAULT: "标准缺省值",
-    ValueType.GOVERNMENT_PUBLISHED: "政府发布值",
-    ValueType.SCIENTIFIC_REFERENCE: "科学参考值",
-    ValueType.MEASURED: "实测值",
-    ValueType.DERIVED: "派生值",
-    ValueType.SYSTEM_CONSTANT: "系统常数",
-    ValueType.HISTORICAL: "历史值",
 }
 
 VALUE_CATEGORY_LABELS = {
@@ -228,7 +195,7 @@ class CatalogQueryService:
                 return [encode(item) for item in value]
             return value
 
-        serialized = json.dumps(encode(datasets), ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        serialized = dumps_sorted(encode(datasets))
         return {
             "identity_schema_version": 1,
             "catalog_id": getattr(manifest, "catalog_id", None),
@@ -278,20 +245,8 @@ class CatalogQueryService:
         return STANDARD_STATUS_LABELS[status]
 
     @staticmethod
-    def source_type_label(source_type: SourceType) -> str:
-        return SOURCE_TYPE_LABELS[source_type]
-
-    @staticmethod
     def review_status_label(review_status: ReviewStatus) -> str:
         return REVIEW_STATUS_LABELS[review_status]
-
-    @staticmethod
-    def parameter_type_label(parameter_type: ParameterType) -> str:
-        return PARAMETER_TYPE_LABELS[parameter_type]
-
-    @staticmethod
-    def value_type_label(value_type: ValueType) -> str:
-        return VALUE_TYPE_LABELS[value_type]
 
     @staticmethod
     def value_category(factor: FactorCatalogRecord) -> CatalogValueCategory:
@@ -310,22 +265,6 @@ class CatalogQueryService:
         """
 
         return ("全部",)
-
-    def publication_years(self) -> tuple[int, ...]:
-        return tuple(
-            sorted(
-                {standard.publication_date.year for standard in self._repository.list_standards()},
-                reverse=True,
-            )
-        )
-
-    def factor_years(self) -> tuple[int, ...]:
-        return tuple(
-            sorted(
-                {factor.factor_year for factor in self._repository.list_factors()},
-                reverse=True,
-            )
-        )
 
     def search_standards(
         self,
@@ -488,21 +427,16 @@ class CatalogQueryService:
         return tuple(results)
 
     def list_source_tables(self, source_id: str | None = None) -> tuple[SourceTableCatalogRecord, ...]:
-        reader = getattr(self._repository, "list_source_tables", None)
-        if not callable(reader):
-            return ()
-        values = tuple(reader())
-        if source_id is not None:
-            values = tuple(item for item in values if item.source_id == source_id)
-        return values
+        values = self._repository.list_source_tables()
+        if source_id is None:
+            return tuple(values)
+        return tuple(item for item in values if item.source_id == source_id)
 
     def list_reference_data_assets(self) -> tuple[ReferenceDataAssetCatalogRecord, ...]:
-        reader = getattr(self._repository, "list_reference_data_assets", None)
-        return tuple(reader()) if callable(reader) else ()
+        return tuple(self._repository.list_reference_data_assets())
 
     def list_reference_data_bindings(self) -> tuple[ReferenceDataBindingCatalogRecord, ...]:
-        reader = getattr(self._repository, "list_reference_data_bindings", None)
-        return tuple(reader()) if callable(reader) else ()
+        return tuple(self._repository.list_reference_data_bindings())
 
     @property
     def host_standard_ids(self) -> frozenset[str] | None:

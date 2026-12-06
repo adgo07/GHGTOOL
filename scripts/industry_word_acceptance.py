@@ -18,8 +18,9 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from docx import Document
 from PySide6.QtWidgets import QApplication, QWidget
-from packages.application.enterprise_accounting import EnterpriseCalculator, EnterpriseInput, INDUSTRIES, industry_module
-from packages.application.enterprise_workbook import read_enterprise_template, template_tables
+from packages.application.enterprise_accounting import EnterpriseCalculator, EnterpriseInput, industry_module
+from packages.application.enterprise_registry import INDUSTRIES
+from packages.excel.enterprise_workbook import read_enterprise_template, template_tables
 from packages.application.formal_accounting import FormalAccountingUseCase
 from packages.application.reporting.industry_display import display_amount
 from packages.persistence import SQLiteCatalogRepository, SQLiteRecordRepository, SQLiteSettingsRepository, build_catalog_database

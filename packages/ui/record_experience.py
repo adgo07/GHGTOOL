@@ -8,6 +8,7 @@ from enum import Enum
 import re
 from typing import Any
 
+from packages.application.reporting.carbon_source_labels import DETAILED_SOURCE_NAMES
 from packages.core.models import AccountingRecord
 from packages.standards.carbon_material import (
     SOURCE_BAKING,
@@ -113,15 +114,6 @@ def _trace_steps(trace: object) -> tuple[Mapping[str, Any], ...]:
         return ()
     steps = trace.get("formula_steps", ())
     return tuple(step for step in steps if isinstance(step, Mapping)) if isinstance(steps, (tuple, list)) else ()
-
-
-def build_report_view(record: AccountingRecord,raw: object,trace: object,reporting: object) -> str:
-    """Compatibility text presentation of the same frozen business tables as Word."""
-    from packages.application.reporting.presentation import report_text
-    try:
-        return report_text(build_record_report_model(record,raw,trace,reporting))
-    except ValueError:
-        return "此标准尚未提供业务报告表式；可查看已冻结的核算结果。"
 
 
 def _reporting_value(value: object) -> str:
@@ -244,14 +236,14 @@ def _business_warning(message: str) -> str:
 
 def business_choice_label(value: object, *, field_name: str | None = None) -> str:
     """Translate saved choices for viewing; never alter their frozen values."""
-    from packages.application.reporting.carbon_material_model import _FUEL_NAMES, _SOURCE_NAMES
+    from packages.application.reporting.carbon_material_model import _FUEL_NAMES
     if isinstance(value, bool):
         return "是" if value else "否"
     text = str(value.value if isinstance(value, Enum) else value)
     if field_name == "fuel_type" and text in _FUEL_NAMES:
         return _FUEL_NAMES[text]
     names = {
-        **_FUEL_NAMES, **_SOURCE_NAMES, **SOURCE_KIND_LABELS, **SOURCE_TYPE_LABELS,
+        **_FUEL_NAMES, **DETAILED_SOURCE_NAMES, **SOURCE_KIND_LABELS, **SOURCE_TYPE_LABELS,
         **SELECTION_LABELS,
         "VOLUME": "体积计量", "MASS": "质量计量", "HEAT": "热量计量",
         "HEAT_CONTENT": "按低位发热量和单位热值含碳量", "DIRECT": "直接采用含碳量",

@@ -73,7 +73,7 @@ _CARBON_MATERIAL = StandardPresentation(
 def _has_enterprise_presentation(identity):
     if identity == BUILDING_GYPSUM_IDENTITY:
         return True
-    from packages.application.enterprise_accounting import INDUSTRIES
+    from packages.application.enterprise_registry import INDUSTRIES
 
     standard_id, version = identity
     return standard_id in INDUSTRIES and version == standard_id.rsplit("_", 1)[-1]

@@ -23,7 +23,7 @@ from packages.core.models import CalculationLine
 from packages.infrastructure.reporting import render_report_docx
 from packages.persistence.catalog_repository import SQLiteCatalogRepository
 from packages.standards.carbon_material import CarbonMaterialCalculator, SOURCE_BAKING
-from packages.ui.record_experience import build_report_view
+from packages.application.reporting.presentation import report_text
 from scripts.rpt02_acceptance_samples import build_acceptance_case, build_acceptance_model
 
 
@@ -408,9 +408,9 @@ class RPT02AppendixBTests(unittest.TestCase):
         record, raw, trace, *_ = build_acceptance_case("GUI")
         values = frozen_totals(record, trace)
         self.assertEqual(values, {"ES": "7.30", "EI": "2.40", "ET": "9.70"})
-        ui_text = build_report_view(record,raw,trace,{})
         report = build_report_model(record, raw, trace, {}, {}, {}, today=date(2026, 10, 9))
         b1 = _section(report, "b1").tables[0]
+        ui_text = report_text(report)
         self.assertIn("不包括购入和输出的电力、热力所产生的 CO₂",ui_text)
         self.assertIn("7.30",ui_text)
         self.assertEqual(

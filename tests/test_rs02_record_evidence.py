@@ -7,6 +7,7 @@ import sqlite3
 from datetime import date, datetime, timezone
 from pathlib import Path
 
+from packages.application.reporting.presentation import report_text
 from packages.core.models import AccountingPeriod, PeriodType
 from packages.application.carbon_accounting import CarbonAccountingUseCase, create_g06_parameter_resolver
 from packages.persistence.in_memory_records import InMemoryRecordRepository
@@ -244,7 +245,7 @@ class RS02RecordEvidenceTests(unittest.TestCase):
         trace = repository.get_trace_snapshot(outcome.record.record_id)
         frozen_reporting = repository.get_reporting_snapshot(outcome.record.record_id)
         model = _PRESENTATION["build_record_report_model"](outcome.record, raw, trace, frozen_reporting)
-        report = _PRESENTATION["build_report_view"](outcome.record, raw, trace, frozen_reporting)
+        report = report_text(model)
         activity_view = _PRESENTATION["build_activity_evidence_view"](raw, frozen_reporting, SnapshotState.PRESENT)
         sections = {section.section_id: section for section in model.sections}
         self.assertIn("b1", sections)
@@ -349,7 +350,7 @@ class RS02RecordEvidenceTests(unittest.TestCase):
             trace = repository.get_trace_snapshot(outcome.record.record_id)
             reporting = repository.get_reporting_snapshot(outcome.record.record_id)
             model = _PRESENTATION["build_record_report_model"](outcome.record, raw, trace, reporting)
-            report = _PRESENTATION["build_report_view"](outcome.record, raw, trace, reporting)
+            report = report_text(model)
             b7 = next(section for section in model.sections if section.section_id == "b7")
             table = b7.tables[0]
             self.assertEqual(len(table.rows), 2)
@@ -403,10 +404,11 @@ class RS02RecordEvidenceTests(unittest.TestCase):
 
         with sqlite3.connect(database) as connection:
             connection.execute(
-                "UPDATE accounting_records SET reporting_snapshot_json = ? WHERE record_id = ?",
-                ("not-json", outcome.record.record_id),
+                "UPDATE accounting_records SET trace_snapshot_json = ?, reporting_snapshot_json = ? WHERE record_id = ?",
+                ('{"evidence": true}', "not-json", outcome.record.record_id),
             )
-        self.assertEqual(repository.get_snapshot_schema_version(outcome.record.record_id), 1)
+        with self.assertRaisesRegex(RecordRepositoryError, "reporting_snapshot_json"):
+            repository.get_snapshot_schema_version(outcome.record.record_id)
         with self.assertRaises(RecordRepositoryError):
             repository.get_reporting_snapshot(outcome.record.record_id)
         self.assertIs(

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from contextlib import closing
 from dataclasses import replace
-from io import BytesIO
 import os
 from pathlib import Path
 import sqlite3
@@ -15,13 +14,11 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtWidgets import QApplication
-from openpyxl import load_workbook
 
 from apps.carbon_accounting_desktop.app import create_main_window
 from apps.carbon_accounting_desktop.config import AppConfig
 from packages.application import ProjectWorkspaceService
 from packages.core.models import RecordStatus
-from packages.excel.templates import ExcelTemplateService
 from packages.persistence import (
     SQLiteProjectWorkspaceRepository,
     SQLiteRecordRepository,
@@ -30,6 +27,7 @@ from packages.persistence import (
 from packages.reference_data import DEFAULT_SOURCE_PATH
 from packages.ui.view_models import AppRoute
 from tests.carbon_national_fixture import GAS_SCOPES, patch_carbon_factors
+from tests.appendix_b_import_fixture import set_annual_import_context, write_natural_gas_workbook
 
 
 class Rs03PendingLinkRecoveryTests(unittest.TestCase):
@@ -68,23 +66,10 @@ class Rs03PendingLinkRecoveryTests(unittest.TestCase):
         self.directory.cleanup()
 
     def _set_import_context(self) -> None:
-        self.page.import_enterprise_name.setText("待恢复关联企业")
-        self.page.import_period_type.setCurrentIndex(self.page.import_period_type.findData("ANNUAL"))
-        self.page.import_period_start.setText("2025-01-01")
-        self.page.import_period_end.setText("2025-12-31")
-        self.page.import_boundary_confirmed.setChecked(True)
+        set_annual_import_context(self.page, 2025, "待恢复关联企业")
 
     def _appendix_b_workbook(self) -> Path:
-        workbook = load_workbook(BytesIO(ExcelTemplateService.default().read_bytes()))
-        fuel = workbook["B.2"]
-        fuel["C14"] = "10⁴Nm³"
-        fuel["A14"], fuel["B14"] = "天然气", 1.25
-        fuel['E14'], fuel['G14'], fuel['J14'] = "计算值", "缺省值", "缺省值"
-        fuel['N14'] = "缺省值"
-        destination = self.root / "导入工作簿.xlsx"
-        workbook.save(destination)
-        workbook.close()
-        return destination
+        return write_natural_gas_workbook(self.root / "导入工作簿.xlsx")
 
     def test_damaged_recovery_marker_keeps_excel_records_viewable(self) -> None:
         self._set_import_context()

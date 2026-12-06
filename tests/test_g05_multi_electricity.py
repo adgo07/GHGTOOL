@@ -17,13 +17,13 @@ from packages.core import (
     ElectricityProofType,
     ElectricityResolutionRoute,
     Factor,
-    Parameter,
     ParameterResolver,
     ParameterType,
     PeriodType,
     ReviewStatus,
     ValueType,
 )
+from tests.parameter_repository_fixture import MemoryParameterRepository, make_electricity_parameters
 
 
 STANDARD_ID = "gbt_32151_34_2024"
@@ -35,41 +35,6 @@ PERIOD = AccountingPeriod(
 )
 SNAPSHOT_AT = datetime(2026, 9, 12, 12, 0, tzinfo=timezone.utc)
 
-
-class MemoryParameterRepository:
-    def __init__(self, parameters: tuple[Parameter, ...], factors: tuple[Factor, ...]) -> None:
-        self.parameters = parameters
-        self.factors = factors
-
-    def get_parameter(self, parameter_id: str) -> Parameter | None:
-        return next((item for item in self.parameters if item.parameter_id == parameter_id), None)
-
-    def get_factor(self, factor_id: str) -> Factor | None:
-        return next((item for item in self.factors if item.factor_id == factor_id), None)
-
-    def list_factors(self, parameter_id: str) -> tuple[Factor, ...]:
-        return tuple(item for item in self.factors if item.parameter_id == parameter_id)
-
-
-def _parameters() -> tuple[Parameter, Parameter]:
-    return (
-        Parameter(
-            "electricity_emission_factor_national",
-            "purchased_electricity",
-            ParameterType.ELECTRICITY_EMISSION_FACTOR,
-            "全国电力因子",
-            "tCO₂/MWh",
-            "2025",
-        ),
-        Parameter(
-            "electricity_emission_factor_nonfossil",
-            "purchased_electricity",
-            ParameterType.ELECTRICITY_EMISSION_FACTOR,
-            "非化石能源电力排放因子",
-            "tCO₂/MWh",
-            "2024",
-        ),
-    )
 
 
 def _factors(include_zero: bool = True) -> tuple[Factor, ...]:
@@ -112,7 +77,7 @@ def _factors(include_zero: bool = True) -> tuple[Factor, ...]:
 
 def _resolver(*, include_zero: bool = True) -> ParameterResolver:
     return ParameterResolver.with_default_g05_rules(
-        MemoryParameterRepository(_parameters(), _factors(include_zero=include_zero))
+        MemoryParameterRepository(make_electricity_parameters(), _factors(include_zero=include_zero))
     )
 
 
@@ -351,7 +316,7 @@ class G05MultiElectricityTests(unittest.TestCase):
             source_location="GB/T 32151.34—2024 第5.2.6.1条、附录D.1.1；PDF第30页；印刷页22",
         )
         result = ParameterResolver.with_default_g05_rules(
-            MemoryParameterRepository(_parameters(), (_factors()[0], counterfeit))
+            MemoryParameterRepository(make_electricity_parameters(), (_factors()[0], counterfeit))
         ).resolve_electricity_details(
             (
                 _detail(
