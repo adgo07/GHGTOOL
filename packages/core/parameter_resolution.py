@@ -786,12 +786,6 @@ class ParameterResolver:
             problems=resolution.warnings,
         )
 
-    def resolve_recommended_value(self, context: ParameterResolutionContext) -> ParameterResolution:
-        return self.resolve(context)
-
-    def resolve_parameter(self, context: ParameterResolutionContext) -> ParameterResolution:
-        return self.resolve(context)
-
 
 def default_g05_rules() -> tuple[tuple[RuleDefinition, ...], tuple[RuleDefinition, ...]]:
     """Compatibility import for the standards-owned G05 rule catalog."""

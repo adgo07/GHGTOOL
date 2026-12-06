@@ -16,20 +16,18 @@ from packages.application import (
     CatalogQueryService,
     ProjectWorkspaceService,
 )
-from packages.persistence.catalog_queries_factory import create_catalog_query_service
 from packages.application.formal_accounting import FormalCalculation
-from packages.application.standard_profiles import standard_registry_for_profile
-from packages.application.standard_registry import StandardRegistry, StandardRuntime
+from packages.application.standard_registry import StandardRegistry
 from packages.core.repositories import RecordRepository
 from packages.persistence import (
     MigrationError,
     ProjectWorkspaceRepositoryError,
     RecordRepositoryError,
-    SQLiteProjectWorkspaceRepository,
     SQLiteRecordRepository,
     SQLiteSettingsRepository,
     SettingsRepositoryError,
 )
+from .composition import desktop_project_service, desktop_runtime, desktop_standard_registry
 from .config import AppConfig
 from .logging_config import configure_logging
 from .product import DEFAULT_STANDARD_IDENTITIES, create_shell
@@ -78,10 +76,6 @@ def create_main_window(
     registry = standard_registry
     if registry is None and project_service is not None and app_config.standard_profile == "full":
         registry = getattr(getattr(project_service, "repository", None), "standard_registry", None)
-    registry = registry or standard_registry_for_profile(app_config.standard_profile)
-    catalog = catalog_service or create_catalog_query_service(
-        app_config.resolved_catalog_database(), standard_registry=registry
-    )
     records = resolve_formal_record_repository(calculation_use_case, record_repository)
     if records is None:
         records = SQLiteRecordRepository(
@@ -89,7 +83,9 @@ def create_main_window(
             app_version=app_config.app_version,
         )
 
-    runtime = StandardRuntime(catalog, records, calculation_use_case, registry=registry)
+    runtime = desktop_runtime(
+        app_config, records, calculation_use_case, catalog_service=catalog_service, registry=registry,
+    )
 
     window = CarbonAccountingMainWindow()
     window.setObjectName("mainWindow")
@@ -101,7 +97,7 @@ def create_main_window(
     window.window_geometry = WindowGeometry(window, shared_export_location.settings_repository)
     window.setCentralWidget(create_shell(
         app_config,
-        catalog_service=catalog,
+        catalog_service=runtime.catalog,
         record_repository=records,
         project_service=project_service,
         calculation_use_case=calculation_use_case,
@@ -139,7 +135,7 @@ def main(argv: Sequence[str] | None = None, *, built_standard_profile: str | Non
         )
         return 1
     report_chinese_failure(application, logger)
-    registry = standard_registry_for_profile(config.standard_profile)
+    registry = desktop_standard_registry(config.standard_profile)
     try:
         record_repository = SQLiteRecordRepository(
             config.resolved_records_database(),
@@ -160,13 +156,7 @@ def main(argv: Sequence[str] | None = None, *, built_standard_profile: str | Non
         logger.close()
         return 1
     try:
-        project_service = ProjectWorkspaceService(
-            SQLiteProjectWorkspaceRepository(
-                config.resolved_projects_database(),
-                standard_registry=registry,
-                app_version=config.app_version,
-            )
-        )
+        project_service = desktop_project_service(config, registry)
     except (MigrationError, OSError, ProjectWorkspaceRepositoryError) as exc:
         logger.event(
             "projects_database_initialization_failed",

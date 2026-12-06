@@ -1,12 +1,7 @@
 """GB/T 32151.1—2015 report appendix, using the archived annual parameters."""
 
-from .types import ReportCell, ReportRow, ReportSection, ReportTable
-
-
-def _table(key, title, columns, rows):
-    return ReportTable(key, title, columns, tuple(
-        ReportRow(tuple(ReportCell(str(value)) for value in row)) for row in rows
-    ))
+from .tables import report_table
+from .types import ReportSection
 
 
 def power_appendix(record, raw, trace, provenance):
@@ -62,11 +57,11 @@ def power_appendix(record, raw, trace, provenance):
             activities.append((category, "本期无发生额", "0", "—", "—", "—"))
             factors.append((category, "本期无发生额", "—", "—", "—"))
     tables = (
-        _table("power-a1", "表 A.1　报告主体年度二氧化碳排放量", ("排放来源", "排放量（tCO₂）"), totals),
-        _table("power-a2", "表 A.2　报告主体排放活动数据", ("排放源类别", "燃料或活动", "消耗量或购入量", "单位", "低位发热量", "热值单位"), activities),
-        _table("power-a3", "表 A.3　报告主体排放因子和计算系数", ("排放源类别", "燃料或活动", "参数", "采用值", "单位"), factors),
+        report_table("power-a1", "表 A.1　报告主体年度二氧化碳排放量", ("排放来源", "排放量（tCO₂）"), totals),
+        report_table("power-a2", "表 A.2　报告主体排放活动数据", ("排放源类别", "燃料或活动", "消耗量或购入量", "单位", "低位发热量", "热值单位"), activities),
+        report_table("power-a3", "表 A.3　报告主体排放因子和计算系数", ("排放源类别", "燃料或活动", "参数", "采用值", "单位"), factors),
     )
     if unlisted:
-        tables += (_table("power-unlisted-sources", "未列燃料的参数来源（软件补充）",
+        tables += (report_table("power-unlisted-sources", "未列燃料的参数来源（软件补充）",
                           ("实际燃料品种", "参数", "采用值", "单位", "资料名称及定位"), unlisted),)
     return (ReportSection("power-annex-a", "附录 A　发电企业排放报告数据", tables, tuple(calculations)),)

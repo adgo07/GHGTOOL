@@ -7,7 +7,6 @@ from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
 
 from .models import AccountingRecord, Factor, Parameter, Settings, Standard
-from .record_summaries import RecordSummary
 from .rules import RuleDefinition
 
 
@@ -42,24 +41,6 @@ class RecordRepository(Protocol):
 
     def list_all(self) -> Sequence[AccountingRecord]:
         """Return records in repository-defined order."""
-
-
-@runtime_checkable
-class RecordSummaryRepository(Protocol):
-    """Optional lightweight read path for list projections."""
-
-    def list_summaries(self, limit: int | None = None) -> Sequence[RecordSummary]:
-        """Return newest active record summaries without loading full snapshots."""
-
-
-class RecordLifecycleRepository(Protocol):
-    """Optional record-store lifecycle operations owned by the application edge."""
-
-    def delete(self, record_id: str, *, actor: str, reason: str) -> bool:
-        """Soft-delete one record and append an audit entry."""
-
-    def list_audit(self, record_id: str | None = None) -> Sequence[object]:
-        """Return audit entries for one record or the whole record store."""
 
 
 class ReportRecordUnavailableError(LookupError):

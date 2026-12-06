@@ -10,11 +10,12 @@ from dataclasses import fields, is_dataclass
 from datetime import date, datetime
 from decimal import Decimal
 from enum import Enum
-import json
 from typing import Any
 
 from packages.standards.carbon_material_input_policy import InputOrigin
 from packages.standards.carbon_material_external_co2 import ExternalCO2Input
+from packages.core.json_io import dumps_sorted
+from .canonical_input_json import load_canonical_input_json
 
 from packages.core.models import (
     AccountingPeriod,
@@ -267,19 +268,6 @@ def _decode_value(value: object) -> object:
     raise CanonicalInputCodecError(f"unknown canonical value tag: {kind}")
 
 
-def _reject_constant(value: str) -> None:
-    raise CanonicalInputCodecError(f"invalid JSON constant: {value}")
-
-
-def _object_without_duplicate_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
-    result: dict[str, object] = {}
-    for key, value in pairs:
-        if key in result:
-            raise CanonicalInputCodecError(f"duplicate JSON key: {key}")
-        result[key] = value
-    return result
-
-
 def encode_canonical_input(input_value: CarbonMaterialInput) -> str:
     """Encode one complete immutable domain input as deterministic typed JSON."""
 
@@ -291,7 +279,7 @@ def encode_canonical_input(input_value: CarbonMaterialInput) -> str:
         "value": _encode_value(input_value),
     }
     try:
-        return json.dumps(document, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
+        return dumps_sorted(document, allow_nan=False)
     except (TypeError, ValueError, RecursionError) as exc:
         raise CanonicalInputCodecError(f"cannot encode canonical input: {exc}") from exc
 
@@ -299,16 +287,7 @@ def encode_canonical_input(input_value: CarbonMaterialInput) -> str:
 def decode_canonical_input(payload: str) -> CarbonMaterialInput:
     """Decode typed JSON using only the fixed domain type allowlist above."""
 
-    if not isinstance(payload, str):
-        raise CanonicalInputCodecError("canonical input payload must be text")
-    try:
-        document = json.loads(
-            payload,
-            parse_constant=_reject_constant,
-            object_pairs_hook=_object_without_duplicate_keys,
-        )
-    except (json.JSONDecodeError, RecursionError) as exc:
-        raise CanonicalInputCodecError(f"invalid canonical input JSON: {exc}") from exc
+    document = load_canonical_input_json(payload)
     if not isinstance(document, dict) or set(document) != {"codec", "version", "value"}:
         raise CanonicalInputCodecError("invalid canonical input envelope")
     if document["codec"] != _CODEC_ID:

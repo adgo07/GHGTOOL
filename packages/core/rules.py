@@ -376,10 +376,6 @@ class EffectiveRuleSet:
         return contains_errors(self.problems)
 
     @property
-    def is_resolved(self) -> bool:
-        return not self.blocked
-
-    @property
     def rule_ids(self) -> tuple[str, ...]:
         return tuple(rule.rule_id for rule in self.rules)
 
@@ -603,13 +599,3 @@ class EffectiveRuleResolver:
             overridden_rule_ids=tuple(sorted(overridden)),
             problems=tuple(problems),
         )
-
-    def resolve_effective_rules(
-        self,
-        common_rules: Iterable[RuleDefinition],
-        industry_rules: Iterable[RuleDefinition],
-        context: RuleContext,
-    ) -> EffectiveRuleSet:
-        """Descriptive alias used by application services and tests."""
-
-        return self.resolve(common_rules, industry_rules, context)

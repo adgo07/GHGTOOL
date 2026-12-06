@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import sqlite3
 from contextlib import closing
 from dataclasses import replace
@@ -10,15 +9,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from packages.application.canonical_input_codec import (
-    decode_canonical_input,
-    encode_canonical_input,
+from packages.core.project_record_recovery import (
+    RecordLinkTargetUnavailable, merge_pending_record_link, pending_record_unit,
 )
-from packages.application.project_workspaces import (
+from packages.core.workspace_contracts import (
     AccountingUnitType,
     AccountingUnitWorkspace,
     InputDraft,
-    LEGACY_PROJECT_STANDARD,
     ProjectRecordAssociationError,
     ProjectRecoveryIssue,
     ProjectWorkspace,
@@ -28,313 +25,7 @@ from packages.application.project_workspaces import (
     ProjectWorkspaceRepositoryError,
 )
 
-from packages.application.standard_registry import StandardRegistry, default_standard_registry
-
 from .sqlite import initialize_database
-
-
-def _dump(value: Any) -> str:
-    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-
-
-def _load(value: str | bytes, field: str) -> Any:
-    def object_without_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-        result: dict[str, Any] = {}
-        for key, item in pairs:
-            if key in result:
-                raise ValueError(f"duplicate object key {key!r}")
-            result[key] = item
-        return result
-
-    try:
-        return json.loads(value, object_pairs_hook=object_without_duplicate_keys)
-    except (json.JSONDecodeError, ValueError) as exc:
-        raise ProjectWorkspaceDataError(f"invalid project JSON in {field}") from exc
-
-
-def _validate_plain_json(value: object, field: str = "ingress_provenance") -> None:
-    if value is None or type(value) in (str, bool, int):
-        return
-    if isinstance(value, float):
-        raise TypeError(f"{field} numeric lexical values must be strings, not floats")
-    if isinstance(value, list):
-        for item in value:
-            _validate_plain_json(item, field)
-        return
-    if isinstance(value, dict):
-        for key, item in value.items():
-            if not isinstance(key, str):
-                raise TypeError(f"{field} object keys must be strings")
-            _validate_plain_json(item, field)
-        return
-    raise TypeError(f"{field} must contain only JSON values; got {type(value).__name__}")
-
-
-def _validated_ingress_provenance(
-    value: dict[str, object] | None,
-) -> dict[str, object] | None:
-    if value is None:
-        return None
-    if not isinstance(value, dict):
-        raise TypeError("ingress_provenance must be an object or None")
-    _validate_plain_json(value)
-    return value
-
-
-def _dump_ingress_provenance(value: dict[str, object] | None) -> str | None:
-    validated = _validated_ingress_provenance(value)
-    return _dump(validated) if validated is not None else None
-
-
-def _load_ingress_provenance(value: str, field: str) -> dict[str, object]:
-    payload = _load(value, field)
-    if not isinstance(payload, dict):
-        raise ProjectWorkspaceDataError(f"invalid project JSON in {field}: expected an object")
-    try:
-        _validate_plain_json(payload, field)
-    except TypeError as exc:
-        raise ProjectWorkspaceDataError(f"invalid project JSON in {field}: {exc}") from exc
-    return payload
-
-
-def _draft_payload(draft: InputDraft | None, implementation) -> dict[str, object] | None:
-    if draft is None:
-        return None
-    if draft.version not in implementation.draft_versions:
-        raise ValueError("项目的未完成输入版本不受支持。")
-    _validate_plain_json(draft.payload, "portable_draft")
-    return {"version": draft.version, "payload": draft.payload}
-
-
-def _draft_from_payload(payload: object, implementation) -> InputDraft | None:
-    if payload is None:
-        return None
-    if not isinstance(payload, dict) or set(payload) != {"version", "payload"}:
-        raise ValueError("项目的未完成输入格式无效。")
-    draft = InputDraft(payload["version"], payload["payload"])
-    _draft_payload(draft, implementation)
-    return draft
-
-
-def _workspace_payload(workspace: ProjectWorkspace, registry: StandardRegistry) -> dict[str, Any]:
-    implementation = registry.require(*workspace.standard_identity)
-    return {
-        "project_id": workspace.project_id,
-        "name": workspace.name,
-        "active_unit_id": workspace.active_unit_id,
-        "revision": workspace.revision,
-        "standard_id": workspace.standard_id,
-        "standard_version": workspace.standard_version,
-        "units": [
-            {
-                "unit_id": unit.unit_id,
-                "name": unit.name,
-                "unit_type": unit.unit_type.value,
-                "position": unit.position,
-                "form_state": unit.form_state,
-                "portable_draft": _draft_payload(unit.portable_draft, implementation),
-                "result_snapshot": unit.result_snapshot,
-                "record_ids": list(unit.record_ids),
-                "input_fingerprint": unit.input_fingerprint,
-                "canonical_input": (
-                    encode_canonical_input(unit.canonical_input, standard_registry=registry, expected_standard=implementation.identity)
-                    if unit.canonical_input is not None
-                    else None
-                ),
-                "ingress_provenance": _validated_ingress_provenance(unit.ingress_provenance),
-            }
-            for unit in workspace.units
-        ],
-    }
-
-
-def _pending_standard_identity(payload: Any) -> tuple[str, str]:
-    if not isinstance(payload, dict) or not isinstance(payload.get("units"), list):
-        raise ProjectWorkspaceDataError("invalid pending project workspace payload")
-    if "standard_id" not in payload and "standard_version" not in payload:
-        identities = set()
-        for unit in payload["units"]:
-            if not isinstance(unit, dict):
-                raise ProjectWorkspaceDataError("invalid pending accounting unit payload")
-            canonical_payload = unit.get("canonical_input")
-            if canonical_payload is not None:
-                if not isinstance(canonical_payload, str):
-                    raise ProjectWorkspaceDataError("invalid pending canonical input payload")
-                envelope = _load(canonical_payload, "pending canonical input")
-                if not isinstance(envelope, dict):
-                    raise ProjectWorkspaceDataError("invalid pending canonical input envelope")
-                if envelope.get("codec") == "ghgtool.carbon_material_input":
-                    identity = LEGACY_PROJECT_STANDARD
-                elif envelope.get("codec") == "ghgtool.standard_input":
-                    identity = envelope.get("standard_id"), envelope.get("standard_version")
-                    if any(type(part) is not str or not part.strip() for part in identity):
-                        raise ProjectWorkspaceDataError("invalid pending canonical input standard identity")
-                else:
-                    raise ProjectWorkspaceDataError("unknown pending canonical input envelope")
-                identities.add(identity)
-        if len(identities) > 1:
-            raise ProjectWorkspaceDataError("pending units use different standard identities")
-        return next(iter(identities), LEGACY_PROJECT_STANDARD)
-    standard_id, version = payload.get("standard_id"), payload.get("standard_version")
-    if any(type(part) is not str or not part.strip() for part in (standard_id, version)):
-        raise ProjectWorkspaceDataError("invalid pending project standard identity")
-    return standard_id, version
-
-
-def _workspace_from_payload(
-    payload: dict[str, Any], registry: StandardRegistry, identity: tuple[str, str],
-) -> ProjectWorkspace:
-    implementation = registry.require(*identity)
-    units: list[AccountingUnitWorkspace] = []
-    for item in payload["units"]:
-        if not isinstance(item, dict):
-            raise ProjectWorkspaceDataError("invalid pending accounting unit payload")
-        record_ids = item.get("record_ids", [])
-        if not isinstance(record_ids, list) or any(type(value) is not str or not value for value in record_ids):
-            raise ProjectWorkspaceDataError("invalid pending record identifiers")
-        position = item.get("position")
-        if any(type(item.get(key)) is not str for key in ("unit_id", "name")):
-            raise ProjectWorkspaceDataError("invalid pending accounting unit metadata")
-        if type(position) is not int or not 0 <= position < 2**63:
-            raise ProjectWorkspaceDataError("invalid pending accounting unit position")
-        canonical_payload = item.get("canonical_input")
-        if canonical_payload is not None and not isinstance(canonical_payload, str):
-            raise ProjectWorkspaceDataError("invalid pending canonical input payload")
-        canonical_input = (
-            decode_canonical_input(canonical_payload, standard_registry=registry, expected_standard=implementation.identity)
-            if canonical_payload is not None
-            else None
-        )
-        provenance = item.get("ingress_provenance")
-        if provenance is not None:
-            if not isinstance(provenance, dict):
-                raise ProjectWorkspaceDataError("invalid pending ingress provenance payload")
-            _validate_plain_json(provenance, "pending ingress_provenance")
-        units.append(
-            AccountingUnitWorkspace(
-                unit_id=item["unit_id"],
-                name=item["name"],
-                unit_type=AccountingUnitType(str(item["unit_type"])),
-                position=position,
-                form_state=item["form_state"],
-                portable_draft=_draft_from_payload(item.get("portable_draft"), implementation),
-                result_snapshot=item.get("result_snapshot"),
-                record_ids=tuple(record_ids),
-                input_fingerprint=(
-                    str(item["input_fingerprint"])
-                    if item.get("input_fingerprint") is not None
-                    else None
-                ),
-                canonical_input=canonical_input,
-                ingress_provenance=provenance,
-            )
-        )
-    if any(type(payload.get(key)) is not str for key in ("project_id", "name", "active_unit_id")):
-        raise ProjectWorkspaceDataError("invalid pending project metadata")
-    return ProjectWorkspace(
-        project_id=payload["project_id"],
-        name=payload["name"],
-        active_unit_id=payload["active_unit_id"],
-        units=tuple(units),
-        revision=payload.get("revision"),
-        standard_id=implementation.standard_id,
-        standard_version=implementation.version,
-    )
-
-
-def _pending_record_unit(
-    pending: ProjectWorkspace, record_id: str, unit_id: str,
-) -> AccountingUnitWorkspace:
-    linked_units = [unit for unit in pending.units if record_id in unit.record_ids]
-    if len(linked_units) != 1 or linked_units[0].unit_id != unit_id:
-        raise ProjectWorkspaceDataError(
-            f"pending record {record_id} does not identify exactly one recovery unit"
-        )
-    return linked_units[0]
-
-
-def _merge_pending_record_link(
-    current: ProjectWorkspace,
-    pending: ProjectWorkspace,
-    record_id: str,
-    unit_id: str,
-    *,
-    recovering: bool,
-) -> ProjectWorkspace:
-    """Merge only a queued record association into the latest saved project.
-
-    The pending payload is a recovery snapshot, not an authoritative project
-    revision. Project metadata, form input, canonical input, ingress provenance
-    and unrelated units therefore always come from ``current``.
-    """
-
-    if pending.project_id != current.project_id or pending.standard_identity != current.standard_identity:
-        raise ProjectWorkspaceDataError(
-            f"pending record {record_id} belongs to a different project"
-        )
-    pending_unit = _pending_record_unit(pending, record_id, unit_id)
-
-    current_links = [unit for unit in current.units if record_id in unit.record_ids]
-    if current_links:
-        if len(current_links) == 1 and current_links[0].unit_id == unit_id:
-            return current
-        raise ProjectWorkspaceDataError(
-            f"record {record_id} is already linked to a different accounting unit"
-        )
-
-    target_indexes = [
-        index for index, unit in enumerate(current.units) if unit.unit_id == unit_id
-    ]
-    if len(target_indexes) != 1:
-        raise _RecordLinkTargetUnavailable(
-            f"cannot recover record {record_id}: accounting unit {unit_id} is unavailable"
-        )
-
-    target_index = target_indexes[0]
-    current_unit = current.units[target_index]
-    record_ids_list = list(current_unit.record_ids)
-    if recovering:
-        pending_position = pending_unit.record_ids.index(record_id)
-        known_predecessors = set(pending_unit.record_ids[:pending_position])
-        insert_at = 0
-        for index, current_record_id in enumerate(current_unit.record_ids):
-            if current_record_id in known_predecessors:
-                insert_at = index + 1
-        record_ids_list.insert(insert_at, record_id)
-    else:
-        record_ids_list.append(record_id)
-    record_ids = tuple(record_ids_list)
-
-    current_result_id = (
-        str(current_unit.result_snapshot.get("record_id"))
-        if current_unit.result_snapshot is not None
-        and current_unit.result_snapshot.get("record_id") is not None
-        else None
-    )
-    use_pending_result = (
-        not recovering or current_result_id is None or current_result_id in pending_unit.record_ids
-    )
-    merged_unit = replace(
-        current_unit,
-        record_ids=record_ids,
-        result_snapshot=(
-            pending_unit.result_snapshot
-            if use_pending_result
-            else current_unit.result_snapshot
-        ),
-        input_fingerprint=(
-            pending_unit.input_fingerprint
-            if use_pending_result
-            else current_unit.input_fingerprint
-        ),
-    )
-    units = list(current.units)
-    units[target_index] = merged_unit
-    return replace(current, units=tuple(units))
-
-
-class _RecordLinkTargetUnavailable(ProjectWorkspaceRepositoryError):
-    """A queued link has no saved project or input unit to update."""
 
 
 class _RecordLinkMarkerUnavailable(ProjectWorkspaceRepositoryError):
@@ -353,9 +44,17 @@ class SQLiteProjectWorkspaceRepository:
         path: str | Path,
         *,
         app_version: str = "1.1.0",
-        standard_registry: StandardRegistry | None = None,
+        standard_registry=None,
+        codec=None,
     ) -> None:
-        self.standard_registry = standard_registry if standard_registry is not None else default_standard_registry()
+        if codec is None:
+            from ._legacy_factories import legacy_project_codec
+
+            codec = legacy_project_codec(standard_registry)
+        elif standard_registry is not None and standard_registry is not codec.standard_registry:
+            raise ValueError("project codec and repository must use the same standard registry")
+        self.codec = codec
+        self.standard_registry = codec.standard_registry
         self.path = initialize_database(
             path,
             "projects",
@@ -392,8 +91,7 @@ class SQLiteProjectWorkspaceRepository:
                 connection, workspace.project_id,
                 new_record_id=record_link[0] if record_link is not None and not recovering else None,
             )
-            registry = self.standard_registry
-            implementation = registry.require(*workspace.standard_identity)
+            implementation = self.standard_registry.require(*workspace.standard_identity)
             existing = connection.execute(
                 "SELECT project_id,name,active_unit_id,standard_id,standard_version,revision,created_at "
                 "FROM projects WHERE project_id=?",
@@ -410,14 +108,14 @@ class SQLiteProjectWorkspaceRepository:
                 if existing is not None:
                     current = self._read_workspace(connection, existing)
                     if any(record_link[0] in unit.record_ids for unit in current.units):
-                        _merge_pending_record_link(current, workspace, *record_link, recovering=recovering)
+                        merge_pending_record_link(current, workspace, *record_link, recovering=recovering)
                         return current
                 if marker is None:
                     raise _RecordLinkMarkerUnavailable("项目恢复标记已移除，无法保存核算记录关联。")
                 if existing is None and workspace.revision is not None:
-                    raise _RecordLinkTargetUnavailable("项目已删除，无法恢复核算记录关联。")
+                    raise RecordLinkTargetUnavailable("项目已删除，无法恢复核算记录关联。")
                 if existing is not None and workspace.revision != revision:
-                    merged = _merge_pending_record_link(
+                    merged = merge_pending_record_link(
                         current, workspace, *record_link, recovering=recovering,
                     )
                     unit = next(unit for unit in merged.units if unit.unit_id == record_link[1])
@@ -430,8 +128,8 @@ class SQLiteProjectWorkspaceRepository:
                         "UPDATE accounting_units SET result_snapshot_json=?,record_ids_json=?,input_fingerprint=? "
                         "WHERE project_id=? AND unit_id=?",
                         (
-                            _dump(unit.result_snapshot) if unit.result_snapshot is not None else None,
-                            _dump(list(unit.record_ids)),
+                            self.codec.dump(unit.result_snapshot) if unit.result_snapshot is not None else None,
+                            self.codec.dump(list(unit.record_ids)),
                             unit.input_fingerprint,
                             merged.project_id,
                             unit.unit_id,
@@ -465,15 +163,15 @@ class SQLiteProjectWorkspaceRepository:
                         unit.name,
                         unit.unit_type.value,
                         unit.position,
-                        _dump(unit.form_state),
-                        _dump(unit.result_snapshot) if unit.result_snapshot is not None else None,
-                        _dump(list(unit.record_ids)),
+                        self.codec.dump(unit.form_state),
+                        self.codec.dump(unit.result_snapshot) if unit.result_snapshot is not None else None,
+                        self.codec.dump(list(unit.record_ids)),
                         unit.input_fingerprint,
-                        encode_canonical_input(unit.canonical_input, standard_registry=registry, expected_standard=implementation.identity)
+                        self.codec.encode_input(unit.canonical_input, implementation.identity)
                         if unit.canonical_input is not None
                         else None,
-                        _dump_ingress_provenance(unit.ingress_provenance),
-                        _dump(_draft_payload(unit.portable_draft, implementation))
+                        self.codec.dump_ingress_provenance(unit.ingress_provenance),
+                        self.codec.dump(self.codec.draft_payload(unit.portable_draft, implementation))
                         if unit.portable_draft is not None else None,
                     ),
                 )
@@ -508,7 +206,7 @@ class SQLiteProjectWorkspaceRepository:
                         record_id,
                         workspace.project_id,
                         linked_units[0].unit_id,
-                        _dump(_workspace_payload(workspace, self.standard_registry)),
+                        self.codec.dump(self.codec.workspace_payload(workspace)),
                         now,
                     ),
                 )
@@ -531,7 +229,7 @@ class SQLiteProjectWorkspaceRepository:
                 f"but the recovery marker is queued for recovery: {exc}",
                 recovery_pending=True,
                 association_saved=False,
-                target_unavailable=isinstance(exc, _RecordLinkTargetUnavailable),
+                target_unavailable=isinstance(exc, RecordLinkTargetUnavailable),
             ) from exc
         try:
             self._clear_pending_link(record_id)
@@ -560,7 +258,7 @@ class SQLiteProjectWorkspaceRepository:
                 continue
             try:
                 self._save(pending, record_link=(record_id, unit_id), recovering=True)
-            except (_RecordLinkTargetUnavailable, _RecordLinkMarkerUnavailable,
+            except (RecordLinkTargetUnavailable, _RecordLinkMarkerUnavailable,
                     ProjectWorkspaceDataError, ProjectWorkspaceReadOnlyError):
                 # The project may have changed since the recovery snapshot was read.
                 isolated_projects.add(project_id)
@@ -610,7 +308,7 @@ class SQLiteProjectWorkspaceRepository:
                         connection, record_id, saved_project_id, unit_id, workspace_json,
                     )
                 except (KeyError, TypeError, ValueError, RecursionError,
-                        ProjectWorkspaceDataError, _RecordLinkTargetUnavailable) as exc:
+                        ProjectWorkspaceDataError, RecordLinkTargetUnavailable) as exc:
                     issues.append(ProjectRecoveryIssue(saved_project_id, record_id, unit_id, str(exc)))
                 else:
                     if pending is not None:
@@ -623,8 +321,8 @@ class SQLiteProjectWorkspaceRepository:
         self, connection: sqlite3.Connection, record_id: str, project_id: str, unit_id: str,
         workspace_json: bytes,
     ) -> ProjectWorkspace | None:
-        payload = _load(workspace_json, "pending_record_links.workspace_json")
-        identity = _pending_standard_identity(payload)
+        payload = self.codec.load(workspace_json, "pending_record_links.workspace_json")
+        identity = self.codec.pending_standard_identity(payload)
         if payload.get("project_id") != project_id:
             raise ProjectWorkspaceDataError("pending link has inconsistent project metadata")
         project = connection.execute(
@@ -636,16 +334,16 @@ class SQLiteProjectWorkspaceRepository:
         if not self.standard_registry.supports(*identity):
             # The installation supporting this version can resume replay.
             return None
-        pending = _workspace_from_payload(payload, self.standard_registry, identity)
-        _pending_record_unit(pending, record_id, unit_id)
+        pending = self.codec.workspace_from_payload(payload, identity)
+        pending_record_unit(pending, record_id, unit_id)
         if project is None:
             if pending.revision is not None:
-                raise _RecordLinkTargetUnavailable("pending link's saved project is unavailable")
+                raise RecordLinkTargetUnavailable("pending link's saved project is unavailable")
         else:
             current = self._read_workspace(connection, project)
             already_linked = any(record_id in unit.record_ids for unit in current.units)
             if already_linked or pending.revision != current.revision:
-                _merge_pending_record_link(current, pending, record_id, unit_id, recovering=True)
+                merge_pending_record_link(current, pending, record_id, unit_id, recovering=True)
                 return pending
         for unit in pending.units:
             if connection.execute(
@@ -749,20 +447,18 @@ class SQLiteProjectWorkspaceRepository:
                 name=str(row[1]),
                 unit_type=AccountingUnitType(str(row[2])),
                 position=int(row[3]),
-                form_state=_load(str(row[4]), "accounting_units.form_state_json"),
-                result_snapshot=_load(str(row[5]), "accounting_units.result_snapshot_json") if row[5] is not None else None,
-                record_ids=tuple(str(item) for item in _load(str(row[6]), "accounting_units.record_ids_json")),
+                form_state=self.codec.load(str(row[4]), "accounting_units.form_state_json"),
+                result_snapshot=self.codec.load(str(row[5]), "accounting_units.result_snapshot_json") if row[5] is not None else None,
+                record_ids=tuple(str(item) for item in self.codec.load(str(row[6]), "accounting_units.record_ids_json")),
                 input_fingerprint=str(row[7]) if row[7] is not None else None,
                 canonical_input=(
-                    decode_canonical_input(
-                        str(row[8]), standard_registry=self.standard_registry, expected_standard=implementation.identity
-                    ) if row[8] is not None else None
+                    self.codec.decode_input(str(row[8]), implementation.identity) if row[8] is not None else None
                 ),
-                portable_draft=_draft_from_payload(
-                    _load(str(row[10]), "accounting_units.portable_draft_json"), implementation
+                portable_draft=self.codec.draft_from_payload(
+                    self.codec.load(str(row[10]), "accounting_units.portable_draft_json"), implementation
                 ) if row[10] is not None else None,
                 ingress_provenance=(
-                    _load_ingress_provenance(str(row[9]), "accounting_units.ingress_provenance_json")
+                    self.codec.load_ingress_provenance(str(row[9]), "accounting_units.ingress_provenance_json")
                     if row[9] is not None
                     else None
                 ),

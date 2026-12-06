@@ -1,6 +1,6 @@
 """Electricity and heat schedules for editions with separate purchased/exported energy tables."""
 from .annual_format import report_formats
-from .industry_annex import _table
+from .tables import report_table
 from .types import ReportSection
 
 
@@ -74,7 +74,7 @@ def transfer_schedules(record, raw, trace, provenance):
                     notes.append(f"{caption}：{sign}({quantity} × {factor}) = {line['amount']} {line['unit']}。")
             if not used:
                 values.append((action, "本期无该方向的核算分项", "—", "—", "—", "—"))
-        schedules.append(_table(f"transfer-{kind}", f"表 {number}　{'购入' if directions == 'in' else '购入和输出'}{name}活动数据及排放因子",
+        schedules.append(report_table(f"transfer-{kind}", f"表 {number}　{'购入' if directions == 'in' else '购入和输出'}{name}活动数据及排放因子",
                                 ("方向", "活动或计量点", f"{name}量（{unit}）", f"排放因子（tCO₂/{unit}）",
                                  "计入企业合计的排放量", "排放单位"), values, footnotes=tuple(notes)))
     return (ReportSection("transfer-schedules", "购入和输出能源附表", tuple(schedules)),)

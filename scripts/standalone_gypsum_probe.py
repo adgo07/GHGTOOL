@@ -11,7 +11,7 @@ from docx import Document
 from openpyxl import load_workbook
 
 from apps.carbon_accounting_desktop.config import AppConfig
-from packages.application.enterprise_workbook import template_tables
+from packages.excel.enterprise_workbook import template_tables
 from packages.application.project_workspaces import ProjectWorkspaceService
 from packages.application.reporting import build_saved_record_report
 from packages.application.standard_profiles import BUILDING_GYPSUM_IDENTITY, standard_registry_for_profile

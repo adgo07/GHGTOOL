@@ -1,33 +1,13 @@
 """Versioned local project envelope; standard payloads use registered codecs."""
 from __future__ import annotations
 import json
+from packages.core.json_io import dumps_sorted
 from .canonical_input_errors import CanonicalInputCodecError
+from .canonical_input_json import load_canonical_input_json
 from .standard_registry import default_standard_registry
 
 CANONICAL_INPUT_CODEC_VERSION = 2
 _CODEC_ID = "ghgtool.standard_input"
-
-
-def _object_without_duplicate_keys(pairs):
-    result = {}
-    for key,value in pairs:
-        if key in result:
-            raise CanonicalInputCodecError(f"duplicate JSON key: {key}")
-        result[key]=value
-    return result
-
-
-def _reject_constant(value):
-    raise CanonicalInputCodecError(f"invalid JSON constant: {value}")
-
-
-def _loads(payload):
-    if not isinstance(payload,str):
-        raise CanonicalInputCodecError("canonical input payload must be text")
-    try:
-        return json.loads(payload,parse_constant=_reject_constant,object_pairs_hook=_object_without_duplicate_keys)
-    except (json.JSONDecodeError,RecursionError) as exc:
-        raise CanonicalInputCodecError(f"invalid canonical input JSON: {exc}") from exc
 
 
 def registered_input_implementation(value, registry=None):
@@ -61,12 +41,12 @@ def encode_canonical_input(input_value, *, standard_registry=None, expected_stan
     codec=implementation.input_codec_factory()
     document={"codec":_CODEC_ID,"version":2,"standard_id":implementation.standard_id,
               "standard_version":implementation.version,"input_version":codec.CANONICAL_INPUT_CODEC_VERSION,
-              "payload":_loads(codec.encode_canonical_input(input_value))}
-    return json.dumps(document,ensure_ascii=False,sort_keys=True,separators=(",",":"),allow_nan=False)
+              "payload":load_canonical_input_json(codec.encode_canonical_input(input_value))}
+    return dumps_sorted(document, allow_nan=False)
 
 
 def decode_canonical_input(payload, *, standard_registry=None, expected_standard=None):
-    document=_loads(payload)
+    document=load_canonical_input_json(payload)
     registry=standard_registry or default_standard_registry()
     if not isinstance(document,dict):
         raise CanonicalInputCodecError("invalid canonical input envelope")

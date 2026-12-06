@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
 from hashlib import sha256
 from importlib.resources import files
 from io import BytesIO
@@ -9,32 +10,30 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from openpyxl import load_workbook
+from packages.excel_template_resources import (
+    APPROVED_SOURCE_TEMPLATE_SHA256,
+    CURRENT_TEMPLATE_VERSION,
+    TEMPLATE_IDENTITIES,
+)
 from packages.infrastructure.export_files import publish_export_file
 
 from packages.standards.carbon_material import STANDARD_ID, STANDARD_VERSION
+from .appendix_b_common import _is_appendix_footer_row
 from .appendix_b_legacy_structure import LEGACY_HEADER_CELLS, LEGACY_HEADER_MERGES
 
-APPROVED_SOURCE_SHA256 = "c805e446994e0863221063109f2b425a545d0c7db88544ba5583102219c1d9e4"
-APPROVED_TEMPLATE_V2_SHA256 = "58b38c15d487bdc173f573a50e5b8f3446b5bb4df4693dd696a83742da5235b4"
-APPROVED_TEMPLATE_V2_RESOURCE = "excel_templates/gb_t_32151_34_2024_appendix_b_v2.xlsx"
-APPROVED_TEMPLATE_V3_SHA256 = "f303ad02ca03e0464f736dafc39967abd06366a902f1b502dd17470656eb1718"
-APPROVED_TEMPLATE_V3_RESOURCE = "excel_templates/gb_t_32151_34_2024_appendix_b_v3.xlsx"
-APPROVED_TEMPLATE_V4_SHA256 = "e9b83462eabd97d5c7bd9aae1b4fa97a27d80006a205907c6671e626e8e57f6f"
-APPROVED_TEMPLATE_V4_RESOURCE = "excel_templates/gb_t_32151_34_2024_appendix_b_v4.xlsx"
-APPROVED_TEMPLATE_V5_SHA256 = "7438082b59e6ba294bb953ccc44db0c7a3a16eacbf4f8ddd83f063ce492bb890"
-APPROVED_TEMPLATE_V5_RESOURCE = "excel_templates/gb_t_32151_34_2024_appendix_b_v5.xlsx"
-APPROVED_TEMPLATE_V6_RESOURCE = "excel_templates/gb_t_32151_34_2024_appendix_b_v6.xlsx"
-APPROVED_TEMPLATE_V6_SHA256 = "ca61cf3133c2663c78ca7409d23f7dd20726e43a8c79adca2aa78faecb3c031a"
-APPROVED_TEMPLATE_V7_RESOURCE = "excel_templates/gb_t_32151_34_2024_appendix_b_v7.xlsx"
-APPROVED_TEMPLATE_V7_SHA256 = "e4203f0d5bf9133df5b6abde3bfede8b82905d11d795cd29ba590ea60f7ebb5a"
-APPROVED_TEMPLATE_V8_RESOURCE = "excel_templates/gb_t_32151_34_2024_appendix_b_v8.xlsx"
-APPROVED_TEMPLATE_V8_SHA256 = "a8ee7272ee4ac3665997f7ce93f78e8fd78c58cb4215ee477c01b76b6f87dff4"
-APPROVED_TEMPLATE_V9_RESOURCE = "excel_templates/gb_t_32151_34_2024_appendix_b_v9.xlsx"
-APPROVED_TEMPLATE_V9_SHA256 = "0fa20cbc126fadd2807fe02bea9b26b4a8855285e6b90fc171985557a895fae9"
-APPROVED_TEMPLATE_V10_RESOURCE = "excel_templates/gb_t_32151_34_2024_appendix_b_v10.xlsx"
-APPROVED_TEMPLATE_V10_SHA256 = "705a9326f6910bceaad34ce955975a6150731fa8ed2b50ddfe8c2c5188deb729"
-APPROVED_TEMPLATE_RESOURCE = "excel_templates/gb_t_32151_34_2024_appendix_b_v11.xlsx"
-APPROVED_TEMPLATE_SHA256 = "b1e843a1eb8980c5a9bf4ee11d5b2369abcb89ebf4ca5b8659d8cccaefd166c4"
+APPROVED_SOURCE_SHA256 = APPROVED_SOURCE_TEMPLATE_SHA256
+APPROVED_TEMPLATE_V2_RESOURCE = TEMPLATE_IDENTITIES["2.0.0"].resource_path
+APPROVED_TEMPLATE_V2_SHA256 = TEMPLATE_IDENTITIES["2.0.0"].sha256
+APPROVED_TEMPLATE_V3_RESOURCE = TEMPLATE_IDENTITIES["2.1.0"].resource_path
+APPROVED_TEMPLATE_V3_SHA256 = TEMPLATE_IDENTITIES["2.1.0"].sha256
+APPROVED_TEMPLATE_V4_RESOURCE = TEMPLATE_IDENTITIES["2.2.0"].resource_path
+APPROVED_TEMPLATE_V4_SHA256 = TEMPLATE_IDENTITIES["2.2.0"].sha256
+APPROVED_TEMPLATE_V5_RESOURCE = TEMPLATE_IDENTITIES["2.3.0"].resource_path
+APPROVED_TEMPLATE_V5_SHA256 = TEMPLATE_IDENTITIES["2.3.0"].sha256
+APPROVED_TEMPLATE_V6_RESOURCE = TEMPLATE_IDENTITIES["2.4.0"].resource_path
+APPROVED_TEMPLATE_V6_SHA256 = TEMPLATE_IDENTITIES["2.4.0"].sha256
+APPROVED_TEMPLATE_RESOURCE = TEMPLATE_IDENTITIES[CURRENT_TEMPLATE_VERSION].resource_path
+APPROVED_TEMPLATE_SHA256 = TEMPLATE_IDENTITIES[CURRENT_TEMPLATE_VERSION].sha256
 APPENDIX_B_SHEETS = tuple(f"B.{number}" for number in range(1, 10))
 CURRENT_TEMPLATE_SHEETS = (*APPENDIX_B_SHEETS, "软件补充")
 
@@ -52,20 +51,13 @@ class TemplateCapabilities:
     external_supplement: bool = False
 
 
-# Only registered historical formats are readable. Future versions require review.
-_TEMPLATE_CAPABILITIES = {
-    "1.0.0": TemplateCapabilities(),
-    "2.0.0": TemplateCapabilities(True),
-    "2.1.0": TemplateCapabilities(True, True),
-    "2.2.0": TemplateCapabilities(True, True, True),
-    "2.3.0": TemplateCapabilities(True, True, True, True),
-    "2.4.0": TemplateCapabilities(True, True, True, True, True),
-    "2.5.0": TemplateCapabilities(True, True, True, True, True),
-    "2.6.0": TemplateCapabilities(True, True, True, True, True, True),
-    "2.7.0": TemplateCapabilities(True, True, True, True, True, True, True),
-    "2.8.0": TemplateCapabilities(True, True, True, True, True, True, True, True),
-    "2.9.0": TemplateCapabilities(True, True, True, True, True, True, True, True, True),
-}
+# A template keeps the capabilities introduced by older supported layouts.
+_TEMPLATE_CAPABILITIES = {"1.0.0": TemplateCapabilities()}
+_capabilities = {}
+for _version, _identity in TEMPLATE_IDENTITIES.items():
+    if _identity.added_capability:
+        _capabilities[_identity.added_capability] = True
+    _TEMPLATE_CAPABILITIES[_version] = TemplateCapabilities(**_capabilities)
 
 
 def template_capabilities(version: str) -> TemplateCapabilities:
@@ -91,9 +83,65 @@ class ExcelTemplate:
 
 APPENDIX_B_TEMPLATE = ExcelTemplate(
     STANDARD_ID, STANDARD_VERSION,
-    "GHGTOOL_GBT_32151_34_2024_APPENDIX_B", "2.9.0",
+    "GHGTOOL_GBT_32151_34_2024_APPENDIX_B", CURRENT_TEMPLATE_VERSION,
     APPROVED_TEMPLATE_RESOURCE, APPROVED_TEMPLATE_SHA256,
 )
+
+
+@dataclass(frozen=True, slots=True)
+class _SheetStructure:
+    name: str
+    cells: tuple[tuple[str, object], ...]
+    merges: frozenset[str]
+    header_end: int | None
+    max_row: int
+    max_column: int
+
+
+@dataclass(frozen=True, slots=True)
+class _ReferenceStructure:
+    sheets: tuple[_SheetStructure, ...]
+    fgd_identities: tuple[tuple[object, object], ...]
+
+
+@lru_cache(maxsize=len(TEMPLATE_IDENTITIES))
+def _reference_structure(content: bytes) -> _ReferenceStructure:
+    # Cache extracted immutable structure, keyed by freshly verified master bytes.
+    reference = load_workbook(BytesIO(content), data_only=False)
+    try:
+        sheets = []
+        supplement = "软件补充"
+        names = APPENDIX_B_SHEETS + ((supplement,) if supplement in reference else ())
+        for name in names:
+            approved = reference[name]
+            header_end = None if name == supplement else (3 if name in {"B.2", "B.3", "B.4", "B.5"} else 2)
+            editable = {"B4", "B5", "B6", "B10", "B11"} if name == supplement else set()
+            cells = tuple(
+                (cell.coordinate, cell.value)
+                for row in approved.iter_rows(max_row=header_end)
+                for cell in row if cell.coordinate not in editable
+            )
+            merges = frozenset(
+                str(area) for area in approved.merged_cells.ranges
+                if header_end is None or area.min_row <= header_end
+            )
+            sheets.append(_SheetStructure(name, cells, merges, header_end, approved.max_row, approved.max_column))
+        fgd = reference["B.7"]
+        stop = next((row for row in range(3, fgd.max_row + 1) if _is_appendix_footer_row(fgd, row)),
+                    fgd.max_row + 1)
+        return _ReferenceStructure(
+            tuple(sheets), tuple((fgd[f"C{row}"].value, fgd[f"I{row}"].value) for row in range(3, stop)),
+        )
+    finally:
+        reference.close()
+
+
+def read_registered_template(version: str) -> bytes:
+    identity = TEMPLATE_IDENTITIES[version]
+    content = files("resources").joinpath(identity.resource_path).read_bytes()
+    if sha256(content).hexdigest() != identity.sha256:
+        raise ValueError(f"旧版 {version} Excel 模板校验失败，无法安全读取该版本工作簿。")
+    return content
 
 
 class ExcelTemplateService:
@@ -211,63 +259,51 @@ class ExcelTemplateService:
             raise ValueError("热力来源/边界表头与模板说明版本冲突。")
         if has_supplement and not v28:
             raise ValueError("软件补充页必须与完整新版标准九表配套。")
+        markers = {
+            "name_types": is_v20,
+            "explicit_sources": is_v21,
+            "source_policy": is_v22,
+            "direct_calculation": is_v23,
+            "material_basis": is_v24,
+            "material_notes": all(v25_markers),
+            "fgd_sources": v26,
+            "fume_segments": v27,
+            "heat_sources": v28,
+            "supplement": has_supplement,
+        }
+        # Later layouts retain earlier markers.
+        template_version = next(
+            version for version, identity in reversed(TEMPLATE_IDENTITIES.items()) if markers[identity.marker]
+        )
         if has_supplement:
-            template_version = "2.9.0"
             reference_bytes = self.read_bytes(standard_id)
         else:
-            # Later formats retain earlier markers. Select the newest matching master.
-            for matches, version, resource, digest in (
-                (v28, "2.8.0", APPROVED_TEMPLATE_V10_RESOURCE, APPROVED_TEMPLATE_V10_SHA256),
-                (v27, "2.7.0", APPROVED_TEMPLATE_V9_RESOURCE, APPROVED_TEMPLATE_V9_SHA256),
-                (v26, "2.6.0", APPROVED_TEMPLATE_V8_RESOURCE, APPROVED_TEMPLATE_V8_SHA256),
-                (all(v25_markers), "2.5.0", APPROVED_TEMPLATE_V7_RESOURCE, APPROVED_TEMPLATE_V7_SHA256),
-                (is_v24, "2.4.0", APPROVED_TEMPLATE_V6_RESOURCE, APPROVED_TEMPLATE_V6_SHA256),
-                (is_v23, "2.3.0", APPROVED_TEMPLATE_V5_RESOURCE, APPROVED_TEMPLATE_V5_SHA256),
-                (is_v22, "2.2.0", APPROVED_TEMPLATE_V4_RESOURCE, APPROVED_TEMPLATE_V4_SHA256),
-                (is_v21, "2.1.0", APPROVED_TEMPLATE_V3_RESOURCE, APPROVED_TEMPLATE_V3_SHA256),
-                (is_v20, "2.0.0", APPROVED_TEMPLATE_V2_RESOURCE, APPROVED_TEMPLATE_V2_SHA256),
-            ):
-                if matches:
-                    template_version = version
-                    reference_bytes = files("resources").joinpath(resource).read_bytes()
-                    if sha256(reference_bytes).hexdigest() != digest:
-                        raise ValueError(f"旧版 {version} Excel 模板校验失败，无法安全读取该版本工作簿。")
-                    break
-        reference = load_workbook(BytesIO(reference_bytes), data_only=False)
-        try:
-            for name in APPENDIX_B_SHEETS:
-                sheet, approved = workbook[name], reference[name]
-                if sheet.sheet_state != "visible":
-                    raise ValueError(f"{name} 工作表必须保持可见。")
-                header_end = 3 if name in {"B.2", "B.3", "B.4", "B.5"} else 2
-                for row in approved.iter_rows(max_row=header_end):
-                    for expected in row:
-                        actual = sheet[expected.coordinate]
-                        if actual.value != expected.value:
-                            raise ValueError(f"{name}!{expected.coordinate} 表头与正式模板不一致。")
-                expected_merges = {
-                    str(area) for area in approved.merged_cells.ranges
-                    if area.min_row <= header_end
-                }
-                actual_merges = {
-                    str(area) for area in sheet.merged_cells.ranges
-                    if area.min_row <= header_end
-                }
-                if actual_merges != expected_merges:
-                    raise ValueError(f"{name} 表头合并区域与正式模板不一致。")
-            if has_supplement:
-                sheet, approved = workbook["软件补充"], reference["软件补充"]
-                editable = {"B4", "B5", "B6", "B10", "B11"}
-                if sheet.sheet_state != "visible":
-                    raise ValueError("软件补充页必须保持可见。")
-                for row in approved.iter_rows():
-                    for expected in row:
-                        if expected.coordinate not in editable and sheet[expected.coordinate].value != expected.value:
-                            raise ValueError(f"软件补充!{expected.coordinate} 固定说明与正式模板不一致。")
-                if set(map(str,sheet.merged_cells.ranges)) != set(map(str,approved.merged_cells.ranges)):
-                    raise ValueError("软件补充页合并区域与正式模板不一致。")
-                if sheet.max_row > approved.max_row or sheet.max_column > approved.max_column:
-                    raise ValueError("软件补充页存在未登记的表外单元格。")
-        finally:
-            reference.close()
+            reference_bytes = read_registered_template(template_version)
+        reference = _reference_structure(reference_bytes)
+        if has_supplement and all(sheet.name != "软件补充" for sheet in reference.sheets):
+            raise ValueError("已登记模板缺少软件补充页。")
+        for approved in reference.sheets:
+            name = approved.name
+            if name == "软件补充" and not has_supplement:
+                continue
+            sheet = workbook[name]
+            if sheet.sheet_state != "visible":
+                message = "软件补充页必须保持可见。" if name == "软件补充" else f"{name} 工作表必须保持可见。"
+                raise ValueError(message)
+            for coordinate, expected in approved.cells:
+                if sheet[coordinate].value != expected:
+                    description = "固定说明" if name == "软件补充" else "表头"
+                    raise ValueError(f"{name}!{coordinate} {description}与正式模板不一致。")
+            merges = {
+                str(area) for area in sheet.merged_cells.ranges
+                if approved.header_end is None or area.min_row <= approved.header_end
+            }
+            if merges != approved.merges:
+                message = "软件补充页合并区域与正式模板不一致。" if name == "软件补充" else f"{name} 表头合并区域与正式模板不一致。"
+                raise ValueError(message)
+            if name == "软件补充" and (sheet.max_row > approved.max_row or sheet.max_column > approved.max_column):
+                raise ValueError("软件补充页存在未登记的表外单元格。")
         return template_version
+
+    def fgd_template_identities(self) -> tuple[tuple[object, object], ...]:
+        return _reference_structure(self.read_bytes()).fgd_identities

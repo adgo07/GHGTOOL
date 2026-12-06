@@ -3,30 +3,17 @@
 from __future__ import annotations
 
 import calendar
-import re
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
 from enum import Enum
 
+from ._validation import require_identifier as _require_id, require_text as _require_text
 from .decimal_policy import DecimalPolicy
 from .errors import DomainValidationError, ValidationProblem, contains_errors, contains_warnings
 
 
-_ID_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}")
 _DEFAULT_POLICY = DecimalPolicy()
-
-
-def _require_id(value: str, field_name: str) -> str:
-    if not isinstance(value, str) or not _ID_PATTERN.fullmatch(value):
-        raise DomainValidationError(f"{field_name} must be a stable identifier")
-    return value
-
-
-def _require_text(value: str, field_name: str) -> str:
-    if not isinstance(value, str) or not value.strip():
-        raise DomainValidationError(f"{field_name} is required")
-    return value
 
 
 def _require_enum(value: object, enum_type: type[Enum], field_name: str) -> None:

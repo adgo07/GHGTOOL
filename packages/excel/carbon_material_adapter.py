@@ -1,0 +1,86 @@
+"""Desktop Excel adapter for the carbon-material standard."""
+
+
+class CarbonMaterialExcel:
+    template_button_label = "下载附录 B 填报模板"
+    template_description = "使用 GB/T 32151.34—2024 附录 B 模板，填写 B.2～B.9 活动数据。"
+    template_dialog_title = "保存 GB/T 32151.34—2024 附录 B 模板"
+    template_filename = "GB_T_32151_34_2024_Appendix_B.xlsx"
+    path_error_code = "EXB01_FUEL_PATH_REQUIRED"
+
+    def __init__(self, catalog, preview):
+        from packages.excel.templates import ExcelTemplateService
+        self.catalog = catalog
+        self.preview = preview
+        self.templates = ExcelTemplateService.default()
+
+    def context(self, **values):
+        from packages.excel.appendix_b import AppendixBImportContext
+        return AppendixBImportContext(**values)
+
+    def import_preview(self, path, context):
+        from packages.excel.appendix_b import AppendixBWorkbookImporter
+        return AppendixBWorkbookImporter(preview_use_case=self.preview, catalog_service=self.catalog).import_preview(path, context=context)
+
+    @staticmethod
+    def can_upgrade_workspace(workspace):
+        return any(getattr(unit.canonical_input, "material_execution_version", None) == "MATERIAL_V1"
+                   or any(batch.execution_version != "FGD_V2" for batch in getattr(unit.canonical_input, "fgd_units", ()))
+                   or (getattr(unit.canonical_input,"fume_incinerations",()) and getattr(unit.canonical_input,"fume_execution_version","FUME_V1") != "FUME_V2")
+                   for unit in workspace.units)
+
+    @staticmethod
+    def upgrade_workspace(workspace):
+        from dataclasses import replace
+        from uuid import uuid4
+        from packages.standards.carbon_material import CarbonMaterialInput
+        units = []
+        unit_ids = {unit.unit_id: f"unit.{uuid4().hex}" for unit in workspace.units}
+        for unit in workspace.units:
+            value = unit.canonical_input
+            if value is not None:
+                if not isinstance(value, CarbonMaterialInput) or value.material_execution_version not in {"MATERIAL_V1", "MATERIAL_V2"}:
+                    raise ValueError("此项目材料执行组合不支持自动升级；原项目未修改。")
+                upgraded_batches = []
+                for batch in value.fgd_units:
+                    if batch.execution_version not in {"FGD_V1", "FGD_V2"}:
+                        raise ValueError("脱硫执行版本未知，原项目未修改。")
+                    if batch.execution_version == "FGD_V1":
+                        from packages.core.decimal_policy import DecimalPolicy
+                        from packages.core.units import UnitService
+                        units_service = UnitService(DecimalPolicy())
+                        amounts = [units_service.convert(component.amount.value, component.amount.unit, "t")
+                                   if component.amount is not None else None for component in batch.components]
+                        if amounts and (any(amount is None for amount in amounts) or any(amount != amounts[0] for amount in amounts)):
+                            raise ValueError("旧组分用量不同，请先确认本批整剂净耗量，原项目未修改。")
+                        batch = replace(batch, facility_id=uuid4().hex, batch_id=uuid4().hex,
+                            components=tuple(replace(component, component_id=uuid4().hex) for component in batch.components), execution_version="FGD_V2")
+                    upgraded_batches.append(batch)
+                value = replace(value, material_execution_version="MATERIAL_V2", fume_execution_version="FUME_V2", fgd_units=tuple(upgraded_batches), fgd=upgraded_batches[0] if len(upgraded_batches)==1 else None)
+            units.append(replace(unit, unit_id=unit_ids[unit.unit_id], canonical_input=value, record_ids=(), result_snapshot=None, input_fingerprint=None))
+        return replace(workspace, project_id=f"project.{uuid4().hex}", name=workspace.name + "（输入规则升级副本）", active_unit_id=unit_ids[workspace.active_unit_id], units=tuple(units), revision=None)
+
+    def regions(self, period):
+        from packages.application.catalog_parameter_queries import CatalogParameterQueries
+        resolver = self.preview.calculator.parameter_resolver
+        if resolver is None:
+            return ()
+        queries = CatalogParameterQueries(self.catalog, resolver)
+        return tuple(dict.fromkeys(
+            region
+            for direction in ("purchased", "exported")
+            for level in ("区域", "省级")
+            for region in queries.electricity_regions(period, level, direction=direction)
+        ))
+
+    @property
+    def path_labels(self):
+        from packages.standards.carbon_material import FuelPath
+        return {FuelPath.VOLUME: "体积计量", FuelPath.MASS: "质量计量"}
+
+    def parse_path(self, value):
+        from packages.standards.carbon_material import FuelPath
+        try:
+            return FuelPath(value)
+        except (TypeError, ValueError):
+            return None

@@ -12,6 +12,7 @@ import re
 from packages.standards.industry_formula import NUMERIC_CONTRACT_VERSION, NUMERIC_PROFILE_ID
 from packages.standards.industry_factor_policy import FLUOROCHEMICAL, GRID, annual_factor_form, resolve_annual_factor_inputs
 from packages.core.errors import IssueLevel, ValidationProblem
+from packages.core.json_io import dumps_sorted
 from packages.core.models import (AccountingInput, AccountingPeriod, AccountingRecord, CalculationLine,
     CalculationResult, NationalFactorSnapshot, ParameterSelectionMethod, ParameterSnapshot, PeriodType)
 from packages.core.parameter_resolution import accounting_local_date
@@ -31,13 +32,6 @@ COMMON_FIELDS = (("year","核算年度","年"),("enterprise_name","企业名称�
                  ("scope_confirmed","本年度边界及活动已核对，空表表示无该项活动","是/否"))
 
 
-def __getattr__(name):
-    if name == "INDUSTRIES":
-        from .enterprise_registry import INDUSTRIES
-        return INDUSTRIES
-    raise AttributeError(name)
-
-
 def industry_module(standard_id):
     if standard_id == BUILDING_GYPSUM_IDENTITY[0]:
         from packages.standards.building_gypsum import ENTERPRISE
@@ -47,7 +41,7 @@ def industry_module(standard_id):
 
 
 def _json(value):
-    return json.dumps(value,ensure_ascii=False,allow_nan=False,sort_keys=True,separators=(",",":"))
+    return dumps_sorted(value, allow_nan=False)
 
 
 @dataclass(frozen=True)
@@ -476,10 +470,16 @@ def enterprise_report(record, raw, trace, provenance, reporting, qualification, 
         compact_pagination=True, cover_fields=cover_fields)
 
 
-def create_enterprise_implementation(standard_id, title, implementation, method="calculate_enterprise"):
+def create_enterprise_implementation(
+    standard_id, title, implementation, method="calculate_enterprise", *, excel_factory=None,
+):
     def workbook(catalog, preview):
-        from .enterprise_workbook import EnterpriseWorkbookAdapter
-        return EnterpriseWorkbookAdapter(standard_id, preview, implementation=implementation)
+        factory = excel_factory
+        if factory is None:
+            from .legacy_excel_factories import create_enterprise_excel
+
+            factory = create_enterprise_excel
+        return factory(standard_id, implementation, catalog, preview)
 
     def calculator(catalog):
         lookup = getattr(catalog, "standard_implementation_date", None)

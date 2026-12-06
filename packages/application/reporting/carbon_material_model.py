@@ -22,34 +22,11 @@ from packages.standards.carbon_material import (
     SOURCE_PURCHASED_HEAT,
 )
 
+from .carbon_source_labels import DETAILED_SOURCE_NAMES
+from .tables import report_table
 from .supplementary import export_evidence_sections, supplementary_defaults
-from .types import REPORT_SCHEMA_VERSION,ReportCell,ReportRow,ReportTable,ReportSection,ReportModel
+from .types import REPORT_SCHEMA_VERSION, ReportCell, ReportModel, ReportSection, ReportTable
 
-
-_SOURCE_NAMES = {
-    "STANDARD_DEFAULT": "标准缺省值",
-    "STANDARD_SPECIFIED": "标准规定值",
-    "STANDARD_REQUIRED": "标准规定值",
-    "OFFICIAL_PUBLISHED": "官方发布值",
-    "ENTERPRISE_MEASURED": "企业实测值",
-    "MEASURED": "实测值",
-    "MANUAL_OVERRIDE": "用户手动填写",
-    "USER_SELECTED_LIBRARY_VALUE": "从标准参数库选择",
-    "SYSTEM_RECOMMENDED": "软件按标准推荐",
-    "INTERPOLATED": "标准表内插值",
-    "DERIVED": "依据输入数据计算",
-    "CALCULATED": "计算值",
-    "USER_DEFINED": "用户提供值",
-    "USER_PROVIDED": "用户提供值",
-    "CHEMICAL_CALCULATION": "化学计算",
-    "METER": "计量器具",
-    "PRODUCTION_LEDGER": "生产台账",
-    "ENERGY_BILL": "能源账单",
-    "TEST_REPORT": "检测报告",
-    "STATEMENT": "结算单",
-    "MANUAL": "手工录入",
-    "OTHER": "其他来源",
-}
 
 _FUEL_NAMES = {
     "ANTHRACITE": "无烟煤", "BITUMINOUS_COAL": "烟煤", "LIGNITE": "褐煤",
@@ -127,9 +104,9 @@ def _snapshot_audit_detail(snapshot: Mapping[str, Any] | None) -> str | None:
     """Keep frozen provenance on the report cell; renderers choose a short label."""
     if not snapshot:
         return None
-    pieces = ["选择方式："+_enum(snapshot.get("selection_method"),_SOURCE_NAMES)]
+    pieces = ["选择方式："+_enum(snapshot.get("selection_method"),DETAILED_SOURCE_NAMES)]
     if snapshot.get("source_type"):
-        pieces.append("来源类型："+_enum(snapshot.get("source_type"),_SOURCE_NAMES))
+        pieces.append("来源类型："+_enum(snapshot.get("source_type"),DETAILED_SOURCE_NAMES))
     labels={"source_location":"来源定位","source_version":"来源版本","factor_year":"因子年度"}
     for field,label in labels.items():
         value=snapshot.get(field)
@@ -147,7 +124,7 @@ def _parameter_cell(raw_value: object, snapshots: Mapping[str, Mapping[str, Any]
             source_detail=_snapshot_audit_detail(snapshot),
         )
     parameter = _mapping(raw_value)
-    source_kind = _enum(parameter.get("source_kind"), _SOURCE_NAMES)
+    source_kind = _enum(parameter.get("source_kind"), DETAILED_SOURCE_NAMES)
     source_parts = [source_kind, _text(parameter.get("source_location")), _source_label(parameter.get("source_version"))]
     return ReportCell(
         _text(parameter.get("value")),
@@ -182,14 +159,13 @@ def _table(table_id: str, title: str, columns: Sequence[str], values: Sequence[S
         unit = unit_names.get(result.unit, result.unit) if result.unit else None
         return ReportCell(result.value, unit, result.source, result.source_detail)
 
-    rows = tuple(ReportRow(tuple(cell(value) for value in row)) for row in values)
-    return ReportTable(table_id, title, tuple(columns), rows, landscape)
+    return report_table(table_id, title, columns, ((cell(value) for value in row) for row in values), landscape=landscape)
 
 
 def _activity_source(value: object) -> str | None:
     activity = _mapping(value)
     parts = [
-        _enum(activity.get("source_type"), _SOURCE_NAMES),
+        _enum(activity.get("source_type"), DETAILED_SOURCE_NAMES),
         _text(activity.get("source_reference")),
     ]
     return "；".join(part for part in parts if part) or None
@@ -283,7 +259,7 @@ def _build_carbon_material_report_model(
         ("其他说明", chosen("supplementary_note")),
     )
 
-    from .appendix_b import build_appendix_b_sections, APPROVED_TEMPLATE_SHA256, LAYOUT_ID
+    from .appendix_b import build_appendix_b_sections, APPROVED_SOURCE_TEMPLATE_SHA256, LAYOUT_ID
 
     sections: list[ReportSection] = [
         ReportSection("basic", "企业及核算基本情况", (_table("basic-info", "报告基本信息", ("项目", "内容"), basic_rows),)),
@@ -390,7 +366,7 @@ def _build_carbon_material_report_model(
         sections=tuple(sections),
         notices=tuple(notices),
         supplementary_note=_text((supplementary_info or {}).get("supplementary_note")) or None,
-        template_sha256=APPROVED_TEMPLATE_SHA256,
+        template_sha256=APPROVED_SOURCE_TEMPLATE_SHA256,
         input_template_sha256=input_template_sha256,
         input_template_version=input_template_version,
         layout_id=LAYOUT_ID,

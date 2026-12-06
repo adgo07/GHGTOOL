@@ -7,27 +7,12 @@ from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 from enum import Enum
-import re
 from typing import Protocol
 
+from ._validation import require_identifier as _token, require_stripped_text as _text
 from .decimal_policy import DecimalPolicy
 from .errors import DomainValidationError, IssueLevel, ValidationProblem
 from .models import ActivityData, ActivityDataSource, ActivitySourceLevel
-
-
-_TOKEN_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}")
-
-
-def _token(value: str, field_name: str) -> str:
-    if not isinstance(value, str) or not _TOKEN_PATTERN.fullmatch(value):
-        raise DomainValidationError(f"{field_name} must be a stable identifier")
-    return value
-
-
-def _text(value: str, field_name: str) -> str:
-    if not isinstance(value, str) or not value.strip():
-        raise DomainValidationError(f"{field_name} is required")
-    return value.strip()
 
 
 class ValidationContract(Protocol):

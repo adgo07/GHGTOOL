@@ -1,12 +1,14 @@
-"""Annual industry inventory for the full desktop product."""
+"""Annual implementations explicitly enabled in the full desktop product."""
 from importlib import import_module
 
 from packages.standards.remaining_industries import REMAINING_TITLES
 
 from .enterprise_accounting import create_enterprise_implementation
-from .building_gypsum_implementation import BUILDING_GYPSUM_IMPLEMENTATION
+from .building_gypsum_implementation import BUILDING_GYPSUM_IMPLEMENTATION, building_gypsum_implementation
 
 
+# The catalog supplies metadata. This table binds each implemented edition to
+# executable behavior; release builds use the same table for dynamic imports.
 INDUSTRIES = {
     "gbt_32151_11_2026": ("煤炭生产企业","industry_coal_enterprise","calculate_coal_enterprise"),
     "gbt_32151_10_2023": ("化工生产企业","industry_chemical_enterprise","calculate_chemical_enterprise"),
@@ -32,11 +34,16 @@ def industry_module(standard_id):
     return module.ENTERPRISES[standard_id] if hasattr(module, "ENTERPRISES") else module
 
 
-def enterprise_implementations():
+def enterprise_implementations(*, excel_factory=None):
+    gypsum = (
+        BUILDING_GYPSUM_IMPLEMENTATION if excel_factory is None
+        else building_gypsum_implementation(excel_factory=excel_factory)
+    )
     return tuple(
-        BUILDING_GYPSUM_IMPLEMENTATION if standard_id == BUILDING_GYPSUM_IMPLEMENTATION.standard_id
+        gypsum if standard_id == gypsum.standard_id
         else create_enterprise_implementation(
             standard_id, title, lambda sid=standard_id: industry_module(sid), method,
+            excel_factory=excel_factory,
         )
         for standard_id, (title, _, method) in INDUSTRIES.items()
     )

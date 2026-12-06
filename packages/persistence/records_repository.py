@@ -13,6 +13,7 @@ from typing import Any, Callable, Sequence
 from uuid import uuid4
 
 from packages.core.errors import DomainValidationError, IssueLevel, ValidationProblem
+from packages.core.json_io import dumps_sorted
 from packages.core.models import (
     AccountingInput,
     AccountingPeriod,
@@ -29,6 +30,7 @@ from packages.core.models import (
     PeriodType,
     RecordStatus,
 )
+from packages.core.report_fields import REPORT_EXPORT_FIELDS
 from packages.core.record_summaries import RecordSummary
 from packages.core.repositories import ReportRecordEvidence, ReportRecordUnavailableError
 
@@ -70,7 +72,7 @@ def _encode(value: Any) -> Any:
 
 
 def _json(value: Any) -> str:
-    return json.dumps(_encode(value), ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return dumps_sorted(_encode(value))
 
 
 def _load_json(value: str, field: str) -> Any:
@@ -590,14 +592,7 @@ class SQLiteRecordRepository:
         digest = document_sha256.strip().upper()
         if len(digest) != 64 or any(character not in "0123456789ABCDEF" for character in digest):
             raise DomainValidationError("report export document SHA-256 must be 64 hexadecimal characters")
-        from packages.application.reporting.supplementary import (
-            CEMENT_REPORT_FIELDS, EXPORT_EVIDENCE_FIELDS, IDENTITY_APPENDIX_FIELDS, SUPPLEMENTARY_FIELDS,
-        )
-        allowed = {key for key, _ in (
-            *SUPPLEMENTARY_FIELDS, *CEMENT_REPORT_FIELDS, *IDENTITY_APPENDIX_FIELDS, *EXPORT_EVIDENCE_FIELDS,
-        )}
-        allowed.update(("prepared_on", "supplementary_note"))
-        if any(key not in allowed for key in supplementary_info):
+        if any(key not in REPORT_EXPORT_FIELDS for key in supplementary_info):
             raise DomainValidationError("report export contains unsupported supplementary fields")
         connection = self._connection()
         try:
@@ -671,25 +666,19 @@ class SQLiteRecordRepository:
     @staticmethod
     def _snapshot_schema_version(row: sqlite3.Row) -> int:
         raw_input = row["raw_input_snapshot_json"]
+        input_value = _load_json(row["input_snapshot_json"], "input_snapshot_json")
+        has_details = False
         if raw_input not in (None, "", "{}"):
-            try:
-                raw_value = _load_json(raw_input, "raw_input_snapshot_json")
-                input_value = _load_json(row["input_snapshot_json"], "input_snapshot_json")
-            except RecordRepositoryError:
-                return 1
-            if raw_value not in (None, {}) and raw_value != input_value:
-                return 1
+            raw_value = _load_json(raw_input, "raw_input_snapshot_json")
+            has_details = raw_value not in (None, {}) and raw_value != input_value
         for column in (
             "trace_snapshot_json", "provenance_snapshot_json", "reporting_snapshot_json",
             "report_qualification_json",
         ):
-            try:
-                value = _load_json(row[column], column)
-            except RecordRepositoryError:
-                return 1
+            value = _load_json(row[column], column)
             if value not in (None, {}):
-                return 1
-        return 0
+                has_details = True
+        return int(has_details)
 
     def delete(self, record_id: str, *, actor: str, reason: str) -> bool:
         if not isinstance(actor, str) or not actor.strip():

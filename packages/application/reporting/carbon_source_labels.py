@@ -1,0 +1,43 @@
+"""Existing compact table labels and detailed labels for frozen source codes."""
+
+DETAILED_SOURCE_NAMES = {
+    'STANDARD_DEFAULT': '标准缺省值',
+    'STANDARD_SPECIFIED': '标准规定值',
+    'STANDARD_REQUIRED': '标准规定值',
+    'OFFICIAL_PUBLISHED': '官方发布值',
+    'ENTERPRISE_MEASURED': '企业实测值',
+    'MEASURED': '实测值',
+    'MANUAL_OVERRIDE': '用户手动填写',
+    'USER_SELECTED_LIBRARY_VALUE': '从标准参数库选择',
+    'SYSTEM_RECOMMENDED': '软件按标准推荐',
+    'INTERPOLATED': '标准表内插值',
+    'DERIVED': '依据输入数据计算',
+    'CALCULATED': '计算值',
+    'USER_DEFINED': '用户提供值',
+    'USER_PROVIDED': '用户提供值',
+    'CHEMICAL_CALCULATION': '化学计算',
+    'METER': '计量器具',
+    'PRODUCTION_LEDGER': '生产台账',
+    'ENERGY_BILL': '能源账单',
+    'TEST_REPORT': '检测报告',
+    'STATEMENT': '结算单',
+    'MANUAL': '手工录入',
+    'OTHER': '其他来源',
+}
+
+COMPACT_SOURCE_NAMES = {
+    **DETAILED_SOURCE_NAMES,
+    'STANDARD_DEFAULT': '缺省值',
+    'ENTERPRISE_MEASURED': '实测值',
+    'USER_DEFINED': '填写值',
+    'USER_PROVIDED': '填写值',
+    'MANUAL_OVERRIDE': '填写值',
+    'DERIVED': '计算值',
+    'INTERPOLATED': '插值计算',
+    'GOVERNMENT_PUBLISHED': '官方发布值',
+    'SCIENTIFIC_REFERENCE': '文献值',
+    'SYSTEM_CONSTANT': '系统常数',
+    'HISTORICAL': '历史值',
+    'USER_SELECTED_LIBRARY_VALUE': '库选值',
+    'SYSTEM_RECOMMENDED': '系统推荐值',
+}

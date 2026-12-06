@@ -4,12 +4,18 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import replace
+from typing import Protocol, runtime_checkable
 
 from packages.application.standard_registry import StandardRegistry
 from packages.core.models import AccountingRecord
 from packages.core.repositories import ReportRecordEvidence
 
 from .model import ReportModel, build_report_model
+
+
+@runtime_checkable
+class ReportEvidenceRepository(Protocol):
+    def get_report_evidence(self, record_id: str) -> ReportRecordEvidence: ...
 
 
 def build_saved_record_report(
@@ -21,9 +27,8 @@ def build_saved_record_report(
 ) -> ReportModel:
     """Read frozen record snapshots only; this function never invokes a calculator."""
 
-    evidence_reader = getattr(repository, "get_report_evidence", None)
-    if callable(evidence_reader):
-        evidence = evidence_reader(record.record_id)
+    if isinstance(repository, ReportEvidenceRepository):
+        evidence = repository.get_report_evidence(record.record_id)
     else:
         evidence = _read_legacy_evidence(repository, record)
     model = build_report_model(
@@ -44,6 +49,7 @@ def build_saved_record_report(
 
 
 def _read_legacy_evidence(repository: object, record: AccountingRecord) -> ReportRecordEvidence:
+    """Support callers exposing the historical per-snapshot reader methods."""
 
     def read(name: str, fallback: object = None) -> object:
         method = getattr(repository, name, None)

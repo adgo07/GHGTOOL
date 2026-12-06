@@ -1,9 +1,5 @@
 """Public frozen-report dispatch; business projection belongs to each standard."""
 from .types import REPORT_SCHEMA_VERSION,ReportCell,ReportRow,ReportTable,ReportSection,ReportModel
-# Compatibility helpers used by the existing carbon-material audit view.
-def _display_amount(value):
-    from .carbon_material_model import _display_amount as display
-    return display(value)
 
 
 def frozen_totals(record,trace):

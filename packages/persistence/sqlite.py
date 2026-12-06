@@ -7,6 +7,7 @@ import sqlite3
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from importlib.resources import files
 from pathlib import Path
 from typing import Literal
 
@@ -47,8 +48,7 @@ class MigrationRunner:
     """Discover and apply ordered SQL migrations for one database kind."""
 
     def __init__(self, migrations_root: str | Path | None = None) -> None:
-        project_root = Path(__file__).resolve().parents[2]
-        self.migrations_root = Path(migrations_root or project_root / "migrations")
+        self.migrations_root = Path(files("migrations") if migrations_root is None else migrations_root)
 
     def discover(self, kind: DatabaseKind) -> tuple[Migration, ...]:
         self._check_kind(kind)

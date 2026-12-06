@@ -3,7 +3,7 @@ from decimal import Decimal, localcontext
 
 from packages.standards.industry_formula import POLICY
 from .annual_format import report_formats
-from .industry_annex import _table
+from .tables import report_table
 from .types import ReportSection
 
 
@@ -33,7 +33,7 @@ def component_summary(record, raw, trace):
         rows.append(("不含购入、输出电力和热力的排放合计", str(direct)))
     rows.append(("企业排放总量", str(record.calculation_result.total_amount)))
     number = profile["tables"][0]
-    summary = _table("component-summary", f"表 {number}　报告主体年度排放量汇总表",
+    summary = report_table("component-summary", f"表 {number}　报告主体年度排放量汇总表",
                      ("排放源类别", f"排放量（{record.calculation_result.total_unit}）"), rows,
                      ("各分项按其对企业总量的贡献列示，扣减项带负号。",))
     return (ReportSection("component-summary", "企业年度排放汇总附表", (summary,)),)
