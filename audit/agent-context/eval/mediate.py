@@ -12,7 +12,7 @@ def git(*args, data=None):
     return subprocess.run(["git", "-C", str(GIT), *args], input=data, capture_output=True, check=True).stdout
 def setup():
     LAB.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["git", "clone", "--local", "--no-checkout", str(ROOT), str(GIT)], check=True)
+    subprocess.run(["git", "clone", "--shared", "--no-checkout", str(ROOT), str(GIT)], check=True)
     orig = git("show", BASE+":"+TARGET)
     fault = orig.replace(b"        with localcontext(DecimalPolicy().context()):\n            return format", b"        return format")
     assert orig != fault
