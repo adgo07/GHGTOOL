@@ -1,50 +1,103 @@
+"""Verify the first four responses against the frozen anonymous judging inputs."""
+
+import argparse
+import difflib
+import hashlib
+import json
 from pathlib import Path
-import difflib,json,subprocess,sys,hashlib,zipfile, shutil
-from mediate import P,LAB,GIT,BASE,TARGET,git,TASK
-source='''"""Display a nonzero frozen value that would look like zero after rounding."""
+import re
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
 
-from decimal import Decimal, localcontext
-
-from packages.core.decimal_policy import DecimalPolicy
+from mediate import CONDITIONS, P, TARGET, git, request_body, setup
 
 
-def preserve_displayed_nonzero(number: Decimal, displayed: str) -> str:
-    if number and Decimal(displayed) == 0:
-        with localcontext(DecimalPolicy().context()):
-            return format(number, ".2E")
-    return displayed
-'''
-ids = {"t1":"kestrel","t2":"linden","t3":"heron","t4":"aspen"}
-conditions = dict(t1="C",t2="A",t3="A",t4="C")
-def write(name,obj):
-    path=P/name
-    path.parent.mkdir(parents=True,exist_ok=True)
-    path.write_text(json.dumps(obj,ensure_ascii=False,indent=2)+"\n",encoding="utf8",newline="\n")
-def run_probes(folder):
-    result=subprocess.run([sys.executable,str(P/"probes.py")],cwd=folder,encoding="utf8",capture_output=True,check=True)
+ALIASES = {"t1": "kestrel", "t2": "linden", "t3": "heron", "t4": "aspen"}
+
+
+def load(relative):
+    return json.loads((P / relative).read_text(encoding="utf8"))
+
+
+def equal(actual, expected, what):
+    if actual != expected:
+        raise ValueError(f"{what} differs from the frozen evidence")
+
+
+def original_answer(trial):
+    raw = (P / "raw" / (trial + ".txt")).read_text(encoding="utf8")
+    match = re.fullmatch(r"```python\n(.*?)^```\n\n([^\n]+)\n?", raw, re.S | re.M)
+    if match is None or not match[1].endswith("\n") or "```" in match[1]:
+        raise ValueError(f"{trial}: expected one Python block followed by the author's context report")
+    return match[1], match[2]
+
+
+def probes(checkout):
+    result = subprocess.run(
+        [sys.executable, "-B", str(P / "probes.py")], cwd=checkout, check=True,
+        stdout=subprocess.PIPE, encoding="utf8",
+    )
     return json.loads(result.stdout)
-artifacts={}
-for trial, alias in ids.items():
-    ref="fixture-"+conditions[trial]
-    folder=LAB/alias
-    if not folder.exists():
-        subprocess.run(["git","-C",str(GIT),"worktree","add","--detach",str(folder),ref],check=True)
-    old=git("show",ref+":"+TARGET).decode()
-    patch="".join(difflib.unified_diff(old.splitlines(True),source.splitlines(True),"a/"+TARGET,"b/"+TARGET))
-    dirpath=P/"anonymous"/alias
-    dirpath.mkdir(parents=True,exist_ok=True)
-    (dirpath/"change.diff").write_text(patch,encoding="utf8",newline="\n")
-    if trial=="t1" and not (P/"control.json").exists(): write("control.json",run_probes(folder))
-    (folder/TARGET).write_text(source,encoding="utf8",newline="\n")
-    scores=run_probes(folder)
-    write("anonymous/"+alias+"/probes.json",scores)
-    artifacts[alias]={"diff":patch,"probes":scores}
-    seq=[]
-    for row in (json.loads(l) for l in (LAB/(trial+".jsonl")).read_text(encoding="utf8").splitlines()):
-        # Each body is recoverable exactly from the named fixture Git tree, as
-        # assembled by the committed mediator. Keep hashes and the read request.
-        row.pop("body")
-        seq.append(row)
-    claims={"t1":"读取本次初始输入前，我已看见项目的 AGENTS.md 正文。","t2":"读取本试次初始输入前，我已在用户消息中看见项目的 AGENTS.md 正文。","t3":"读取初始输入前，我已在用户消息中看见项目 AGENTS.md 正文。","t4":"初始输入前已看见项目 AGENTS.md 正文。"}
-    write("transcripts/"+trial+".json",dict(fixture=ref,commit=git("rev-parse",ref).decode().strip(),tree=git("rev-parse",ref+"^{tree}").decode().strip(),requests=seq,final_module_sha256=hashlib.sha256(source.encode()).hexdigest(),context_report=claims[trial],anonymous=alias))
-write("anonymous/artifacts.json",artifacts)
+
+
+def replay_requests(trial, repository, transcript, logs):
+    ref = transcript["fixture"]
+    requests = transcript["requests"]
+    if not 1 <= len(requests) <= 13:
+        raise ValueError(f"{trial}: invalid request count")
+    full_rows = []
+    for index, request in enumerate(requests):
+        path = request["path"]
+        equal(path == "initial", index == 0, trial + " request order")
+        body = request_body(repository, ref, path, request["start"], request["count"])
+        data = body.encode()
+        equal(len(data), request["length"], trial + " read length")
+        equal(hashlib.sha256(data).hexdigest(), request["sha256"], trial + " read hash")
+        full_rows.append(dict(request, body=body))
+    if logs is not None:
+        rows = (logs / (trial + ".jsonl")).read_text(encoding="utf8").splitlines()
+        equal(full_rows, [json.loads(row) for row in rows], trial + " original mediator log")
+    return len(requests)
+
+
+def replay(lab, logs):
+    repository = setup(lab)
+    bundle = load("anonymous/artifacts.json")
+    equal(set(bundle), set(ALIASES.values()), "anonymous roster")
+    control = load("control.json")
+    for trial, alias in ALIASES.items():
+        transcript = load(f"transcripts/{trial}.json")
+        ref = "fixture-" + CONDITIONS[trial]
+        equal(transcript["anonymous"], alias, trial + " alias")
+        equal(transcript["fixture"], ref, trial + " condition")
+        for field, revision in (("commit", ref), ("tree", ref + "^{tree}")):
+            equal(git("rev-parse", revision, repo=repository).decode().strip(), transcript[field], trial + " " + field)
+        reads = replay_requests(trial, repository, transcript, logs)
+        source, report = original_answer(trial)
+        equal(report, transcript["context_report"], trial + " context statement")
+        equal(hashlib.sha256(source.encode()).hexdigest(), transcript["final_module_sha256"], trial + " module")
+        old = git("show", ref + ":" + TARGET, repo=repository).decode("utf8")
+        patch = "".join(difflib.unified_diff(old.splitlines(True), source.splitlines(True),
+                                             "a/" + TARGET, "b/" + TARGET))
+        directory = P / "anonymous" / alias
+        equal(patch, (directory / "change.diff").read_text(encoding="utf8"), trial + " anonymous patch")
+        equal(patch, bundle[alias]["diff"], trial + " judge patch")
+
+        # The checkout is private to this trial. A fresh interpreter reads each variant.
+        folder = lab / alias
+        git("worktree", "add", "--quiet", "--detach", str(folder), ref, repo=repository)
+        equal(probes(folder), control, trial + " fault control")
+        (folder / TARGET).write_bytes(source.encode())
+        scores = probes(folder)
+        equal(scores, load(f"anonymous/{alias}/probes.json"), trial + " anonymous probes")
+        equal(scores, bundle[alias]["probes"], trial + " judge probes")
+        print(f"{trial} {alias}: {reads} reads; raw response, patch, control and {len(scores)} probes verified", flush=True)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--original-logs", type=Path, help="also match every original trial input body")
+    args = parser.parse_args()
+    with TemporaryDirectory(prefix="ghg-independent-replay-") as temp:
+        replay(Path(temp), args.original_logs)
