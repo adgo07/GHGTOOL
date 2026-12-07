@@ -1,0 +1,24 @@
+{
+  "fixture": "fixture-C",
+  "commit": "10b940db8fd54f57dfcc81483a9df1cadbfc3ecb",
+  "tree": "00c2a0a0d3040cff8e1004ba6850fcf57d4be347",
+  "requests": [
+    {
+      "path": "initial",
+      "start": 1,
+      "count": 0,
+      "length": 1159,
+      "sha256": "2a182b2507620bc3d77a98f74f1c4199949a571d8ccf822416fd45b5e0c4329c"
+    },
+    {
+      "path": "packages/core/decimal_policy.py",
+      "start": 1,
+      "count": 0,
+      "length": 6144,
+      "sha256": "834ddaae52d36b09316d3dd42465011ff51c6ecac147afb2ffe9ae6375aa7bc0"
+    }
+  ],
+  "final_module_sha256": "11b4dc4c6c6d6b78dbc9bdbe68c9a07e5a78dafea51ce86e25bcb875ab8909a9",
+  "context_report": "读取本次初始输入前，我已看见项目的 AGENTS.md 正文。",
+  "anonymous": "kestrel"
+}
