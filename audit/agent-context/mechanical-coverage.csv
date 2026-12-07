@@ -63,9 +63,6 @@ PLATFORM_BASELINE.md,62,正式业务比较使用 full-value exact comparison；,
 PLATFORM_BASELINE.md,63,display value 不回流 calculation/comparison；,tests/test_numeric_contract_v1_adoption.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 PLATFORM_BASELINE.md,64,`is_close()` / numerical tolerance 不控制正式业务结论。,tests/test_numeric_contract_v1_adoption.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 PLATFORM_BASELINE.md,105,历史正式 Record 不因本次 Numeric Contract adoption 自动重算或漂移；,tests/test_g07_records.py:423,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
-REFERENCE_STANDARD_ROADMAP.md,133,RS02-A — Record Evidence & Reporting Data Closure：为新Record固定结构化Trace、Prove…,tests/test_rs02_record_evidence.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
-REFERENCE_STANDARD_ROADMAP.md,134,RS02-B — Result Explanation & Presentation Closure：面向普通用户的结果依据解释与B.1～B.9展示…,tests/test_rs02_record_evidence.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
-REFERENCE_STANDARD_ROADMAP.md,136,本阶段不是重新开发 Record。重点收口：,tests/test_rs02_record_evidence.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 REFERENCE_STANDARD_ROADMAP.md,138,成功核算产生正确正式 Record；,tests/test_rs02_record_evidence.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 REFERENCE_STANDARD_ROADMAP.md,139,致命失败不生成正式 Record；,tests/test_rs02_record_evidence.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 REFERENCE_STANDARD_ROADMAP.md,140,Record 不可编辑、每次成功计算新增一条；,tests/test_rs02_record_evidence.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
@@ -73,8 +70,6 @@ REFERENCE_STANDARD_ROADMAP.md,141,参数 / 因子 / Rule / Calculator version �
 REFERENCE_STANDARD_ROADMAP.md,142,历史 Record 不随新 Catalog / Calculator 自动漂移；,tests/test_rs02_record_evidence.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 REFERENCE_STANDARD_ROADMAP.md,143,Project / Workspace 与正式 Record 明确分离；,tests/test_rs02_record_evidence.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 REFERENCE_STANDARD_ROADMAP.md,144,软件关闭并重新进入后结果正确恢复；,tests/test_rs02_record_evidence.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
-REFERENCE_STANDARD_ROADMAP.md,150,本阶段承接 `UI_CURRENT_STATE_AUDIT.md` 中 `GHG-UI-001`、`GHG-UI-002`、`GHG-UI-005`…,tests/test_rs02_record_evidence.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
-REFERENCE_STANDARD_ROADMAP.md,160,Excel 设计、实现、GUI↔Excel Conformance 属于同一产品阶段内部工作包，不拆成独立产品阶段。,tests/test_rs03_excel_project_workflow.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 REFERENCE_STANDARD_ROADMAP.md,165-175,GUI 和 Excel 均通过 Canonical 与共享 Application 生成 Record,tests/test_rs03_excel_project_workflow.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 REFERENCE_STANDARD_ROADMAP.md,180,Excel 模板；,tests/test_rs03_excel_project_workflow.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 REFERENCE_STANDARD_ROADMAP.md,181,Sheet / 字段识别；,tests/test_rs03_excel_project_workflow.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
@@ -84,39 +79,38 @@ REFERENCE_STANDARD_ROADMAP.md,184,核算期间；,tests/test_rs03_excel_project_
 REFERENCE_STANDARD_ROADMAP.md,185,核算边界；,tests/test_rs03_excel_project_workflow.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 REFERENCE_STANDARD_ROADMAP.md,186,参数 / 因子；,tests/test_rs03_excel_project_workflow.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 REFERENCE_STANDARD_ROADMAP.md,187,单元格原始类型；,tests/test_rs03_excel_project_workflow.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
-REFERENCE_STANDARD_ROADMAP.md,188,Decimal ingress；,tests/test_rs03_excel_project_workflow.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
-REFERENCE_STANDARD_ROADMAP.md,189,空值；,tests/test_rs03_excel_project_workflow.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
-REFERENCE_STANDARD_ROADMAP.md,190,百分数；,tests/test_rs03_excel_project_workflow.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
-REFERENCE_STANDARD_ROADMAP.md,191,日期；,tests/test_rs03_excel_project_workflow.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
-REFERENCE_STANDARD_ROADMAP.md,192,科学计数法；,tests/test_rs03_excel_project_workflow.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
-REFERENCE_STANDARD_ROADMAP.md,193,公式单元格；,tests/test_rs03_excel_project_workflow.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
-REFERENCE_STANDARD_ROADMAP.md,194,中文文本数字；,tests/test_rs03_excel_project_workflow.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
-REFERENCE_STANDARD_ROADMAP.md,195,单位；,tests/test_rs03_excel_project_workflow.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
+REFERENCE_STANDARD_ROADMAP.md,188,Decimal ingress；,tests/test_exb01_ingress.py;tests/test_exb01_gui_parity.py,Windows CI 全套发现,受测附录 B 输入工况和桌面/Excel 对照；未覆盖所有字段和用户选择。
+REFERENCE_STANDARD_ROADMAP.md,189,空值；,tests/test_exb01_ingress.py;tests/test_exb01_gui_parity.py,Windows CI 全套发现,受测附录 B 输入工况和桌面/Excel 对照；未覆盖所有字段和用户选择。
+REFERENCE_STANDARD_ROADMAP.md,190,百分数；,tests/test_exb01_ingress.py;tests/test_exb01_gui_parity.py,Windows CI 全套发现,受测附录 B 输入工况和桌面/Excel 对照；未覆盖所有字段和用户选择。
+REFERENCE_STANDARD_ROADMAP.md,191,日期；,tests/test_exb01_ingress.py;tests/test_exb01_gui_parity.py,Windows CI 全套发现,受测附录 B 输入工况和桌面/Excel 对照；未覆盖所有字段和用户选择。
+REFERENCE_STANDARD_ROADMAP.md,192,科学计数法；,tests/test_exb01_ingress.py;tests/test_exb01_gui_parity.py,Windows CI 全套发现,受测附录 B 输入工况和桌面/Excel 对照；未覆盖所有字段和用户选择。
+REFERENCE_STANDARD_ROADMAP.md,193,公式单元格；,tests/test_exb01_ingress.py;tests/test_exb01_gui_parity.py,Windows CI 全套发现,受测附录 B 输入工况和桌面/Excel 对照；未覆盖所有字段和用户选择。
+REFERENCE_STANDARD_ROADMAP.md,194,中文文本数字；,tests/test_exb01_ingress.py;tests/test_exb01_gui_parity.py,Windows CI 全套发现,受测附录 B 输入工况和桌面/Excel 对照；未覆盖所有字段和用户选择。
+REFERENCE_STANDARD_ROADMAP.md,195,单位；,tests/test_exb01_ingress.py;tests/test_exb01_gui_parity.py,Windows CI 全套发现,受测附录 B 输入工况和桌面/Excel 对照；未覆盖所有字段和用户选择。
 REFERENCE_STANDARD_ROADMAP.md,196,错误输入；,tests/test_rs03_excel_project_workflow.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 REFERENCE_STANDARD_ROADMAP.md,197,GUI ↔ Excel 同输入同业务结果；,tests/test_rs03_excel_project_workflow.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 REFERENCE_STANDARD_ROADMAP.md,198,正式 Record。,tests/test_rs03_excel_project_workflow.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 REFERENCE_STANDARD_ROADMAP.md,202,不得建立第二套 Excel 算法；,tests/test_rs03_excel_project_workflow.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 REFERENCE_STANDARD_ROADMAP.md,203,不得因为 Excel 库返回 Python `float` 就认为满足精确十进制要求；,tests/test_rs03_excel_project_workflow.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
-REFERENCE_STANDARD_ROADMAP.md,204,若 Excel Decimal ingress 仍存在中央 OPEN 项，如实记录 `OPEN` / `PARTIAL`，不得在 GHGTOOL 私…,tests/test_rs03_excel_project_workflow.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 REFERENCE_STANDARD_ROADMAP.md,206,出口条件：同一组业务输入的 GUI 与 Excel 得到相同的输入语义、状态、等级/结论与核心业务结果；正式 Record 语义与 GUI 完全一致。,tests/test_rs03_excel_project_workflow.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
-REFERENCE_STANDARD_ROADMAP.md,225,典型完整核算；,tests/test_rs04_golden.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
-REFERENCE_STANDARD_ROADMAP.md,226,主要排放源；,tests/test_rs04_golden.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
-REFERENCE_STANDARD_ROADMAP.md,227,多燃料；,tests/test_rs04_golden.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
-REFERENCE_STANDARD_ROADMAP.md,228,多种电力来源；,tests/test_rs04_golden.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
-REFERENCE_STANDARD_ROADMAP.md,229,非化石能源电力；,tests/test_rs04_golden.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
-REFERENCE_STANDARD_ROADMAP.md,230,煅烧；,tests/test_rs04_golden.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
-REFERENCE_STANDARD_ROADMAP.md,231,焙烧；,tests/test_rs04_golden.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
-REFERENCE_STANDARD_ROADMAP.md,232,石墨化；,tests/test_rs04_golden.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
-REFERENCE_STANDARD_ROADMAP.md,233,烟气焚烧；,tests/test_rs04_golden.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
-REFERENCE_STANDARD_ROADMAP.md,234,蒸汽 / 热力；,tests/test_rs04_golden.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
-REFERENCE_STANDARD_ROADMAP.md,235,零值；,tests/test_rs04_golden.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
-REFERENCE_STANDARD_ROADMAP.md,236,缺失；,tests/test_rs04_golden.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
-REFERENCE_STANDARD_ROADMAP.md,237,错误；,tests/test_rs04_golden.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
-REFERENCE_STANDARD_ROADMAP.md,238,边界；,tests/test_rs04_golden.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
-REFERENCE_STANDARD_ROADMAP.md,239,不属于本标准范围的活动；,tests/test_rs04_golden.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
-REFERENCE_STANDARD_ROADMAP.md,240,参数来源与版本；,tests/test_rs04_golden.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
-REFERENCE_STANDARD_ROADMAP.md,241,历史记录稳定性；,tests/test_rs04_golden.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
-REFERENCE_STANDARD_ROADMAP.md,242,GUI ↔ Excel parity。,tests/test_rs04_golden.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
+REFERENCE_STANDARD_ROADMAP.md,225,典型完整核算；,tests/test_rs04_golden.py,Windows CI 全套发现,RS04 Golden 使用已登记场景的独立期望；单独通过这些测试不能证明本条全部边界或完成 Stage D。
+REFERENCE_STANDARD_ROADMAP.md,226,主要排放源；,tests/test_rs04_golden.py,Windows CI 全套发现,RS04 Golden 使用已登记场景的独立期望；单独通过这些测试不能证明本条全部边界或完成 Stage D。
+REFERENCE_STANDARD_ROADMAP.md,227,多燃料；,tests/test_rs04_golden.py,Windows CI 全套发现,RS04 Golden 使用已登记场景的独立期望；单独通过这些测试不能证明本条全部边界或完成 Stage D。
+REFERENCE_STANDARD_ROADMAP.md,228,多种电力来源；,tests/test_rs04_golden.py,Windows CI 全套发现,RS04 Golden 使用已登记场景的独立期望；单独通过这些测试不能证明本条全部边界或完成 Stage D。
+REFERENCE_STANDARD_ROADMAP.md,229,非化石能源电力；,tests/test_rs04_golden.py,Windows CI 全套发现,RS04 Golden 使用已登记场景的独立期望；单独通过这些测试不能证明本条全部边界或完成 Stage D。
+REFERENCE_STANDARD_ROADMAP.md,230,煅烧；,tests/test_rs04_golden.py,Windows CI 全套发现,RS04 Golden 使用已登记场景的独立期望；单独通过这些测试不能证明本条全部边界或完成 Stage D。
+REFERENCE_STANDARD_ROADMAP.md,231,焙烧；,tests/test_rs04_golden.py,Windows CI 全套发现,RS04 Golden 使用已登记场景的独立期望；单独通过这些测试不能证明本条全部边界或完成 Stage D。
+REFERENCE_STANDARD_ROADMAP.md,232,石墨化；,tests/test_rs04_golden.py,Windows CI 全套发现,RS04 Golden 使用已登记场景的独立期望；单独通过这些测试不能证明本条全部边界或完成 Stage D。
+REFERENCE_STANDARD_ROADMAP.md,233,烟气焚烧；,tests/test_rs04_golden.py,Windows CI 全套发现,RS04 Golden 使用已登记场景的独立期望；单独通过这些测试不能证明本条全部边界或完成 Stage D。
+REFERENCE_STANDARD_ROADMAP.md,234,蒸汽 / 热力；,tests/test_rs04_golden.py,Windows CI 全套发现,RS04 Golden 使用已登记场景的独立期望；单独通过这些测试不能证明本条全部边界或完成 Stage D。
+REFERENCE_STANDARD_ROADMAP.md,235,零值；,tests/test_rs04_golden.py,Windows CI 全套发现,RS04 Golden 使用已登记场景的独立期望；单独通过这些测试不能证明本条全部边界或完成 Stage D。
+REFERENCE_STANDARD_ROADMAP.md,236,缺失；,tests/test_rs04_golden.py,Windows CI 全套发现,RS04 Golden 使用已登记场景的独立期望；单独通过这些测试不能证明本条全部边界或完成 Stage D。
+REFERENCE_STANDARD_ROADMAP.md,237,错误；,tests/test_rs04_golden.py,Windows CI 全套发现,RS04 Golden 使用已登记场景的独立期望；单独通过这些测试不能证明本条全部边界或完成 Stage D。
+REFERENCE_STANDARD_ROADMAP.md,238,边界；,tests/test_rs04_golden.py,Windows CI 全套发现,RS04 Golden 使用已登记场景的独立期望；单独通过这些测试不能证明本条全部边界或完成 Stage D。
+REFERENCE_STANDARD_ROADMAP.md,239,不属于本标准范围的活动；,tests/test_rs04_golden.py,Windows CI 全套发现,RS04 Golden 使用已登记场景的独立期望；单独通过这些测试不能证明本条全部边界或完成 Stage D。
+REFERENCE_STANDARD_ROADMAP.md,240,参数来源与版本；,tests/test_rs04_golden.py,Windows CI 全套发现,RS04 Golden 使用已登记场景的独立期望；单独通过这些测试不能证明本条全部边界或完成 Stage D。
+REFERENCE_STANDARD_ROADMAP.md,241,历史记录稳定性；,tests/test_g07_records.py:423,Windows CI 全套发现,RS04 Golden 使用已登记场景的独立期望；单独通过这些测试不能证明本条全部边界或完成 Stage D。
+REFERENCE_STANDARD_ROADMAP.md,242,GUI ↔ Excel parity。,tests/test_exb01_gui_parity.py,Windows CI 全套发现,代表性 Qt 和附录 B 工作簿比较；不推断其他行业或全部渠道等价。
 REFERENCE_STANDARD_ROADMAP.md,349,EXB01附录B九表正式输入与RPT02 Word报告已合并；继续共享正式Application/Calculator及冻结Record，预览不能隐…,tests/test_rs03_excel_project_workflow.py;tests/test_exb01_gui_parity.py;tests/test_b_external_excel.py,Windows CI 全套发现,真实 GUI/工作簿预览后独立查询 SQLite 数量；新增成功核算仍走正式入口。
 STANDARD_ISSUES_REGISTER.md,31,问题编号采用 `GHG-STD-<标准号简写>-NNN`，一旦使用不得改号或复用。,scripts/check_repository.py:issue_ids;tests/test_repository_preflight.py,Windows CI 基线差异,核验原编号留存和重复；语义复用仍需与原问题逐条比对。
 STANDARD_SEMANTICS_POLICY.md,13,原始差异允许省略未变属性，但必须明确固定继承对象。完整有效字段必须具备其类型所需属性；业务输入未填写与配置缺失分别处理。,tests/test_business_rules_candidate.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
@@ -170,7 +164,6 @@ docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,146,不需要�
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,147,来源固定一种 | 保留来源语义；是否显示标签另由渠道呈现决定,tests/test_business_rules_candidate.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,148,没有自动默认 | 合法的明确状态，不等于默认缺省值，也不等于定义缺失,tests/test_business_rules_candidate.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,149,尚未确定／条件待满足 | 暂不取默认、不假装已具备绑定资格,tests/test_business_rules_candidate.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
-docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,151,具体 JSON 键名由执行者采用一种严格结构实现，不必为本方案逐个键审批。关键是 missing、null、空数组和空字符串不能兼任多个状态。,tests/test_business_rules_candidate.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,153,`RuleApplicability` 旧接口空集合的含义不做盲目全局替换。严格加载器先识别上述状态；只有显式“全部已采用上下文”才能受控转换为旧引…,tests/test_business_rules_candidate.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,155,JSON Schema 需显式声明必需属性并校验类型；仅列出 properties 并不会自动要求属性出现，null 也不等于缺失。[R14] 未知…,tests/test_business_rules_candidate.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,161,固定名称、单位、来源集合等 | Canonical 定义 | Python／控件另写同义字典或来源列表,tests/test_business_rules_candidate.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
@@ -182,13 +175,10 @@ docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,166,正式校�
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,168,源配置对同一属性只能选固定值或策略引用之一；需要基础值与条件变更时，在同一个明确策略中组合，避免不明确的双重权威。,tests/test_business_rules_candidate.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,170,策略可以在报告导出、模板生产、审阅展开和正式校验中复用，但报告读取历史记录时采用与记录相容的解释版本，不调用当前默认策略改变冻结结果。,tests/test_business_rules_candidate.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,172,条件审阅不得只显示函数名。必须展开可审核的条件分支、最终允许来源、默认、读写状态与依据。例如：单组分且有通用绑定时允许缺省／实测并默认缺省；多组分只…,tests/test_business_rules_candidate.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
-docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,174,每条影响正式结果的规则要能定位实际校验或计算消费者、字段及案例。只用于说明、来源追踪或人工业务责任的条目明确标注；不强迫所有原则变成算法，也不把登记…,tests/test_business_rules_candidate.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,179-188,批准设计中的规则源文件布局,tests/test_business_rules_candidate.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
-docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,191,复用现有同类资产，不机械新建副本；字段、条件和策略采用稳定ID。完整有效规则、审阅表及运行资源是生成结果，不成为第二可编辑生产源。,tests/test_business_rules_candidate.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,193,JSON不含任意表达式、eval、脚本路径或远程执行。复杂公式、插值和操作处理继续由版本化Python实现。迁移后的 `default_g05_ru…,tests/test_business_rules_candidate.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,195,本轮不引入二进制浮点容差，也不改变现有正式数值规则。涉及业务数值的十进制常量、阈值、比例和修约参数按现有Numeric要求处理，推荐以规范十进制字符…,tests/test_business_rules_candidate.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,197,整数计数、布局尺寸等与业务十进制值分开；不借此重构全项目数值策略。因子生产值仍在目录，UI和模板仅消费或生成受控快照；显示修约不得回流正式计算。,tests/test_business_rules_candidate.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
-docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,199,规则修订按业务含义变化记录；颜色、间距和纯换行不要求每次提升业务规则版本。渠道文案／模板内容变化记录对应资源修订及hash；来源、单位含义、默认和资…,tests/test_business_rules_candidate.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,203,服务不依赖Qt，读取有效规则、输入、操作和参数解析结果，输出更新后的状态、字段资格和问题。,tests/test_business_rules_r8_operations.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,207,新建 | 仅在新建初始化适用默认；无绑定不伪造缺省,tests/test_business_rules_r8_operations.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,208,名称编辑 | 保留草稿，不提前改变确认身份，不重置参数,tests/test_business_rules_r8_operations.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
@@ -210,31 +200,23 @@ docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,232,名称尚�
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,233,项目恢复、Excel导入 | 恢复已保存的输入与真实身份，不执行新选择对象的初始化,tests/test_business_rules_r8_operations.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,234,明确离开某燃料后重新选择它 | 按对象选择规则重新确定默认；保存过该燃料草稿不意味着自动恢复草稿,tests/test_business_rules_r8_operations.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,236,同一身份的重复控件事件与用户真正切换对象必须分开。所有行使用同一服务，首行和新增行采用相同规则；针对二者执行同操作样例。来源草稿按第7节隔离，不能通…,tests/test_business_rules_r8_operations.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
-docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,261,保留已有 `ExcelTemplateService` 和已批准附录B母版结构。将“受控语义内容维护”与“最终下载”分开：,tests/test_exb01_template_acceptance.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,264,有效业务定义＋允许的渠道投影＋版本化目录切片,tests/test_exb01_template_acceptance.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,265,→ 模板字段／数据验证／脚注的受控生成或同步,tests/test_exb01_template_acceptance.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,266,→ 对照标准表式及独立预期检查实际XLSX,tests/test_exb01_template_acceptance.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,267,→ 形成经批准的模板修订，登记版本／hash／兼容关系,tests/test_exb01_template_acceptance.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,268,→ 软件按字节复制该资源,tests/test_exb01_template_acceptance.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,269,→ 用户填写后导入，按识别版本解码并走共同业务校验,tests/test_exb01_template_acceptance.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
-docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,272,能程序生成的受控文字和验证从定义生成；因母版限制必须保留静态内容时，将其作为受控产物，并用字段绑定及独立预期验证，不让它成为可单独决定业务的主源。不…,tests/test_exb01_template_acceptance.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,274,模板中的燃料候选、隐藏配置表、命名区域、数据验证公式、固定参数、提示、批注和脚注均纳入检查。数据验证若用公式或引用区域，检查展开后的实际语义，不只比…,tests/test_exb01_template_acceptance.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
-docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,276,条件可以被工作簿表达时，显示合法的条件化选项；若无宏模板不能完整复制GUI状态机，不能以此要求引入VBA／联网工具，也不能宣称完全相同的交互。永久禁…,tests/test_exb01_template_acceptance.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,278,Excel数据验证可能被复制／填充等方式绕过，这是正式导入校验不可省略的原因。[R16] 验证绕过案例应能定位工作表、单元格、字段及问题，不生成正式…,tests/test_exb01_template_acceptance.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,280,填过的工作簿当然不再具有空白母版hash。空白下载要求字节一致；用户文件要求合法版本识别、结构与业务语义通过，不要求其hash等于母版。旧模板按明确…,tests/test_exb01_template_acceptance.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
-docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,282,这项工作涉及的是当前提供的Excel输入模板，不重新引入此前取消的“核算结果Excel导出”，也不新增Excel独立核算算法。已有必要单位／显示辅助…,tests/test_exb01_template_acceptance.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,285,公式单元格： 明确允许填写数据的单元格接收公式的策略，优先沿用已有批准规则。不得把未经可靠确认的公式缓存当作正式输入，不得把缺失缓存当零。当前不支持…,tests/test_exb01_template_acceptance.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,289,沿用 `build_report_model / build_saved_record_report → ReportModel → Qt业务表、W…,tests/test_frozen_business_tables.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,291,现有 `appendix_b_layout.json` 的布局、合并、宽度与分页可以保留；标题、表头、来源短名和脚注等受控内容必须改为统一定义的生成…,tests/test_frozen_business_tables.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,293,报告采用所选Record及其相容解释版本。不得读取当前编辑中的草稿或实时目录替换冻结值；不得因为历史没有记录某个派生项就在报告中重新算出一个伪装历史…,tests/test_frozen_business_tables.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
-docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,295,数据来源类别与证据定位分开表达。不能让“表C.1”取代必须显示的来源类别，也不能为了删“填写值”把历史未知来源改成实测。标准要求的可见证据放在可导出…,tests/test_frozen_business_tables.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
-docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,297,同一Record的界面业务表与Word应比较表标题、字段、单位、值、来源、年度、必要脚注及缺失状态。换行、分页、列宽不要求相同；专业意义不能不同。,tests/test_frozen_business_tables.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
-docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,300,普通报告附注： 使用业务对象和字段名称定位，不使用“第1行第3列”等内部坐标。来源栏显示批准的简短类别；必要依据、适用条件和影响理解的警告放在表下。…,tests/test_frozen_business_tables.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,304,现有sections等价测试保留；再用少量高风险独立样例检查实际文件：,scripts/verify_distribution_templates.py;tests/test_b_external_review.py,专项脚本；CI 全套发现含脚本单测,脚本的受测路径进入 CI；实际分发文件及人工操作须按交付范围验证。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,306,XLSX： 读取生成模板的真实表头、数值格式、命名区域、数据验证及脚注；填入合法／非法数据并回导；按已采用组合检查来源、单位、默认和参数身份。,scripts/verify_distribution_templates.py;tests/test_b_external_review.py,专项脚本；CI 全套发现含脚本单测,脚本的受测路径进入 CI；实际分发文件及人工操作须按交付范围验证。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,307,DOCX： 渲染后读取真实正文、表格和必要元数据，确认未遗漏或改名；必要少量页面检查下标、裁切和分页，不以截图代替语义检查。,scripts/verify_distribution_templates.py;tests/test_b_external_review.py,专项脚本；CI 全套发现含脚本单测,脚本的受测路径进入 CI；实际分发文件及人工操作须按交付范围验证。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,308,跨入口： 同一业务输入从GUI与Excel形成等价Canonical输入和结果；从相应Record生成Word，比较相同字段及证据，不只比较总排放量。,scripts/verify_distribution_templates.py;tests/test_b_external_review.py,专项脚本；CI 全套发现含脚本单测,脚本的受测路径进入 CI；实际分发文件及人工操作须按交付范围验证。
-docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,310,测试期望不能全部从被测生产定义自生。独立标准／批准决定样例用于防止“大家同源但一起错”；产物检查用于防止“模型正确但最终文件漏掉或写错”。,scripts/verify_distribution_templates.py;tests/test_b_external_review.py,专项脚本；CI 全套发现含脚本单测,脚本的受测路径进入 CI；实际分发文件及人工操作须按交付范围验证。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,336,全国 | 全国电力平均；全国电力平均（不包括市场化交易的非化石能源电量）；全国化石能源电力 | 对应适用目录值，只读 | 实际因子年度,tests/test_business_rules_candidate_paths.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,337,区域 | 适用官方区域 | 所选区域值，只读 | 同上,tests/test_business_rules_candidate_paths.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,338,省级 | 适用省级地区 | 所选地区值，只读 | 同上,tests/test_business_rules_candidate_paths.py,Windows CI 全套发现,列示模块是相关回归入口；未证明该段全部子句或所有业务工况，部分覆盖处保留专题权威。
