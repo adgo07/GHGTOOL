@@ -31,3 +31,6 @@ scripts/summarize_n_first_open.py text eol=lf
 # 仅该诊断脚本不作Git换行转换；业务Python与其他脚本规则不变。
 scripts/profile_n_final_closeout.py -text whitespace=cr-at-eol
 docs/performance/n-final-closeout/*.json -text
+
+# Unified diff 的空上下文行有一个必须保留的空格。
+audit/agent-context/eval/anonymous/*/change.diff whitespace=-blank-at-eol

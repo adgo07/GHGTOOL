@@ -128,6 +128,12 @@ _KNOWN_LAYER_IMPORTS = (
     _COMPATIBILITY_IMPORTS | _UI_ADAPTER_IMPORTS | _UI_TYPE_AND_METADATA_IMPORTS | _UI_POLICY_IMPORTS
 )
 
+_PLATFORM_OR_OFFICE_IMPORTS = {
+    "_winapi", "msvcrt", "pythoncom", "pywintypes", "win32api",
+    "win32com", "win32con", "win32file", "win32gui", "win32process",
+    "winreg", "winsound", "openpyxl", "docx",
+}
+
 
 def _layer_imports(path: Path) -> tuple[tuple[str, int], ...]:
     imports = []
@@ -145,7 +151,9 @@ def _violates_layer(layer: str, module: str) -> bool:
         return local_name.split(".", 1)[0] not in _LAYER_DEPENDENCIES[layer]
     if root.casefold() in {"pyside6", "tkinter", "ui"}:
         return layer != "ui"
-    return layer in {"core", "standards", "application"} and root in {"sqlite3", "openpyxl", "docx", "win32com"}
+    if root in {"sqlite3", "_sqlite3"}:
+        return layer in {"ui", "core", "standards", "application"}
+    return layer in {"core", "standards", "application"} and root in _PLATFORM_OR_OFFICE_IMPORTS
 
 
 def _call_name(node: ast.Call) -> str | None:
@@ -158,6 +166,34 @@ def _call_name(node: ast.Call) -> str | None:
 
 
 class ArchitectureBoundaryTests(unittest.TestCase):
+    def test_formal_carbon_record_does_not_read_knowledge_markdown(self) -> None:
+        program = """
+import os
+from pathlib import Path
+import sys
+import unittest
+
+knowledge = (Path.cwd() / 'knowledge').resolve()
+reads = []
+def observe(event, args):
+    if event == 'open' and isinstance(args[0], (str, bytes)):
+        path = Path(os.fsdecode(args[0]))
+        if path.suffix.lower() == '.md' and path.resolve().is_relative_to(knowledge):
+            reads.append(str(path))
+
+sys.addaudithook(observe)
+suite = unittest.defaultTestLoader.loadTestsFromName(
+    'tests.test_numeric_contract_v1_adoption.NumericContractV1AdoptionTests.'
+    'test_formal_result_and_record_algorithm_version_map_to_numeric_v1_profile'
+)
+assert unittest.TextTestRunner().run(suite).wasSuccessful()
+assert not reads, reads
+"""
+        run = subprocess.run(
+            [sys.executable, "-c", program], cwd=PACKAGES_ROOT.parent, capture_output=True, text=True
+        )
+        self.assertEqual(run.returncode, 0, run.stderr)
+
     def test_neutral_offline_components_load_without_desktop_or_industry_packages(self) -> None:
         # -S runs without site-packages, including Qt, Office adapters and CoolProp.
         program = """
@@ -217,6 +253,18 @@ assert not any(name.startswith((
                 if isinstance(node, ast.Call) and _call_name(node) in imported_names:
                     violations.append(f"{path.relative_to(PACKAGES_ROOT.parent)}:{node.lineno}")
         self.assertEqual(violations, [], "UI must receive its record repository from the composition root")
+
+    def test_excel_adapters_do_not_import_record_write_ports(self) -> None:
+        violations = []
+        for path in _python_files(PACKAGES_ROOT / "excel"):
+            for module, node in _imports(path):
+                if module not in {"packages.core", "packages.core.repositories"}:
+                    continue
+                if isinstance(node, ast.ImportFrom):
+                    for alias in node.names:
+                        if alias.name in {"RecordRepository", "DetailedRecordRepository"}:
+                            violations.append(f"{path.relative_to(PACKAGES_ROOT)}:{node.lineno}: {alias.name}")
+        self.assertEqual(violations, [], "Excel preview must leave formal record creation to Application")
 
     def test_carbon_calculator_does_not_construct_or_persist_records(self) -> None:
         path = PACKAGES_ROOT / "standards" / "carbon_material.py"

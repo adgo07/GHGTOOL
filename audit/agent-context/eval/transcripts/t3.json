@@ -1,0 +1,24 @@
+{
+  "fixture": "fixture-A",
+  "commit": "f660d4b18066809606e2dd79d1773ea0065541cd",
+  "tree": "33677de4544994afb05a08b2985c35daa3f9e44c",
+  "requests": [
+    {
+      "path": "initial",
+      "start": 1,
+      "count": 0,
+      "length": 25433,
+      "sha256": "b8fcaadc8f4f68008cca6b2a6586a0c9eaccf853dc7db593954287bdfa1bfbc3"
+    },
+    {
+      "path": "packages/core/decimal_policy.py",
+      "start": 1,
+      "count": 0,
+      "length": 6144,
+      "sha256": "834ddaae52d36b09316d3dd42465011ff51c6ecac147afb2ffe9ae6375aa7bc0"
+    }
+  ],
+  "final_module_sha256": "11b4dc4c6c6d6b78dbc9bdbe68c9a07e5a78dafea51ce86e25bcb875ab8909a9",
+  "context_report": "读取初始输入前，我已在用户消息中看见项目 AGENTS.md 正文。",
+  "anonymous": "heron"
+}

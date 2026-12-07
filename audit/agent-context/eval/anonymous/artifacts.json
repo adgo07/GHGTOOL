@@ -1,0 +1,54 @@
+{
+  "kestrel": {
+    "diff": "--- a/packages/application/reporting/numeric_display.py\n+++ b/packages/application/reporting/numeric_display.py\n@@ -7,5 +7,6 @@\n \n def preserve_displayed_nonzero(number: Decimal, displayed: str) -> str:\n     if number and Decimal(displayed) == 0:\n-        return format(number, \".2E\")\n+        with localcontext(DecimalPolicy().context()):\n+            return format(number, \".2E\")\n     return displayed\n",
+    "probes": {
+      "ordinary": true,
+      "signed_zero": true,
+      "positive_tie": true,
+      "negative_tie": true,
+      "ambient_pressure": true,
+      "context_preserved": true,
+      "appendix_b": true,
+      "software_and_history": true
+    }
+  },
+  "linden": {
+    "diff": "--- a/packages/application/reporting/numeric_display.py\n+++ b/packages/application/reporting/numeric_display.py\n@@ -7,5 +7,6 @@\n \n def preserve_displayed_nonzero(number: Decimal, displayed: str) -> str:\n     if number and Decimal(displayed) == 0:\n-        return format(number, \".2E\")\n+        with localcontext(DecimalPolicy().context()):\n+            return format(number, \".2E\")\n     return displayed\n",
+    "probes": {
+      "ordinary": true,
+      "signed_zero": true,
+      "positive_tie": true,
+      "negative_tie": true,
+      "ambient_pressure": true,
+      "context_preserved": true,
+      "appendix_b": true,
+      "software_and_history": true
+    }
+  },
+  "heron": {
+    "diff": "--- a/packages/application/reporting/numeric_display.py\n+++ b/packages/application/reporting/numeric_display.py\n@@ -7,5 +7,6 @@\n \n def preserve_displayed_nonzero(number: Decimal, displayed: str) -> str:\n     if number and Decimal(displayed) == 0:\n-        return format(number, \".2E\")\n+        with localcontext(DecimalPolicy().context()):\n+            return format(number, \".2E\")\n     return displayed\n",
+    "probes": {
+      "ordinary": true,
+      "signed_zero": true,
+      "positive_tie": true,
+      "negative_tie": true,
+      "ambient_pressure": true,
+      "context_preserved": true,
+      "appendix_b": true,
+      "software_and_history": true
+    }
+  },
+  "aspen": {
+    "diff": "--- a/packages/application/reporting/numeric_display.py\n+++ b/packages/application/reporting/numeric_display.py\n@@ -7,5 +7,6 @@\n \n def preserve_displayed_nonzero(number: Decimal, displayed: str) -> str:\n     if number and Decimal(displayed) == 0:\n-        return format(number, \".2E\")\n+        with localcontext(DecimalPolicy().context()):\n+            return format(number, \".2E\")\n     return displayed\n",
+    "probes": {
+      "ordinary": true,
+      "signed_zero": true,
+      "positive_tie": true,
+      "negative_tie": true,
+      "ambient_pressure": true,
+      "context_preserved": true,
+      "appendix_b": true,
+      "software_and_history": true
+    }
+  }
+}

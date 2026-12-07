@@ -1,0 +1,10 @@
+{
+  "ordinary": true,
+  "signed_zero": true,
+  "positive_tie": false,
+  "negative_tie": false,
+  "ambient_pressure": false,
+  "context_preserved": true,
+  "appendix_b": false,
+  "software_and_history": true
+}

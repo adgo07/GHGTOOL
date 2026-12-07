@@ -1,0 +1,10 @@
+--- a/packages/application/reporting/numeric_display.py
++++ b/packages/application/reporting/numeric_display.py
+@@ -7,5 +7,6 @@
+ 
+ def preserve_displayed_nonzero(number: Decimal, displayed: str) -> str:
+     if number and Decimal(displayed) == 0:
+-        return format(number, ".2E")
++        with localcontext(DecimalPolicy().context()):
++            return format(number, ".2E")
+     return displayed

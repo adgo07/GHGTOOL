@@ -8,7 +8,7 @@
 
 标准全文不进入 Canonical 或应用程序。注册库只保存来源文件元数据、表格结构、参考数值、条款/页码定位和适用信息。
 
-新增或调整参考数据时执行 `AGENTS.md` §2.1 的物性、折标与排放因子规则。国家碳排放因子库后续接入时，须先核对因子对应的活动、单位、适用期及版本，再通过既有来源绑定和 Resolver 采用。已冻结记录继续消费原快照。
+蒸汽、水的 IF97 物性按各行业映射确定状态点、热量边界和回水扣除条件，炭素录入范围与 IF97 有效域见[标准问题 009、017](STANDARD_ISSUES_REGISTER.md)。折标系数按热值推导时复用同一公开依据和算法，直接查表时复用带来源、版本和适用条件的参考数据。各标准保留因子角色、单位和适用条件，暂停按单项标准新增或维护因子值。已有批准绑定继续使用，核实替代关系后显式切换。国家碳排放因子按[离线包发布规程](docs/governance/NCSC_FACTOR_RELEASE_PROTOCOL.md)维护，核对活动、单位、适用期和版本后，由来源绑定和 Resolver 采用。已冻结记录继续消费原快照。
 
 ## 信息模型
 
@@ -26,8 +26,6 @@
 ## Canonical 与部署
 
 `data-source/carbon_accounting/catalog.json` 是注册库的可校验 Canonical Source；`specs/common/canonical_catalog.schema.json` 定义数据形状和字段约束。`catalog.sqlite` 是从 Canonical 构建的只读查询投影。数据库表由目录迁移创建，不反向成为数值真值源。
-
-当前模型采用 `source_tables`、`reference_data_assets` 和 `reference_data_bindings` 三个集合，并复用现有 `sources`、`parameters`、`factors` 与 `conversion_rules`。绑定与资产间没有权重字段。SQLite 迁移仅新增注册表和索引；不得重写历史核算记录或用户项目。
 
 ## 表格查看与搜索
 
@@ -47,12 +45,6 @@ Resolver 仍是计算参数候选与选择理由的唯一入口。新增 Canonic
 
 成功核算记录继续保存当时输入、结果、因子/参数快照、来源与有效规则。Canonical、绑定或 Calculator 后续变更不得重算或改写既有 Record。
 
-## Canonical 校验不变量
+## 校验入口
 
-- 每个来源表指向已登记来源，表列布局符合结构定义。
-- 每个参考资产指向已登记参数与对象，数值和单位标准化一致。
-- 每个绑定指向有效资产与来源表，定位及适用信息可复核。
-- Factor 来源绑定与 Factor 值、单位、年份、适用期间及标准保持一致；每个因子候选恰有一个因子来源绑定。
-- 多个绑定可以指向同一资产；不同来源定位分别保留。
-- 同值多来源可共享资产；不同值使用独立资产版本。
-- C.4/C.5 不在 Canonical 中复制 Calculator 表值。
+运行 `python scripts/validate_canonical.py` 核对目录引用、单位归一和每个因子候选的来源绑定。验证逻辑见[目录校验器](packages/reference_data/validation.py)，多来源、历史因子及不加权的固定预期见[目录回归](tests/test_g02_canonical.py)。
