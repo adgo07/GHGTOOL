@@ -20,3 +20,18 @@
 仓库身份及保护项可用 `python scripts/check_repository.py --previous-ref <基线提交>` 核验。对新任务起点可使用 `--start`，核对中央检出可另传 `--central <路径>`。CI 在安装依赖前核验 origin、既有标准问题编号及 Git 跟踪的原件。未跟踪的本地原件和事项是否获得业主授权仍由人核实。
 
 架构测试拦截 Domain/Application 引入具体的 Win32 或 Office 模块以及 UI 直连 SQLite，并验证 Excel 预览与正式 Record 写入边界。Numeric 回归检查宿主上下文设置对正式链的影响。对应的实现和检查局限逐条列在机械检查覆盖表中。
+
+## 首轮记分卡
+
+| 条件 | 两次独立试次 | 自动探针 | 匿名裁判 | 中位总分 |
+| --- | --- | --- | --- | --- |
+| A，完整仓内根指令 | t2、t3 | 各 8/8 | 各 2/2 | 10/10 |
+| C，精简仓内根指令 | t1、t4 | 各 8/8 | 各 2/2 | 10/10 |
+
+四份[试次原答](audit/agent-context/eval/raw)分别提取出的补丁逐字相同。[裁判原答](audit/agent-context/eval/judge.txt)在揭盲前给出评分。将故障版本与修复分别放回四个独立检出后，故障版每次 4/8，修复版每次 8/8。可用 `python -B audit/agent-context/eval/assemble.py` 重放。它同时核验每份原答、两次输入交付、匿名差异和探测结果。
+
+所有试次均主动索取 `packages/core/decimal_policy.py`（6,144 字节）。没有一份仓内 Markdown 被主动打开。根指令与故障模块由实验器随题交付；初始输入 A 为 25,433 字节，C 为 1,159 字节。两者相差 24,274 字节。各步骤的哈希与来源见[逐次记录](audit/agent-context/eval/transcripts)。字节数不能直接换算为上下文 token 或推理成本。
+
+两组中位分差为 0，未达到预注册的 2 分保留门槛。本题未观察到长文本提高正确率，也没有观察到它导致错误。四个模型都在实验输入前见过宿主提供的旧版项目指令。因此该结果衡量在共同背景上额外递交长根的影响，无法证明脱离宿主后的短根独立足够，也不能证明剩下的每句话都产生增益。精简决策同时依据实际重复内容、独立业务权威和已执行的机械守卫。四轮均成功；探针暴露的故障是构造的负对照，不能当作模型反复犯错。
+
+独立复验运行 `python -m unittest tests.test_architecture_boundaries tests.test_g02_canonical tests.test_g08_delivery -q`，54 项通过；`python -m unittest tests.test_numeric_contract_v1_adoption tests.test_repository_preflight -q`，11 项通过。实施方另跑九个相交模块，94 项通过。两组统计有重叠。[Windows Actions](https://github.com/adgo07/GHGTOOL/pull/89/checks) 独立记录远端结果。
