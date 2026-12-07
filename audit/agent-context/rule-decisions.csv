@@ -1,35 +1,35 @@
 基线文件,基线行,类,分类,声明定位摘记,实现、测试或决策依据定位,处置
 AGENTS.md,3,C,不可约的主观判断,中央权威和冲突优先级,platform-lock.json,仅保留会改变决定的短句或按需指向原权威；历史授权不续用。
 AGENTS.md,7,A,重复代码或类型,模块标识与技术栈,pyproject.toml,删除入口复述；从列示代码、锁或测试取精确值。
-AGENTS.md,8,B,可机械化强制执行,按 remote 识别项目，执行前拒绝错误仓库,git remote get-url origin,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
+AGENTS.md,8,B,可机械化强制执行,按 remote 识别项目，执行前拒绝错误仓库,scripts/check_repository.py,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
 AGENTS.md,9,C,不可约的主观判断,通则与行业标准的适用和元数据,docs/USER_STANDARD_SUPPORT.md,仅保留会改变决定的短句或按需指向原权威；历史授权不续用。
 AGENTS.md,10,C,不可约的主观判断,52 个版次的产品范围和逐项独立验收,docs/governance/GHG_53_INTEGRATION_VERIFICATION_MATRIX.md,仅保留会改变决定的短句或按需指向原权威；历史授权不续用。
 AGENTS.md,11,C,不可约的主观判断,路线和阶段出口权威,REFERENCE_STANDARD_ROADMAP.md,仅保留会改变决定的短句或按需指向原权威；历史授权不续用。
 AGENTS.md,12,C,不可约的主观判断,交接、状态、实施记录及单阶段 Goal,TASK_STATE.md,仅保留会改变决定的短句或按需指向原权威；历史授权不续用。
 AGENTS.md,14,C,不可约的主观判断,52 个版次的产品范围和逐项独立验收,docs/governance/GHG_53_INTEGRATION_VERIFICATION_MATRIX.md,仅保留会改变决定的短句或按需指向原权威；历史授权不续用。
-AGENTS.md,19,B,可机械化强制执行,按 remote 识别项目，执行前拒绝错误仓库,git remote get-url origin,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
-AGENTS.md,23,B,可机械化强制执行,按 remote 识别项目，执行前拒绝错误仓库,git remote get-url origin,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
-AGENTS.md,24,B,可机械化强制执行,按 remote 识别项目，执行前拒绝错误仓库,git remote get-url origin,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
-AGENTS.md,25,B,可机械化强制执行,按 remote 识别项目，执行前拒绝错误仓库,git remote get-url origin,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
-AGENTS.md,29,B,可机械化强制执行,按 remote 识别项目，执行前拒绝错误仓库,git remote get-url origin,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
+AGENTS.md,19,B,可机械化强制执行,按 remote 识别项目，执行前拒绝错误仓库,scripts/check_repository.py,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
+AGENTS.md,23,B,可机械化强制执行,按 remote 识别项目，执行前拒绝错误仓库,scripts/check_repository.py,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
+AGENTS.md,24,B,可机械化强制执行,按 remote 识别项目，执行前拒绝错误仓库,scripts/check_repository.py,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
+AGENTS.md,25,B,可机械化强制执行,按 remote 识别项目，执行前拒绝错误仓库,scripts/check_repository.py,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
+AGENTS.md,29,B,可机械化强制执行,按 remote 识别项目，执行前拒绝错误仓库,scripts/check_repository.py,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
 AGENTS.md,30,C,不可约的主观判断,区分历史路径、当前环境与可移植治理文本,git remote get-url origin,仅保留会改变决定的短句或按需指向原权威；历史授权不续用。
 AGENTS.md,31,C,不可约的主观判断,区分历史路径、当前环境与可移植治理文本,git remote get-url origin,仅保留会改变决定的短句或按需指向原权威；历史授权不续用。
-AGENTS.md,32,B,可机械化强制执行,按 remote 识别项目，执行前拒绝错误仓库,git remote get-url origin,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
+AGENTS.md,32,B,可机械化强制执行,按 remote 识别项目，执行前拒绝错误仓库,scripts/check_repository.py,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
 AGENTS.md,33,C,不可约的主观判断,区分历史路径、当前环境与可移植治理文本,git remote get-url origin,仅保留会改变决定的短句或按需指向原权威；历史授权不续用。
-AGENTS.md,35,B,可机械化强制执行,核对工作树、远端、分支、提交与未保存状态,git rev-parse --show-toplevel,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
-AGENTS.md,38,B,可机械化强制执行,核对工作树、远端、分支、提交与未保存状态,git rev-parse --show-toplevel,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
-AGENTS.md,39,B,可机械化强制执行,按 remote 识别项目，执行前拒绝错误仓库,git remote get-url origin,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
-AGENTS.md,40,B,可机械化强制执行,核对工作树、远端、分支、提交与未保存状态,git rev-parse --show-toplevel,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
-AGENTS.md,41,B,可机械化强制执行,核对工作树、远端、分支、提交与未保存状态,git rev-parse --show-toplevel,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
-AGENTS.md,42,B,可机械化强制执行,核对工作树、远端、分支、提交与未保存状态,git rev-parse --show-toplevel,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
-AGENTS.md,43,B,可机械化强制执行,核对工作树、远端、分支、提交与未保存状态,git rev-parse --show-toplevel,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
-AGENTS.md,46,B,可机械化强制执行,按 remote 识别项目，执行前拒绝错误仓库,git remote get-url origin,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
-AGENTS.md,47,B,可机械化强制执行,按 remote 识别项目，执行前拒绝错误仓库,git remote get-url origin,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
-AGENTS.md,48,B,可机械化强制执行,核对工作树、远端、分支、提交与未保存状态,git rev-parse --show-toplevel,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
-AGENTS.md,49,B,可机械化强制执行,按 remote 识别项目，执行前拒绝错误仓库,git remote get-url origin,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
-AGENTS.md,50,B,可机械化强制执行,按 remote 识别项目，执行前拒绝错误仓库,git remote get-url origin,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
-AGENTS.md,51,B,可机械化强制执行,按 remote 识别项目，执行前拒绝错误仓库,git remote get-url origin,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
-AGENTS.md,52,B,可机械化强制执行,按 remote 识别项目，执行前拒绝错误仓库,git remote get-url origin,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
+AGENTS.md,35,B,可机械化强制执行,核对工作树、远端、分支、提交与未保存状态,scripts/check_repository.py,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
+AGENTS.md,38,B,可机械化强制执行,核对工作树、远端、分支、提交与未保存状态,scripts/check_repository.py,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
+AGENTS.md,39,B,可机械化强制执行,按 remote 识别项目，执行前拒绝错误仓库,scripts/check_repository.py,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
+AGENTS.md,40,B,可机械化强制执行,核对工作树、远端、分支、提交与未保存状态,scripts/check_repository.py,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
+AGENTS.md,41,B,可机械化强制执行,核对工作树、远端、分支、提交与未保存状态,scripts/check_repository.py,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
+AGENTS.md,42,B,可机械化强制执行,核对工作树、远端、分支、提交与未保存状态,scripts/check_repository.py,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
+AGENTS.md,43,B,可机械化强制执行,核对工作树、远端、分支、提交与未保存状态,scripts/check_repository.py,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
+AGENTS.md,46,B,可机械化强制执行,按 remote 识别项目，执行前拒绝错误仓库,scripts/check_repository.py,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
+AGENTS.md,47,B,可机械化强制执行,按 remote 识别项目，执行前拒绝错误仓库,scripts/check_repository.py,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
+AGENTS.md,48,B,可机械化强制执行,核对工作树、远端、分支、提交与未保存状态,scripts/check_repository.py,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
+AGENTS.md,49,B,可机械化强制执行,按 remote 识别项目，执行前拒绝错误仓库,scripts/check_repository.py,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
+AGENTS.md,50,B,可机械化强制执行,按 remote 识别项目，执行前拒绝错误仓库,scripts/check_repository.py,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
+AGENTS.md,51,B,可机械化强制执行,按 remote 识别项目，执行前拒绝错误仓库,scripts/check_repository.py,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
+AGENTS.md,52,B,可机械化强制执行,按 remote 识别项目，执行前拒绝错误仓库,scripts/check_repository.py,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
 AGENTS.md,53,C,不可约的主观判断,区分历史路径、当前环境与可移植治理文本,git remote get-url origin,仅保留会改变决定的短句或按需指向原权威；历史授权不续用。
 AGENTS.md,55,C,不可约的主观判断,只记录实际需要的执行证据,IMPLEMENTATION_REPORT.md,仅保留会改变决定的短句或按需指向原权威；历史授权不续用。
 AGENTS.md,59,C,不可约的主观判断,保全原有硬约束的治理效力,AGENTS.md,仅保留会改变决定的短句或按需指向原权威；历史授权不续用。
@@ -42,8 +42,8 @@ AGENTS.md,66,B,可机械化强制执行,分发包与官方标准原文入口,scr
 AGENTS.md,67,B,可机械化强制执行,已准外部 CO₂ 的隔离及历史兼容,tests/test_b_external_chain.py,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
 AGENTS.md,67,C,不可约的主观判断,本标准核算边界与外部结果补充的 Owner 解释,STANDARD_ISSUES_REGISTER.md,仅保留会改变决定的短句或按需指向原权威；历史授权不续用。
 AGENTS.md,68,C,不可约的主观判断,原始资料的真实性与适用性,STANDARD_ISSUES_REGISTER.md,仅保留会改变决定的短句或按需指向原权威；历史授权不续用。
-AGENTS.md,69,B,可机械化强制执行,用户参考文件保护,git diff --name-only,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
-AGENTS.md,73,C,不可约的主观判断,填报方来源证据与计算成立条件的区别,docs/USER_STANDARD_SUPPORT.md,仅保留会改变决定的短句或按需指向原权威；历史授权不续用。
+AGENTS.md,69,B,可机械化强制执行,用户参考文件保护,scripts/check_repository.py,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
+AGENTS.md,73,C,不可约的主观判断,填报方来源证据与计算成立条件的区别,STANDARD_SEMANTICS_POLICY.md,在业务语义维护专题保留跨行业的填报方真实性责任与方法资格界线。
 AGENTS.md,74,B,可机械化强制执行,空白、零和不适用，缺必需值不得正式保存,tests/test_enterprise_input_boundaries.py,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
 AGENTS.md,75,B,可机械化强制执行,已批准热力物性适用域,tests/test_b_heat_if97.py,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
 AGENTS.md,75,C,不可约的主观判断,IF97 状态点、适用域与折标依据的逐标准判定,STANDARD_ISSUES_REGISTER.md,仅保留会改变决定的短句或按需指向原权威；历史授权不续用。
@@ -74,7 +74,7 @@ AGENTS.md,108,C,不可约的主观判断,本阶段范围与架构授权,REFERENC
 AGENTS.md,109,C,不可约的主观判断,工作包边界、用户已有修改、状态交接和独立验收,TASK_STATE.md,仅保留会改变决定的短句或按需指向原权威；历史授权不续用。
 AGENTS.md,110,C,不可约的主观判断,事实来源与本地或 CI 证据归属,IMPLEMENTATION_REPORT.md,仅保留会改变决定的短句或按需指向原权威；历史授权不续用。
 AGENTS.md,111,C,不可约的主观判断,事实来源与本地或 CI 证据归属,IMPLEMENTATION_REPORT.md,仅保留会改变决定的短句或按需指向原权威；历史授权不续用。
-AGENTS.md,112,B,可机械化强制执行,复用同一 head 的 CI 检查和制品身份,docs/DELIVERY.md:230,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
+AGENTS.md,112,B,可机械化强制执行,复用同一 head 的 CI 检查和制品身份,docs/DELIVERY.md:230,CI 同 head 查询可机械化；当前费用、等待/复用决定仍由执行者确认，保留交付规程。
 AGENTS.md,112,C,不可约的主观判断,可见性、预算与保留证据需要 Owner 授权,docs/DELIVERY.md:228,仅保留会改变决定的短句或按需指向原权威；历史授权不续用。
 AGENTS.md,116,A,重复代码或类型,已采用的精确版本和锁定状态,platform-lock.json,删除入口复述；从列示代码、锁或测试取精确值。
 AGENTS.md,118,C,不可约的主观判断,Frozen 按锁、指南按合并版本，公共缺口走中央,PLATFORM_BASELINE.md:99,仅保留会改变决定的短句或按需指向原权威；历史授权不续用。
@@ -110,7 +110,7 @@ AGENTS.md,198,C,不可约的主观判断,标准新增、实质变更及独立支
 AGENTS.md,202,C,不可约的主观判断,知识捕获的时机、证据与审核,knowledge/README.md,仅保留会改变决定的短句或按需指向原权威；历史授权不续用。
 AGENTS.md,203,C,不可约的主观判断,知识捕获的时机、证据与审核,knowledge/README.md,仅保留会改变决定的短句或按需指向原权威；历史授权不续用。
 AGENTS.md,204,C,不可约的主观判断,知识捕获的时机、证据与审核,knowledge/README.md,仅保留会改变决定的短句或按需指向原权威；历史授权不续用。
-AGENTS.md,205,B,可机械化强制执行,业务运行时不得消费知识 Markdown,knowledge/README.md:12,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
+AGENTS.md,205,B,可机械化强制执行,业务运行时不得消费知识 Markdown,tests/test_architecture_boundaries.py,通过列示定位核对实际覆盖；未被验证的边界保留，补齐强制后才剪。
 AGENTS.md,209,C,不可约的主观判断,桌面设计按当前 UI 指南，保留任务导向和可解释性,UI_CURRENT_STATE_AUDIT.md,仅保留会改变决定的短句或按需指向原权威；历史授权不续用。
 AGENTS.md,211,C,不可约的主观判断,界面现状证据与路线归属,UI_CURRENT_STATE_AUDIT.md,仅保留会改变决定的短句或按需指向原权威；历史授权不续用。
 AGENTS.md,217,C,不可约的主观判断,通常可执行事项与既有授权,AGENTS.md,仅保留会改变决定的短句或按需指向原权威；历史授权不续用。
@@ -151,22 +151,22 @@ PARAMETER_FACTOR_LIBRARY_ARCHITECTURE.md,19,A,重复代码或类型,参数概念
 PARAMETER_FACTOR_LIBRARY_ARCHITECTURE.md,20,A,重复代码或类型,参考数据资产（Reference Data Asset） | 保存一个不可变值版本、单位、标准化值及简要说明 | 同一内容可以由多个来源定位；值不同…,specs/common/canonical_catalog.schema.json,按任务查原文；移除入口中的规则副本。
 PARAMETER_FACTOR_LIBRARY_ARCHITECTURE.md,21,A,重复代码或类型,来源绑定（Reference Data Binding） | 将参考值绑定到来源表及其独立条款/页码位置 | 保存适用标准、期间、年份、审核状态和来…,specs/common/canonical_catalog.schema.json,按任务查原文；移除入口中的规则副本。
 PARAMETER_FACTOR_LIBRARY_ARCHITECTURE.md,22,A,重复代码或类型,Resolver 因子候选（Factor Value） | 兼容既有 Resolver 的正式计算候选 | 由现有 Factor 模型提供；注册绑定…,specs/common/canonical_catalog.schema.json,按任务查原文；移除入口中的规则副本。
-PARAMETER_FACTOR_LIBRARY_ARCHITECTURE.md,24,B,可机械化强制执行,同一参数、对象、单位和值被多个来源引用时，共享一个数据资产，每个来源保留独立绑定和定位。相同数值不构成冲突。若来源给出不同数值，应创建新的不可变资产…,tests/test_factor_library_queries.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
+PARAMETER_FACTOR_LIBRARY_ARCHITECTURE.md,24,B,可机械化强制执行,同一参数、对象、单位和值被多个来源引用时，共享一个数据资产，每个来源保留独立绑定和定位。相同数值不构成冲突。若来源给出不同数值，应创建新的不可变资产…,tests/test_g02_canonical.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 PARAMETER_FACTOR_LIBRARY_ARCHITECTURE.md,28,A,重复代码或类型,`data-source/carbon_accounting/catalog.json` 是注册库的可校验 Canonical Source；`sp…,specs/common/canonical_catalog.schema.json,按任务查原文；移除入口中的规则副本。
-PARAMETER_FACTOR_LIBRARY_ARCHITECTURE.md,30,A,重复代码或类型,当前模型采用 `source_tables`、`reference_data_assets` 和 `reference_data_bindings`…,specs/common/canonical_catalog.schema.json,按任务查原文；移除入口中的规则副本。
+PARAMETER_FACTOR_LIBRARY_ARCHITECTURE.md,30,A,重复代码或类型,当前模型采用 `source_tables`、`reference_data_assets` 和 `reference_data_bindings`…,specs/common/canonical_catalog.schema.json,移除重复的集合名称，精确字段取 Schema。
 PARAMETER_FACTOR_LIBRARY_ARCHITECTURE.md,34,B,可机械化强制执行,“按标准/文件查看”从来源文件导航到已登记来源表，再按表自身的列结构展示。参数矩阵按对象归组；平面表保留登记列；来源表布局及行列数不得硬编码为对所有…,tests/test_factor_library_queries.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 PARAMETER_FACTOR_LIBRARY_ARCHITECTURE.md,36,B,可机械化强制执行,完整库搜索同时覆盖来源文件、表号/标题、参数概念、适用对象、资产值及来源定位。搜索结果按数据资产及版本去重，并在详情中列出各来源绑定。搜索和展示不为…,tests/test_factor_library_queries.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 PARAMETER_FACTOR_LIBRARY_ARCHITECTURE.md,40,B,可机械化强制执行,简单标准参数表由 Canonical 资产与绑定提供。对于由版本化 Domain Calculator 管理的查表数据，UI 使用只读 Adapte…,tests/test_factor_library_queries.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 PARAMETER_FACTOR_LIBRARY_ARCHITECTURE.md,42,B,可机械化强制执行,GB/T 32151.34—2024 附录 C.4/C.5 继续由版本化 Calculator 保存及计算。C.4/C.5 的 UI 只读展示 Ad…,tests/test_factor_library_queries.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 PARAMETER_FACTOR_LIBRARY_ARCHITECTURE.md,46,B,可机械化强制执行,Resolver 仍是计算参数候选与选择理由的唯一入口。新增 Canonical 来源或日期适用信息不允许 UI 另选默认值，也不允许注册库改变已登…,tests/test_factor_library_queries.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 PARAMETER_FACTOR_LIBRARY_ARCHITECTURE.md,48,B,可机械化强制执行,成功核算记录继续保存当时输入、结果、因子/参数快照、来源与有效规则。Canonical、绑定或 Calculator 后续变更不得重算或改写既有 R…,tests/test_factor_library_queries.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
-PARAMETER_FACTOR_LIBRARY_ARCHITECTURE.md,52,B,可机械化强制执行,每个来源表指向已登记来源，表列布局符合结构定义。,tests/test_factor_library_queries.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
-PARAMETER_FACTOR_LIBRARY_ARCHITECTURE.md,53,B,可机械化强制执行,每个参考资产指向已登记参数与对象，数值和单位标准化一致。,tests/test_factor_library_queries.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
-PARAMETER_FACTOR_LIBRARY_ARCHITECTURE.md,54,B,可机械化强制执行,每个绑定指向有效资产与来源表，定位及适用信息可复核。,tests/test_factor_library_queries.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
-PARAMETER_FACTOR_LIBRARY_ARCHITECTURE.md,55,B,可机械化强制执行,Factor 来源绑定与 Factor 值、单位、年份、适用期间及标准保持一致；每个因子候选恰有一个因子来源绑定。,tests/test_factor_library_queries.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
-PARAMETER_FACTOR_LIBRARY_ARCHITECTURE.md,56,B,可机械化强制执行,多个绑定可以指向同一资产；不同来源定位分别保留。,tests/test_factor_library_queries.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
-PARAMETER_FACTOR_LIBRARY_ARCHITECTURE.md,57,B,可机械化强制执行,同值多来源可共享资产；不同值使用独立资产版本。,tests/test_factor_library_queries.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
-PARAMETER_FACTOR_LIBRARY_ARCHITECTURE.md,58,B,可机械化强制执行,C.4/C.5 不在 Canonical 中复制 Calculator 表值。,tests/test_factor_library_queries.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
+PARAMETER_FACTOR_LIBRARY_ARCHITECTURE.md,52,B,可机械化强制执行,每个来源表指向已登记来源，表列布局符合结构定义。,tests/test_g02_canonical.py,合并重复清单为校验器与回归入口；可复核来源、独立定位与版本选择仍见本专题信息模型。
+PARAMETER_FACTOR_LIBRARY_ARCHITECTURE.md,53,B,可机械化强制执行,每个参考资产指向已登记参数与对象，数值和单位标准化一致。,tests/test_g02_canonical.py,合并重复清单为校验器与回归入口；可复核来源、独立定位与版本选择仍见本专题信息模型。
+PARAMETER_FACTOR_LIBRARY_ARCHITECTURE.md,54,B,可机械化强制执行,每个绑定指向有效资产与来源表，定位及适用信息可复核。,tests/test_g02_canonical.py,合并重复清单为校验器与回归入口；可复核来源、独立定位与版本选择仍见本专题信息模型。
+PARAMETER_FACTOR_LIBRARY_ARCHITECTURE.md,55,B,可机械化强制执行,Factor 来源绑定与 Factor 值、单位、年份、适用期间及标准保持一致；每个因子候选恰有一个因子来源绑定。,tests/test_g02_canonical.py,合并重复清单为校验器与回归入口；可复核来源、独立定位与版本选择仍见本专题信息模型。
+PARAMETER_FACTOR_LIBRARY_ARCHITECTURE.md,56,B,可机械化强制执行,多个绑定可以指向同一资产；不同来源定位分别保留。,tests/test_g02_canonical.py,合并重复清单为校验器与回归入口；可复核来源、独立定位与版本选择仍见本专题信息模型。
+PARAMETER_FACTOR_LIBRARY_ARCHITECTURE.md,57,B,可机械化强制执行,同值多来源可共享资产；不同值使用独立资产版本。,tests/test_g02_canonical.py,合并重复清单为校验器与回归入口；可复核来源、独立定位与版本选择仍见本专题信息模型。
+PARAMETER_FACTOR_LIBRARY_ARCHITECTURE.md,58,B,可机械化强制执行,C.4/C.5 不在 Canonical 中复制 Calculator 表值。,tests/test_g02_canonical.py,合并重复清单为校验器与回归入口；可复核来源、独立定位与版本选择仍见本专题信息模型。
 PLATFORM_BASELINE.md,8,A,重复代码或类型,repository: https://github.com/adgo07/Qingzhou-contracts.git,platform-lock.json,按任务查原文；移除入口中的规则副本。
 PLATFORM_BASELINE.md,9,A,重复代码或类型,contracts_release/tag: not adopted by this lock,platform-lock.json,按任务查原文；移除入口中的规则副本。
 PLATFORM_BASELINE.md,10,A,重复代码或类型,baseline_status: numeric-v1-frozen-baseline,platform-lock.json,按任务查原文；移除入口中的规则副本。
@@ -264,9 +264,6 @@ REFERENCE_STANDARD_ROADMAP.md,119,C,不可约的主观判断,Rule / Calculator �
 REFERENCE_STANDARD_ROADMAP.md,121,C,不可约的主观判断,则 RS01 的后续实施任务允许修改这些内容（仍须遵守相应授权与冻结 Contract）。,specs/carbon_accounting/GB_T_32151_34_2024_MAPPING.md,按任务查原文；移除入口中的规则副本。
 REFERENCE_STANDARD_ROADMAP.md,123,C,不可约的主观判断,本路线不预先永久规定“RS01 不得修改 Calculator / Canonical / Rule”。,specs/carbon_accounting/GB_T_32151_34_2024_MAPPING.md,按任务查原文；移除入口中的规则副本。
 REFERENCE_STANDARD_ROADMAP.md,125,C,不可约的主观判断,出口条件：Standard Completeness Matrix 有可核验证据；发现的差异已分类（本地实现缺陷 / 标准问题 / 公共 Contr…,specs/carbon_accounting/GB_T_32151_34_2024_MAPPING.md,按任务查原文；移除入口中的规则副本。
-REFERENCE_STANDARD_ROADMAP.md,133,B,可机械化强制执行,RS02-A — Record Evidence & Reporting Data Closure：为新Record固定结构化Trace、Prove…,tests/test_rs02_record_evidence.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
-REFERENCE_STANDARD_ROADMAP.md,134,B,可机械化强制执行,RS02-B — Result Explanation & Presentation Closure：面向普通用户的结果依据解释与B.1～B.9展示…,tests/test_rs02_record_evidence.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
-REFERENCE_STANDARD_ROADMAP.md,136,B,可机械化强制执行,本阶段不是重新开发 Record。重点收口：,tests/test_rs02_record_evidence.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 REFERENCE_STANDARD_ROADMAP.md,138,B,可机械化强制执行,成功核算产生正确正式 Record；,tests/test_rs02_record_evidence.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 REFERENCE_STANDARD_ROADMAP.md,139,B,可机械化强制执行,致命失败不生成正式 Record；,tests/test_rs02_record_evidence.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 REFERENCE_STANDARD_ROADMAP.md,140,B,可机械化强制执行,Record 不可编辑、每次成功计算新增一条；,tests/test_rs02_record_evidence.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
@@ -278,32 +275,32 @@ REFERENCE_STANDARD_ROADMAP.md,145,C,不可约的主观判断,用户能理解“�
 REFERENCE_STANDARD_ROADMAP.md,146,C,不可约的主观判断,标准依据、公式依据、参数与因子来源可读；,UI_CURRENT_STATE_AUDIT.md,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 REFERENCE_STANDARD_ROADMAP.md,147,C,不可约的主观判断,必要的专业 Trace 保留；,UI_CURRENT_STATE_AUDIT.md,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 REFERENCE_STANDARD_ROADMAP.md,148,C,不可约的主观判断,普通用户层不泄露无意义内部 ID。,UI_CURRENT_STATE_AUDIT.md,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
-REFERENCE_STANDARD_ROADMAP.md,150,B,可机械化强制执行,本阶段承接 `UI_CURRENT_STATE_AUDIT.md` 中 `GHG-UI-001`、`GHG-UI-002`、`GHG-UI-005`…,tests/test_rs02_record_evidence.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
+REFERENCE_STANDARD_ROADMAP.md,150,C,不可约的主观判断,本阶段承接 `UI_CURRENT_STATE_AUDIT.md` 中 `GHG-UI-001`、`GHG-UI-002`、`GHG-UI-005`…,REFERENCE_STANDARD_ROADMAP.md,保留在原批准专题；自动化可查局部形式，范围、等价性、批准或预期独立性须人工判断。
 REFERENCE_STANDARD_ROADMAP.md,152,C,不可约的主观判断,出口条件：上述各项均有可核验证据；普通层/专业层信息层级符合中央 UI 指南的渐进展示方向；技术审计能力未被删除。,UI_CURRENT_STATE_AUDIT.md,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
-REFERENCE_STANDARD_ROADMAP.md,160,B,可机械化强制执行,Excel 设计、实现、GUI↔Excel Conformance 属于同一产品阶段内部工作包，不拆成独立产品阶段。,tests/test_rs03_excel_project_workflow.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
+REFERENCE_STANDARD_ROADMAP.md,160,C,不可约的主观判断,Excel 设计、实现、GUI↔Excel Conformance 属于同一产品阶段内部工作包，不拆成独立产品阶段。,REFERENCE_STANDARD_ROADMAP.md,保留在原批准专题；自动化可查局部形式，范围、等价性、批准或预期独立性须人工判断。
 REFERENCE_STANDARD_ROADMAP.md,165-175,B,可机械化强制执行,GUI 和 Excel 均通过 Canonical 与共享 Application 生成 Record,tests/test_rs03_excel_project_workflow.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 REFERENCE_STANDARD_ROADMAP.md,180,B,可机械化强制执行,Excel 模板；,tests/test_rs03_excel_project_workflow.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
-REFERENCE_STANDARD_ROADMAP.md,181,B,可机械化强制执行,Sheet / 字段识别；,tests/test_rs03_excel_project_workflow.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
+REFERENCE_STANDARD_ROADMAP.md,181,B,可机械化强制执行,Sheet / 字段识别；,tests/test_exb01_ingress.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 REFERENCE_STANDARD_ROADMAP.md,182,B,可机械化强制执行,多燃料；,tests/test_rs03_excel_project_workflow.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 REFERENCE_STANDARD_ROADMAP.md,183,B,可机械化强制执行,多电力明细；,tests/test_rs03_excel_project_workflow.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 REFERENCE_STANDARD_ROADMAP.md,184,B,可机械化强制执行,核算期间；,tests/test_rs03_excel_project_workflow.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 REFERENCE_STANDARD_ROADMAP.md,185,B,可机械化强制执行,核算边界；,tests/test_rs03_excel_project_workflow.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 REFERENCE_STANDARD_ROADMAP.md,186,B,可机械化强制执行,参数 / 因子；,tests/test_rs03_excel_project_workflow.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
-REFERENCE_STANDARD_ROADMAP.md,187,B,可机械化强制执行,单元格原始类型；,tests/test_rs03_excel_project_workflow.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
-REFERENCE_STANDARD_ROADMAP.md,188,B,可机械化强制执行,Decimal ingress；,tests/test_rs03_excel_project_workflow.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
-REFERENCE_STANDARD_ROADMAP.md,189,B,可机械化强制执行,空值；,tests/test_rs03_excel_project_workflow.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
-REFERENCE_STANDARD_ROADMAP.md,190,B,可机械化强制执行,百分数；,tests/test_rs03_excel_project_workflow.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
-REFERENCE_STANDARD_ROADMAP.md,191,B,可机械化强制执行,日期；,tests/test_rs03_excel_project_workflow.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
-REFERENCE_STANDARD_ROADMAP.md,192,B,可机械化强制执行,科学计数法；,tests/test_rs03_excel_project_workflow.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
-REFERENCE_STANDARD_ROADMAP.md,193,B,可机械化强制执行,公式单元格；,tests/test_rs03_excel_project_workflow.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
-REFERENCE_STANDARD_ROADMAP.md,194,B,可机械化强制执行,中文文本数字；,tests/test_rs03_excel_project_workflow.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
-REFERENCE_STANDARD_ROADMAP.md,195,B,可机械化强制执行,单位；,tests/test_rs03_excel_project_workflow.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
-REFERENCE_STANDARD_ROADMAP.md,196,B,可机械化强制执行,错误输入；,tests/test_rs03_excel_project_workflow.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
-REFERENCE_STANDARD_ROADMAP.md,197,B,可机械化强制执行,GUI ↔ Excel 同输入同业务结果；,tests/test_rs03_excel_project_workflow.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
+REFERENCE_STANDARD_ROADMAP.md,187,B,可机械化强制执行,单元格原始类型；,tests/test_exb01_ingress.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
+REFERENCE_STANDARD_ROADMAP.md,188,B,可机械化强制执行,Decimal ingress；,tests/test_exb01_ingress.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
+REFERENCE_STANDARD_ROADMAP.md,189,B,可机械化强制执行,空值；,tests/test_exb01_ingress.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
+REFERENCE_STANDARD_ROADMAP.md,190,B,可机械化强制执行,百分数；,tests/test_exb01_ingress.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
+REFERENCE_STANDARD_ROADMAP.md,191,B,可机械化强制执行,日期；,tests/test_exb01_ingress.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
+REFERENCE_STANDARD_ROADMAP.md,192,B,可机械化强制执行,科学计数法；,tests/test_exb01_ingress.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
+REFERENCE_STANDARD_ROADMAP.md,193,B,可机械化强制执行,公式单元格；,tests/test_exb01_ingress.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
+REFERENCE_STANDARD_ROADMAP.md,194,B,可机械化强制执行,中文文本数字；,tests/test_exb01_ingress.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
+REFERENCE_STANDARD_ROADMAP.md,195,B,可机械化强制执行,单位；,tests/test_exb01_ingress.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
+REFERENCE_STANDARD_ROADMAP.md,196,B,可机械化强制执行,错误输入；,tests/test_exb01_ingress.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
+REFERENCE_STANDARD_ROADMAP.md,197,B,可机械化强制执行,GUI ↔ Excel 同输入同业务结果；,tests/test_exb01_gui_parity.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 REFERENCE_STANDARD_ROADMAP.md,198,B,可机械化强制执行,正式 Record。,tests/test_rs03_excel_project_workflow.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 REFERENCE_STANDARD_ROADMAP.md,202,B,可机械化强制执行,不得建立第二套 Excel 算法；,tests/test_rs03_excel_project_workflow.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 REFERENCE_STANDARD_ROADMAP.md,203,B,可机械化强制执行,不得因为 Excel 库返回 Python `float` 就认为满足精确十进制要求；,tests/test_rs03_excel_project_workflow.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
-REFERENCE_STANDARD_ROADMAP.md,204,B,可机械化强制执行,若 Excel Decimal ingress 仍存在中央 OPEN 项，如实记录 `OPEN` / `PARTIAL`，不得在 GHGTOOL 私…,tests/test_rs03_excel_project_workflow.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
+REFERENCE_STANDARD_ROADMAP.md,204,C,不可约的主观判断,若 Excel Decimal ingress 仍存在中央 OPEN 项，如实记录 `OPEN` / `PARTIAL`，不得在 GHGTOOL 私…,PLATFORM_BASELINE.md,保留在原批准专题；自动化可查局部形式，范围、等价性、批准或预期独立性须人工判断。
 REFERENCE_STANDARD_ROADMAP.md,206,B,可机械化强制执行,出口条件：同一组业务输入的 GUI 与 Excel 得到相同的输入语义、状态、等级/结论与核心业务结果；正式 Record 语义与 GUI 完全一致。,tests/test_rs03_excel_project_workflow.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 REFERENCE_STANDARD_ROADMAP.md,212,C,不可约的主观判断,必须形成少量但权威的 Golden Cases。,docs/rs04/GOLDEN_CASES.md,按任务查原文；移除入口中的规则副本。
 REFERENCE_STANDARD_ROADMAP.md,216,C,不可约的主观判断,标准事实；,docs/rs04/GOLDEN_CASES.md,按任务查原文；移除入口中的规则副本。
@@ -311,24 +308,24 @@ REFERENCE_STANDARD_ROADMAP.md,217,C,不可约的主观判断,Standard Mapping；
 REFERENCE_STANDARD_ROADMAP.md,218,C,不可约的主观判断,人工独立计算；,docs/rs04/GOLDEN_CASES.md,按任务查原文；移除入口中的规则副本。
 REFERENCE_STANDARD_ROADMAP.md,219,C,不可约的主观判断,明确业务依据。,docs/rs04/GOLDEN_CASES.md,按任务查原文；移除入口中的规则副本。
 REFERENCE_STANDARD_ROADMAP.md,221,C,不可约的主观判断,禁止用当前 Calculator 自动产生结果，再把这个结果反过来当作 Golden truth。,docs/rs04/GOLDEN_CASES.md,按任务查原文；移除入口中的规则副本。
-REFERENCE_STANDARD_ROADMAP.md,225,B,可机械化强制执行,典型完整核算；,tests/test_rs04_golden.py,按任务查原文；移除入口中的规则副本。
-REFERENCE_STANDARD_ROADMAP.md,226,B,可机械化强制执行,主要排放源；,tests/test_rs04_golden.py,按任务查原文；移除入口中的规则副本。
-REFERENCE_STANDARD_ROADMAP.md,227,B,可机械化强制执行,多燃料；,tests/test_rs04_golden.py,按任务查原文；移除入口中的规则副本。
-REFERENCE_STANDARD_ROADMAP.md,228,B,可机械化强制执行,多种电力来源；,tests/test_rs04_golden.py,按任务查原文；移除入口中的规则副本。
-REFERENCE_STANDARD_ROADMAP.md,229,B,可机械化强制执行,非化石能源电力；,tests/test_rs04_golden.py,按任务查原文；移除入口中的规则副本。
-REFERENCE_STANDARD_ROADMAP.md,230,B,可机械化强制执行,煅烧；,tests/test_rs04_golden.py,按任务查原文；移除入口中的规则副本。
-REFERENCE_STANDARD_ROADMAP.md,231,B,可机械化强制执行,焙烧；,tests/test_rs04_golden.py,按任务查原文；移除入口中的规则副本。
-REFERENCE_STANDARD_ROADMAP.md,232,B,可机械化强制执行,石墨化；,tests/test_rs04_golden.py,按任务查原文；移除入口中的规则副本。
-REFERENCE_STANDARD_ROADMAP.md,233,B,可机械化强制执行,烟气焚烧；,tests/test_rs04_golden.py,按任务查原文；移除入口中的规则副本。
-REFERENCE_STANDARD_ROADMAP.md,234,B,可机械化强制执行,蒸汽 / 热力；,tests/test_rs04_golden.py,按任务查原文；移除入口中的规则副本。
-REFERENCE_STANDARD_ROADMAP.md,235,B,可机械化强制执行,零值；,tests/test_rs04_golden.py,按任务查原文；移除入口中的规则副本。
-REFERENCE_STANDARD_ROADMAP.md,236,B,可机械化强制执行,缺失；,tests/test_rs04_golden.py,按任务查原文；移除入口中的规则副本。
-REFERENCE_STANDARD_ROADMAP.md,237,B,可机械化强制执行,错误；,tests/test_rs04_golden.py,按任务查原文；移除入口中的规则副本。
-REFERENCE_STANDARD_ROADMAP.md,238,B,可机械化强制执行,边界；,tests/test_rs04_golden.py,按任务查原文；移除入口中的规则副本。
-REFERENCE_STANDARD_ROADMAP.md,239,B,可机械化强制执行,不属于本标准范围的活动；,tests/test_rs04_golden.py,按任务查原文；移除入口中的规则副本。
-REFERENCE_STANDARD_ROADMAP.md,240,B,可机械化强制执行,参数来源与版本；,tests/test_rs04_golden.py,按任务查原文；移除入口中的规则副本。
-REFERENCE_STANDARD_ROADMAP.md,241,B,可机械化强制执行,历史记录稳定性；,tests/test_rs04_golden.py,按任务查原文；移除入口中的规则副本。
-REFERENCE_STANDARD_ROADMAP.md,242,B,可机械化强制执行,GUI ↔ Excel parity。,tests/test_rs04_golden.py,按任务查原文；移除入口中的规则副本。
+REFERENCE_STANDARD_ROADMAP.md,225,B,可机械化强制执行,典型完整核算；,tests/test_rs04_golden.py,验收场景；此行定位相关样例，不代表覆盖全部路径或已获逐标准正式验收。
+REFERENCE_STANDARD_ROADMAP.md,226,B,可机械化强制执行,主要排放源；,tests/test_rs04_golden.py,验收场景；此行定位相关样例，不代表覆盖全部路径或已获逐标准正式验收。
+REFERENCE_STANDARD_ROADMAP.md,227,B,可机械化强制执行,多燃料；,tests/test_rs04_golden.py,验收场景；此行定位相关样例，不代表覆盖全部路径或已获逐标准正式验收。
+REFERENCE_STANDARD_ROADMAP.md,228,B,可机械化强制执行,多种电力来源；,tests/test_rs04_golden.py,验收场景；此行定位相关样例，不代表覆盖全部路径或已获逐标准正式验收。
+REFERENCE_STANDARD_ROADMAP.md,229,B,可机械化强制执行,非化石能源电力；,tests/test_rs04_golden.py,验收场景；此行定位相关样例，不代表覆盖全部路径或已获逐标准正式验收。
+REFERENCE_STANDARD_ROADMAP.md,230,B,可机械化强制执行,煅烧；,tests/test_rs04_golden.py,验收场景；此行定位相关样例，不代表覆盖全部路径或已获逐标准正式验收。
+REFERENCE_STANDARD_ROADMAP.md,231,B,可机械化强制执行,焙烧；,tests/test_rs04_golden.py,验收场景；此行定位相关样例，不代表覆盖全部路径或已获逐标准正式验收。
+REFERENCE_STANDARD_ROADMAP.md,232,B,可机械化强制执行,石墨化；,tests/test_rs04_golden.py,验收场景；此行定位相关样例，不代表覆盖全部路径或已获逐标准正式验收。
+REFERENCE_STANDARD_ROADMAP.md,233,B,可机械化强制执行,烟气焚烧；,tests/test_rs04_golden.py,验收场景；此行定位相关样例，不代表覆盖全部路径或已获逐标准正式验收。
+REFERENCE_STANDARD_ROADMAP.md,234,B,可机械化强制执行,蒸汽 / 热力；,tests/test_rs04_golden.py,验收场景；此行定位相关样例，不代表覆盖全部路径或已获逐标准正式验收。
+REFERENCE_STANDARD_ROADMAP.md,235,B,可机械化强制执行,零值；,tests/test_rs04_golden.py,验收场景；此行定位相关样例，不代表覆盖全部路径或已获逐标准正式验收。
+REFERENCE_STANDARD_ROADMAP.md,236,B,可机械化强制执行,缺失；,tests/test_rs04_golden.py,验收场景；此行定位相关样例，不代表覆盖全部路径或已获逐标准正式验收。
+REFERENCE_STANDARD_ROADMAP.md,237,B,可机械化强制执行,错误；,tests/test_rs04_golden.py,验收场景；此行定位相关样例，不代表覆盖全部路径或已获逐标准正式验收。
+REFERENCE_STANDARD_ROADMAP.md,238,B,可机械化强制执行,边界；,tests/test_rs04_golden.py,验收场景；此行定位相关样例，不代表覆盖全部路径或已获逐标准正式验收。
+REFERENCE_STANDARD_ROADMAP.md,239,B,可机械化强制执行,不属于本标准范围的活动；,tests/test_rs04_golden.py,验收场景；此行定位相关样例，不代表覆盖全部路径或已获逐标准正式验收。
+REFERENCE_STANDARD_ROADMAP.md,240,B,可机械化强制执行,参数来源与版本；,tests/test_rs04_golden.py,验收场景；此行定位相关样例，不代表覆盖全部路径或已获逐标准正式验收。
+REFERENCE_STANDARD_ROADMAP.md,241,B,可机械化强制执行,历史记录稳定性；,tests/test_g07_records.py:423,验收场景；此行定位相关样例，不代表覆盖全部路径或已获逐标准正式验收。
+REFERENCE_STANDARD_ROADMAP.md,242,B,可机械化强制执行,GUI ↔ Excel parity。,tests/test_exb01_gui_parity.py,验收场景；此行定位相关样例，不代表覆盖全部路径或已获逐标准正式验收。
 REFERENCE_STANDARD_ROADMAP.md,244,C,不可约的主观判断,RS04 PASS 表示 Golden / Formal Support Candidate Gate 完成，允许进入 RS05。,docs/rs04/GOLDEN_CASES.md,按任务查原文；移除入口中的规则副本。
 REFERENCE_STANDARD_ROADMAP.md,246,C,不可约的主观判断,本阶段不新增任何标准支持状态。标准支持状态仍只使用中央 `STANDARD_DEVELOPMENT_GUIDE_V0.1` 定义的五种合法状态（`C…,docs/rs04/GOLDEN_CASES.md,按任务查原文；移除入口中的规则副本。
 REFERENCE_STANDARD_ROADMAP.md,248,C,不可约的主观判断,但不得在 Windows 正式版 Gate 之前仅凭单元测试宣布最终 Release 完成。,docs/rs04/GOLDEN_CASES.md,按任务查原文；移除入口中的规则副本。
@@ -380,7 +377,7 @@ REFERENCE_STANDARD_ROADMAP.md,387,C,不可约的主观判断,本任务依次核�
 REFERENCE_STANDARD_ROADMAP.md,389,C,不可约的主观判断,炭素材料继续作为参考标准。其余 51 个已实现的行业版次纳入产品测试使用范围，各行业的企业年度核算、分项试算及受限分支按实际验证范围列示。某项行业的…,docs/governance/GHG_53_INTEGRATION_VERIFICATION_MATRIX.md,按任务查原文；移除入口中的规则副本。
 STANDARD_ISSUES_REGISTER.md,5,C,不可约的主观判断,本台账用于记录标准原文事实、技术判断与软件实现决定。不得用本台账改写标准原文，也不得把内部判断或软件选择表述成发布机构正式解释。,tests/test_remaining_issue_boundaries.py,按任务查原文；移除入口中的规则副本。
 STANDARD_ISSUES_REGISTER.md,27,C,不可约的主观判断,`RESOLVED` 不自动等于发布机构官方确认；是否有官方解释必须在“确认程度”中单独说明。,tests/test_remaining_issue_boundaries.py,按任务查原文；移除入口中的规则副本。
-STANDARD_ISSUES_REGISTER.md,31,B,可机械化强制执行,问题编号采用 `GHG-STD-<标准号简写>-NNN`，一旦使用不得改号或复用。,STANDARD_ISSUES_REGISTER.md,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
+STANDARD_ISSUES_REGISTER.md,31,B,可机械化强制执行,问题编号采用 `GHG-STD-<标准号简写>-NNN`，一旦使用不得改号或复用。,scripts/check_repository.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 STANDARD_ISSUES_REGISTER.md,32,C,不可约的主观判断,每个问题必须分开记录“标准原文事实”“当前技术判断”“软件当前处理方式”。,tests/test_remaining_issue_boundaries.py,按任务查原文；移除入口中的规则副本。
 STANDARD_ISSUES_REGISTER.md,33,C,不可约的主观判断,无法准确复制标准原文时，不得凭记忆补写；应记录准确定位、事实摘要或“未复制原文”，并保留证据来源。,tests/test_remaining_issue_boundaries.py,按任务查原文；移除入口中的规则副本。
 STANDARD_ISSUES_REGISTER.md,34,C,不可约的主观判断,影响正式业务结果的问题必须可追踪：`Standard Issue → Software Decision → Rule / Calculator →…,tests/test_remaining_issue_boundaries.py,按任务查原文；移除入口中的规则副本。
@@ -405,9 +402,12 @@ STANDARD_SEMANTICS_POLICY.md,49,B,可机械化强制执行,一个生成审阅工
 STANDARD_SEMANTICS_POLICY.md,51,C,不可约的主观判断,Owner已批准的审阅范围减负决定取代原V1.2第11节全字段可见性盘点要求；原V1.2全文保持原字节。不得恢复GUI镜像；纯导航、折叠和advan…,docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,按任务查原文；移除入口中的规则副本。
 STANDARD_SEMANTICS_POLICY.md,53,C,不可约的主观判断,业务含义来自Mapping及批准决定，机器Canonical仅维护执行表达，审阅表和展开结果为派生物；因子数值仍在Catalog/Resolver。…,docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,按任务查原文；移除入口中的规则副本。
 STANDARD_SEMANTICS_POLICY.md,57,C,不可约的主观判断,PR47/A已验收合并，原生审阅Office按Owner批准延期。本轮先在原PR46完成最新main基线整合及五表已有能力对账，由源会话验收，不另设…,TASK_STATE.md,保留原始任务证据，停用其时效性授权。
+docs/DELIVERY.md,156,C,不可约的主观判断,交付执行者对未取得的真实证据保留开放状态,scripts/verify_release_archive.py,保留在交付专题；包内机械验证不能替代人工验收或实际保全。
+docs/DELIVERY.md,199,C,不可约的主观判断,当期定向回归与原生 Office/IME/DPI 分别取证,scripts/verify_release_archive.py,保留在交付专题；包内机械验证不能替代人工验收或实际保全。
+docs/DELIVERY.md,209,C,不可约的主观判断,候选包、日志与回执须实际保全后才登记完成,scripts/verify_release_archive.py,保留在交付专题；包内机械验证不能替代人工验收或实际保全。
 docs/DELIVERY.md,228,C,不可约的主观判断,1. 可见性与费用边界。 可见性遵循Owner最新明确授权，当前仓库已公开；未经Owner明确授权不得擅自切换可见性、提高Actions付费预算或升…,.github/workflows/windows-ci.yml,按任务查原文；移除入口中的规则副本。
 docs/DELIVERY.md,229,C,不可约的主观判断,2. 本地先验，稳定批次再push。 先完成本地定向测试和受影响的必要回归、生成物/来源哈希/依赖检查，处理已知失败后再推送可评审的稳定批次。不逐个…,.github/workflows/windows-ci.yml,按任务查原文；移除入口中的规则副本。
-docs/DELIVERY.md,230,B,可机械化强制执行,3. 先查同head已有运行。 push或rerun前查询对应head的既有运行和实际状态，复用有效证据，运行中先等待；已成功且无代码/环境/依赖或…,scripts/verify_release_archive.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
+docs/DELIVERY.md,230,B,可机械化强制执行,3. 先查同head已有运行。 push或rerun前查询对应head的既有运行和实际状态，复用有效证据，运行中先等待；已成功且无代码/环境/依赖或…,scripts/verify_release_archive.py,CI 同 head 查询可机械化；当前费用、等待/复用决定仍由执行者确认，保留交付规程。
 docs/DELIVERY.md,231,B,可机械化强制执行,4. 代码、文档、制品身份分列。 文档/证明回执与业务代码head分开记录，制品同时保留实际source_commit、pr_head及tested…,scripts/verify_release_archive.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 docs/DELIVERY.md,232,C,不可约的主观判断,5. 按实际影响分类，不能只看扩展名。 Mapping/规则定义、Canonical来源与资源、模板、生成器/构建脚本、依赖/锁定文件、workfl…,.github/workflows/windows-ci.yml,按任务查原文；移除入口中的规则副本。
 docs/DELIVERY.md,233,C,不可约的主观判断,6. 额度不足继续本地，不伪造闭环。 继续可执行的本地修复、必要测试和文档整理，如实记录本地命令、通过/失败数量、未执行CI及原因、待补head与产…,.github/workflows/windows-ci.yml,按任务查原文；移除入口中的规则副本。
@@ -424,11 +424,11 @@ docs/architecture/REPORT_OUTPUT_ARCHITECTURE.md,27,B,可机械化强制执行,�
 docs/architecture/REPORT_OUTPUT_ARCHITECTURE.md,29,B,可机械化强制执行,关联失败不重算、不撤销Record。分别反馈恢复标记写入失败、已保存标记后的关联失败、关联已保存后的标记清理失败；未保存标记时不能承诺重启自动恢复。,tests/test_rs03_pending_link_recovery.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 docs/architecture/REPORT_OUTPUT_ARCHITECTURE.md,31,B,可机械化强制执行,新正式模板保留批准的B.1～B.9九表并另设软件补充页，B.1只读且不参与输入；不含R2说明/基本信息/隐藏metadata页。旧EXCEL_R2仅…,tests/test_exb01_template_acceptance.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 docs/architecture/REPORT_OUTPUT_ARCHITECTURE.md,35,B,可机械化强制执行,新建核算结果区与记录页共用Presentation导出流程，仍由Application模型与Infrastructure DOCX renderer…,tests/test_uat03_report.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
-docs/architecture/REPORT_OUTPUT_ARCHITECTURE.md,39,A,重复代码或类型,保留一个ReportModel和一个DOCX renderer。`appendix_b.py`负责本标准冻结快照到业务表的映射，`appendix_…,packages/application/reporting/appendix_b.py,按任务查原文；移除入口中的规则副本。
-docs/architecture/REPORT_OUTPUT_ARCHITECTURE.md,41,A,重复代码或类型,ReportTable增加多层表头、头部/正文合并、脚注及上下文标题。B.3～B.5每个过程独立扩展同一表式；B.6逐设施行；B.7同一设施合计合并…,packages/application/reporting/types.py,按任务查原文；移除入口中的规则副本。
+docs/architecture/REPORT_OUTPUT_ARCHITECTURE.md,39,A,重复代码或类型,保留一个ReportModel和一个DOCX renderer。`appendix_b.py`负责本标准冻结快照到业务表的映射，`appendix_…,packages/application/reporting/appendix_b.py,剪除实现文件和类型结构的重复描述；保留各标准表式、业务含义及冻结记录要求。
+docs/architecture/REPORT_OUTPUT_ARCHITECTURE.md,41,A,重复代码或类型,ReportTable增加多层表头、头部/正文合并、脚注及上下文标题。B.3～B.5每个过程独立扩展同一表式；B.6逐设施行；B.7同一设施合计合并…,packages/application/reporting/types.py,剪除实现文件和类型结构的重复描述；保留各标准表式、业务含义及冻结记录要求。
 docs/architecture/REPORT_OUTPUT_ARCHITECTURE.md,43,B,可机械化强制执行,B.1两条总量只取ES与ET。`frozen_totals`共用到记录详情，EI仍为净间接排放量。输出电力/热力明细以负号明确扣减；B.1输出量按模…,tests/test_rpt02_appendix_b.py,按任务查原文；移除入口中的规则副本。
 docs/architecture/REPORT_OUTPUT_ARCHITECTURE.md,45,B,可机械化强制执行,表式3.0.0同时追溯来源母版及当前输入模板版本/SHA256。导出审计继续保存schema/template_version和DOCX哈希，DOC…,tests/test_pr46_report_template_identity.py,按任务查原文；移除入口中的规则副本。
-docs/architecture/REPORT_OUTPUT_ARCHITECTURE.md,49,A,重复代码或类型,通用ReportModel类型在`reporting/types.py`，公共`model.py`只分派到注册标准。炭素业务投影在`carbon_m…,packages/application/reporting/service.py,按任务查原文；移除入口中的规则副本。
+docs/architecture/REPORT_OUTPUT_ARCHITECTURE.md,49,A,重复代码或类型,通用ReportModel类型在`reporting/types.py`，公共`model.py`只分派到注册标准。炭素业务投影在`carbon_m…,packages/application/reporting/service.py,剪除实现文件和类型结构的重复描述；保留各标准表式、业务含义及冻结记录要求。
 docs/architecture/REPORT_OUTPUT_ARCHITECTURE.md,51,B,可机械化强制执行,新Record的派生含碳量展示证据及实际因子类型在核算时冻结。读取报告时不调用Calculator、Resolver或当前Catalog；现有sel…,tests/test_frozen_business_tables.py,按任务查原文；移除入口中的规则副本。
 docs/architecture/REPORT_OUTPUT_ARCHITECTURE.md,55,B,可机械化强制执行,输入模板v9/2.7.0仅扩B.6；报告布局3.0.4在现有七列表式下逐真实源/计量边界列监测段，段起止区间置行说明，时长显示明确为监测段时长。新R…,tests/test_uat03_report.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 docs/architecture/REPORT_OUTPUT_ARCHITECTURE.md,57,B,可机械化强制执行,旧FUME_V1项目读取/保存与按旧组合计算资格分开；旧记录没有区间时明确未证明覆盖，不由核算期补造。显式升级项目保留原输入副本，历史Record/…,tests/test_uat03_report.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
@@ -489,7 +489,7 @@ docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,146,B,可机械
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,147,B,可机械化强制执行,来源固定一种 | 保留来源语义；是否显示标签另由渠道呈现决定,tests/test_business_rules_candidate.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,148,B,可机械化强制执行,没有自动默认 | 合法的明确状态，不等于默认缺省值，也不等于定义缺失,tests/test_business_rules_candidate.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,149,B,可机械化强制执行,尚未确定／条件待满足 | 暂不取默认、不假装已具备绑定资格,tests/test_business_rules_candidate.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
-docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,151,B,可机械化强制执行,具体 JSON 键名由执行者采用一种严格结构实现，不必为本方案逐个键审批。关键是 missing、null、空数组和空字符串不能兼任多个状态。,tests/test_business_rules_candidate.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
+docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,151,C,不可约的主观判断,具体 JSON 键名由执行者采用一种严格结构实现，不必为本方案逐个键审批。关键是 missing、null、空数组和空字符串不能兼任多个状态。,STANDARD_SEMANTICS_POLICY.md,保留在原批准专题；自动化可查局部形式，范围、等价性、批准或预期独立性须人工判断。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,153,B,可机械化强制执行,`RuleApplicability` 旧接口空集合的含义不做盲目全局替换。严格加载器先识别上述状态；只有显式“全部已采用上下文”才能受控转换为旧引…,tests/test_business_rules_candidate.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,155,B,可机械化强制执行,JSON Schema 需显式声明必需属性并校验类型；仅列出 properties 并不会自动要求属性出现，null 也不等于缺失。[R14] 未知…,tests/test_business_rules_candidate.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,161,B,可机械化强制执行,固定名称、单位、来源集合等 | Canonical 定义 | Python／控件另写同义字典或来源列表,tests/test_business_rules_candidate.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
@@ -501,13 +501,13 @@ docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,166,B,可机械
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,168,B,可机械化强制执行,源配置对同一属性只能选固定值或策略引用之一；需要基础值与条件变更时，在同一个明确策略中组合，避免不明确的双重权威。,tests/test_business_rules_candidate.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,170,B,可机械化强制执行,策略可以在报告导出、模板生产、审阅展开和正式校验中复用，但报告读取历史记录时采用与记录相容的解释版本，不调用当前默认策略改变冻结结果。,tests/test_business_rules_candidate.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,172,B,可机械化强制执行,条件审阅不得只显示函数名。必须展开可审核的条件分支、最终允许来源、默认、读写状态与依据。例如：单组分且有通用绑定时允许缺省／实测并默认缺省；多组分只…,tests/test_business_rules_candidate.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
-docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,174,B,可机械化强制执行,每条影响正式结果的规则要能定位实际校验或计算消费者、字段及案例。只用于说明、来源追踪或人工业务责任的条目明确标注；不强迫所有原则变成算法，也不把登记…,tests/test_business_rules_candidate.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
+docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,174,C,不可约的主观判断,每条影响正式结果的规则要能定位实际校验或计算消费者、字段及案例。只用于说明、来源追踪或人工业务责任的条目明确标注；不强迫所有原则变成算法，也不把登记…,STANDARD_SEMANTICS_POLICY.md,保留在原批准专题；自动化可查局部形式，范围、等价性、批准或预期独立性须人工判断。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,179-188,B,可机械化强制执行,批准设计中的规则源文件布局,tests/test_business_rules_candidate.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
-docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,191,B,可机械化强制执行,复用现有同类资产，不机械新建副本；字段、条件和策略采用稳定ID。完整有效规则、审阅表及运行资源是生成结果，不成为第二可编辑生产源。,tests/test_business_rules_candidate.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
+docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,191,C,不可约的主观判断,复用现有同类资产，不机械新建副本；字段、条件和策略采用稳定ID。完整有效规则、审阅表及运行资源是生成结果，不成为第二可编辑生产源。,STANDARD_SEMANTICS_POLICY.md,保留在原批准专题；自动化可查局部形式，范围、等价性、批准或预期独立性须人工判断。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,193,B,可机械化强制执行,JSON不含任意表达式、eval、脚本路径或远程执行。复杂公式、插值和操作处理继续由版本化Python实现。迁移后的 `default_g05_ru…,tests/test_business_rules_candidate.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,195,B,可机械化强制执行,本轮不引入二进制浮点容差，也不改变现有正式数值规则。涉及业务数值的十进制常量、阈值、比例和修约参数按现有Numeric要求处理，推荐以规范十进制字符…,tests/test_business_rules_candidate.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,197,B,可机械化强制执行,整数计数、布局尺寸等与业务十进制值分开；不借此重构全项目数值策略。因子生产值仍在目录，UI和模板仅消费或生成受控快照；显示修约不得回流正式计算。,tests/test_business_rules_candidate.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
-docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,199,B,可机械化强制执行,规则修订按业务含义变化记录；颜色、间距和纯换行不要求每次提升业务规则版本。渠道文案／模板内容变化记录对应资源修订及hash；来源、单位含义、默认和资…,tests/test_business_rules_candidate.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
+docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,199,C,不可约的主观判断,规则修订按业务含义变化记录；颜色、间距和纯换行不要求每次提升业务规则版本。渠道文案／模板内容变化记录对应资源修订及hash；来源、单位含义、默认和资…,STANDARD_SEMANTICS_POLICY.md,保留在原批准专题；自动化可查局部形式，范围、等价性、批准或预期独立性须人工判断。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,203,B,可机械化强制执行,服务不依赖Qt，读取有效规则、输入、操作和参数解析结果，输出更新后的状态、字段资格和问题。,tests/test_business_rules_r8_operations.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,207,B,可机械化强制执行,新建 | 仅在新建初始化适用默认；无绑定不伪造缺省,tests/test_business_rules_r8_operations.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,208,B,可机械化强制执行,名称编辑 | 保留草稿，不提前改变确认身份，不重置参数,tests/test_business_rules_r8_operations.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
@@ -539,31 +539,31 @@ docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,252,C,不可约
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,253,C,不可约的主观判断,状态 | 未填／不适用／无资格等明确区分 | 明确填写和导入规则 | 不把未记录／不适用／真实零值混成0,STANDARD_SEMANTICS_POLICY.md,按任务查原文；移除入口中的规则副本。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,255,C,不可约的主观判断,“GUI隐藏固定碳／挥发分下方实测值标签”仅隐藏冗余控件，不授权删掉标准表要求的数据来源栏，也不抹去Word的来源事实。反之，Word表式有一列来源…,STANDARD_SEMANTICS_POLICY.md,按任务查原文；移除入口中的规则副本。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,257,C,不可约的主观判断,电力框后显示年份、CO₂下标、因子精度同样约束实际导出；必要量纲换算必须明确，不将ratio直接当百分数，也不在某一渠道擅自按两位小数显示所有小因子。,STANDARD_SEMANTICS_POLICY.md,按任务查原文；移除入口中的规则副本。
-docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,261,B,可机械化强制执行,保留已有 `ExcelTemplateService` 和已批准附录B母版结构。将“受控语义内容维护”与“最终下载”分开：,tests/test_exb01_template_acceptance.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
+docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,261,C,不可约的主观判断,保留已有 `ExcelTemplateService` 和已批准附录B母版结构。将“受控语义内容维护”与“最终下载”分开：,STANDARD_SEMANTICS_POLICY.md,保留在原批准专题；自动化可查局部形式，范围、等价性、批准或预期独立性须人工判断。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,264,B,可机械化强制执行,有效业务定义＋允许的渠道投影＋版本化目录切片,tests/test_exb01_template_acceptance.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,265,B,可机械化强制执行,→ 模板字段／数据验证／脚注的受控生成或同步,tests/test_exb01_template_acceptance.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,266,B,可机械化强制执行,→ 对照标准表式及独立预期检查实际XLSX,tests/test_exb01_template_acceptance.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,267,B,可机械化强制执行,→ 形成经批准的模板修订，登记版本／hash／兼容关系,tests/test_exb01_template_acceptance.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,268,B,可机械化强制执行,→ 软件按字节复制该资源,tests/test_exb01_template_acceptance.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,269,B,可机械化强制执行,→ 用户填写后导入，按识别版本解码并走共同业务校验,tests/test_exb01_template_acceptance.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
-docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,272,B,可机械化强制执行,能程序生成的受控文字和验证从定义生成；因母版限制必须保留静态内容时，将其作为受控产物，并用字段绑定及独立预期验证，不让它成为可单独决定业务的主源。不…,tests/test_exb01_template_acceptance.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
+docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,272,C,不可约的主观判断,能程序生成的受控文字和验证从定义生成；因母版限制必须保留静态内容时，将其作为受控产物，并用字段绑定及独立预期验证，不让它成为可单独决定业务的主源。不…,STANDARD_SEMANTICS_POLICY.md,保留在原批准专题；自动化可查局部形式，范围、等价性、批准或预期独立性须人工判断。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,274,B,可机械化强制执行,模板中的燃料候选、隐藏配置表、命名区域、数据验证公式、固定参数、提示、批注和脚注均纳入检查。数据验证若用公式或引用区域，检查展开后的实际语义，不只比…,tests/test_exb01_template_acceptance.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
-docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,276,B,可机械化强制执行,条件可以被工作簿表达时，显示合法的条件化选项；若无宏模板不能完整复制GUI状态机，不能以此要求引入VBA／联网工具，也不能宣称完全相同的交互。永久禁…,tests/test_exb01_template_acceptance.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
+docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,276,C,不可约的主观判断,条件可以被工作簿表达时，显示合法的条件化选项；若无宏模板不能完整复制GUI状态机，不能以此要求引入VBA／联网工具，也不能宣称完全相同的交互。永久禁…,STANDARD_SEMANTICS_POLICY.md,保留在原批准专题；自动化可查局部形式，范围、等价性、批准或预期独立性须人工判断。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,278,B,可机械化强制执行,Excel数据验证可能被复制／填充等方式绕过，这是正式导入校验不可省略的原因。[R16] 验证绕过案例应能定位工作表、单元格、字段及问题，不生成正式…,tests/test_exb01_template_acceptance.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,280,B,可机械化强制执行,填过的工作簿当然不再具有空白母版hash。空白下载要求字节一致；用户文件要求合法版本识别、结构与业务语义通过，不要求其hash等于母版。旧模板按明确…,tests/test_exb01_template_acceptance.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
-docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,282,B,可机械化强制执行,这项工作涉及的是当前提供的Excel输入模板，不重新引入此前取消的“核算结果Excel导出”，也不新增Excel独立核算算法。已有必要单位／显示辅助…,tests/test_exb01_template_acceptance.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
+docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,282,C,不可约的主观判断,这项工作涉及的是当前提供的Excel输入模板，不重新引入此前取消的“核算结果Excel导出”，也不新增Excel独立核算算法。已有必要单位／显示辅助…,STANDARD_SEMANTICS_POLICY.md,保留在原批准专题；自动化可查局部形式，范围、等价性、批准或预期独立性须人工判断。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,285,B,可机械化强制执行,公式单元格： 明确允许填写数据的单元格接收公式的策略，优先沿用已有批准规则。不得把未经可靠确认的公式缓存当作正式输入，不得把缺失缓存当零。当前不支持…,tests/test_exb01_template_acceptance.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,289,B,可机械化强制执行,沿用 `build_report_model / build_saved_record_report → ReportModel → Qt业务表、W…,tests/test_frozen_business_tables.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,291,B,可机械化强制执行,现有 `appendix_b_layout.json` 的布局、合并、宽度与分页可以保留；标题、表头、来源短名和脚注等受控内容必须改为统一定义的生成…,tests/test_frozen_business_tables.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,293,B,可机械化强制执行,报告采用所选Record及其相容解释版本。不得读取当前编辑中的草稿或实时目录替换冻结值；不得因为历史没有记录某个派生项就在报告中重新算出一个伪装历史…,tests/test_frozen_business_tables.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
-docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,295,B,可机械化强制执行,数据来源类别与证据定位分开表达。不能让“表C.1”取代必须显示的来源类别，也不能为了删“填写值”把历史未知来源改成实测。标准要求的可见证据放在可导出…,tests/test_frozen_business_tables.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
-docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,297,B,可机械化强制执行,同一Record的界面业务表与Word应比较表标题、字段、单位、值、来源、年度、必要脚注及缺失状态。换行、分页、列宽不要求相同；专业意义不能不同。,tests/test_frozen_business_tables.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
-docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,300,B,可机械化强制执行,普通报告附注： 使用业务对象和字段名称定位，不使用“第1行第3列”等内部坐标。来源栏显示批准的简短类别；必要依据、适用条件和影响理解的警告放在表下。…,tests/test_frozen_business_tables.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
+docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,295,C,不可约的主观判断,数据来源类别与证据定位分开表达。不能让“表C.1”取代必须显示的来源类别，也不能为了删“填写值”把历史未知来源改成实测。标准要求的可见证据放在可导出…,STANDARD_SEMANTICS_POLICY.md,保留在原批准专题；自动化可查局部形式，范围、等价性、批准或预期独立性须人工判断。
+docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,297,C,不可约的主观判断,同一Record的界面业务表与Word应比较表标题、字段、单位、值、来源、年度、必要脚注及缺失状态。换行、分页、列宽不要求相同；专业意义不能不同。,STANDARD_SEMANTICS_POLICY.md,保留在原批准专题；自动化可查局部形式，范围、等价性、批准或预期独立性须人工判断。
+docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,300,C,不可约的主观判断,普通报告附注： 使用业务对象和字段名称定位，不使用“第1行第3列”等内部坐标。来源栏显示批准的简短类别；必要依据、适用条件和影响理解的警告放在表下。…,STANDARD_SEMANTICS_POLICY.md,保留在原批准专题；自动化可查局部形式，范围、等价性、批准或预期独立性须人工判断。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,304,B,可机械化强制执行,现有sections等价测试保留；再用少量高风险独立样例检查实际文件：,scripts/verify_distribution_templates.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,306,B,可机械化强制执行,XLSX： 读取生成模板的真实表头、数值格式、命名区域、数据验证及脚注；填入合法／非法数据并回导；按已采用组合检查来源、单位、默认和参数身份。,scripts/verify_distribution_templates.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,307,B,可机械化强制执行,DOCX： 渲染后读取真实正文、表格和必要元数据，确认未遗漏或改名；必要少量页面检查下标、裁切和分页，不以截图代替语义检查。,scripts/verify_distribution_templates.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,308,B,可机械化强制执行,跨入口： 同一业务输入从GUI与Excel形成等价Canonical输入和结果；从相应Record生成Word，比较相同字段及证据，不只比较总排放量。,scripts/verify_distribution_templates.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
-docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,310,B,可机械化强制执行,测试期望不能全部从被测生产定义自生。独立标准／批准决定样例用于防止“大家同源但一起错”；产物检查用于防止“模型正确但最终文件漏掉或写错”。,scripts/verify_distribution_templates.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
+docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,310,C,不可约的主观判断,测试期望不能全部从被测生产定义自生。独立标准／批准决定样例用于防止“大家同源但一起错”；产物检查用于防止“模型正确但最终文件漏掉或写错”。,STANDARD_SEMANTICS_POLICY.md,保留在原批准专题；自动化可查局部形式，范围、等价性、批准或预期独立性须人工判断。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,316,C,不可约的主观判断,六个专业排放源 | 化石燃料燃烧；原料煅烧；炭素制品焙烧（炭化）；炭素制品石墨化；烟气焚烧治理；烟气脱硫净化,STANDARD_ISSUES_REGISTER.md,按任务查原文；移除入口中的规则副本。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,317,C,不可约的主观判断,电力／蒸汽分组 | 保留批准显示组织，底层购入／输出及方向身份不混合；八组不成为所有行业固定模板,STANDARD_ISSUES_REGISTER.md,按任务查原文；移除入口中的规则副本。
 docs/architecture/business-rules/APPROVED_IMPLEMENTATION_V1_2.md,318,C,不可约的主观判断,来源类别 | 新参数来源只取缺省值／计算值／实测值的合法子集；不再接受用户自填／用户指定的无依据兜底,STANDARD_ISSUES_REGISTER.md,按任务查原文；移除入口中的规则副本。
@@ -682,7 +682,13 @@ docs/governance/NCSC_FACTOR_RELEASE_PROTOCOL.md,26,B,可机械化强制执行,py
 docs/governance/NCSC_FACTOR_RELEASE_PROTOCOL.md,27,B,可机械化强制执行,python scripts/validate_national_factor_release.py --previous <上一批准包.json>,scripts/validate_national_factor_release.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 docs/governance/NCSC_FACTOR_RELEASE_PROTOCOL.md,28,B,可机械化强制执行,python -m unittest tests.test_ncsc_factor_lifecycle -v,scripts/validate_national_factor_release.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
 docs/governance/NCSC_FACTOR_RELEASE_PROTOCOL.md,31,B,可机械化强制执行,重叠绑定、未经核对的来源、原地改写、删除历史、版次断链和缺少同步替代绑定会阻止发布。核算记录保存实际采用值及其条目、绑定和包身份，旧记录按冻结证据读…,scripts/validate_national_factor_release.py,按需查阅。列示现有定位，不视为覆盖整个规则；补齐验证前保留专题原文。
+docs/performance/n-baseline/PROTOCOL.md,3,C,不可约的主观判断,冻结版性能工作的范围,docs/performance/n-baseline/RESULTS.md,特定批次的角色和当时授权，仅在复核该批次时查阅。
+docs/performance/n-baseline/PROTOCOL.md,7,C,不可约的主观判断,当时协调者核对仓库、测量者按已分配职责执行,docs/performance/n-baseline/RESULTS.md,特定批次的角色和当时授权，仅在复核该批次时查阅。
+docs/performance/n-baseline/PROTOCOL.md,11,C,不可约的主观判断,协调者与测量者串行运行以控制测量干扰,docs/performance/n-baseline/RESULTS.md,特定批次的角色和当时授权，仅在复核该批次时查阅。
+docs/performance/n-baseline/PROTOCOL.md,30,C,不可约的主观判断,由协调者另查 Canonical/fixture 并维护当时的治理文件,docs/performance/n-baseline/RESULTS.md,特定批次的角色和当时授权，仅在复核该批次时查阅。
+docs/performance/n-baseline/RESULTS.md,33,C,不可约的主观判断,当时的协调者负责复核快照外文件,docs/performance/n-baseline/PROTOCOL.md,特定批次的角色和当时授权，仅在复核该批次时查阅。
 docs/uat03/NEW_ACCOUNTING_V2_REQUIREMENTS.md,3,C,不可约的主观判断,按方案开始调整新建核算页面，需要参考的3张图已单独发送，注意合理利用luna 6 max子agent节约token。,docs/uat03/USER_ACCEPTANCE.md,保留原始任务证据，停用其时效性授权。
+docs/uat03/NEW_ACCOUNTING_V2_REQUIREMENTS.md,269,C,不可约的主观判断,当时的页面需求基线及执行委托,docs/uat03/USER_ACCEPTANCE.md,特定批次的角色和当时授权，仅在复核该批次时查阅。
 knowledge/README.md,9,C,不可约的主观判断,1. 本目录保存可长期复用的专业知识（专业概念解释、参数与数据取得方式、计算与判定解释、标准理解与争议、工程实践建议、常见问题、典型错误、软件字段理…,knowledge/README.md,按任务查原文；移除入口中的规则副本。
 knowledge/README.md,10,C,不可约的主观判断,2. 新条目默认状态为 `DRAFT`；未经正式专业审核不得升级为 `REVIEWED` / `PUBLISHED`，AI 生成的知识不得自动成为 …,knowledge/README.md,按任务查原文；移除入口中的规则副本。
 knowledge/README.md,11,C,不可约的主观判断,3. 不强制每个任务生成知识；不得为了数量制造条目，也不得为了 Knowledge 明显扩大主任务范围。,knowledge/README.md,按任务查原文；移除入口中的规则副本。

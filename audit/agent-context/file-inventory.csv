@@ -8,7 +8,7 @@ IMPLEMENTATION_REPORT.md,13200,93f3bac0cbb680a3511f9b2ebd675c0412965638,是,人�
 PARAMETER_FACTOR_LIBRARY_ARCHITECTURE.md,5260,168c0da110e4615355124b7ee2f6fe8dc7c26518,是,人及 Agent,决策或专题设计,对应变更按需,参数与因子注册库架构,双用途专题。执行或设计约束列入逐条表，原文由任务触发查阅。,25
 PLATFORM_BASELINE.md,5358,94a7484503c8585dd20ee150ce653cb2022db48e,是,人及 Agent,项目专题规则/采用依据,旧入口按需：公共契约与锁版本,PLATFORM_BASELINE,双用途专题。执行或设计约束列入逐条表，原文由任务触发查阅。,47
 README.md,6846,616540628d14c5ddbec17d89ac70100975da870e,是,使用者/维护者,项目说明、操作或许可原文,人工查阅,青舟温室气体排放核算软件,用户说明、模板来源或回归样本说明；其操作对象是应用、资源或夹具。,0
-REFERENCE_STANDARD_ROADMAP.md,27182,59fd714bca8483737a2e32e7fc31b6a7d2a3e7ee,是,人及 Agent,当前路线/状态/交接/问题台账,旧入口通读；部分含历史,GHGTOOL 参考标准与产品成熟路线,审计路线的授权及阶段出口；能力快照、原工作包历史留作证据。,164
+REFERENCE_STANDARD_ROADMAP.md,27182,59fd714bca8483737a2e32e7fc31b6a7d2a3e7ee,是,人及 Agent,当前路线/状态/交接/问题台账,旧入口通读；部分含历史,GHGTOOL 参考标准与产品成熟路线,审计路线的授权及阶段出口；能力快照、原工作包历史留作证据。,161
 STANDARD_ISSUES_REGISTER.md,91621,04635f048080a5c1718131924ce9d691a078a294,是,人及 Agent,当前路线/状态/交接/问题台账,旧入口通读；部分含历史,标准问题与解释台账,登记约束逐条审计；问题项保存专业事实、解释决定和测试关系。,8
 STANDARD_SEMANTICS_POLICY.md,7412,edb8f9f50456123237a75b696fde4eea817de83a,是,人及 Agent,项目专题规则/采用依据,旧入口按需：修改业务语义,标准业务语义维护规则,双用途专题。执行或设计约束列入逐条表，原文由任务触发查阅。,19
 TASK_STATE.md,8177,e9fd56afcce0ee2fafaf11e8196acd0bbb93a515,是,人及 Agent,当前路线/状态/交接/问题台账,旧入口通读；部分含历史,全量代码审查实施,当前及上期执行事实、待验事项和可复跑命令；没有独立的常驻指令。,0
@@ -40,7 +40,7 @@ data-source/carbon_accounting/templates/external_co2/README.md,454,89fc86e3dcd28
 data-source/carbon_accounting/templates/external_co2/sheet.xml,3091,256e1090ad2accfbeb0c82eb9377eea17d806f7f,是,运行时/验证工具,结构、数据或受控模板,运行时或校验,,,0
 data-source/carbon_accounting/templates/external_co2/styles.xml,2117,d3a8a368ebeac4c346ccedcd01332e1a1504a82f,是,运行时/验证工具,结构、数据或受控模板,运行时或校验,,,0
 data-source/common/.gitkeep,1,8b137891791fe96927ad78e64b0aad7bded08bdc,否,工具,占位文件,仓库结构,,,0
-docs/DELIVERY.md,38043,493783ffda90ebd90b45aba9a000f26ffd97f73e,是,人及 Agent,项目专题规则/采用依据,旧入口按需：CI 费用及交付,G08 Windows 交付说明,根明确路由的 CI 费用及证据段落逐条审计；其余为构建操作、产品交付与旧证明。,7
+docs/DELIVERY.md,38043,493783ffda90ebd90b45aba9a000f26ffd97f73e,是,人及 Agent,项目专题规则/采用依据,旧入口按需：CI 费用及交付,G08 Windows 交付说明,根明确路由的 CI 费用及证据段落逐条审计；其余为构建操作、产品交付与旧证明。,10
 docs/GB_T32151_34_2024_附录B填报模板_脚注与边框修订版.xlsx,21645,dd48ac9a64ca73df2ed4640c0e90d8c3c923b8fb,是,证据读者,来源摘录、既有设计、快照或验证证据,历史/专项查证,,,0
 docs/USER_STANDARD_SUPPORT.md,40361,fe7a17fabf3a6c099cd4dbddca1e27f5ffe92d65,是,使用者/维护者,项目说明、操作或许可原文,人工查阅,标准核算范围与填报清单,用户说明、模板来源或回归样本说明；其操作对象是应用、资源或夹具。,0
 docs/architecture/REPORT_OUTPUT_ARCHITECTURE.md,8427,3ccf6aa8c11957881723e59ab79432559a0a20d1,是,人及 Agent,项目专题规则/采用依据,旧入口按需：报告或多标准装配,报告输出架构,双用途专题。执行或设计约束列入逐条表，原文由任务触发查阅。,23
@@ -147,8 +147,8 @@ docs/governance/ncsc-source/process-2026.csv,19160,a8b6bea4c2fb16aabf33da3622a46
 docs/governance/ncsc-source/waste-2025.csv,9379,c752e8e2c83639a8759d358ab2db5d20c0f0ac20,是,证据读者,来源摘录、既有设计、快照或验证证据,历史/专项查证,,,0
 docs/governance/ncsc-source/waste-2026.csv,14322,a8ac0aff92510daf1ba37f08d9289c37ec0015e0,是,证据读者,来源摘录、既有设计、快照或验证证据,历史/专项查证,,,0
 docs/performance/n-baseline/ACCEPTANCE.md,2983,5c409884720d9adf3877a36adfd2cfdce730a237,是,证据读者,来源摘录、既有设计、快照或验证证据,历史/专项查证,B总体收口盘点＋N基线独立验收记录,该轮性能测量协议或运行结果；复现时按相应机型、版本和场景查阅。,0
-docs/performance/n-baseline/PROTOCOL.md,6608,e0718eb513d2164f3238fb208d6f4a67683426d2,是,证据读者,来源摘录、既有设计、快照或验证证据,历史/专项查证,N 源码性能基线协议,该轮性能测量协议或运行结果；复现时按相应机型、版本和场景查阅。,0
-docs/performance/n-baseline/RESULTS.md,6611,88754f7ab6571a68e3f955ec7bc6bef6ffe2ef29,是,证据读者,来源摘录、既有设计、快照或验证证据,历史/专项查证,N 源码性能基线结果,该轮性能测量协议或运行结果；复现时按相应机型、版本和场景查阅。,0
+docs/performance/n-baseline/PROTOCOL.md,6608,e0718eb513d2164f3238fb208d6f4a67683426d2,是,证据读者,来源摘录、既有设计、快照或验证证据,历史/专项查证,N 源码性能基线协议,冻结版性能证据；列出当期执行分工以防误用，性能读数及复现细节留在原文。,4
+docs/performance/n-baseline/RESULTS.md,6611,88754f7ab6571a68e3f955ec7bc6bef6ffe2ef29,是,证据读者,来源摘录、既有设计、快照或验证证据,历史/专项查证,N 源码性能基线结果,冻结版性能证据；列出当期执行分工以防误用，性能读数及复现细节留在原文。,1
 docs/performance/n-baseline/SCRIPT_NORMALIZATION.json,857,3790e916ea06493b07881d1f2ce2c5e2c909c97e,是,证据读者,来源摘录、既有设计、快照或验证证据,历史/专项查证,,,0
 docs/performance/n-baseline/raw.json,9710,41f3e23086f8383d46d390ad5b8ebc6109f4a9d5,是,证据读者,来源摘录、既有设计、快照或验证证据,历史/专项查证,,,0
 docs/performance/n-final-closeout/COMPARISON.json,74458,f1ec9a5323fe186e368019279aafdf58081904cc,是,证据读者,来源摘录、既有设计、快照或验证证据,历史/专项查证,,,0
@@ -209,7 +209,7 @@ docs/rs04/native/2026-11-18-native.md,2381,26909106a065c5431504c80074e5141c88c43
 docs/rs04/pr63-implementation-history.md,17492,9b9fca3f0b01da86687b241e21bc714924cfc3cb,是,证据读者,来源摘录、既有设计、快照或验证证据,历史/专项查证,PR63：CI 失败已修复，待新 head 必需检查,指定设计或验证批次的需求、样例、操作和回执；只供复核所属批次。,0
 docs/rs04/prepare_samples.py,5432,6e8c188042811fac671530c05523bcc4f095fc47,否,开发/工具,实现、测试、迁移或验证脚本,代码执行/专项查证,,,0
 docs/rs04/sample-manifest.json,4496,38b57e3508274b458606114c4fab648f0536d533,是,证据读者,来源摘录、既有设计、快照或验证证据,历史/专项查证,,,0
-docs/uat03/NEW_ACCOUNTING_V2_REQUIREMENTS.md,14179,5416f079074ae4ef2b6f3d37c965805ce47e0e72,是,历史用户提示,当时的业务需求与执行委托,历史查证,GHGTOOL 新建核算页面改造最终方案 V2,保留首次委托原始位置；其余各节是当时页面产品需求及验收标准。,1
+docs/uat03/NEW_ACCOUNTING_V2_REQUIREMENTS.md,14179,5416f079074ae4ef2b6f3d37c965805ce47e0e72,是,历史用户提示,当时的业务需求与执行委托,历史查证,GHGTOOL 新建核算页面改造最终方案 V2,保留首次委托原始位置；其余各节是当时页面产品需求及验收标准。,2
 docs/uat03/PR37_R1_REVIEW_RESPONSE.md,6686,10519a1baaa5426d57586e8ec2c440a7c169e86b,是,证据读者,来源摘录、既有设计、快照或验证证据,历史/专项查证,PR #37 — UAT03 V2 验收 BLOCKED 定点整改说明,指定设计或验证批次的需求、样例、操作和回执；只供复核所属批次。,0
 docs/uat03/USER_ACCEPTANCE.md,2038,1f25277a4bd18a6538f40b413120f9da3ff5002e,是,证据读者,来源摘录、既有设计、快照或验证证据,历史/专项查证,新建核算V2：用户实际操作验收,指定设计或验证批次的需求、样例、操作和回执；只供复核所属批次。,0
 docs/ui/HTML_V4_QT_MAPPING.md,3327,61adb3676f50cc3ec9cfd01d915f6572aba05e07,是,证据读者,来源摘录、既有设计、快照或验证证据,历史/专项查证,HTML V4 到 Qt Widgets 参数映射,指定设计或验证批次的需求、样例、操作和回执；只供复核所属批次。,0

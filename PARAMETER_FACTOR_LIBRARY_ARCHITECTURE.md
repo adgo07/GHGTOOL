@@ -27,8 +27,6 @@
 
 `data-source/carbon_accounting/catalog.json` 是注册库的可校验 Canonical Source；`specs/common/canonical_catalog.schema.json` 定义数据形状和字段约束。`catalog.sqlite` 是从 Canonical 构建的只读查询投影。数据库表由目录迁移创建，不反向成为数值真值源。
 
-当前模型采用 `source_tables`、`reference_data_assets` 和 `reference_data_bindings` 三个集合，并复用现有 `sources`、`parameters`、`factors` 与 `conversion_rules`。绑定与资产间没有权重字段。SQLite 迁移仅新增注册表和索引；不得重写历史核算记录或用户项目。
-
 ## 表格查看与搜索
 
 “按标准/文件查看”从来源文件导航到已登记来源表，再按表自身的列结构展示。参数矩阵按对象归组；平面表保留登记列；来源表布局及行列数不得硬编码为对所有标准通用的假设。
@@ -47,12 +45,6 @@ Resolver 仍是计算参数候选与选择理由的唯一入口。新增 Canonic
 
 成功核算记录继续保存当时输入、结果、因子/参数快照、来源与有效规则。Canonical、绑定或 Calculator 后续变更不得重算或改写既有 Record。
 
-## Canonical 校验不变量
+## 校验入口
 
-- 每个来源表指向已登记来源，表列布局符合结构定义。
-- 每个参考资产指向已登记参数与对象，数值和单位标准化一致。
-- 每个绑定指向有效资产与来源表，定位及适用信息可复核。
-- Factor 来源绑定与 Factor 值、单位、年份、适用期间及标准保持一致；每个因子候选恰有一个因子来源绑定。
-- 多个绑定可以指向同一资产；不同来源定位分别保留。
-- 同值多来源可共享资产；不同值使用独立资产版本。
-- C.4/C.5 不在 Canonical 中复制 Calculator 表值。
+运行 `python scripts/validate_canonical.py` 核对目录引用、单位归一和每个因子候选的来源绑定。验证逻辑见[目录校验器](packages/reference_data/validation.py)，多来源、历史因子及不加权的固定预期见[目录回归](tests/test_g02_canonical.py)。
