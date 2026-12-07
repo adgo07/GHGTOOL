@@ -33,6 +33,19 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Verify repository identity and protected changes
+        id: repository
+        env:
+          PREVIOUS_REF: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
+          PYTHONUTF8: '1'
+        shell: pwsh
+        run: |
+          $previous = $env:PREVIOUS_REF
+          if (-not $previous -or $previous -match '^0+$') { $previous = 'HEAD^' }
+          python scripts/check_repository.py --previous-ref $previous
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "previous=$previous" >> $env:GITHUB_OUTPUT
+
       - name: Upgrade pip
         run: python -m pip install --upgrade pip
 
@@ -52,14 +65,8 @@ jobs:
       - name: Verify national factor package against approved baseline
         env:
           PYTHONUTF8: '1'
-          NCSC_PREVIOUS_REF: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
-        shell: pwsh
-        run: |
-          $previous = $env:NCSC_PREVIOUS_REF
-          if (-not $previous -or $previous -match '^0+$') {
-            $previous = 'HEAD^'
-          }
-          python scripts/validate_national_factor_release.py --previous-ref $previous
+          NCSC_PREVIOUS_REF: ${{ steps.repository.outputs.previous }}
+        run: python scripts/validate_national_factor_release.py --previous-ref $env:NCSC_PREVIOUS_REF
 
       - name: Compile Python sources
         run: python -m compileall -q apps packages resources scripts tests

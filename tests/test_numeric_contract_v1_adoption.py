@@ -55,6 +55,7 @@ class NumericContractV1AdoptionTests(unittest.TestCase):
         self.vectors = json.loads(VECTOR_PATH.read_text(encoding="utf-8"))
 
     def test_platform_lock_adopts_only_frozen_numeric_v1_baseline(self) -> None:
+        self.assertEqual(self.lock["repository"], "https://github.com/adgo07/Qingzhou-contracts.git")
         self.assertEqual(self.lock["commit_sha"], CENTRAL_NUMERIC_V1_SHA)
         self.assertEqual(self.lock["numeric_contract"]["version"], "v1")
         self.assertEqual(self.lock["numeric_contract"]["status"], "FROZEN")
@@ -63,6 +64,8 @@ class NumericContractV1AdoptionTests(unittest.TestCase):
             "contracts/numeric/NUMERIC_CONTRACT_V1_FROZEN.md",
         )
         self.assertEqual(self.lock["architecture_version"]["status"], "FROZEN")
+        self.assertEqual(self.lock["architecture_version"]["version"], "2.1")
+        self.assertEqual(self.lock["architecture_version"]["document"], "docs/architecture/ARCHITECTURE_V2.1_FROZEN.md")
         for key in (
             "unit_contract",
             "module_capability_contract",
