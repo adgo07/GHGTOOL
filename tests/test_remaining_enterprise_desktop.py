@@ -10,7 +10,7 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from docx import Document
-from PySide6.QtCore import QCoreApplication, QEvent, QTimer
+from PySide6.QtCore import QCoreApplication, QEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QComboBox, QDialog, QLineEdit, QMessageBox, QStyleOptionViewItem, QMainWindow, QPushButton, QTableWidgetItem
 
@@ -248,17 +248,16 @@ class RemainingEnterpriseDesktopTests(unittest.TestCase):
             page.fields["enterprise_name"].setText("乙厂<分公司>")
             prompt = {}
 
-            def cancel_update():
-                dialog = self.app.activeModalWidget()
-                try:
-                    prompt["text"] = dialog.text()
-                    prompt["default"] = dialog.defaultButton().text()
-                    prompt["save"] = dialog.button(QMessageBox.StandardButton.Save).text()
-                finally:
-                    dialog.reject()
+            # Inspect this specific dialog at the modal boundary. A global
+            # activeModalWidget() may refer to another window in a full run.
+            def cancel_update(dialog):
+                prompt["text"] = dialog.text()
+                prompt["default"] = dialog.defaultButton().text()
+                prompt["save"] = dialog.button(QMessageBox.StandardButton.Save).text()
+                return QMessageBox.StandardButton.Cancel
 
-            QTimer.singleShot(0, page, cancel_update)
-            self.assertFalse(page.save_project())
+            with patch("packages.ui.enterprise_page.MessageBox.exec", new=cancel_update):
+                self.assertFalse(page.save_project())
             self.assertIn("甲厂 → 乙厂&lt;分公司&gt;", prompt["text"])
             self.assertEqual(prompt["default"], "取消")
             self.assertEqual(prompt["save"], "更新原项目")

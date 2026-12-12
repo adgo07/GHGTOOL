@@ -54,3 +54,7 @@ python scripts/validate_national_factor_release.py --previous-ref origin/main
 ```
 
 完整回归使用 `python -m unittest discover -s tests -t . -v`。提交时本地完整测试正在执行。GitHub Actions 另行检查合并候选、全目录成品及两种独立配置。未对每份标准逐条重新解释，未做真实企业数据试用、物理多屏、WPS 和实体打印验证。已用 Microsoft Word 检查首轮年度 5 页及炭素 11 页测试样例的打印布局，退出后台实例时遇到 RPC 错误，两份校样均已完整生成。上述验证不提升任何标准的正式支持等级。
+
+## PR #90 复验
+
+GitHub Actions [运行 48914235819](https://github.com/adgo07/GHGTOOL/actions/runs/48914235819) 在历史报告修复后执行 1633 项，0 失败、1 错误。取消覆盖测试在完整套件中未获取到活动弹窗。改为在本次对话框进入模态前检查实例并返回取消，避免依赖全局焦点和计时器。产品代码不变。重新运行上列 21 项桌面测试，21 通过，0 失败。最终检查见 [PR #90](https://github.com/adgo07/GHGTOOL/pull/90/checks)。
