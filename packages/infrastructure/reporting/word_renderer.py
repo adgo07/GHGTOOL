@@ -83,7 +83,6 @@ def _format_section(section, landscape: bool) -> None:
         section.page_width, section.page_height = Cm(21), Cm(29.7)
         section.left_margin = section.right_margin = Cm(2.1)
     section.top_margin = section.bottom_margin = Cm(1.8)
-    section.footer_distance = Cm(0.7)
 
 
 def _merge_cells(table, merges, offset=0):
@@ -186,6 +185,10 @@ def render_report_docx(model: ReportModel, destination: str | Path | None = None
         border.getparent().remove(border)
     document.styles["Title"].font.color.rgb=RGBColor.from_string("000000")
     _format_section(document.sections[0], False)
+    # Set the shared footer before adding sections so Word inherits it.
+    if model.compact_pagination:
+        document.sections[0].footer_distance = Cm(0.7)
+    _report_footer(document.sections[0].footer.paragraphs[0], model)
     normal = document.styles["Normal"]
     normal.font.name = "Microsoft YaHei"
     normal.font.size = Pt(10.5)
@@ -260,7 +263,8 @@ def render_report_docx(model: ReportModel, destination: str | Path | None = None
         if current_landscape and not model.compact_pagination:
             _format_section(document.add_section(), False)
         heading = document.add_paragraph()
-        heading.paragraph_format.keep_with_next = True
+        if model.compact_pagination:
+            heading.paragraph_format.keep_with_next = True
         run = heading.add_run("核算提醒")
         _set_run_font(run, size=13, bold=True, color="000000")
         for notice in model.notices:
@@ -271,7 +275,6 @@ def render_report_docx(model: ReportModel, destination: str | Path | None = None
         paragraph = document.add_paragraph()
         run = paragraph.add_run(xml_display_text("补充说明：" + model.supplementary_note))
         _set_run_font(run, size=9)
-    _report_footer(document.sections[0].footer.paragraphs[0], model)
 
     output = BytesIO()
     document.save(output)

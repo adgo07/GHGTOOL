@@ -424,6 +424,7 @@ def enterprise_report(record, raw, trace, provenance, reporting, qualification, 
         groups.extend((label, fields, raw["tables"].get(key, ())) for key, label, fields in layout["tables"])
         for group_number, (label, fields, rows) in enumerate(groups):
             entries = []
+            footnotes = ()
             for row_number, row in enumerate(rows, 1):
                 source = row.get("source_note") or ("来源未记录" if group_number else "")
                 first = True
@@ -432,10 +433,18 @@ def enterprise_report(record, raw, trace, provenance, reporting, qualification, 
                     if value not in (None, ""):
                         if isinstance(value, bool):
                             value = "是" if value else "否"
+                        if group_number == 0 and key == "enterprise_name":
+                            caption = "核算时填报的企业名称"
+                            subject = str(supplementary["enterprise_name"] or "").strip()
+                            if str(value).strip() and subject != str(value).strip():
+                                footnotes = ("报告主体与核算时填报的企业名称不一致，请在签发前核对企业信息和原始资料。",)
                         entries.append((row_number, caption, value, unit, source if first else ""))
                         first = False
             if entries:
-                inputs.append(report_table(f"input-{group_number}", label, ("原表行", "填报项目", "原始填报值", "单位或选项", "本行来源说明"), entries))
+                inputs.append(report_table(
+                    f"input-{group_number}", label,
+                    ("明细序号", "填报项目", "原始填报值", "单位或选项", "本行来源说明"), entries, footnotes,
+                ))
         sections.append(ReportSection("inputs", "企业填报资料", tuple(inputs)))
     cover_fields = ()
     if layout:
