@@ -5,6 +5,7 @@ import json
 import re
 
 from .industry_formula import POLICY
+from .industry_input_values import _decimal_input
 
 REFERENCE = json.loads(files(__package__).joinpath("cold_store_refrigerants.json").read_text(encoding="utf-8"))
 SPECIES = REFERENCE["species"]
@@ -45,6 +46,6 @@ def characterize(row):
         source = f"{receipt}；{basis}；{formula} = {value}"
     else:
         raise ValueError("请选择附录 D 的冷媒编号，或选择其他混合物并填报组分底表。")
-    if row.get("gwp") not in ("", None) and POLICY.parse(row["gwp"]) != value:
+    if row.get("gwp") not in ("", None) and _decimal_input(row["gwp"], "冷媒的全球变暖潜势（GWP）") != value:
         raise ValueError(f"该冷媒的 GWP 应为 {value}，请核对附录 D 或组分底表。")
     return value, source

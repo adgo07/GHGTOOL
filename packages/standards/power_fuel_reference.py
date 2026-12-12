@@ -3,6 +3,7 @@ import json
 from importlib.resources import files
 
 from .industry_formula import POLICY
+from .industry_input_values import _decimal_input
 
 REFERENCE = json.loads(files(__package__).joinpath("power_2015_fuel_parameters.json").read_text(encoding="utf-8"))
 FUELS = REFERENCE["fuels"]
@@ -26,7 +27,7 @@ def required_factors(method, row):
     reference = FUELS[kind]
     for field, label in FIELDS.items():
         entered = row.get(field)
-        if entered not in (None, "") and POLICY.parse(entered) != POLICY.parse(reference[field]):
+        if entered not in (None, "") and _decimal_input(entered, f"{kind}的{label}") != POLICY.parse(reference[field]):
             unit = "tC/GJ" if field == "carbon_per_gj" else "%"
             raise ValueError(f"{kind}的{label}按表 B.1 取 {reference[field]} {unit}，请核对填报值。")
     return {field: reference[field] for field in FIELDS}
