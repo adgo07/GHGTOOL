@@ -49,15 +49,29 @@ def _repeat_header(row) -> None:
     properties.append(repeat)
 
 
-def _page_field(paragraph) -> None:
+def _report_footer(paragraph, model: ReportModel) -> None:
+    # Use the export-specific subject, respecting a deliberately cleared name.
+    labels = {"报告主体", "报告主体（盖章）", "企业名称", "企业"}
+    subject = next((value for label, value in (*model.cover_fields, *model.basic_information)
+                    if label in labels), "")
+    subject = " ".join(xml_display_text(subject).split())
+    if subject in ("", "—"):
+        subject = "企业名称未填写"
+    elif len(subject) > 30:
+        subject = f"{subject[:18]}…{subject[-10:]}"
     paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    run = paragraph.add_run("第 ")
-    _set_run_font(run, size=9, color="657080")
-    field = OxmlElement("w:fldSimple")
-    field.set(qn("w:instr"), "PAGE")
-    paragraph._p.append(field)
-    run = paragraph.add_run(" 页")
-    _set_run_font(run, size=9, color="657080")
+    paragraph.paragraph_format.space_after = Pt(0)
+    paragraph.paragraph_format.space_before = Pt(0)
+
+    def add_text(text: str) -> None:
+        _set_run_font(paragraph.add_run(text), size=9, color="657080")
+
+    add_text(f"{subject}    {xml_display_text(model.period_text)}    第 ")
+    for name, suffix in (("PAGE", " 页，共 "), ("NUMPAGES", " 页")):
+        field = OxmlElement("w:fldSimple")
+        field.set(qn("w:instr"), name)
+        paragraph._p.append(field)
+        add_text(suffix)
 
 
 def _format_section(section, landscape: bool) -> None:
@@ -69,8 +83,7 @@ def _format_section(section, landscape: bool) -> None:
         section.page_width, section.page_height = Cm(21), Cm(29.7)
         section.left_margin = section.right_margin = Cm(2.1)
     section.top_margin = section.bottom_margin = Cm(1.8)
-    if not section.footer.paragraphs[0].text:
-        _page_field(section.footer.paragraphs[0])
+    section.footer_distance = Cm(0.7)
 
 
 def _merge_cells(table, merges, offset=0):
@@ -105,11 +118,9 @@ def _add_table(document: Document, table_model: ReportTable, *, page_before: boo
     available = section.page_width - section.left_margin - section.right_margin
     weights = table_model.column_weights or (1,) * len(table_model.columns)
     total_weight = sum(weights)
-    for i, weight in enumerate(weights):
-        width = int(available * weight / total_weight)
-        table.columns[i].width = width
-        for cell in table.columns[i].cells:
-            cell.width = width
+    widths = tuple(int(available * weight / total_weight) for weight in weights)
+    for column, width in zip(table.columns, widths, strict=True):
+        column.width = width
     # Explicit black grid matches the approved form, including inside merged groups.
     borders = OxmlElement("w:tblBorders")
     for edge in ("top", "left", "bottom", "right", "insideH", "insideV"):
@@ -125,13 +136,16 @@ def _add_table(document: Document, table_model: ReportTable, *, page_before: boo
         element.set(qn("w:type"), "dxa")
         margins.append(element)
     table._tbl.tblPr.append(margins)
-    for row_index, report_row in enumerate((*headers, *table_model.rows)):
-        row = table.rows[row_index]
+    rows = (*headers, *table_model.rows)
+    for row_index, (row, report_row) in enumerate(zip(table.rows, rows, strict=True)):
         is_header = row_index < len(headers)
         if is_header:
             _repeat_header(row)
+        cells = row.cells
+        for cell, width in zip(cells, widths, strict=True):
+            cell.width = width
         for i, cell_model in enumerate(report_row.cells):
-            row.cells[i].text = _cell_text(cell_model)
+            cells[i].text = _cell_text(cell_model)
         # Allow automatic height, but avoid splitting one material/source row across pages.
         no_split = OxmlElement("w:cantSplit")
         row._tr.get_or_add_trPr().append(no_split)
@@ -139,7 +153,7 @@ def _add_table(document: Document, table_model: ReportTable, *, page_before: boo
     _merge_cells(table, table_model.body_merges, len(headers))
     for row_index, row in enumerate(table.rows):
         is_header = row_index < len(headers)
-        keep_with_notes = table_model.footnotes and row_index >= len(table.rows) - (2 if table_model.context_label else 1)
+        keep_with_notes = table_model.footnotes and row_index >= len(rows) - (2 if table_model.context_label else 1)
         for cell in row.cells:
             cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
             if is_header:
@@ -235,8 +249,10 @@ def render_report_docx(model: ReportModel, destination: str | Path | None = None
                 current_landscape = table_model.landscape
             _add_table(document, table_model, page_before=table_index > 0 and bool(table_model.context_label),
                        compact_pagination=model.compact_pagination)
-        for note in report_section.notes:
+        for index, note in enumerate(report_section.notes):
             paragraph = document.add_paragraph(xml_display_text(note))
+            if report_section.section_id == "signature" and index + 1 < len(report_section.notes):
+                paragraph.paragraph_format.keep_with_next = True
             for run in paragraph.runs:
                 _set_run_font(run, size=9, color="657080")
 
@@ -244,8 +260,7 @@ def render_report_docx(model: ReportModel, destination: str | Path | None = None
         if current_landscape and not model.compact_pagination:
             _format_section(document.add_section(), False)
         heading = document.add_paragraph()
-        if model.compact_pagination:
-            heading.paragraph_format.keep_with_next = True
+        heading.paragraph_format.keep_with_next = True
         run = heading.add_run("核算提醒")
         _set_run_font(run, size=13, bold=True, color="000000")
         for notice in model.notices:
@@ -256,9 +271,7 @@ def render_report_docx(model: ReportModel, destination: str | Path | None = None
         paragraph = document.add_paragraph()
         run = paragraph.add_run(xml_display_text("补充说明：" + model.supplementary_note))
         _set_run_font(run, size=9)
-    footer = document.sections[-1].footer.paragraphs[0]
-    footer.text = "本报告由已保存的核算记录生成    "
-    _page_field(footer)
+    _report_footer(document.sections[0].footer.paragraphs[0], model)
 
     output = BytesIO()
     document.save(output)
