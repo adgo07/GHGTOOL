@@ -30,6 +30,19 @@ class IndustryWorkbookTests(unittest.TestCase):
     def read(self):
         return read_industry_workbook(self.path,"demo_2015",(self.f,))
 
+    def test_sparse_activity_and_styled_tail_preserve_real_row_number(self):
+        def fill(book):
+            sheet = book.worksheets[0]
+            sheet["B1000000"] = 40
+            sheet["C1000000"] = 0.25
+            sheet["XFD1048576"].number_format = "0.00"
+        self.edit(fill)
+        from unittest.mock import patch
+        from openpyxl.worksheet.worksheet import Worksheet
+        with patch.object(Worksheet, "iter_rows", side_effect=AssertionError("禁止展开整张表")):
+            row, = self.read()
+        self.assertEqual((row.label, row.amount), ("第 1000000 行", Decimal("10")))
+
     def test_two_independent_rows_and_real_zero(self):
         def fill(book):
             sheet = book.worksheets[0]

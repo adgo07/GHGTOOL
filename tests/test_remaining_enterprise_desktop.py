@@ -12,7 +12,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from docx import Document
 from PySide6.QtCore import QCoreApplication, QEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QComboBox, QLineEdit, QMessageBox, QStyleOptionViewItem, QMainWindow, QPushButton, QTableWidgetItem
+from PySide6.QtWidgets import QApplication, QComboBox, QDialog, QLineEdit, QMessageBox, QStyleOptionViewItem, QMainWindow, QPushButton, QTableWidgetItem
 
 from apps.carbon_accounting_desktop.config import AppConfig
 from apps.carbon_accounting_desktop.product import create_shell
@@ -221,6 +221,73 @@ class RemainingEnterpriseDesktopTests(unittest.TestCase):
             self.assertEqual(page.table.item(0, column).text(), "123")
             saved = projects.get(page.project_id).units[0].canonical_input
             self.assertEqual(saved.unpack()["tables"]["power_in"][0]["amount"], "12")
+
+    def test_reopening_active_project_uses_saved_input_and_latest_revision(self):
+        with tempfile.TemporaryDirectory() as tmp, self.desktop(Path(tmp)) as (shell, records, projects):
+            page = self.open_editor(shell, GYPSUM)
+            page.fields["enterprise_name"].setText("示例企业")
+            page.fields["year"].setText("2025")
+            self.assertTrue(page.save_project())
+            page.fields["year"].setText("2026")
+            with patch("packages.ui.enterprise_page.MessageBox.question",
+                       return_value=QMessageBox.StandardButton.Save) as confirm:
+                page.open_project(page.project_id)
+            confirm.assert_called_once()
+            self.assertIn("2025 → 2026", confirm.call_args.args[2])
+            self.assertEqual(page.fields["year"].text(), "2026")
+            self.assertEqual(page.revision, projects.get(page.project_id).revision)
+            self.assertTrue(page.save_project(), page.feedback.text())
+            self.assertIn("示例企业 · 2026 年度", page.feedback.text())
+            self.assertFalse(records.list_all())
+
+    def test_different_company_can_cancel_overwrite_without_losing_edits(self):
+        with tempfile.TemporaryDirectory() as tmp, self.desktop(Path(tmp)) as (shell, records, projects):
+            page = self.open_editor(shell, GYPSUM)
+            page.fields["enterprise_name"].setText("甲厂")
+            self.assertTrue(page.save_project())
+            page.fields["enterprise_name"].setText("乙厂<分公司>")
+            prompt = {}
+
+            # Inspect this specific dialog at the modal boundary. A global
+            # activeModalWidget() may refer to another window in a full run.
+            def cancel_update(dialog):
+                prompt["text"] = dialog.text()
+                prompt["default"] = dialog.defaultButton().text()
+                prompt["save"] = dialog.button(QMessageBox.StandardButton.Save).text()
+                return QMessageBox.StandardButton.Cancel
+
+            with patch("packages.ui.enterprise_page.MessageBox.exec", new=cancel_update):
+                self.assertFalse(page.save_project())
+            self.assertIn("甲厂 → 乙厂&lt;分公司&gt;", prompt["text"])
+            self.assertEqual(prompt["default"], "取消")
+            self.assertEqual(prompt["save"], "更新原项目")
+            self.assertEqual(page.fields["enterprise_name"].text(), "乙厂<分公司>")
+            self.assertEqual(projects.get(page.project_id).name, "甲厂")
+            self.assertFalse(records.list_all())
+
+    def test_project_pickers_distinguish_same_company_across_years(self):
+        with tempfile.TemporaryDirectory() as tmp, self.desktop(Path(tmp)) as (shell, _, projects):
+            page = self.open_editor(shell, GYPSUM)
+            for year in ("2025", "2026"):
+                page.new_project()
+                page.fields["enterprise_name"].setText("示例企业")
+                page.fields["year"].setText(year)
+                self.assertTrue(page.save_project())
+            self.assertEqual([p.name for p in projects.list_all()], ["示例企业", "示例企业"])
+            page.show_project_manager()
+            dialog = page.findChild(QDialog, "annualOpenProjectDialog")
+            search = dialog.findChild(QComboBox)
+            self.assertEqual(search.count(), 2)
+            labels = [search.itemText(index) for index in range(search.count())]
+            for year in ("2025", "2026"):
+                self.assertTrue(any(f"示例企业 · {year} 年度" in label for label in labels))
+            dialog.reject()
+            self.open_editor(shell, MECHANICAL)
+            with patch("packages.ui.shell.InputDialog.getItem", return_value=("", False)) as picker:
+                shell._request_home_project_manager()
+            entries = picker.call_args.args[3]
+            for year in ("2025", "2026"):
+                self.assertTrue(any(f"示例企业 · {year} 年度" in entry for entry in entries))
 
     def test_positive_sales_deduct_once_and_manual_overlap_blocks_record(self):
         with tempfile.TemporaryDirectory() as tmp, self.desktop(Path(tmp)) as (shell, records, _):

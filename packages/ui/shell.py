@@ -599,7 +599,10 @@ class AppShell(QWidget):
                 else:
                     standard = f"{project.standard_version} 版（当前不可打开）"
                 suffix = "（待恢复，只读）" if project.project_id in recovery_ids else ""
-                labels.append(f"{index}　{project.name}{suffix} · {standard}")
+                presentation = self.standard_presentations.get(project.standard_identity)
+                describe = presentation.project_label if presentation is not None else None
+                name = describe(project) if describe else project.name
+                labels.append(f"{index}　{name}{suffix} · {standard}")
             label, accepted = InputDialog.getItem(
                 self, "全部项目", "已保存项目", labels, editable=False, confirm_text="打开项目",
             )

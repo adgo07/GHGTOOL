@@ -13,7 +13,7 @@ from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
 from openpyxl.utils.exceptions import InvalidFileException
 
-from packages.excel.ingress import load_input_workbook, read_worksheet_numeric_lexemes
+from packages.excel.ingress import load_input_workbook, populated_rows, read_worksheet_numeric_lexemes
 from packages.infrastructure.export_files import publish_export_file
 from packages.standards.industry_formula import Formula
 
@@ -87,7 +87,11 @@ def read_industry_workbook(path: Path, standard_id: str, formulas: tuple[Formula
     try:
         if META not in book:
             raise ValueError("工作簿缺少标准及模板版本。")
-        meta = list(book[META].values)
+        meta = []
+        for index, (number, cells) in enumerate(populated_rows(book[META], 2), 1):
+            if number != index:
+                raise ValueError("模板的分项工作表与当前版本不一致。")
+            meta.append(tuple(cell.value for cell in cells))
         if not meta or meta[0] != (FORMAT, standard_id):
             raise ValueError("工作簿标准或模板版本与当前选择不一致。")
         by_key = {f.key: f for f in formulas}
@@ -101,16 +105,16 @@ def read_industry_workbook(path: Path, standard_id: str, formulas: tuple[Formula
         preview = []
         for title, key in mapping:
             formula = by_key[key]
-            rows = iter(book[title].values)
-            heading = next(rows, ())
-            next(rows, ())
-            next(rows, ())
-            headers = next(rows, ())
             expected = _headers(formula)
-            if (not heading or heading[0] != formula.title or tuple(headers[:len(expected)]) != expected
+            sheet = book[title]
+            heading = sheet.cell(1, 1).value
+            rows = populated_rows(sheet, len(expected))
+            headers = next((tuple(cell.value for cell in cells) for n, cells in rows if n == 4), ())
+            if (heading != formula.title or tuple(headers[:len(expected)]) != expected
                     or any(x is not None for x in headers[len(expected):])):
                 raise ValueError(f"{title} 的分项标题、表头或单位已变更。")
-            for number, cells in enumerate(rows, 5):
+            for number, row in rows:
+                cells = tuple(cell.value for cell in row)
                 if not any(x is not None and x != "" for x in cells):
                     continue
                 if any(x is not None for x in cells[len(expected):]):

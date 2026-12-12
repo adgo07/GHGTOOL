@@ -1,13 +1,17 @@
-# 全量代码审查实施
+# 管理人员工作流复核
 
-工作分支 `fix/full-code-audit`，基线为本次确认的 `origin/main`。已完成实施和本地专项复验，等待独立验收。分层、领域、桌面、Excel、Word、目录与打包改动及本地实测见[实施报告](IMPLEMENTATION_REPORT.md)。
+以 GitHub 默认分支 main 的 #88 为基线。已修复年度项目重新打开、跨企业覆盖提示、年度与因子纠错、稀疏表读取和 Word 跨页识别。已用 Word 校样复核主体差异提示，并恢复旧版炭素报告正文兼容性。专项测试、移动端边界与待核验事项见[实施报告](IMPLEMENTATION_REPORT.md)。首轮 GitHub 完整回归 1633 项中 1 项报错，取消覆盖测试改为直接验证本次弹窗，21 项本地离屏回归通过。当前 PR 的完整回归与成品检查以对应提交的 GitHub Actions 为准。
+
+## 历史工作包 · 全量代码审查实施
+
+工作分支 `fix/full-code-audit`，基线为本次确认的 `origin/main`。已完成实施和本地专项复验，等待独立验收。分层、领域、桌面、Excel、Word、目录与打包改动及本地实测见[上一版报告](https://github.com/adgo07/GHGTOOL/blob/a3943692bc7eca26334f7cac68ac842010e4d9f9/IMPLEMENTATION_REPORT.md)。
 
 全配置 Windows 目录成品和本地冒烟已通过。22 项独立本地回归通过。最终提交的 GitHub Actions 以相应 PR 检查为准。独立配置成品、Windows 安装器及逐标准正式验收待验证。
 
 
 ## 全目录行业可用性复核
 
-年度 Excel 导入改为按非空行读取。51 个年度版次新增逐活动表的桌面及模板回读验证，发电和冷库的用户说明已更新。范围与定量结果见[实施报告](IMPLEMENTATION_REPORT.md)。
+年度 Excel 导入改为按非空行读取。51 个年度版次新增逐活动表的桌面及模板回读验证，发电和冷库的用户说明已更新。范围与定量结果见[上一版报告](https://github.com/adgo07/GHGTOOL/blob/a3943692bc7eca26334f7cac68ac842010e4d9f9/IMPLEMENTATION_REPORT.md)。
 
 # 行业会话适配
 
@@ -15,11 +19,11 @@
 
 # 会话改动复核
 
-已适配炭素燃料刷新与 Word 表头分页，35 项本地专项通过。逐分支处理及尚待验收的行业工作包见[实施报告](IMPLEMENTATION_REPORT.md)。
+已适配炭素燃料刷新与 Word 表头分页，35 项本地专项通过。逐分支处理及尚待验收的行业工作包见[上一版报告](https://github.com/adgo07/GHGTOOL/blob/a3943692bc7eca26334f7cac68ac842010e4d9f9/IMPLEMENTATION_REPORT.md)。
 
 # Windows 成品诊断回归
 
-异常探针的退出与原因传递已通过本地专项验收。见[实施报告](IMPLEMENTATION_REPORT.md)。
+异常探针的退出与原因传递已通过本地专项验收。见[上一版报告](https://github.com/adgo07/GHGTOOL/blob/a3943692bc7eca26334f7cac68ac842010e4d9f9/IMPLEMENTATION_REPORT.md)。
 
 # 单企业试用问题复核
 
@@ -35,7 +39,7 @@
 
 # 全行业产品范围
 
-全目录 52 个行业版次均纳入交付范围，1 项通则作为配套规则。逐版次试用记录、报告改进与尚待逐项验收的要求见[实施报告](IMPLEMENTATION_REPORT.md)。
+全目录 52 个行业版次均纳入交付范围，1 项通则作为配套规则。逐版次试用记录、报告改进与尚待逐项验收的要求见[上一版报告](https://github.com/adgo07/GHGTOOL/blob/a3943692bc7eca26334f7cac68ac842010e4d9f9/IMPLEMENTATION_REPORT.md)。
 
 # 全仓审查与修复
 
@@ -47,7 +51,7 @@
 
 # 退役代码与归档复现器复核
 
-本轮继续在全仓清理分支上移除隐藏 UI、旧自动蒸汽查表分支及定版脚本，保留历史输入、项目快照与报告。范围和验证见[实施报告](IMPLEMENTATION_REPORT.md)。
+本轮继续在全仓清理分支上移除隐藏 UI、旧自动蒸汽查表分支及定版脚本，保留历史输入、项目快照与报告。范围和验证见[上一版报告](https://github.com/adgo07/GHGTOOL/blob/a3943692bc7eca26334f7cac68ac842010e4d9f9/IMPLEMENTATION_REPORT.md)。
 
 # 全仓历史残留清理
 
@@ -59,7 +63,7 @@
 
 # 参数与因子库页面重构
 
-用户通过「国家排放因子」查官方原值和公开出处，通过「标准参数与取值要求」核对具体版次和工况。旧来源筛选与历史原表浏览退出页面。核算行查询为只读，记录按已冻结证据查看。实施范围、验证命令和结果见[实施报告](IMPLEMENTATION_REPORT.md)。
+用户通过「国家排放因子」查官方原值和公开出处，通过「标准参数与取值要求」核对具体版次和工况。旧来源筛选与历史原表浏览退出页面。核算行查询为只读，记录按已冻结证据查看。实施范围、验证命令和结果见[上一版报告](https://github.com/adgo07/GHGTOOL/blob/a3943692bc7eca26334f7cac68ac842010e4d9f9/IMPLEMENTATION_REPORT.md)。
 
 # 国家因子库修订与历史追溯
 
@@ -73,7 +77,7 @@
 
 # 木材加工企业总量与各版次单列披露
 
-基线为主线 13afcf3。先核验影响企业总量的输入边界，再核验各版次的单列披露、旧项目与历史记录。木材加工的自发自用绿电单独披露，可以生成正式记录；外购绿电按原购电行核对扣减。逐项范围见 [53 项支持清单](docs/USER_STANDARD_SUPPORT.md)，验证命令和证据见 [实施报告](IMPLEMENTATION_REPORT.md)。
+基线为主线 13afcf3。先核验影响企业总量的输入边界，再核验各版次的单列披露、旧项目与历史记录。木材加工的自发自用绿电单独披露，可以生成正式记录；外购绿电按原购电行核对扣减。逐项范围见 [53 项支持清单](docs/USER_STANDARD_SUPPORT.md)，验证命令和证据见 [上一版报告](https://github.com/adgo07/GHGTOOL/blob/a3943692bc7eca26334f7cac68ac842010e4d9f9/IMPLEMENTATION_REPORT.md)。
 
 ## 上期 53 项用户支持清单与两个独立 Windows 程序
 
@@ -81,7 +85,7 @@
 
 ## 上期 Windows 导出位置与并发退出日志
 
-基线为 PR #68 合并后的 `b3c6ec5`。旧成品默认导出的警告已经复现：系统和 Qt 返回同一文档目录，验收进程在该位置创建普通文件也收到拒绝访问。已验证可写位置、另存与取消。两个正常关闭的进程则可以丢失运行日志；该缺陷由本轮修复。当前工作包的复现条件及验收入口见[实施报告](IMPLEMENTATION_REPORT.md)。
+基线为 PR #68 合并后的 `b3c6ec5`。旧成品默认导出的警告已经复现：系统和 Qt 返回同一文档目录，验收进程在该位置创建普通文件也收到拒绝访问。已验证可写位置、另存与取消。两个正常关闭的进程则可以丢失运行日志；该缺陷由本轮修复。当前工作包的复现条件及验收入口见[上一版报告](https://github.com/adgo07/GHGTOOL/blob/a3943692bc7eca26334f7cac68ac842010e4d9f9/IMPLEMENTATION_REPORT.md)。
 
 ## 上期 11 项复现缺陷修复状态
 

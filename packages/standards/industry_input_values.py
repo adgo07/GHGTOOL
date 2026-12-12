@@ -39,11 +39,16 @@ def _whole_number(raw, title, lower, upper):
         raise ValueError(f"{title}须为 {lower}～{upper} 的整数。") from None
 
 
-def _number(raw, title, *, minimum=0, maximum=None, positive=False):
+def _decimal_input(raw, title):
+    """Parse without applying a sign restriction or exposing internal parser diagnostics."""
     try:
-        value = POLICY.parse(raw)
+        return POLICY.parse(raw)
     except (ArithmeticError, ValueError):
         raise ValueError(f"请填写有效的{title}。") from None
+
+
+def _number(raw, title, *, minimum=0, maximum=None, positive=False):
+    value = _decimal_input(raw, title)
     if value < minimum or (positive and value == 0) or (maximum is not None and value > maximum):
         raise ValueError(f"{title}超出允许范围。")
     return value

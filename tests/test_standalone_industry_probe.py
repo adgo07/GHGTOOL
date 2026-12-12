@@ -1,7 +1,7 @@
 """Require the same independent annual vectors for source and packaged diagnostics."""
 import json
 from datetime import datetime
-from decimal import Decimal
+from decimal import Decimal, Inexact, ROUND_DOWN, localcontext
 from pathlib import Path
 import unittest
 from unittest.mock import patch
@@ -25,6 +25,17 @@ class StandaloneIndustryProbeTests(unittest.TestCase):
         self.assertEqual(set(report["assets"]), set(ASSETS))
         for proof in report["assets"].values():
             self.assertEqual(len(proof["sha256"]), 64)
+
+    def test_annual_totals_units_and_source_guards_ignore_caller_context(self):
+        expected = verify_industries(CASES)
+        with localcontext() as ambient:
+            ambient.prec = 3
+            ambient.rounding = ROUND_DOWN
+            ambient.Emax = 2
+            ambient.traps[Inexact] = True
+            self.assertEqual(verify_industries(CASES), expected)
+            self.assertEqual((ambient.prec, ambient.rounding, ambient.Emax), (3, ROUND_DOWN, 2))
+            self.assertTrue(ambient.traps[Inexact])
 
     def test_fixture_coverage_and_independent_total_are_required(self):
         with self.assertRaisesRegex(ValueError, "清单"):

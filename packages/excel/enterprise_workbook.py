@@ -1,7 +1,6 @@
 """Enterprise input templates. The import result is canonical and remains a preview."""
 import re
 from dataclasses import dataclass
-from datetime import date
 from pathlib import Path
 from zipfile import BadZipFile
 
@@ -12,16 +11,16 @@ from openpyxl.styles import Font
 from openpyxl.utils import get_column_letter
 from openpyxl.utils.exceptions import InvalidFileException
 
-from packages.excel.ingress import load_input_workbook, read_worksheet_numeric_lexemes
+from packages.excel.ingress import load_input_workbook, populated_rows, read_worksheet_numeric_lexemes
 from packages.standards.industry_electricity_scope import PROOF_COLUMN, SCOPE_COLUMNS
 from packages.standards.industry_factor_policy import FACTOR_BASIS_HELP, FACTOR_BASIS_SUFFIX, annual_factor_form
-from packages.standards.industry_formula import POLICY
 
 from packages.application.enterprise_accounting import COMMON_FIELDS, EnterpriseInput, industry_module
-from packages.application.industry_review import numeric_formula_fields
+from packages.application.industry_review import accounting_year, check_numeric_entry, numeric_formula_fields
 from .industry_workbook import save_workbook
 
 
+TEMPLATE_MISMATCH = "企业模板的标准、版本或工作表不匹配。请核对所选行业和标准版次，或重新下载模板后粘贴数据。"
 LEGACY_ENTERPRISE_TEMPLATE = "ghgtool.enterprise.v1"
 EXTENDED_ENTERPRISE_TEMPLATE = "ghgtool.enterprise.v2"
 SOURCE_AWARE_ENTERPRISE_TEMPLATE = "ghgtool.enterprise.v3"
@@ -58,11 +57,11 @@ def _value_with_diagnostics(cell, sheet, lexemes, field, numeric_fields, problem
     if value and is_numeric:
         try:
             if table is None and field[0] == "year":
-                date(int(value), 1, 1)
+                accounting_year(value)
             else:
-                POLICY.parse(value)
+                check_numeric_entry(value)
         except ValueError:
-            hint = "请填写公历年份，例如 2025。" if table is None and field[0] == "year" else "请填写数值，例如 12.5。"
+            hint = "请填写四位公历年份，例如 2025。" if table is None and field[0] == "year" else "请填写数值，例如 12.5。"
             report(hint, cell.value if isinstance(cell.value, str) else value)
     return value
 
@@ -98,6 +97,10 @@ def write_enterprise_template(path, standard_id, spec, *, overwrite: bool = True
             if field[0].endswith(FACTOR_BASIS_SUFFIX):
                 header.cell(header.max_row, 1).comment = Comment(FACTOR_BASIS_HELP, "青舟温室气体排放核算")
             choices = spec.get("field_choices", {}).get(field[0])
+            if field[0] == "scope_confirmed":
+                choices = ("是", "否")
+                header.cell(header.max_row, 1).comment = Comment(
+                    "请逐表核对企业台账。没有该项活动可留空整表。资料尚未收齐时请选择“否”，补齐并核对后再选“是”。", "青舟温室气体排放核算")
             if choices:
                 _add_choice_validation(header, f"B{header.max_row}", field, choices)
         header.column_dimensions["A"].width=70
@@ -141,23 +144,6 @@ def _value(cell,title,lexemes):
     return cell.value.strip()
 
 
-def _populated_rows(sheet, width):
-    """Read allocated cells without expanding the rectangle up to the last style or value."""
-    rows = {}
-    # Normal-mode openpyxl exposes allocated cells in _cells. iter_rows() creates
-    # every missing cell, including those between widely separated business rows.
-    for (number, column), cell in sheet._cells.items():
-        if cell.value is not None:
-            rows.setdefault(number, {})[column] = cell
-    for number in sorted(rows):
-        cells = rows[number]
-        row = [sheet.cell(number, column) for column in range(1, width + 1)]
-        # Callers reject any populated column beyond the schema width.
-        if max(cells) > width:
-            row.append(cells[max(cells)])
-        yield number, row
-
-
 def _matching_fields(headings, current, legacy):
     labels = [cell.value for cell in headings]
     while labels and labels[-1] is None:
@@ -188,10 +174,10 @@ def read_enterprise_template(path,standard_id,spec,*,numeric_problems=None):
     try:
         base_sheets = {"企业信息", "_template"}
         if not base_sheets.issubset(book.sheetnames):
-            raise ValueError("企业模板的标准、版本或工作表不匹配。")
-        metadata = dict(_populated_rows(book["_template"], 2))
+            raise ValueError(TEMPLATE_MISMATCH)
+        metadata = dict(populated_rows(book["_template"], 2))
         if metadata.keys() != {1}:
-            raise ValueError("企业模板的标准、版本或工作表不匹配。")
+            raise ValueError(TEMPLATE_MISMATCH)
         declared = tuple(cell.value for cell in metadata[1])
         source_aware = declared == (SOURCE_AWARE_ENTERPRISE_TEMPLATE, standard_id)
         if source_aware:
@@ -202,10 +188,17 @@ def read_enterprise_template(path,standard_id,spec,*,numeric_problems=None):
         if legacy:
             sheets = [sheet for sheet in sheets if sheet[0] not in omitted]
         elif not source_aware and (not omitted or declared != (EXTENDED_ENTERPRISE_TEMPLATE, standard_id)):
-            raise ValueError("企业模板的标准、版本或工作表不匹配。")
-        if set(book.sheetnames) != base_sheets | {sheet[1] for sheet in sheets}:
-            raise ValueError("企业模板的标准、版本或工作表不匹配。")
-        main = dict(_populated_rows(book["企业信息"], 2))
+            raise ValueError(TEMPLATE_MISMATCH)
+        expected = base_sheets | {sheet[1] for sheet in sheets}
+        actual = set(book.sheetnames)
+        if actual != expected:
+            details = []
+            if expected - actual:
+                details.append("缺少工作表“" + "”、“".join(sorted(expected - actual)) + "”")
+            if actual - expected:
+                details.append("多出工作表“" + "”、“".join(sorted(actual - expected)) + "”")
+            raise ValueError("企业模板的标准、版本或工作表不匹配。" + "。".join(details) + "。请对照原模板核对表名。")
+        main = dict(populated_rows(book["企业信息"], 2))
         first = main.pop(1, ())
         if tuple(cell.value for cell in first[:2]) != (spec["title"], "年度企业核算") or any(cell.value is not None for cell in first[2:]):
             raise ValueError("企业信息表的行业不匹配。")
@@ -227,14 +220,14 @@ def read_enterprise_template(path,standard_id,spec,*,numeric_problems=None):
         if main:
             raise ValueError("企业信息表含无法识别的数据。")
         if header["scope_confirmed"] not in ("是","否",""):
-            raise ValueError("边界确认请填写是或否。")
+            raise ValueError("企业信息!B4 边界确认请填写是或否。")
         header["scope_confirmed"]=header["scope_confirmed"]=="是"
         if source_aware:
             known = {field for field, _, _ in (*COMMON_FIELDS, *formula_spec["headers"])}
             header = {field: value for field, value in header.items() if field in known or value != ""}
         tables={}
         for key,title,label,fields in sheets:
-            rows = dict(_populated_rows(book[title], len(fields)))
+            rows = dict(populated_rows(book[title], len(fields)))
             first = rows.pop(1, ())
             headings = rows.pop(2, ())
             legacy_fields = spec.get("legacy_table_fields", {}).get(key) if legacy else None
@@ -251,7 +244,7 @@ def read_enterprise_template(path,standard_id,spec,*,numeric_problems=None):
             known = {field for field, _, _ in formula_spec["tables"][key][1]}
             for number, row in rows.items():
                 if any(c.value is not None for c in row[len(fields):]):
-                    raise ValueError(f"{title} 第 {number} 行含未知数据列。")
+                    raise ValueError(f"{title} 第 {number} 行含未知数据列。请核对 {row[-1].coordinate}，将数据填到对应表头下。")
                 if numeric_problems is None:
                     values = {field[0]: _value(cell, title, lexemes) for field, cell in zip(fields, row)}
                 else:

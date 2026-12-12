@@ -1,7 +1,7 @@
 """Annual enterprise inputs, saved canonical projects and append-only calculation."""
 import json
 import re
-from datetime import date
+from html import escape
 from uuid import uuid4
 from pathlib import Path
 
@@ -13,17 +13,15 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComb
 
 from packages.application.enterprise_accounting import COMMON_FIELDS, EnterpriseInput, industry_module
 from packages.application.factor_library_context import FactorLibraryContext, qualified_market_purchase_condition
-from packages.application.industry_review import formulas_for, numeric_formula_fields
+from packages.application.industry_review import accounting_year, check_numeric_entry, formulas_for, numeric_formula_fields
 from packages.application.project_workspaces import (
     AccountingUnitType, AccountingUnitWorkspace, ProjectWorkspace,
     ProjectWorkspaceReadOnlyError, ProjectWorkspaceRepositoryError,
 )
 from packages.application.reporting.industry_display import display_amount
 from packages.core.decimal_policy import DecimalPolicyError
-from packages.standards.industry_enterprise_inputs import year_number
 from packages.standards.industry_enterprise_rows import IndustryEnterprise
 from packages.standards.industry_factor_policy import FACTOR_BASIS_HELP, FACTOR_BASIS_SUFFIX
-from packages.standards.industry_formula import POLICY
 from .business_page_style import InfoTip, surface
 from .export_location import EXPORT_PATH_OCCUPIED_MESSAGE, choose_excel_template_path
 from .project_feedback import (
@@ -33,6 +31,15 @@ from .project_feedback import (
 from .dialogs import InputDialog, MessageBox
 from .page_base import BasePage
 from .view_models import AppRoute
+
+
+def annual_project_label(project):
+    """Distinguish years without changing saved project names or identifiers."""
+    value = project.units[0].canonical_input
+    if not isinstance(value, EnterpriseInput):
+        return project.name
+    year = value.unpack()["header"].get("year")
+    return f"{project.name} · {year} 年度" if year else f"{project.name} · 年度未填"
 
 
 class _ActivityChoiceDelegate(QStyledItemDelegate):
@@ -434,7 +441,7 @@ class EnterpriseAccountingPage(BasePage):
         entered = edit.text().strip()
         if entered:
             try:
-                date(int(entered), 1, 1)
+                accounting_year(entered)
             except ValueError:
                 self._show_feedback(f"核算年度“{self._display_invalid_value(entered)}”无效。请填写四位公历年份，例如 2025。", "error",
                                     target=edit, reveal=False)
@@ -452,7 +459,7 @@ class EnterpriseAccountingPage(BasePage):
         if not entered or (key, label, unit) not in self._numeric_fields:
             return
         try:
-            POLICY.parse(entered)
+            check_numeric_entry(entered)
         except DecimalPolicyError:
             title = self.spec["tables"][self.current_table][0]
             shown = self._display_invalid_value(entered)
@@ -522,7 +529,7 @@ class EnterpriseAccountingPage(BasePage):
 
     def _factor_library_context(self, *, activity=None, conditions=None, parameter=None):
         try:
-            year = year_number(self.fields["year"].text().strip())
+            year = accounting_year(self.fields["year"].text().strip())
         except ValueError:
             year = None
         actual_conditions = {key: self.fields[key].text().strip() for key, _, _ in self.spec["headers"] if key in self.fields}
@@ -655,14 +662,52 @@ class EnterpriseAccountingPage(BasePage):
             record_ids=self.links,canonical_input=value)
         return ProjectWorkspace(self.project_id,name,self.unit_id,(unit,), self.standard_id, self.standard_version, self.revision)
 
+    def _save_choice(self, value, *, closing=False):
+        header = value.unpack()["header"]
+        saved = self.saved.unpack()["header"] if self.saved is not None else {}
+        identity = []
+        changed = False
+        for key, label in (("enterprise_name", "企业名称"), ("year", "核算年度")):
+            previous = str(saved.get(key) or "").strip()
+            current = header[key]
+            shown = escape(current) or "未填写"
+            if previous and previous != current:
+                changed = True
+                shown = f"{escape(previous)} → {shown}"
+            identity.append(f"{label}：{shown}")
+        buttons = MessageBox.StandardButton
+        if not changed and not closing:
+            return buttons.Save
+        details = "<br>".join(identity)
+        if changed:
+            title = "确认更新原项目"
+            text = (f"<p>{details}</p>"
+                    "<p>保存会覆盖原项目的填报数据，历史核算记录保持不变。"
+                    "如需分别管理，请先取消并保留原始资料，再新建项目填报。</p>")
+        else:
+            title = "保存项目"
+            text = f"<p>是否保存本次输入？</p><p>{details}</p>"
+        options = buttons.Save | buttons.Cancel
+        if closing:
+            options |= buttons.Discard
+        return MessageBox.question(
+            self, title, text, options, buttons.Cancel,
+            button_texts={buttons.Save: "更新原项目" if changed else "保存项目"},
+        )
+
     def save_project(self):
+        self._commit_active_cell()
+        value = self.canonical()
+        if self._save_choice(value) != MessageBox.StandardButton.Save:
+            return False
+        return self._save_input(value)
+
+    def _save_input(self, value):
         if self.projects is None:
             self._show_feedback("本次会话未配置项目存储。")
             return False
         if not self._can_write_project():
             return False
-        self._commit_active_cell()
-        value=self.canonical()
         try:
             saved_project = self.projects.save(self._workspace(value))
             self.revision = saved_project.revision
@@ -673,7 +718,7 @@ class EnterpriseAccountingPage(BasePage):
             self._show_feedback(f"项目保存失败：{exc}", "error")
             return False
         self.saved=value
-        self._show_feedback("项目已保存。")
+        self._show_feedback(f"项目已保存。{annual_project_label(saved_project)}")
         return True
 
     def new_project(self):
@@ -704,13 +749,13 @@ class EnterpriseAccountingPage(BasePage):
             self._show_feedback("此行业尚无已保存项目。")
             return
         labels = [
-            f"{i}　{project.name}" + ("（待恢复，只读）" if project.project_id in recovery_ids else "")
+            f"{i}　{annual_project_label(project)}" + ("（待恢复，只读）" if project.project_id in recovery_ids else "")
             for i, project in enumerate(projects, 1)
         ]
         dialog = InputDialog(self)
         dialog.setObjectName("annualOpenProjectDialog")
         dialog.setWindowTitle("打开项目")
-        dialog.setLabelText("选择项目，也可输入名称关键词搜索")
+        dialog.setLabelText("选择项目，也可输入企业名称或核算年度搜索")
         dialog.setOkButtonText("打开项目")
         dialog.setComboBoxItems(labels)
         dialog.setComboBoxEditable(True)
@@ -732,6 +777,11 @@ class EnterpriseAccountingPage(BasePage):
         dialog.open()
 
     def open_project(self,project_id):
+        # Saving in the prompt changes both the input and revision. Fetch the
+        # selected project afterwards when reopening the active workspace.
+        reopening = project_id == self.project_id
+        if reopening and not self.confirm_project_close():
+            return
         try:
             project = self.projects.get(project_id) if self.projects else None
         except Exception:
@@ -748,7 +798,7 @@ class EnterpriseAccountingPage(BasePage):
         if not isinstance(value,EnterpriseInput) or value.standard_id!=self.standard_id:
             self._show_feedback("项目与当前行业不匹配。", "error")
             return
-        if self.canonical() != (self.saved or self.initial) and not self.confirm_project_close():
+        if not reopening and not self.confirm_project_close():
             return
         self.project_id=project.project_id
         self.unit_id=unit.unit_id
@@ -758,7 +808,7 @@ class EnterpriseAccountingPage(BasePage):
         self.saved=value
         self._show_project_recovery(project.name)
         self.view_record.setVisible(bool(self.links))
-        self._show_feedback("已打开项目。")
+        self._show_feedback(f"已打开项目。{annual_project_label(project)}")
 
     open_project_from_home=open_project
 
@@ -794,13 +844,12 @@ class EnterpriseAccountingPage(BasePage):
     def confirm_project_close(self):
         # Closing the window can reach this check before Qt commits the cell.
         self._commit_active_cell()
-        if self.canonical()==(self.saved or self.initial):
+        value = self.canonical()
+        if value == (self.saved or self.initial):
             return True
-        choice=MessageBox.question(self,"保存项目","是否保存本次输入？",
-            MessageBox.StandardButton.Save|MessageBox.StandardButton.Discard|MessageBox.StandardButton.Cancel,
-            MessageBox.StandardButton.Cancel)
+        choice = self._save_choice(value, closing=True)
         if choice==MessageBox.StandardButton.Save:
-            return self.save_project()
+            return self._save_input(value)
         return choice==MessageBox.StandardButton.Discard
 
     def preview(self):
@@ -939,7 +988,7 @@ class EnterpriseAccountingPage(BasePage):
             if value is None:
                 self._show_import_problems(problems, loaded=False)
                 return
-            if self.canonical() != (self.saved or self.initial) and not self.confirm_project_close():
+            if not self.confirm_project_close():
                 return
             self._load(value)
             if problems:

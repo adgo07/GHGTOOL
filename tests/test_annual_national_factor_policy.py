@@ -37,6 +37,22 @@ class NationalAnnualFactors(TestCase):
         value = EnterpriseInput.make(standard, "test.input", HEADER, {table: [row]})
         return EnterpriseCalculator(standard).calculate(value)
 
+    def test_invalid_factor_names_the_row_and_field_without_parser_details(self):
+        for standard, table, source, field in (
+            ("gbt_32151_52_2025", "power_in", {"factor_region": "全国", "factor_factor_basis": "国家库"}, "适用排放因子"),
+            (GYPSUM, "heat_in", {"factor_factor_basis": "供热方：供热证明"}, "对应排放因子"),
+            ("gbt_32151_14_2023", "oxalic_purity", {}, "纯组分分解系数"),
+        ):
+            for invalid in ("待核实", "NaN", True, 0.6):
+                with self.subTest(standard=standard, invalid=invalid):
+                    result = self.calculate(standard, table, source | {"factor": invalid})
+                    self.assertTrue(result.blocked)
+                    message = result.problems[0].message
+                    self.assertIn("第 1 行", message)
+                    self.assertIn(field, message)
+                    self.assertIn("请填写有效的", message)
+                    self.assertNotRegex(message, "[a-zA-Z]{4,}")
+
     def test_grid_loss_uses_the_same_year_supply_factor_from_excel(self):
         standard = "gbt_32151_2_2015"
         annual = annual_factor_form(standard, industry_module(standard).FORM_SPEC)

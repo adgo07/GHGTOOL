@@ -97,6 +97,20 @@ class ReportExportReviewTests(unittest.TestCase):
             )
         return exported, success, critical, warning
 
+    def test_historical_carbon_footer_tracks_export_across_page_orientations(self):
+        repository, record = self.carbon()
+        for name, expected in (("测试主体", "测试主体"), ("", "企业名称未填写"), ("集团" * 20 + "北区生产分公司", "…团集团北区生产分公司")):
+            with self.subTest(name=name):
+                model = build_saved_record_report(repository, record, supplementary_info={"enterprise_name": name})
+                document = Document(BytesIO(render_report_docx(model)))
+                self.assertGreater(len(document.sections), 1)
+                for section in document.sections:
+                    footer = section.footer.paragraphs[0]
+                    self.assertIn(model.period_text, footer.text)
+                    self.assertIn(expected, footer.text)
+                    self.assertEqual(footer._p.xpath("./w:fldSimple/@w:instr"), ["PAGE", "NUMPAGES"])
+                self.assertEqual(repository.get(record.record_id), record)
+
     def test_annual_supplementary_fields_reach_docx_and_audit(self):
         supplementary = {
             "organization_nature": "模拟制造企业", "industry": "模拟工业",
@@ -118,13 +132,28 @@ class ReportExportReviewTests(unittest.TestCase):
                 critical.assert_not_called()
                 warning.assert_not_called()
                 document = Document(destination)
+                for section in document.sections:
+                    footer = section.footer.paragraphs[0]
+                    self.assertIn("报告企业", footer.text)
+                    self.assertNotIn("原始企业", footer.text)
                 body = "\n".join([*(p.text for p in document.paragraphs), *(" ".join(row) for row in document_rows(document))])
+                self.assertIn("明细序号", body)
+                self.assertIn("核算时填报的企业名称 原始企业", body)
+                self.assertIn("报告主体与核算时填报的企业名称不一致", body)
                 for value in supplementary.values():
                     self.assertIn(value, body)
                 self.assertEqual(repository.get_latest_report_export_supplementary(record.record_id), supplementary)
                 self.assertEqual(repository.list_audit(record.record_id)[-1].details["document_sha256"], sha256(destination.read_bytes()).hexdigest().upper())
                 self.assertEqual(repository.get_raw_input_snapshot(record.record_id), frozen)
                 self.assertEqual(repository.get(record.record_id), record)
+
+    def test_annual_subject_check_preserves_frozen_name_without_false_alarm(self):
+        repo, outcome = self.annual(GYPSUM)
+        for name, mismatch in (("原始企业", False), ("", True)):
+            with self.subTest(name=name):
+                model = build_saved_record_report(repo, outcome.record, supplementary_info={"enterprise_name": name})
+                info = next(table for section in model.sections for table in section.tables if table.table_id == "input-0")
+                self.assertEqual(any("企业名称不一致" in note for note in info.footnotes), mismatch)
 
     def test_power_fuel_rejection_after_saved_record_preserves_history(self):
         repository = SQLiteRecordRepository(self.path)

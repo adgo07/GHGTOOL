@@ -15,7 +15,7 @@ from .industry_electricity_scope import (
     SUPPLY_PROOF_COLUMN, qualified_zero_inputs, scope_form_fields, validate_power_scope,
 )
 from .industry_formula import POLICY
-from .industry_input_values import _text
+from .industry_input_values import _decimal_input, _text
 from .national_default_factors import (
     NationalFactorAssetError, national_default_lifecycle_status, national_latest_unavailable,
     national_lifecycle_message, resolve_national_default,
@@ -356,7 +356,7 @@ def _fluorinated_product_subject(row):
     if family == "SF6":
         purity = row.get("sf6_purity_pct")
         if (row.get("sf6_high_purity_process") != "否" or _blank(purity)
-                or not Decimal(0) < POLICY.parse(purity) < Decimal("99.999")):
+                or not Decimal(0) < _decimal_input(purity, "六氟化硫产品纯度") < Decimal("99.999")):
             raise ValueError("SF₆ 国家库候选仅适用于无需高度提纯且产品纯度低于 99.999% 的工况。")
     return family
 
@@ -486,7 +486,7 @@ def _national(standard, table, field, unit, row, detail, period, *, as_of):
         raise NationalFactorPositionError(
             "no_match", "未找到与本版标准、活动、期间、地域、方向及单位相符的已核验国家库条目。"
         )
-    if not _blank(row.get(field)) and POLICY.parse(row[field]) != factor.value:
+    if not _blank(row.get(field)) and _decimal_input(row[field], "采用值") != factor.value:
         raise ValueError("已填数值与所选国家库条目不同，请清空旧值，或按该条目修正。")
     row[field] = str(factor.value)
     return {
@@ -543,7 +543,7 @@ def _select(standard, table, field, unit, row, basis, period, *, as_of):
             )
         report, location, factor_evidence = parts
         return {
-            "value": str(POLICY.parse(row[field])), "source": f"核算报告：{report}",
+            "value": str(_decimal_input(row[field], "采用值")), "source": f"核算报告：{report}",
             "location": location, "factor_evidence": factor_evidence, "selection_method": "DERIVED",
         }
     if mode == "计算":
@@ -552,11 +552,11 @@ def _select(standard, table, field, unit, row, basis, period, *, as_of):
             raise ValueError("请填写“计算：公式或方法｜底层取值及出处”。仅提供分项试算名称或结果无法核对因子。")
         location, factor_evidence = parts
         return {
-            "value": str(POLICY.parse(row[field])), "source": "自行计算",
+            "value": str(_decimal_input(row[field], "采用值")), "source": "自行计算",
             "location": location, "factor_evidence": factor_evidence, "selection_method": "DERIVED",
         }
     return {
-        "value": str(POLICY.parse(row[field])), "source": f"{mode}：{detail}", "location": detail,
+        "value": str(_decimal_input(row[field], "采用值")), "source": f"{mode}：{detail}", "location": detail,
         "selection_method": "ENTERPRISE_MEASURED" if mode in {"实测", "检测报告"} else "MANUAL_OVERRIDE",
     }
 
@@ -568,7 +568,7 @@ def _adopt_fluorinated_gwp(table, index, location, row, original):
         if parameter is None:
             raise ValueError("请按本版标准表 C.4 选择实际含氟产品。")
         value = parameter["value"]
-        if not _blank(row.get("gwp")) and POLICY.parse(row["gwp"]) != POLICY.parse(value):
+        if not _blank(row.get("gwp")) and _decimal_input(row["gwp"], "全球变暖潜势（GWP）") != POLICY.parse(value):
             raise ValueError(f"{gas} 的全球变暖潜势按本版标准表 C.4 取 {value}（{parameter['assessment']}）。")
     except ValueError as exc:
         raise ValueError(f"{location}。{exc}") from exc
@@ -601,7 +601,7 @@ def resolve_annual_factor_inputs(standard, spec, header, tables, *, as_of):
             evidence.append(_adopt_fluorinated_gwp(table, index, location, row, original))
         for (edition, table_key, field), (fixed, clause) in FIXED_FIELDS.items():
             if (edition, table_key) == (standard, table):
-                if not _blank(row.get(field)) and POLICY.parse(row[field]) != fixed:
+                if not _blank(row.get(field)) and _decimal_input(row[field], f"{location}的纯组分分解系数") != fixed:
                     raise ValueError(f"{location}的纯组分分解系数按标准公式取 {fixed}。")
                 row[field] = str(fixed)
                 _, label, unit = next(item for item in fields if item[0] == field)
@@ -692,7 +692,7 @@ def preview_factor_position(standard, spec, table, field, unit, context, basis, 
         from .power_fuel_reference import FIELDS, SOURCE, UNLISTED, required_factors, unlisted_source
         fixed = required_factors(table, row)
         if row.get("fuel_kind") == UNLISTED and field in FIELDS:
-            return {"value": str(POLICY.parse(row.get(field))), **unlisted_source(field, basis)}
+            return {"value": str(_decimal_input(row.get(field), FIELDS[field])), **unlisted_source(field, basis)}
         if field in fixed:
             return {"value": fixed[field], "source": SOURCE, "location": row["fuel_kind"]}
     if not _applies(standard, table, field, row):

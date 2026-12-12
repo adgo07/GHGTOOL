@@ -120,8 +120,6 @@ _UI_POLICY_IMPORTS = {
     ('ui/carbon_material_process_controls.py', 'packages.standards.carbon_material_fume_segments'),
     ('ui/carbon_material_process_controls.py', 'packages.standards.carbon_material_input_policy'),
     ('ui/carbon_material_process_controls.py', 'packages.standards.carbon_material_normalization'),
-    ('ui/enterprise_page.py', 'packages.standards.industry_enterprise_inputs'),
-    ('ui/enterprise_page.py', 'packages.standards.industry_formula'),
 }
 
 _KNOWN_LAYER_IMPORTS = (
@@ -145,7 +143,10 @@ def _violates_layer(layer: str, module: str) -> bool:
         return local_name.split(".", 1)[0] not in _LAYER_DEPENDENCIES[layer]
     if root.casefold() in {"pyside6", "tkinter", "ui"}:
         return layer != "ui"
-    return layer in {"core", "standards", "application"} and root in {"sqlite3", "openpyxl", "docx", "win32com"}
+    return layer in {"core", "standards", "application"} and root in {
+        "sqlite3", "openpyxl", "docx", "win32com", "winreg", "winsound", "msvcrt", "pythoncom",
+        "win32api", "win32gui", "win32con", "win32print", "win32file", "win32event",
+    }
 
 
 def _call_name(node: ast.Call) -> str | None:

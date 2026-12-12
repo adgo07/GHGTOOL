@@ -24,6 +24,7 @@ class StandardPresentation:
     trial_formulas: Callable | None = None
     requirements: tuple[str, ...] = ()
     testing: bool = False
+    project_label: Callable | None = None
 
     def display_title(self, title: str) -> str:
         return f"{title}（{STANDARD_TESTING_LABEL}）" if self.testing else title

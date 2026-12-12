@@ -2,8 +2,7 @@
 
 from decimal import Decimal
 
-from .industry_formula import POLICY
-from .industry_input_values import _text
+from .industry_input_values import _decimal_input, _text
 
 
 GEOGRAPHIC_POWER = "地理平均网电"
@@ -166,12 +165,12 @@ def qualified_zero_inputs(standard, tables):
                 format_hint = MARKET_TWO_PROOFS.get(standard, "合同｜交易结算凭证｜绿证")
                 raise ValueError(f"市场化非化石购电请填写对应证明编号（{format_hint}）。")
             amount = row.get("amount") or row.get("quantity")
-            has_market_purchase |= amount not in (None, "") and POLICY.parse(amount) > Decimal(0)
+            has_market_purchase |= amount not in (None, "") and _decimal_input(amount, f"购电第 {index} 行的电量") > Decimal(0)
         if scope == DIRECT_NONFOSSIL_POWER and standard == "gbt_32151_51_2025":
             references = [item.strip() for item in proof.replace("｜", "|").split("|")]
             if len(references) != 2 or not all(references):
                 raise ValueError("本版未并网非化石直供请填写月度电量统计原始记录和绿证编号（记录｜绿证）。")
-        if row.get("factor") not in (None, "") and POLICY.parse(row["factor"]) != Decimal(0):
+        if row.get("factor") not in (None, "") and _decimal_input(row["factor"], f"购电第 {index} 行的排放因子") != Decimal(0):
             raise ValueError("已核实的非化石购电应采用公式规定的零因子，请核对录入值。")
         if _source_is_national(row):
             raise ValueError("符合条件的非化石购电由本版规则取零，请清空该行的国家库取值依据。")
