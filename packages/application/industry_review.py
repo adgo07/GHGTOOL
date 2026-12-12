@@ -1,9 +1,20 @@
 """Look up verified subcalculations by the edition selected in the catalog."""
 from functools import lru_cache
 
-from packages.standards.industry_formula import Formula
+from packages.standards.industry_formula import Formula, POLICY
 
 from .standard_profiles import BUILDING_GYPSUM_IDENTITY
+
+
+def accounting_year(value: str) -> int:
+    """Use the annual form rule for both desktop feedback and workbook diagnostics."""
+    from packages.standards.industry_enterprise_inputs import year_number
+    return year_number(value)
+
+
+def check_numeric_entry(value: str) -> None:
+    """Check decimal syntax only. The selected calculator owns business validation."""
+    POLICY.parse(value)
 
 
 @lru_cache(maxsize=1)

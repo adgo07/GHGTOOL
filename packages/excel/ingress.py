@@ -141,6 +141,23 @@ def significant_digit_count(value: Decimal) -> int:
     return len(digits) if any(digits) else 1
 
 
+def populated_rows(sheet, width):
+    """Read allocated cells without expanding the rectangle up to the last style or value."""
+    rows = {}
+    # Normal-mode openpyxl exposes allocated cells in _cells. iter_rows() creates
+    # every missing cell, including those between widely separated business rows.
+    for (number, column), cell in sheet._cells.items():
+        if cell.value is not None:
+            rows.setdefault(number, {})[column] = cell
+    for number in sorted(rows):
+        cells = rows[number]
+        row = [sheet.cell(number, column) for column in range(1, width + 1)]
+        # Callers reject any populated column beyond the schema width.
+        if max(cells) > width:
+            row.append(cells[max(cells)])
+        yield number, row
+
+
 def load_input_workbook(source: bytes) -> Workbook:
     """Read cells by address, independently of the declared range and XML order."""
     from openpyxl import load_workbook

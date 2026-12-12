@@ -19,6 +19,28 @@ GRID = "gbt_32151_2_2015"
 
 
 class EnterpriseInputBoundaries(unittest.TestCase):
+    def test_wrong_year_preserves_original_and_reports_location(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "模板.xlsx"
+            spec = industry_module(GRID).FORM_SPEC
+            write_enterprise_template(path, GRID, spec)
+            book = load_workbook(path)
+            self.addCleanup(book.close)
+            info = book["企业信息"]
+            self.assertIn("资料尚未收齐", info["A4"].comment.text)
+            self.assertTrue(any("B4" in rule for rule in info.data_validations.dataValidation))
+            for value in ("25", "99999999999999999999", "2_025"):
+                info["B2"] = value
+                book.save(path)
+                problems = []
+                header, _ = read_enterprise_template(path, GRID, spec, numeric_problems=problems)
+                self.assertEqual(header["year"], value)
+                self.assertEqual([(p.cell, p.original) for p in problems], [("B2", value)])
+            book.worksheets[1].title = "误改表名"
+            book.save(path)
+            with self.assertRaisesRegex(ValueError, "缺少工作表.*多出工作表.*误改表名"):
+                read_enterprise_template(path, GRID, spec)
+
     def test_stale_dimensions_cannot_hide_undeclared_data_columns(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "模板.xlsx"
