@@ -53,6 +53,12 @@ def _enterprise_page(runtime, standard_id, **kwargs):
     return EnterpriseAccountingPage(runtime, standard_id, **kwargs)
 
 
+def _enterprise_project_label(project):
+    from packages.ui.enterprise_page import annual_project_label
+
+    return annual_project_label(project)
+
+
 def _enterprise_trial_formulas(standard_id):
     from packages.application.industry_review import formulas_for
 
@@ -90,6 +96,7 @@ def desktop_standard_presentations(registry):
             presentation = StandardPresentation(
                 accounting_page=_enterprise_page, excel_page=_enterprise_page,
                 trial_formulas=partial(_enterprise_trial_formulas, implementation.standard_id),
+                project_label=_enterprise_project_label,
                 testing=True,
             )
         else:

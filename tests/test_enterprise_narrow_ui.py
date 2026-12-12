@@ -65,6 +65,9 @@ class NarrowEnterprisePageTests(unittest.TestCase):
                         QTest.keyClicks(year, "abcd")
                         QTest.keyClick(year, Qt.Key.Key_Tab)
                         self.assertIn("四位公历年份", page.feedback.text())
+                        year.setText("99999999999999999999")
+                        page._check_year()
+                        self.assertIn(year.text(), page.feedback.text())
                         year.clear()
 
                         book_path = root / "企业输入.xlsx"
