@@ -275,7 +275,7 @@ class BusinessPageVisualTests(unittest.TestCase):
         page._records = (replace(original, total_amount=None), *page._records[1:])
         page._show_selected_record(0)
         self.assertIn("未保存", page.record_total_value.text())
-        self.assertIn("原标准核算总量 ET", page.record_total_caption.text())
+        self.assertIn("核算时的排放总量", page.record_total_caption.text())
         self.assertNotIn("0.00", page.record_total_value.text())
         page._records = (replace(original, total_amount=Decimal("0")), *page._records[1:])
         page._show_selected_record(0)

@@ -66,7 +66,10 @@ def report_export_filename(record: object) -> str:
     )
     standard = sanitize_filename_component(standard_label, max_length=48)
     enterprise = str(getattr(snapshot, "enterprise_name", "") or "").strip()
-    parts = ["温室气体核算报告"]
+    from .industry_scope import edition_stage
+
+    parts = ["温室气体核算报告", edition_stage(standard_id, standard_version), "编制稿"]
+    parts = [part for part in parts if part]
     if enterprise:
         parts.append(sanitize_filename_component(enterprise, max_length=48))
     parts.extend(

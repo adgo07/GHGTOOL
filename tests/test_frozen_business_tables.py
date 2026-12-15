@@ -109,6 +109,10 @@ class FrozenBusinessTableTests(unittest.TestCase):
         with ZipFile(BytesIO(content)) as archive:
             self.assertNotIn(b"<w:pBdr",archive.read("word/styles.xml"))
         document=Document(BytesIO(content))
+        self.assertIn("待验收 · 编制稿", document.paragraphs[1].text)
+        self.assertTrue(any(p.style.name == "Heading 1" for p in document.paragraphs))
+        self.assertTrue(any(p.style.name == "Heading 2" for p in document.paragraphs))
+        self.assertLess(document.sections[-1].page_width, document.sections[-1].page_height)
         self.assertTrue(all(not paragraph.text.startswith("适用版本：") for paragraph in document.paragraphs))
 
     def test_record_view_and_word_share_values_units_sources_and_missing_states(self):
