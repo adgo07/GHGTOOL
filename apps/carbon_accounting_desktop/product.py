@@ -31,12 +31,18 @@ DEFAULT_STANDARD_IDENTITIES = {
 }
 
 
-def carbon_accounting_view_model() -> ShellViewModel:
+def carbon_accounting_view_model(config: AppConfig | None = None) -> ShellViewModel:
     """Return the stable shell model; catalog data is queried separately."""
 
     return ShellViewModel(
         product_name="温室气体排放核算软件",
         home_title="温室气体排放核算",
+        app_version=config.app_version if config else "",
+        data_locations=(
+            ("项目", str(config.resolved_projects_database().parent)),
+            ("记录", str(config.resolved_records_database().parent)),
+            ("日志", str(config.resolved_log_directory())),
+        ) if config else (),
         navigation=(
             NavigationItemViewModel(AppRoute.HOME, "首页", "home"),
             NavigationItemViewModel(AppRoute.STANDARDS, "标准库", "standards"),
@@ -80,7 +86,7 @@ def create_shell(
         default_standard_identity = preferred if preferred in standard_presentations else registry.preferred_identity
 
     return AppShell(
-        carbon_accounting_view_model(),
+        carbon_accounting_view_model(config),
         logo_path=config.logo_path(),
         icon_directory=config.icons_directory(),
         catalog_service=catalog,

@@ -379,7 +379,7 @@ class _AccountingProjects:
             self.project_save_status.setText("项目已删除；历史核算记录和审计未删除。")
         self._refresh_saved_projects()
 
-    def _start_project_from_read_only(self) -> None:
+    def new_project(self) -> None:
         if self._project_dirty and not self._confirm_save_discard_cancel("新建项目"):
             return
         self._reset_project()

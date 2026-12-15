@@ -43,6 +43,7 @@ from .record_page_queries import (
     _record_repository_change_token,
 )
 from .record_presentation import status_label
+from .industry_scope import INDUSTRY_SCOPE, edition_stage
 from .view_models import AppRoute, NavigationItemViewModel, ShellViewModel
 
 
@@ -536,8 +537,10 @@ class HomePage(BasePage):
             updated.setObjectName("homeProjectUpdated")
             details_layout.addWidget(updated)
 
+        scope = INDUSTRY_SCOPE.get(workspace.standard_identity)
+        industry = f"{scope[1]} · " if scope else ""
         description = QLabel(
-            f"{len(workspace.units)} 个核算单元" + (" · 待恢复，只读" if read_only else ""),
+            f"{industry}{len(workspace.units)} 个核算单元" + (" · 待恢复，只读" if read_only else ""),
             details,
         )
         description.setObjectName("homeProjectDescription")
@@ -626,6 +629,9 @@ class HomePage(BasePage):
             table.setItem(row, 1, period_item)
 
             status_text = status_label(record.status)
+            stage = edition_stage(record.standard_id, record.standard_version)
+            if stage:
+                status_text = f"{stage} · {status_text}"
             status = QLabel(status_text)
             status.setObjectName("homeRecordStatus")
             status.setAlignment(
@@ -736,7 +742,7 @@ class HomePage(BasePage):
                 elif not projects:
                     self._show_project_empty(
                         "暂无已保存项目",
-                        "保存后的项目会显示在这里，可从新建核算中继续编辑。",
+                        "保存后的项目会显示在这里，点击“继续编辑”即可打开。",
                     )
                 else:
                     latest = projects[0]

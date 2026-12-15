@@ -54,6 +54,18 @@ class SettingsPage(BasePage):
         self.export_directory_status.setWordWrap(True)
         options_layout.addWidget(self.export_directory_status)
         self.body_layout.addWidget(options)
+        if view_model.app_version:
+            about, layout = surface(f"关于 · {view_model.product_name} {view_model.app_version}", self)
+            for name, directory in view_model.data_locations:
+                row = QHBoxLayout()
+                row.addWidget(QLabel(f"{name}文件夹", about))
+                path = QLineEdit(directory, about)
+                path.setAccessibleName(f"{name}文件夹")
+                path.setReadOnly(True)
+                path.setCursorPosition(0)
+                row.addWidget(path, 1)
+                layout.addLayout(row)
+            self.body_layout.addWidget(about)
         self.body_layout.addStretch(1)
         self._refresh_export_directory_display()
 

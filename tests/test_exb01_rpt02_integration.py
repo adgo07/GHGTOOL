@@ -120,7 +120,8 @@ class Exb01RPT02IntegrationTests(unittest.TestCase):
         self.page = self.shell.pages[AppRoute.EXCEL_IMPORT]
 
     def tearDown(self) -> None:
-        self.window.close()
+        with patch("packages.ui.excel_import_page.ExcelImportPage.confirm_project_close", return_value=True):
+            self.window.close()
         self.window.deleteLater()
         self.app.processEvents()
         QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)

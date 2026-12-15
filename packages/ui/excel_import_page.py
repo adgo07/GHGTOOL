@@ -12,9 +12,10 @@ from enum import Enum
 from pathlib import Path
 from uuid import uuid4
 
-from PySide6.QtCore import QSignalBlocker, Qt, Signal
+from PySide6.QtCore import QSignalBlocker, Qt, Signal, QTimer
 from PySide6.QtWidgets import (
     QComboBox,
+    QScrollArea,
     QFileDialog,
     QGridLayout,
     QHBoxLayout,
@@ -103,6 +104,7 @@ class ExcelImportPage(BasePage):
         self.standard_version = self.implementation.version
         _calculator, self.calculation_use_case, self.preview_use_case = self.standard_runtime.services(self.standard_id, self.standard_version)
         self.excel_adapter = self.standard_runtime.excel(self.standard_id, self.standard_version)
+        self._pending_preview = False
         self._last_preview = None
         self._last_workbook_path: Path | None = None
         self._chosen_workbook_path: Path | None = None
@@ -221,7 +223,32 @@ class ExcelImportPage(BasePage):
         if target:
             self._select_workbook(Path(target))
 
+    def confirm_project_close(self) -> bool:
+        if not self._pending_preview:
+            return True
+        buttons = QMessageBox.StandardButton
+        return QMessageBox.question(
+            self, "导入预览尚未保存",
+            f"放弃“{self._chosen_workbook_path.name}”的未保存预览和导入设置？原工作簿不会改变。",
+            buttons.Discard | buttons.Cancel, buttons.Cancel,
+            button_texts={buttons.Discard: "放弃预览", buttons.Cancel: "返回"},
+        ) == buttons.Discard
+
+    def _reveal_preview(self):
+        if not self.isVisible():
+            return
+        summary = self.preview_panel.summary
+        summary.setFocus(Qt.FocusReason.OtherFocusReason)
+        area = self.parentWidget()
+        while area and not isinstance(area, QScrollArea):
+            area = area.parentWidget()
+        if area:
+            area.ensureWidgetVisible(summary, 0, 64)
+
     def _select_workbook(self, path: Path) -> None:
+        if not self.confirm_project_close():
+            return
+        self._pending_preview = False
         self._detach_active_project_for_import()
         self._chosen_workbook_path = path
         self.selected_file_label.setText(path.name)
@@ -370,6 +397,7 @@ class ExcelImportPage(BasePage):
             self._show_preview_failure(path, "无法读取工作簿。请确认文件可打开并使用所选标准的模板。")
             return
 
+        self._pending_preview = True
         self._last_preview = preview
         self._last_workbook_path = path
         self._chosen_workbook_path = path
@@ -393,7 +421,10 @@ class ExcelImportPage(BasePage):
         )
         self._update_controls()
 
+        QTimer.singleShot(0, self, self._reveal_preview)
+
     def _show_preview_failure(self, path: Path, message: str) -> None:
+        QTimer.singleShot(0, self, self._reveal_preview)
         self._last_preview = None
         self._preview_context_key = None
         self._last_workbook_path = None
@@ -631,6 +662,7 @@ class ExcelImportPage(BasePage):
             self.status_label.setText("项目保存失败；请检查项目数据位置是否可写后重试。")
             QMessageBox.warning(self, "项目保存失败", self.status_label.text())
             return
+        self._pending_preview = False
         self._last_preview = None
         self._preview_context_key = None
         self._workspace = workspace
@@ -720,6 +752,9 @@ class ExcelImportPage(BasePage):
             self.status_label.setText("项目中的核算单元与当前标准不一致，请核对所选标准。")
             return False
 
+        if not self.confirm_project_close():
+            return False
+        self._pending_preview = False
         self._workspace = workspace
         self._last_preview = None
         self._last_workbook_path = None
@@ -1142,6 +1177,7 @@ class ExcelImportPage(BasePage):
 
         preview_section, preview_layout = surface("检查结果", self, "excelImportCheckSection")
         self.preview_panel = ExcelImportPreviewPanel(preview_section)
+        self.preview_panel.summary.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.preview_panel.units.currentCellChanged.connect(self._preview_unit_selection_changed)
         self.preview_panel.set_empty("尚未检查工作簿。")
         self.preview_text = self.preview_panel.details

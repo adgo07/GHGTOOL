@@ -78,7 +78,7 @@ class _AccountingSections:
         self.project_recovery_notice.record_requested.connect(self.record_requested)
         self.body_layout.addWidget(self.project_recovery_notice)
         self.start_project_button = QPushButton("新建项目", self)
-        self.start_project_button.clicked.connect(self._start_project_from_read_only)
+        self.start_project_button.clicked.connect(self.new_project)
         self.body_layout.addWidget(self.start_project_button, 0, Qt.AlignmentFlag.AlignLeft)
         self.start_project_button.hide()
 

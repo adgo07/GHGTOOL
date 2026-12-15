@@ -238,7 +238,7 @@ class AppShell(QWidget):
             page = create_page(
                 route,
                 self.view_model,
-                self.navigate,
+                self._home_action if route is AppRoute.HOME else self.navigate,
                 self.page_stack if route is AppRoute.NEW_ACCOUNTING else self,
                 catalog_service=self.catalog_service,
                 record_repository=self.record_repository,
@@ -256,6 +256,9 @@ class AppShell(QWidget):
         self._pages[route] = page
         if standard_key is not None:
             self._standard_pages[standard_key] = page
+        if hasattr(page, "project_state_changed"):
+            page.project_state_changed.connect(self._refresh_project_context)
+            page.content_changed.connect(self.update_content_geometry)
         protect_wheel_inputs(page)
         self.page_stack.addWidget(page)
         accounting_requested = getattr(page, "accounting_requested", None)
@@ -308,6 +311,32 @@ class AppShell(QWidget):
             if callable(prompt) and not prompt():
                 return False
         return True
+
+    def _home_action(self, route: AppRoute) -> None:
+        if route not in _STANDARD_ROUTES:
+            self.navigate(route)
+            return
+
+        def enter(implementation):
+            self.selected_standard_id, self.selected_standard_version = implementation.identity
+            existing = self._standard_pages.get((route, *implementation.identity))
+            self.navigate(route)
+            if route is AppRoute.NEW_ACCOUNTING and existing is not None:
+                start = getattr(existing, "new_project", None)
+                if start:
+                    start()
+
+        choices = self._standard_choices(route)
+        if not choices:
+            self.navigate(route)
+        elif len(choices) == 1:
+            enter(choices[0])
+        elif self.selected_standard_id is None or route is AppRoute.NEW_ACCOUNTING:
+            dialog = self._standard_choice_dialog(choices, enter)
+            dialog.finished.connect(dialog.deleteLater)
+            dialog.open()
+        else:
+            self.navigate(route)
 
     def navigate(self, route: AppRoute) -> None:
         """Switch pages without discarding the active new-accounting input."""
@@ -689,7 +718,7 @@ class AppShell(QWidget):
         navigation_layout.setContentsMargins(12, 0, 12, 0)
         navigation_layout.setSpacing(4)
         for item in self.view_model.navigation:
-            label = item.label
+            label = "核算录入" if item.route is AppRoute.NEW_ACCOUNTING else item.label
             button = QPushButton(label, navigation)
             button.setObjectName("navButton")
             button.setAccessibleName(label)
@@ -747,6 +776,12 @@ class AppShell(QWidget):
         self.standard_search_button.clicked.connect(self._search_standard)
         toolbar_layout.addWidget(self.standard_search_button)
         main_layout.addWidget(self.standard_toolbar)
+        self.project_context = QLabel(main_content)
+        self.project_context.setTextFormat(Qt.TextFormat.PlainText)
+        self.project_context.setWordWrap(True)
+        self.project_context.setContentsMargins(16, 4, 16, 0)
+        self.project_context.hide()
+        main_layout.addWidget(self.project_context)
         self.main_scroll_area = ContentScrollArea(main_content)
         self.main_scroll_area.setObjectName("mainScrollArea")
         self.main_scroll_area.setWidgetResizable(True)
@@ -806,6 +841,20 @@ class AppShell(QWidget):
             self._navigation_icon_cache[key] = icon
         return icon
 
+    def _refresh_project_context(self):
+        current = self.page_stack.currentWidget()
+        context = getattr(current, "project_context", "")
+        other = sum(bool(getattr(page, "unsaved", False)) for page in set(self._standard_pages.values()) if page is not current)
+        if other:
+            context += ("　" if context else "") + f"后台有 {other} 个年度项目未保存"
+        self.project_context.setText(context)
+        self.project_context.setVisible(bool(context))
+        window = self.window()
+        if window is not self:
+            if not hasattr(self, "_base_title"):
+                self._base_title = window.windowTitle()
+            window.setWindowTitle(f"{context} — {self._base_title}" if context else self._base_title)
+
     def _show_route(self, route: AppRoute) -> None:
         previous_route = self._visible_route
         if previous_route is not None and previous_route is not route:
@@ -833,6 +882,7 @@ class AppShell(QWidget):
             if back is not None:
                 back.setVisible(self._settings_from_home)
         self.page_stack.setCurrentWidget(page)
+        self._refresh_project_context()
         self._visible_route = route
         if previous_route is AppRoute.FACTORS and route is not AppRoute.FACTORS:
             set_context = getattr(self._pages.get(AppRoute.FACTORS), "set_context", None)

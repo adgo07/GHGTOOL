@@ -76,7 +76,8 @@ class Rs03ExcelProjectWorkflowTests(unittest.TestCase):
         self.workbook_path = self._appendix_b_workbook()
 
     def tearDown(self) -> None:
-        self.window.close()
+        with patch("packages.ui.excel_import_page.ExcelImportPage.confirm_project_close", return_value=True):
+            self.window.close()
         self.window.deleteLater()
         self.app.processEvents()
         self.directory.cleanup()
@@ -395,7 +396,9 @@ class Rs03ExcelProjectWorkflowTests(unittest.TestCase):
         self.assertFalse(self.page.save_project_button.isEnabled())
         self.assertEqual(self.records.list_all(), ())
         self.assertIsNotNone(self.projects.get(project_id))
-        self.assertTrue(self.page.open_project(project_id))
+        from packages.ui.dialogs import MessageBox
+        with patch.object(MessageBox, "question", return_value=MessageBox.StandardButton.Discard):
+            self.assertTrue(self.page.open_project(project_id))
         self.assertTrue(self.page.calculate_button.isEnabled())
         self.assertEqual(self.records.list_all(), ())
 
@@ -429,6 +432,28 @@ class Rs03ExcelProjectWorkflowTests(unittest.TestCase):
         self.assertTrue(self.page.preview_panel.units.isHidden())
         self.assertFalse(self.page.save_project_button.isEnabled())
         self.assertFalse(self.page.calculate_button.isEnabled())
+
+    def test_preview_survives_cancelled_close_and_replacement(self):
+        from packages.ui.dialogs import MessageBox
+
+        self.shell.navigate(AppRoute.EXCEL_IMPORT)
+        self.page._select_workbook(self.workbook_path)
+        self.page.preview_button.click()
+        self.app.processEvents()
+        self.app.processEvents()
+        preview = self.page._last_preview
+        self.assertIsNotNone(preview)
+        self.assertTrue(self.page.preview_panel.summary.hasFocus())
+        with patch.object(MessageBox, "question", return_value=MessageBox.StandardButton.Cancel):
+            self.assertFalse(self.window.close())
+            self.page._select_workbook(self.root / "另一份.xlsx")
+            self.assertIs(self.page._last_preview, preview)
+            self.page.import_enterprise_name.setText("修改后的企业")
+            self.assertFalse(self.shell.confirm_before_close())
+        with patch.object(MessageBox, "question", return_value=MessageBox.StandardButton.Discard):
+            self.page._select_workbook(self.root / "另一份.xlsx")
+        self.assertTrue(self.shell.confirm_before_close())
+        self.assertEqual(self.records.list_all(), ())
 
     def test_context_edit_requires_recheck_before_saving_any_project(self) -> None:
         self.page._preview_workbook(self.workbook_path)
