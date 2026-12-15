@@ -47,3 +47,11 @@ git diff --check origin/main
 首次沙箱中 QtCore 加载失败，10 个测试模块未启动。改用获准的本地环境后，旧测试因新增的放弃预览确认等待输入，终止该轮并补充确认场景。年度首轮 39 项中 6 个失败断言涉及两档视口、保存前置、Excel 追加行和可访问说明。已修复内容高度刷新、改用列样式避免占用第 3 行、同步按钮说明与可见提示，更新禁用行为测试后复跑通过。
 
 本轮未执行全量测试、GitHub Actions、安装包构建、原生高 DPI、Word/WPS 实机打印或逐版次正式验收。DOCX 检查覆盖生成文件的文字、样式和页面方向，不能证明每份报告的脚注都不会独占一页。后续建议优先按逐版次验收矩阵验证真实缺表、数据来源和分页。
+
+## PR #91 独立复核与历史版式修正
+
+首轮提交 1a6848aeb364a8d1b8d902a94e8324b3470c9307 由 GitHub PR 引用重新解包。独立验证 52 个默认文件名、51 份合成缺表封面、连续脚注及横表后纵向签署。系统临时目录不可写导致 24 个测试报错，改用可写的临时目录后，本地 python -B -m unittest -v tests.test_remaining_enterprise_desktop tests.test_enterprise_narrow_ui tests.test_rs03_excel_project_workflow tests.test_frozen_business_tables tests.test_industry_scope 共 27 项通过，0 失败。
+
+[首轮 GitHub Windows CI](https://github.com/adgo07/GHGTOOL/actions/runs/49464799452) 的合并回归运行 1637 项，同一历史项目两次重开均在 Word 正文校验失败。旧炭素记录未声明 compact-v1，须保留原正文、标题、版本位置及分页。修正后这类报告仍通过记录页面与默认文件名提示待验收及编制稿，正文不追加新封面标记。未改动原始验收凭据、哈希、计算结果或正式记录。属于本地兼容缺陷，不改变标准解释或中央契约。
+
+本地 python -B -m unittest -v tests.test_b_external_review tests.test_frozen_business_tables tests.test_industry_scope tests.test_report_export_review tests.test_rpt02_appendix_b 共 41 项通过，0 失败。最终提交与完整构建结论以 PR #91 对应提交的 GitHub 检查为准。
