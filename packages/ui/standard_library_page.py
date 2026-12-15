@@ -607,7 +607,10 @@ class StandardLibraryPage(BasePage):
         grid.setContentsMargins(0, 0, 0, 0)
         grid.setHorizontalSpacing(20)
         grid.setVerticalSpacing(14)
-        for row, (title, body) in enumerate(zip(("适用业务", "活动数据", "核算与报告"), requirement_text)):
+        headings = ("适用业务", "活动数据", "核算与报告")
+        if implemented and contribution and contribution.testing and contribution.requirements:
+            headings = ("可核算工况", "需准备资料", "暂缓或边界")
+        for row, (title, body) in enumerate(zip(headings, requirement_text)):
             heading = QLabel(title, requirements)
             heading.setObjectName("standardRequirementTitle")
             heading.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)

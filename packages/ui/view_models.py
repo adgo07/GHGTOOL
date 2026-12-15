@@ -50,6 +50,8 @@ class ShellViewModel:
     primary_action_label: str = "＋ 新建核算"
     standards_action_label: str = "查看标准库"
     excel_action_label: str = "表格导入"
+    app_version: str = ""
+    data_locations: tuple[tuple[str, str], ...] = ()
 
     def __post_init__(self) -> None:
         routes = tuple(item.route for item in self.navigation)

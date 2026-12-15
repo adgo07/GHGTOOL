@@ -88,6 +88,8 @@ def _has_enterprise_presentation(identity):
 def desktop_standard_presentations(registry):
     """Assemble the desktop presentations for the standards in this product."""
 
+    from packages.ui.industry_scope import INDUSTRY_SCOPE
+
     presentations = {}
     for implementation in registry.implementations:
         if implementation.identity == CARBON_MATERIAL_IDENTITY:
@@ -97,6 +99,7 @@ def desktop_standard_presentations(registry):
                 accounting_page=_enterprise_page, excel_page=_enterprise_page,
                 trial_formulas=partial(_enterprise_trial_formulas, implementation.standard_id),
                 project_label=_enterprise_project_label,
+                requirements=INDUSTRY_SCOPE[implementation.identity][2:],
                 testing=True,
             )
         else:

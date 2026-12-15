@@ -334,7 +334,7 @@ def _format_reporting_snapshot(reporting_snapshot: object) -> str:
 
 
 class CarbonMaterialRecordPresentation:
-    total_caption = "原标准核算总量 ET（冻结值）"
+    total_caption = "核算时的排放总量"
     summary_sections = frozenset({"basic", "b1"})
     source_tooltip = staticmethod(business_source_text)
 

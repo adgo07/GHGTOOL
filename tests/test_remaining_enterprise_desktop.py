@@ -111,8 +111,41 @@ class RemainingEnterpriseDesktopTests(unittest.TestCase):
             warning.assert_not_called()
         self.assertTrue(destination.is_file())
         self.assertIsNotNone(records.get(record_id))
+        self.assertIn("测试", detail.record_identity.text())
+        from packages.ui.export_location import report_export_filename
+        self.assertIn("测试_编制稿", report_export_filename(records.get(record_id)))
         doc = Document(destination)
+        self.assertIn("测试 · 编制稿", doc.paragraphs[1].text)
         return [[cell.text for cell in row.cells] for table in doc.tables for row in table.rows]
+
+    def test_home_new_and_sidebar_resume_keep_separate_intent(self):
+        from PySide6.QtWidgets import QDialogButtonBox, QListWidget
+
+        with tempfile.TemporaryDirectory() as folder, self.desktop(Path(folder)) as (shell, records, projects):
+            home = shell.pages[AppRoute.HOME]
+            home.entry_buttons[AppRoute.EXCEL_IMPORT].click()
+            picker = shell.findChild(QDialog, "standardChoiceDialog")
+            self.assertTrue(picker.isVisible())
+            picker.reject()
+            self.assertIs(shell.current_route, AppRoute.HOME)
+            page = self.open_editor(shell, GYPSUM)
+            page.fields["year"].setText("2025")
+            self.click(page, "保存项目")
+            saved_id = page.project_id
+            shell.navigate(AppRoute.HOME)
+            shell.navigation_buttons[AppRoute.NEW_ACCOUNTING].click()
+            self.assertEqual(page.project_id, saved_id)
+            shell.navigate(AppRoute.HOME)
+            home.entry_buttons[AppRoute.NEW_ACCOUNTING].click()
+            picker = next(d for d in shell.findChildren(QDialog, "standardChoiceDialog") if d.isVisible())
+            options = picker.findChild(QListWidget)
+            self.assertIn("建筑石膏", options.currentItem().text())
+            picker.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Ok).click()
+            self.app.processEvents()
+            self.assertNotEqual(page.project_id, saved_id)
+            self.assertEqual(page.fields["year"].text(), "")
+            self.assertIsNotNone(projects.get(saved_id))
+            self.assertFalse(records.list_all())
 
     def test_saved_gypsum_draft_reopens_and_old_record_replays_after_edit(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -135,6 +168,7 @@ class RemainingEnterpriseDesktopTests(unittest.TestCase):
                 self.assertEqual(len(records.list_all()), 0)
                 self.click(page, "保存项目")
                 self.assertEqual(len(records.list_all()), 0)
+                self.assertIn("已保存", shell.project_context.text())
                 project_id = page.project_id
                 saved_input = projects.get(project_id).units[0].canonical_input
 
@@ -155,7 +189,9 @@ class RemainingEnterpriseDesktopTests(unittest.TestCase):
                 old_params = records.get(first).parameter_snapshots
 
                 self.enter(page, "power_in", {"amount": 20}, row=0)
-                self.click(page, "计算并保存记录")
+                self.assertFalse(page.calculate_button.isEnabled())
+                self.assertIn("未保存", shell.window().windowTitle())
+                page.calculate_button.click()
                 self.assertEqual(len(records.list_all()), 1)
                 self.click(page, "保存项目")
                 self.click(page, "计算并保存记录")

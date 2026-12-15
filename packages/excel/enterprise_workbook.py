@@ -7,7 +7,7 @@ from zipfile import BadZipFile
 from openpyxl import Workbook
 from openpyxl.comments import Comment
 from openpyxl.worksheet.datavalidation import DataValidation
-from openpyxl.styles import Font
+from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
 from openpyxl.utils.exceptions import InvalidFileException
 
@@ -92,8 +92,14 @@ def write_enterprise_template(path, standard_id, spec, *, overwrite: bool = True
         header=book.active
         header.title="企业信息"
         header.append([spec["title"],"年度企业核算"])
+        fill = PatternFill("solid", fgColor="E8F5FA")
+        header["B1"].comment = Comment(
+            f"年度模板 {EnterpriseWorkbookAdapter.template_version}。请填写浅蓝色单元格，按各表表头单位录入明细。请保留表名和表头。",
+            "青舟温室气体排放核算",
+        )
         for field in (*COMMON_FIELDS,*spec["headers"]):
             header.append([_label(field)])
+            header.cell(header.max_row, 2).fill = fill
             if field[0].endswith(FACTOR_BASIS_SUFFIX):
                 header.cell(header.max_row, 1).comment = Comment(FACTOR_BASIS_HELP, "青舟温室气体排放核算")
             choices = spec.get("field_choices", {}).get(field[0])
@@ -115,6 +121,7 @@ def write_enterprise_template(path, standard_id, spec, *, overwrite: bool = True
                 if choices:
                     column = get_column_letter(i)
                     _add_choice_validation(sheet, f"{column}3:{column}1048576", field, choices)
+                sheet.column_dimensions[get_column_letter(i)].fill = fill
                 sheet.cell(2,i).font=Font(bold=True,color="295E76")
                 if field[0].endswith(FACTOR_BASIS_SUFFIX):
                     sheet.cell(2, i).comment = Comment(FACTOR_BASIS_HELP, "青舟温室气体排放核算")
@@ -261,6 +268,8 @@ def read_enterprise_template(path,standard_id,spec,*,numeric_problems=None):
 
 class EnterpriseWorkbookAdapter:
     """Registered workbook entry point for one exact industry edition."""
+
+    template_version = SOURCE_AWARE_ENTERPRISE_TEMPLATE.rsplit(".", 1)[-1]
 
     def __init__(self, standard_id, preview, *, implementation=None):
         self.standard_id = standard_id

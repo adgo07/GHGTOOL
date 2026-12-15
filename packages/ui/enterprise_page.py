@@ -86,6 +86,8 @@ class _MultiChoiceMenu(QMenu):
 
 
 class EnterpriseAccountingPage(BasePage):
+    content_changed = Signal()
+    project_state_changed = Signal()
     record_created = Signal(str)
     record_requested = Signal(str)
     factor_library_requested = Signal(object, object)
@@ -117,6 +119,13 @@ class EnterpriseAccountingPage(BasePage):
         self._numeric_fields = numeric_formula_fields(self.standard_id)
         title = self.spec["title"]
         self.add_header(presentation.display_title(title) if presentation is not None else title)
+        if presentation and presentation.testing and presentation.requirements:
+            covered, inputs, limits = presentation.requirements
+            scope = QLabel(f"核算边界　{limits}", self)
+            scope.setWordWrap(True)
+            scope.setTextFormat(Qt.TextFormat.PlainText)
+            self.body_layout.addWidget(scope)
+            self.header_actions.addWidget(InfoTip("可核算工况与所需资料", f"{covered}\n{inputs}", self))
         self.project_recovery_notice = ProjectRecoveryNotice(self)
         self.project_recovery_notice.record_requested.connect(self.record_requested)
         self.body_layout.addWidget(self.project_recovery_notice)
@@ -245,6 +254,13 @@ class EnterpriseAccountingPage(BasePage):
         self._import_group = QWidget(review_card)
         self._import_layout = QVBoxLayout(self._import_group)
         self._import_layout.setContentsMargins(0, 0, 0, 0)
+        from .industry_scope import INDUSTRY_SCOPE
+
+        edition = INDUSTRY_SCOPE.get((self.standard_id, self.standard_version))
+        if edition:
+            guide = QLabel(f"表格导入 · {edition[0]} · 年度模板 {self.workbook.template_version}　导入后请核对预览，再保存项目。", self)
+            guide.setWordWrap(True)
+            self._import_layout.addWidget(guide)
         self._import_actions = QHBoxLayout()
         self._button(self._import_actions,"下载输入模板",self._template)
         self.import_button = self._button(self._import_actions,"导入已填模板",self._import)
@@ -255,6 +271,7 @@ class EnterpriseAccountingPage(BasePage):
         preview_button = self._button(actions,"预览结果",self.preview)
         preview_button.setAccessibleDescription("直接核对填报数据和年度排放量，无需先保存项目。")
         calculate_button = self._button(actions,"计算并保存记录",self.calculate)
+        self.calculate_button = calculate_button
         calculate_button.setProperty("visualRole", "primary")
         self._project_editors.append(calculate_button)
         self.view_record=self._button(actions,"查看记录",self._view_record)
@@ -262,7 +279,7 @@ class EnterpriseAccountingPage(BasePage):
         review_layout.addLayout(actions)
         calculation_hint = "保存项目后，每次计算成功都会新增一条不可编辑的记录。"
         calculate_button.setAccessibleDescription(calculation_hint)
-        hint = QLabel(calculation_hint, self)
+        hint = self.calculation_hint = QLabel(calculation_hint, self)
         hint.setObjectName("secondaryText")
         hint.setWordWrap(True)
         review_layout.addWidget(hint)
@@ -279,6 +296,32 @@ class EnterpriseAccountingPage(BasePage):
         self._import_details_button.hide()
         self._switch()
         self.initial=self.canonical()
+        self._state_timer = QTimer(self)
+        self._state_timer.setSingleShot(True)
+        self._state_timer.timeout.connect(self._refresh_project_state)
+        self._refresh_project_state()
+
+    def _refresh_project_state(self):
+        value = self.canonical()
+        self.unsaved = value != (self.saved or self.initial)
+        saved = value == self.saved
+        state = "未保存" if self.unsaved else "已保存" if saved else "新项目"
+        if not self.save_button.isEnabled():
+            state = "待恢复，只读"
+        company = self.fields["enterprise_name"].text().strip() or "未填写企业"
+        year = self.fields["year"].text().strip() or "未填写年度"
+        self.project_context = f"{state} · {company} · {year} · {self.spec['title']}"
+        self.calculate_button.setEnabled(saved and self.save_button.isEnabled() and self.formal is not None)
+        hint = "每次计算成功都会新增一条不可编辑的记录。"
+        if not self.save_button.isEnabled():
+            hint = "项目待恢复，只能查看，暂不能新增记录。"
+        elif self.formal is None:
+            hint = "当前无法保存核算记录，可先预览结果。"
+        elif not saved:
+            hint = "请先保存项目。" + hint
+        self.calculation_hint.setText(hint)
+        self.calculate_button.setAccessibleDescription(self.calculation_hint.text())
+        self.project_state_changed.emit()
 
     def _attach_subcalculations(self,runtime,formulas):
         standard=next((row[0] for row in runtime.catalog.search_standards() if row[0].standard_id==self.standard_id),None)
@@ -378,6 +421,7 @@ class EnterpriseAccountingPage(BasePage):
         self.feedback.show()
         if kind == "error" and QAccessible.isActive():
             QAccessible.updateAccessibility(QAccessibleAnnouncementEvent(self.feedback, text))
+        self.content_changed.emit()
         if reveal:
             self._focus_feedback()
 
@@ -519,6 +563,8 @@ class EnterpriseAccountingPage(BasePage):
         self._show_feedback("请核对填报数据\n" + "\n".join((first, *messages[1:])), "error", target=target)
 
     def _clear_result(self,*args):
+        if hasattr(self, "_state_timer"):
+            self._state_timer.start(0)
         if hasattr(self,"feedback"):
             self._unmark_cell()
             self._feedback_target = None
@@ -718,6 +764,7 @@ class EnterpriseAccountingPage(BasePage):
             self._show_feedback(f"项目保存失败：{exc}", "error")
             return False
         self.saved=value
+        self._refresh_project_state()
         self._show_feedback(f"项目已保存。{annual_project_label(saved_project)}")
         return True
 
@@ -732,6 +779,7 @@ class EnterpriseAccountingPage(BasePage):
         self._load(EnterpriseInput.make(self.standard_id,self.unit_id,{},{}))
         self.initial=self.canonical()
         self._show_project_recovery()
+        QTimer.singleShot(0, self, self._show_project_top)
 
     def show_project_manager(self):
         if not self.projects:
@@ -808,7 +856,17 @@ class EnterpriseAccountingPage(BasePage):
         self.saved=value
         self._show_project_recovery(project.name)
         self.view_record.setVisible(bool(self.links))
-        self._show_feedback(f"已打开项目。{annual_project_label(project)}")
+        self._show_feedback(f"已打开项目。{annual_project_label(project)}", reveal=False)
+        QTimer.singleShot(0, self, self._show_project_top)
+
+    def _show_project_top(self):
+        if not self.isVisible():
+            return
+        area = self.parentWidget()
+        while area and not isinstance(area, QScrollArea):
+            area = area.parentWidget()
+        if area:
+            area.verticalScrollBar().setValue(0)
 
     open_project_from_home=open_project
 
@@ -823,6 +881,7 @@ class EnterpriseAccountingPage(BasePage):
         self.table.setEditTriggers(
             QAbstractItemView.EditTrigger.NoEditTriggers if read_only else self._default_edit_triggers
         )
+        self._refresh_project_state()
 
     def _can_write_project(self):
         try:

@@ -103,7 +103,7 @@ def _add_table(document: Document, table_model: ReportTable, *, page_before: boo
         context.paragraph_format.page_break_before = page_before
         for run in context.runs:
             _set_run_font(run, size=10, bold=True)
-    heading = document.add_paragraph()
+    heading = document.add_paragraph(style="Heading 2" if compact_pagination else None)
     heading.paragraph_format.keep_with_next = True
     heading.paragraph_format.space_before = Pt(8)
     run = heading.add_run(xml_display_text(table_model.title))
@@ -150,9 +150,10 @@ def _add_table(document: Document, table_model: ReportTable, *, page_before: boo
         row._tr.get_or_add_trPr().append(no_split)
     _merge_cells(table, table_model.header_merges)
     _merge_cells(table, table_model.body_merges, len(headers))
+    notes = (*table_model.footnotes, *(row.note for row in table_model.rows if row.note))
     for row_index, row in enumerate(table.rows):
         is_header = row_index < len(headers)
-        keep_with_notes = table_model.footnotes and row_index >= len(rows) - (2 if table_model.context_label else 1)
+        keep_with_notes = (notes if compact_pagination else table_model.footnotes) and row_index >= len(rows) - (2 if table_model.context_label else 1)
         for cell in row.cells:
             cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
             if is_header:
@@ -166,11 +167,10 @@ def _add_table(document: Document, table_model: ReportTable, *, page_before: boo
                 paragraph.paragraph_format.line_spacing = 1.05
                 for run in paragraph.runs:
                     _set_run_font(run, size=9.5, bold=is_header, color="000000")
-    notes = (*table_model.footnotes, *(row.note for row in table_model.rows if row.note))
-    for note in notes:
+    for index, note in enumerate(notes):
         paragraph = document.add_paragraph(xml_display_text(note))
         paragraph.paragraph_format.space_after = Pt(3)
-        paragraph.paragraph_format.keep_with_next = False
+        paragraph.paragraph_format.keep_with_next = compact_pagination and index + 1 < len(notes)
         for run in paragraph.runs:
             _set_run_font(run, size=9, color="000000")
 
@@ -201,14 +201,25 @@ def render_report_docx(model: ReportModel, destination: str | Path | None = None
     _set_run_font(run, size=18, bold=True, color="000000")
     subtitle = document.add_paragraph()
     subtitle.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    # 未记录 compact-v1 的历史炭素记录须逐字节保持原 Word 正文。
+    carbon = model.layout_id == "gbt-32151-34-2024-appendix-b"
+    legacy_carbon = carbon and not model.compact_pagination
     subtitle_text = f"核算期间：{model.period_text}"
+    if model.layout_id.startswith("industry-annual-"):
+        subtitle_text += "    测试 · 编制稿"
+    elif carbon and not legacy_carbon:
+        subtitle_text += "    待验收 · 编制稿"
+    show_version = model.standard_version and model.standard_version not in model.standard_name
+    if show_version and not legacy_carbon:
+        subtitle_text += f"    适用版本：{model.standard_version}"
     if not model.cover_fields:
         subtitle_text += f"    编制日期：{model.prepared_on}"
     run = subtitle.add_run(xml_display_text(subtitle_text))
     _set_run_font(run, size=10, color="000000")
-    if model.standard_version and model.standard_version not in model.standard_name:
+
+    if show_version and legacy_carbon:
         run = document.add_paragraph().add_run(xml_display_text(f"适用版本：{model.standard_version}"))
-        _set_run_font(run,size=9,color="000000")
+        _set_run_font(run, size=9, color="000000")
 
     document.core_properties.version = xml_display_text(model.schema_version)
     document.core_properties.comments = xml_display_text(f"业务表式：{model.layout_id}（{model.schema_version}）；来源母版 SHA256：{model.template_sha256}；输入模板：{model.input_template_version or '未记录'} 母版 SHA256：{model.input_template_sha256 or '未记录'}")
@@ -217,12 +228,18 @@ def render_report_docx(model: ReportModel, destination: str | Path | None = None
         cover_field.alignment = WD_ALIGN_PARAGRAPH.CENTER
         run = cover_field.add_run(xml_display_text(f"{label}：{value}"))
         _set_run_font(run, size=12, color="000000")
+    for section in model.sections:
+        if section.section_id == "pending-annexes":
+            warning = document.add_paragraph()
+            warning.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            run = warning.add_run(xml_display_text(" ".join(section.notes)))
+            _set_run_font(run, size=10, bold=True, color="000000")
     if model.cover_fields:
         document.add_page_break()
     current_landscape = False
     for report_section in model.sections:
         renderable_tables = tuple(table for table in report_section.tables if table.rows)
-        first_orientation = renderable_tables[0].landscape if renderable_tables else current_landscape
+        first_orientation = renderable_tables[0].landscape if renderable_tables else (legacy_carbon and current_landscape)
         # Start the summary after the cover. Same-orientation detail tables flow
         # together; Word repeats their headers when the available space runs out.
         if model.compact_pagination:
@@ -230,11 +247,11 @@ def render_report_docx(model: ReportModel, destination: str | Path | None = None
         else:
             break_at_heading = report_section.section_id.startswith("b") and report_section.section_id != "basic"
         page_before = break_at_heading and first_orientation == current_landscape
-        if renderable_tables and first_orientation != current_landscape:
+        if first_orientation != current_landscape:
             section = document.add_section()
             _format_section(section, first_orientation)
             current_landscape = first_orientation
-        heading = document.add_paragraph()
+        heading = document.add_paragraph(style=None if legacy_carbon else "Heading 1")
         heading.paragraph_format.page_break_before = page_before
         heading.paragraph_format.keep_with_next = True
         heading.paragraph_format.space_before = Pt(13)
@@ -259,10 +276,10 @@ def render_report_docx(model: ReportModel, destination: str | Path | None = None
             for run in paragraph.runs:
                 _set_run_font(run, size=9, color="657080")
 
+    if current_landscape and (model.notices or (model.supplementary_note and not legacy_carbon)):
+        _format_section(document.add_section(), False)
     if model.notices:
-        if current_landscape and not model.compact_pagination:
-            _format_section(document.add_section(), False)
-        heading = document.add_paragraph()
+        heading = document.add_paragraph(style=None if legacy_carbon else "Heading 1")
         if model.compact_pagination:
             heading.paragraph_format.keep_with_next = True
         run = heading.add_run("核算提醒")

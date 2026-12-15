@@ -95,7 +95,8 @@ class Rs03ExcelEntrypointTests(unittest.TestCase):
         row.activity.setText("1.25")
 
     def tearDown(self) -> None:
-        self.window.close()
+        with patch("packages.ui.excel_import_page.ExcelImportPage.confirm_project_close", return_value=True):
+            self.window.close()
         dispose_test_widget(self.window)
         self.app.processEvents()
         self.directory.cleanup()

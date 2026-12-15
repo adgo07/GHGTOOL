@@ -131,7 +131,7 @@ class G03ShellTest(unittest.TestCase):
             [
                 "首页",
                 "标准库",
-                "新建核算",
+                "核算录入",
                 "表格导入",
                 "核算记录",
                 "参数与因子库",
@@ -259,6 +259,11 @@ class G03ShellTest(unittest.TestCase):
         ):
             shell.navigate(AppRoute.HOME)
             home.entry_buttons[route].click()
+            if route is AppRoute.NEW_ACCOUNTING:
+                from PySide6.QtWidgets import QDialogButtonBox
+                dialog = shell.findChild(QWidget, "standardChoiceDialog")
+                self.assertTrue(dialog.isVisible())
+                dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Ok).click()
             self.assertEqual(shell.current_route, route)
             self.assertIs(shell.pages[route], page_instances[route])
 

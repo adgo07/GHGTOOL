@@ -49,6 +49,7 @@ from .record_presentation import (
     standard_label,
 )
 from .report_export import export_saved_record_report, report_supplementary_dialog
+from .industry_scope import INDUSTRY_SCOPE, edition_stage
 from .standard_presentation import StandardPresentations
 from .view_models import AppRoute
 
@@ -60,6 +61,14 @@ class RecordLibraryPage(BasePage):
     """Snapshot-backed business views over immutable calculation records."""
 
     PAGE_SIZE = 50
+
+    def _edition_label(self, summary, *, multiline=False):
+        key = summary.standard_id, summary.standard_version
+        scope = INDUSTRY_SCOPE.get(key)
+        if not scope:
+            return standard_label(*key, self.standard_registry)
+        separator = "\n" if multiline else " · "
+        return f"{edition_stage(*key)} · {scope[1]}{separator}{scope[0]}"
 
     def __init__(
         self,
@@ -424,7 +433,7 @@ class RecordLibraryPage(BasePage):
                 values = (
                     f"{company}\n{subline}" if subline else company,
                     period,
-                    standard_label(summary.standard_id, summary.standard_version, self.standard_registry),
+                    self._edition_label(summary, multiline=True),
                     total,
                     status_label(summary.status),
                     created,
@@ -665,7 +674,9 @@ class RecordLibraryPage(BasePage):
             presentation.total_caption if presentation is not None else "排放总量"
         )
         self.record_total_value.setText(format_amount(summary.total_amount, summary.total_unit))
-        self.record_identity.setText(f"{status_label(summary.status)} · {_summary_period_label(summary)}")
+        self.record_identity.setText(
+            f"{self._edition_label(summary)}\n{status_label(summary.status)} · {_summary_period_label(summary)}"
+        )
         getters = {
             "raw": "get_raw_input_snapshot",
             "rules": "get_effective_rule_set",
@@ -735,7 +746,9 @@ class RecordLibraryPage(BasePage):
             if not summary_sections:
                 summary_sections, detail_sections = detail_sections, ()
             source_tooltip = presentation.source_tooltip if presentation is not None else None
-            self.summary_view.set_sections(summary_sections, notices=model.notices, source_tooltip=source_tooltip)
+            pending = tuple(note for section in model.sections if section.section_id == "pending-annexes"
+                            for note in section.notes)
+            self.summary_view.set_sections(summary_sections, notices=(*pending, *model.notices), source_tooltip=source_tooltip)
             self.input_basis_view.set_sections(
                 detail_sections,
                 notices=detail_notices,
